@@ -7989,8 +7989,3 @@ function AppContent() {
   if (screen === "main") return <MainApp/>;
   return <LoadingScreen message={t?.loading||"LOADING..."}/>;
 }
-
-import { createRoot } from 'react-dom/client';
-const container = document.getElementById('root');
-const root = createRoot(container);
-root.render(<App />);

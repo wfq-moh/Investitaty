@@ -54,6 +54,24 @@ const PORTFOLIOS_UI_STORAGE_KEY = "investitaty_portfolios_ui_v1";
 const INVESTMENTS_COLLAPSE_STORAGE_KEY = "investitaty_investments_collapsed_v1";
 const SELECTED_COUNTRY_STORAGE_KEY = "investitaty_selected_country_v1";
 const INACTIVITY_TIMEOUT_MS = 20 * 60 * 1000;
+// Diagnostics (Prince, 2026-12-12): every automatic sign-out writes its reason to the
+// console and keeps the last one in localStorage, so it can still be read after the page
+// has gone back to the sign-in screen (it is printed again when the app opens).
+const LAST_SIGNOUT_KEY = "investaty_last_signout_v1";
+const SIGNED_IN_AT_KEY = "investaty_signed_in_at_v1";
+const recordSignOutReason = (reason, details = {}) => {
+  let minutesSinceSignIn = null;
+  try {
+    const at = Number(localStorage.getItem(SIGNED_IN_AT_KEY));
+    if (at > 0) minutesSinceSignIn = Math.round((Date.now() - at) / 600) / 100;
+  } catch (_) {}
+  const entry = { reason, at: new Date().toString(), minutesSinceSignIn, ...details };
+  try { localStorage.setItem(LAST_SIGNOUT_KEY, JSON.stringify(entry)); } catch (_) {}
+  console.warn(`[Investaty] Signed out: ${reason}`, entry);
+};
+const markSignedInNow = () => {
+  try { localStorage.setItem(SIGNED_IN_AT_KEY, String(Date.now())); } catch (_) {}
+};
 const USERS_POLL_INTERVAL_MS = 5000;
 const AUTH_DEBUG_PREFIX = "[AuthFlow]";
 const ARCHIVED_FILTER = "__archived__";
@@ -1231,6 +1249,10 @@ function useGoogleAuth(lang = "en") {
     const storageOK = isLocalStorageAvailable();
     setStorageReady(storageOK);
     authLog("Boot", { origin: window.location.origin, storageOK, lang });
+    try {
+      const last = localStorage.getItem(LAST_SIGNOUT_KEY);
+      if (last) console.info("[Investaty] Last sign-out:", JSON.parse(last));
+    } catch (_) {}
 
     if (!storageOK) {
       const msg = "Local storage is blocked. Please enable storage/cookies and retry login.";
@@ -1254,6 +1276,7 @@ function useGoogleAuth(lang = "en") {
       const today = todayIso();
       if (today !== loginDay) {
         authLog("Daily re-auth required", { loginDay, today });
+        recordSignOutReason("login-day-changed (daily sign-in)", { loginDay, today });
         localStorage.removeItem(AUTH_STORAGE_KEY);
         localStorage.removeItem(AUTH_LOGIN_DAY_KEY);
         localStorage.setItem(SESSION_EXPIRED_NOTICE_KEY, "1");
@@ -1405,6 +1428,7 @@ function useGoogleAuth(lang = "en") {
             setUser(normalizedUser);
             setToken(accessToken);
             localStorage.setItem(AUTH_LOGIN_DAY_KEY, todayIso());
+            markSignedInNow();
             sessionStorage.setItem(POST_LOGIN_REDIRECT_KEY, "dashboard");
           } catch (err) {
             authLog("User profile fetch failed; trying token payload fallback", err);
@@ -1419,6 +1443,7 @@ function useGoogleAuth(lang = "en") {
               setUser(fallbackUser);
               setToken(accessToken);
               localStorage.setItem(AUTH_LOGIN_DAY_KEY, todayIso());
+              markSignedInNow();
               sessionStorage.setItem(POST_LOGIN_REDIRECT_KEY, "dashboard");
               authLog("Fallback profile created from id_token", fallbackUser);
             } else {
@@ -1443,8 +1468,10 @@ function useGoogleAuth(lang = "en") {
     tokenClientRef.current.requestAccessToken({ prompt });
   }, [authLog, gapiReady, hasGrantedConsent, storageReady, clearStaleSessionStorage, translations.drivePermissionRequired]);
 
-  const signOut = useCallback(() => {
+  const signOut = useCallback((reason) => {
     authLog("Sign-out requested", { hasToken: Boolean(token) });
+    if (typeof reason === "string") recordSignOutReason(reason);
+    else if (reason && typeof reason === "object") recordSignOutReason("user clicked Sign out");
     if (token) { try { window.google.accounts.oauth2.revoke(token); } catch(_) {} }
     localStorage.removeItem(AUTH_STORAGE_KEY);
     localStorage.removeItem(AUTH_CONSENT_STORAGE_KEY);
@@ -1580,6 +1607,7 @@ function AppProvider({ children }) {
 
   useEffect(() => {
     const onUnauthorized = () => {
+      recordSignOutReason("google-drive-401 (Google token expired or revoked)");
       localStorage.setItem(SESSION_EXPIRED_NOTICE_KEY, "1");
       localStorage.setItem(SESSION_EXPIRED_MESSAGE_KEY, "Session expired or connection failed. Please log in again.");
       setSyncError("Session expired or connection failed. Please log in again.");
@@ -1843,7 +1871,7 @@ function AppProvider({ children }) {
         } catch (gateError) {
           console.log("[Supabase] Gatekeeper error:", gateError);
           setGatekeeperError(t.permissionsVerifyFailed);
-          auth.signOut();
+          auth.signOut("gatekeeper-failed (users-api not reachable)");
           setUserSyncDone(false);
           return;
         }
@@ -1852,7 +1880,7 @@ function AppProvider({ children }) {
         if (gate.locked) {
           // CR-18: a paused user sees "account inactive"; blocked/deleted see the block message.
           setLockoutNotice(lockoutMessageFor(gate.status));
-          auth.signOut();
+          auth.signOut(`account-locked at sign-in (${gate.status})`);
           setUserSyncDone(false);
           return;
         }
@@ -1863,7 +1891,7 @@ function AppProvider({ children }) {
         } catch (error) {
           console.log("[Supabase] Gatekeeper refresh config error:", error);
           setGatekeeperError(t.permissionsVerifyFailed);
-          auth.signOut();
+          auth.signOut("gatekeeper-failed (users list not loaded)");
           setUserSyncDone(false);
           return;
         }
@@ -1875,7 +1903,7 @@ function AppProvider({ children }) {
       } catch (error) {
         console.log("[Supabase] Gatekeeper unexpected error:", error);
         setGatekeeperError(t.permissionsVerifyFailed);
-        auth.signOut();
+        auth.signOut("gatekeeper-failed (unexpected error)");
         setUserSyncDone(false);
       }
     };
@@ -1898,6 +1926,7 @@ function AppProvider({ children }) {
       } catch (error) {
         console.log("[RBAC] Saving pending edits before lockout failed:", error);
       } finally {
+        recordSignOutReason(`account-locked while signed in (${userStatus})`);
         clearLocalSessionState(true);
         setLockoutNotice(message);
         lockoutInProgressRef.current = false;
@@ -1920,6 +1949,7 @@ function AppProvider({ children }) {
         const supabaseExpired = Boolean(data?.session?.expires_at && data.session.expires_at * 1000 <= Date.now());
         if (data?.session && supabaseExpired) {
           if (cancelled) return;
+          recordSignOutReason("supabase-session-expired (checked on load)");
           localStorage.setItem(SESSION_EXPIRED_NOTICE_KEY, "1");
           localStorage.setItem(SESSION_EXPIRED_MESSAGE_KEY, "Session expired or connection failed. Please log in again.");
           setSyncError("Session expired or connection failed. Please log in again.");
@@ -1929,6 +1959,7 @@ function AppProvider({ children }) {
       }
       const tokenValid = await auth.validateToken(auth.token);
       if (cancelled || tokenValid) return;
+      recordSignOutReason("google-token-invalid (checked on load; Google tokens last ~60 min)");
       localStorage.setItem(SESSION_EXPIRED_NOTICE_KEY, "1");
       localStorage.setItem(SESSION_EXPIRED_MESSAGE_KEY, "Session expired or connection failed. Please log in again.");
       setSyncError("Session expired or connection failed. Please log in again.");
@@ -1946,6 +1977,7 @@ function AppProvider({ children }) {
     setDbLoading(true);
     if (dbLoadingWatchdogRef.current) clearTimeout(dbLoadingWatchdogRef.current);
     dbLoadingWatchdogRef.current = setTimeout(() => {
+      recordSignOutReason("db-load-timeout (Drive data not loaded in 10 s)");
       localStorage.setItem(SESSION_EXPIRED_NOTICE_KEY, "1");
       localStorage.setItem(SESSION_EXPIRED_MESSAGE_KEY, "Session expired or connection failed. Please log in again.");
       setSyncError("Session expired or connection failed. Please log in again.");
@@ -1956,6 +1988,7 @@ function AppProvider({ children }) {
     const onLongTask = () => {
       if (dbLoadingWatchdogRef.current) clearTimeout(dbLoadingWatchdogRef.current);
       dbLoadingWatchdogRef.current = setTimeout(() => {
+        recordSignOutReason("db-load-timeout (data update not done in 60 s)");
         localStorage.setItem(SESSION_EXPIRED_NOTICE_KEY, "1");
         localStorage.setItem(SESSION_EXPIRED_MESSAGE_KEY, "Session expired or connection failed. Please log in again.");
         setSyncError("Session expired or connection failed. Please log in again.");
@@ -2029,6 +2062,7 @@ function AppProvider({ children }) {
   useEffect(() => {
     if (!auth.user?.id || !auth.token) return;
     const onExpire = () => {
+      recordSignOutReason("inactivity (20 min without mouse or keyboard)");
       localStorage.setItem(SESSION_EXPIRED_NOTICE_KEY, "1");
       clearLocalSessionState(true);
     };
@@ -2070,6 +2104,7 @@ function AppProvider({ children }) {
         authLoading: auth.authLoading,
       });
       if (!supabaseSessionReady || auth.authLoading || !shouldForceLogout) return;
+      recordSignOutReason(`supabase-auth-event (${event}${sessionExpired ? ", session expired" : ""})`);
       clearLocalSessionState(true);
     });
 

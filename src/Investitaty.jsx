@@ -6395,7 +6395,8 @@ function TradesPanel({ onEditTrade, filters = EMPTY_TRADE_FILTERS, onFiltersChan
   const kindColor = (kind) => (kind === "buy" || kind === "deposit" ? T.info : T.warning);
 
   const rows = filterTradesForPanel(db, portfolios, filters, dateSort);
-  const toggleDateSort = () => onDateSortChange?.(dateSort === "asc" ? "desc" : "asc");
+  // CR-22 (Prince): the first click sorts newest first, the next one flips.
+  const toggleDateSort = () => onDateSortChange?.(dateSort === "desc" ? "asc" : "desc");
 
   const toHeader = (x, value) => toBaseAmount(db, num(value), portfolioCurrency(db, x.portfolioId), headerCurrency);
   const totalBuys = rows.filter((x) => x.kind === "buy").reduce((sum, x) => sum + toHeader(x, x.amount), 0);
@@ -6459,7 +6460,7 @@ function TradesPanel({ onEditTrade, filters = EMPTY_TRADE_FILTERS, onFiltersChan
                     {[t.date, t.portfolio, t.investment, t.tradeKind, t.quantity, t.price, t.amount, t.realizedResult, ""].map((label, i) => (
                       <th key={i} style={{ padding:"10px 14px", textAlign:isRTL ? "right" : "left", fontSize:"0.7rem", fontWeight:600, color:T.textMuted, borderBottom:`1px solid ${T.border}`, whiteSpace:"nowrap" }}>
                         {i === 0 ? (
-                          // CR-22: the Date header sorts (first click oldest first, then flips).
+                          // CR-22: the Date header sorts (first click newest first, then flips).
                           <button type="button" onClick={toggleDateSort} aria-sort={dateSort ? (dateSort === "asc" ? "ascending" : "descending") : undefined}
                             onMouseEnter={(e) => { e.currentTarget.style.color = T.textPrimary; e.currentTarget.style.textDecoration = "underline"; }}
                             onMouseLeave={(e) => { e.currentTarget.style.color = "inherit"; e.currentTarget.style.textDecoration = "none"; }}
@@ -6702,11 +6703,12 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
     if (left === right) return new Date(b.date||b.created_at||0)-new Date(a.date||a.created_at||0);
     return (left > right ? 1 : -1) * direction;
   });
-  // CR-22: a new column starts ascending (oldest first); the same column flips direction.
+  // CR-22 (Prince): Date starts newest first; the other columns start ascending (oldest
+  // first). Clicking the same column again flips the direction.
   const toggleSort = (key) => {
     setSortConfig((prev) => prev.key === key
       ? { key, direction:prev.direction === "asc" ? "desc" : "asc" }
-      : { key, direction:"asc" });
+      : { key, direction:key === "date" ? "desc" : "asc" });
   };
   const sortIndicator = (key) => sortConfig.key === key ? (sortConfig.direction === "asc" ? " ↑" : " ↓") : "";
   const totalRecords = sorted.length;

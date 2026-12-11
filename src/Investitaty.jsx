@@ -255,6 +255,8 @@ const TRANSLATIONS = {
     currencyColumn: "Currency", // CR-13
     sellNeedsQuantity: "Nothing to sell: the quantity is zero.",
     totalExpenses: "Total Expenses",
+    expensesLabel: "Expenses",
+    noActivePlans: "No active plans found. Go to Stock Analysis to start planning.",
     recordsCount: "{n} record|{n} records",
     // CR-12
     endDateBeforeStart: "The end date can't be before the start date.",
@@ -656,6 +658,8 @@ const TRANSLATIONS = {
     currencyColumn: "العملة",
     sellNeedsQuantity: "لا يوجد ما يُباع: الكمية صفر.",
     totalExpenses: "إجمالي المصروفات",
+    expensesLabel: "المصروفات",
+    noActivePlans: "لم يتم العثور على خطط مفعلة. توجه إلى وحدة التحليل الفني لبدء التخطيط.",
     recordsCount: "عدد السجلات: {n}",
     endDateBeforeStart: "تاريخ النهاية لا يمكن أن يكون قبل تاريخ البداية.",
     quantityMustBePositive: "يجب أن تكون الكمية أكبر من صفر.",
@@ -3528,6 +3532,11 @@ function Money({ value, currency = "USD", decimals = 3, sign }) {
   );
 }
 const fmtMoney = (v, { compact=false, currency="USD", decimals=3, sign } = {}) => <Money value={v} currency={currency} decimals={decimals} sign={sign}/>;
+// The currency mark alone (icon, or text symbol/code), e.g. on a value/percent toggle.
+function CurrencyMark({ currency = "USD" }) {
+  const Icon = CURRENCY_ICONS[currency];
+  return Icon ? <Icon/> : <span dir="ltr">{currencySymbol(currency)}</span>;
+}
 const toDateOnly = (value) => {
   if (!value) return null;
   const parsed = new Date(value);
@@ -3948,7 +3957,8 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
           currency={baseCurrency}
           sub={<span data-icon-tooltip={`${t.totalPortfolioValue}: ${fmtMoneyText(totalPortfolioValue, { currency:baseCurrency, decimals:2 })} | ${t.totalActivePrincipal}: ${fmtMoneyText(activePrincipal, { currency:baseCurrency, decimals:2 })}`}>{isRTL ? "ⓘ" : <Info size={12} style={{ verticalAlign:"middle" }} />}</span>}
           badge={{
-            text:`${portfolioDeltaPct>=0?"+":""}${portfolioDeltaPct.toFixed(2)}% (${portfolioDeltaValue>=0?"+":""}${fmtMoneyText(portfolioDeltaValue,{currency:baseCurrency, decimals:2})})`,
+            // CR-19: visible text, so the amount goes through <Money> (icon, not the code).
+            text:<>{`${portfolioDeltaPct>=0?"+":""}${portfolioDeltaPct.toFixed(2)}% (`}{fmtMoney(portfolioDeltaValue,{currency:baseCurrency, decimals:2, sign:portfolioDeltaValue>=0?"+":"-"})}{")"}</>,
             color:portfolioDeltaValue>=0?T.positive:T.negative,
           }}
           accent={portfolioDeltaValue>=0?T.positive:T.negative}
@@ -5457,7 +5467,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
 
 
 function PlanningUnitDashboard() {
-  const { db, isRTL, font } = useApp();
+  const { db, isRTL, font, t } = useApp();
   const investments = visible(db?.investments || []);
   const portfolios = visible(db?.portfolios || []);
   const stockPortfolioIds = useMemo(() => new Set(
@@ -5509,7 +5519,7 @@ function PlanningUnitDashboard() {
     return { liquidity, potentialRoi, health };
   }, [planRows]);
 
-  if (!planRows.length) return <Card><div style={{ padding:"28px", textAlign:"center", color:"#4B5563" }}><div style={{ fontSize:"1.4rem", marginBottom:"6px" }}>◌</div>لم يتم العثور على خطط مفعلة. توجه إلى وحدة التحليل الفني لبدء التخطيط.</div></Card>;
+  if (!planRows.length) return <Card><div style={{ padding:"28px", textAlign:"center", color:"#4B5563" }}><div style={{ fontSize:"1.4rem", marginBottom:"6px" }}>◌</div>{t.noActivePlans}</div></Card>;
 
   const EmptyPanel = ({ message, tone }) => <div style={{ border:`1px dashed ${tone}`, borderRadius:"12px", padding:"16px", color:"#4B5563", textAlign:"center", background:"#F8FAFC" }}>✓ {message}</div>;
   const ZoneRow = ({ name, current, anchor, distance }) => <div style={{ padding:"12px 0", borderBottom:`1px solid ${T.border}`, display:"flex", flexDirection:"column", alignItems:isRTL ? "flex-end" : "flex-start", gap:"6px" }}><div style={{ color:"#111827", fontWeight:700, whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis", maxWidth:"100%" }}>{name}</div><div style={{ display:"flex", gap:"10px", fontSize:"0.84rem", flexWrap:"wrap" }}><span style={{ color:"#111827", fontWeight:700 }}>Current: {current.toFixed(2)}</span><span style={{ color:"#4B5563" }}>Zone: {anchor.toFixed(2)}</span><span style={{ color:"#4B5563" }}>{Math.abs(distance).toFixed(2)}% away</span></div></div>;
@@ -5901,9 +5911,11 @@ function TradingPlanModal({ investment, onClose, onSave, mode = "edit" }) {
     };
   });
 
-  // CR-19: the plan shows amounts in its portfolio currency, through the one money function.
+  // CR-19: the plan shows amounts in its portfolio currency, through the one money function
+  // (<Money>, so SAR and EGP show their icon).
   const planCurrency = portfolioCurrency(db, investment?.portfolioId);
-  const fmtSar = (v) => fmtMoneyText(v, { currency: planCurrency, decimals: 2 });
+  const fmtSar = (v) => fmtMoney(v, { currency: planCurrency, decimals: 2 });
+  const fmtRange = (a, b) => <>{fmtSar(a)}{" → "}{fmtSar(b)}</>;
 
   const calc = (m, v, direction) => computePlanPrice(purchasePrice, m, v, direction);
   const hasSavedTradingPlan = useMemo(() => {
@@ -5987,7 +5999,7 @@ function TradingPlanModal({ investment, onClose, onSave, mode = "edit" }) {
     <div className="relative w-16 h-9 rounded-full bg-slate-100 overflow-hidden shrink-0 border border-[#E2E8F0]" data-icon-tooltip={value === "percentage" ? labels.percentTip : labels.fixedTip}>
       <div className={`absolute top-0 bottom-0 w-1/2 bg-[#334155] transition-all ${value === "fixed" ? "left-0" : "left-1/2"}`} />
       <div className="relative z-10 grid grid-cols-2 h-full">
-        <button type="button" disabled={!isEditing} onClick={() => onChange("fixed")} className={`text-[13px] font-semibold ${value === "fixed" ? "text-white" : "text-[#334155]"}`}>$</button>
+        <button type="button" disabled={!isEditing} onClick={() => onChange("fixed")} className={`text-[13px] font-semibold ${value === "fixed" ? "text-white" : "text-[#334155]"}`}><CurrencyMark currency={planCurrency}/></button>
         <button type="button" disabled={!isEditing} onClick={() => onChange("percentage")} className={`text-[13px] font-semibold ${value === "percentage" ? "text-white" : "text-[#334155]"}`}>%</button>
       </div>
     </div>
@@ -6078,7 +6090,7 @@ function TradingPlanModal({ investment, onClose, onSave, mode = "edit" }) {
                   onToCommit={(v) => updateCore("supportTo", "value", v)}
                   fromInvalid={Boolean(errors.supportFrom)}
                   toInvalid={Boolean(errors.supportTo)}
-                  result={`${fmtSar(calc(form.supportFrom?.mode || "percentage", form.supportFrom?.value, "down"))} → ${fmtSar(calc(form.supportTo?.mode || "percentage", form.supportTo?.value, "down"))}`}
+                  result={fmtRange(calc(form.supportFrom?.mode || "percentage", form.supportFrom?.value, "down"), calc(form.supportTo?.mode || "percentage", form.supportTo?.value, "down"))}
                 />
               </InnerCard>
               <InnerCard title={<TitleWithInfo label={labels.resistance} info={helpText.resistance} />}>
@@ -6092,7 +6104,7 @@ function TradingPlanModal({ investment, onClose, onSave, mode = "edit" }) {
                   onToCommit={(v) => updateCore("resistanceTo", "value", v)}
                   fromInvalid={Boolean(errors.resistanceFrom)}
                   toInvalid={Boolean(errors.resistanceTo)}
-                  result={`${fmtSar(calc(form.resistanceFrom?.mode || "percentage", form.resistanceFrom?.value, "up"))} → ${fmtSar(calc(form.resistanceTo?.mode || "percentage", form.resistanceTo?.value, "up"))}`}
+                  result={fmtRange(calc(form.resistanceFrom?.mode || "percentage", form.resistanceFrom?.value, "up"), calc(form.resistanceTo?.mode || "percentage", form.resistanceTo?.value, "up"))}
                 />
               </InnerCard>
               <InnerCard title={<TitleWithInfo label={labels.stopLoss} info={helpText.stopLoss} />}>
@@ -6199,7 +6211,7 @@ function InvestmentDetailExpanded({ inv, txs, db }) {
               { label:t.principal,    val:fmtMoney(costBasis(inv),{currency}) },
               { label:t.currentValue, val:fmtMoney(curVal(inv, db),{currency}) },
               { label:t.totalIncome,  val:fmtMoney(income,{currency}),  color:T.positive },
-              { label:"Expenses",     val:fmtMoney(expense,{currency}), color:T.negative },
+              { label:t.expensesLabel, val:fmtMoney(expense,{currency}), color:T.negative },
             ].map(m=>(
               <div key={m.label} style={{ padding:"9px 10px",background:T.bgCard,border:`1px solid ${T.border}`,borderRadius:"8px" }}>
                 <div style={{ fontSize:"0.62rem",color:T.textMuted,marginBottom:"3px" }}>{m.label}</div>

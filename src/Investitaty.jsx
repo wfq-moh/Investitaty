@@ -263,8 +263,12 @@ const TRANSLATIONS = {
     fundingAmountMustBePositive: "Every split funding amount must be greater than zero.",
     amountMustBePositive: "The amount must be greater than zero.",
     // CR-14: delete messages with what will really be deleted (archived items included)
-    deletePortfolioConfirm: "Delete the portfolio \"{name}\" with its {investments} investments, {transactions} transactions and {trades} buy / sell records? This can't be undone.",
-    deleteInvestmentConfirm: "Delete the investment \"{name}\" with its {transactions} transactions and {trades} buy / sell records? This can't be undone.",
+    deletePortfolioConfirm: "Delete the portfolio \"{name}\" with its {investments}, {transactions} and {trades}? This can't be undone.",
+    deleteInvestmentConfirm: "Delete the investment \"{name}\" with its {transactions} and {trades}? This can't be undone.",
+    // Count wording: "one|other" ({n} is the number).
+    countInvestments: "{n} investment|{n} investments",
+    countTransactions: "{n} transaction|{n} transactions",
+    countTrades: "{n} buy / sell record|{n} buy / sell records",
     quantity: "Quantity",
     initialCapital: "Initial Capital",
     purchasePrice: "Purchase Price (Per Unit)",
@@ -640,8 +644,12 @@ const TRANSLATIONS = {
     currentPriceMustBePositive: "السعر الحالي لازم يكون أكبر من صفر.",
     fundingAmountMustBePositive: "كل مبلغ في التمويل المقسم لازم يكون أكبر من صفر.",
     amountMustBePositive: "المبلغ لازم يكون أكبر من صفر.",
-    deletePortfolioConfirm: "حذف المحفظة «{name}» ومعها {investments} استثمار و{transactions} معاملة و{trades} عملية شراء وبيع؟ لا يمكن التراجع عن هذا.",
-    deleteInvestmentConfirm: "حذف الاستثمار «{name}» ومعه {transactions} معاملة و{trades} عملية شراء وبيع؟ لا يمكن التراجع عن هذا.",
+    deletePortfolioConfirm: "حذف المحفظة «{name}» ومعها {investments} و{transactions} و{trades}؟ لا يمكن التراجع عن هذا.",
+    deleteInvestmentConfirm: "حذف الاستثمار «{name}» ومعه {transactions} و{trades}؟ لا يمكن التراجع عن هذا.",
+    // صيغ العدد: واحد|اتنين|من 3 لـ 10|غير كده ({n} هو الرقم).
+    countInvestments: "استثمار واحد|استثماران|{n} استثمارات|{n} استثمار",
+    countTransactions: "معاملة واحدة|معاملتان|{n} معاملات|{n} معاملة",
+    countTrades: "عملية شراء وبيع واحدة|عمليتا شراء وبيع|{n} عمليات شراء وبيع|{n} عملية شراء وبيع",
     quantity: "الكمية",
     initialCapital: "رأس المال الابتدائي",
     purchasePrice: "سعر الشراء (لكل وحدة)",
@@ -3446,6 +3454,21 @@ const effectiveCurrentPrice = (db, inv) => {
 };
 const isActiveInvestment = (inv) => String(inv?.status || "Active").toLowerCase() === "active";
 
+// A counted noun in the UI language. The forms are "one|other" (English) or
+// "one|two|few|other" (Arabic: few is 3 to 10, other is 0 and 11 and up).
+function countPhrase(forms, count) {
+  const n = Number(count) || 0;
+  const parts = String(forms || "{n}").split("|");
+  let form;
+  if (parts.length >= 4) {
+    const mod = n % 100;
+    form = n === 1 ? parts[0] : n === 2 ? parts[1] : mod >= 3 && mod <= 10 ? parts[2] : parts[3];
+  } else {
+    form = n === 1 ? parts[0] : (parts[1] ?? parts[0]);
+  }
+  return form.split("{n}").join(String(n));
+}
+
 // CR-14: the delete message says what will really be deleted, archived items and
 // buy / sell records included (the cash account is counted with its portfolio, not apart).
 function deleteConfirmMessage(db, t, collection, item) {
@@ -3456,15 +3479,15 @@ function deleteConfirmMessage(db, t, collection, item) {
     const belongs = (x) => x.portfolioId === item.id || invIds.has(x.investmentId);
     return fill(t.deletePortfolioConfirm, {
       name: item.name || "—",
-      investments: investments.filter((inv) => inv.portfolioId === item.id && !isCashInvestment(inv)).length,
-      transactions: (db?.transactions || []).filter(belongs).length,
-      trades: (db?.trades || []).filter(belongs).length,
+      investments: countPhrase(t.countInvestments, investments.filter((inv) => inv.portfolioId === item.id && !isCashInvestment(inv)).length),
+      transactions: countPhrase(t.countTransactions, (db?.transactions || []).filter(belongs).length),
+      trades: countPhrase(t.countTrades, (db?.trades || []).filter(belongs).length),
     });
   }
   return fill(t.deleteInvestmentConfirm, {
     name: item.name || "—",
-    transactions: (db?.transactions || []).filter((x) => x.investmentId === item.id).length,
-    trades: (db?.trades || []).filter((x) => x.investmentId === item.id).length,
+    transactions: countPhrase(t.countTransactions, (db?.transactions || []).filter((x) => x.investmentId === item.id).length),
+    trades: countPhrase(t.countTrades, (db?.trades || []).filter((x) => x.investmentId === item.id).length),
   });
 }
 

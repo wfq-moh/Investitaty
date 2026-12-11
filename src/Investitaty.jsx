@@ -3294,6 +3294,8 @@ const transactionRemainingDays = (tx) => {
 };
 const isTransactionDone = (tx) => !isCancelledTransaction(tx) && (isDepositedTransaction(tx) || isCollectedTransaction(tx));
 const formatTransactionRemainingTime = (tx, t = {}) => {
+  // A cancelled transaction has no remaining time (no smart status), whatever its dates.
+  if (isCancelledTransaction(tx)) return "—";
   if (isTransactionDone(tx)) return t.done || "Done";
   const days = transactionRemainingDays(tx);
   if (!Number.isFinite(days)) return "—";
@@ -3307,7 +3309,7 @@ const remainingTimeBadgeColor = (tx) => {
   if (days < 0) return T.negative;
   return days <= 7 ? T.warning : T.positive;
 };
-const isLateRemainingTransaction = (tx) => !isTransactionDone(tx) && transactionRemainingDays(tx) < 0;
+const isLateRemainingTransaction = (tx) => !isCancelledTransaction(tx) && !isTransactionDone(tx) && transactionRemainingDays(tx) < 0;
 const isSamePriceValue = (left, right) => {
   const leftNum = Number(left);
   const rightNum = Number(right);
@@ -3379,6 +3381,20 @@ const coreStatusKey = (status) => {
 const transactionStatusLabel = (status, t) => {
   const key = coreStatusKey(status);
   return key ? (t?.[key] || status) : String(status || "");
+};
+// CR-03 (BA general rule): the one list of status groups every screen uses (table,
+// filter, Statistics headers, export). The four core statuses first, with their label
+// in the UI language; then each custom status from Settings that doesn't mean a core one,
+// once, as written. Any spelling of a core status merges into it.
+const statusGroupKey = (status) => coreStatusKey(status) || `custom:${String(status || "").trim().toLowerCase()}`;
+const transactionStatusGroups = (settingsList, t) => {
+  const groups = CORE_TX_STATUSES.map((core) => ({ key: coreStatusKey(core), label: transactionStatusLabel(core, t), custom: false }));
+  (Array.isArray(settingsList) ? settingsList : []).forEach((status) => {
+    if (!String(status || "").trim() || coreStatusKey(status)) return;
+    const key = statusGroupKey(status);
+    if (!groups.some((group) => group.key === key)) groups.push({ key, label: String(status).trim(), custom: true });
+  });
+  return groups;
 };
 const portfolioIncomeTransactions = (txs) => (txs || []).filter((tx) => tx.type === "income" && !isCancelledTransaction(tx));
 const isTransactionInYear = (tx, year) => {
@@ -6697,15 +6713,11 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
 
   const typeOpts = [{value:"income",label:t.income},{value:"expense",label:t.expense}];
   // CR-03 (BA): the four core statuses, then any extra status from Settings, then Archived.
-  const extraStatusesForFilter = (db?.settings?.transactionStatuses || [])
-    .filter((status) => String(status || "").trim() && !CORE_TX_STATUSES.some((core) => sameStatus(core, status)))
-    .filter((status, index, list) => list.findIndex((other) => sameStatus(other, status)) === index);
   const statusFilterOptions = [
-    { value:"scheduled", label:t.scheduled },
-    { value:"deposited", label:t.deposited },
-    { value:"collected", label:t.collected },
-    { value:"cancelled", label:t.cancelled },
-    ...extraStatusesForFilter.map((status) => ({ value:`${CUSTOM_STATUS_FILTER}${status}`, label:status })),
+    ...transactionStatusGroups(db?.settings?.transactionStatuses, t).map((group) => ({
+      value: group.custom ? `${CUSTOM_STATUS_FILTER}${group.label}` : group.key,
+      label: group.label,
+    })),
     { value:ARCHIVED_FILTER, label:t.archivedFilter },
   ];
   const statusOpts = ((db?.settings?.transactionStatuses&&db.settings.transactionStatuses.length)?db.settings.transactionStatuses:CORE_TX_STATUSES).map(v=>({ value:v, label:v }));
@@ -8289,7 +8301,10 @@ function StatisticsTab() {
   // CR-03: columns come from the status list (now with Deposited and Collected). A transaction
   // is matched to its column without case, so "Collected" lands in a "collected" column.
   const statuses = db?.settings?.transactionStatuses?.length ? db.settings.transactionStatuses : CORE_TX_STATUSES;
-  const statusColumnFor = (status) => statuses.find((s) => sameStatus(s, status)) || status;
+  // CR-03 (BA): columns are the shared status groups, so "مودع", "deposited" and
+  // "Deposited" all add up under one Deposited column with its UI-language label.
+  const statusGroups = transactionStatusGroups(statuses, t);
+  const statusColumnFor = (status) => statusGroupKey(status);
   const statusAttributionDate = (tx) => {
     if (isCollectedTransaction(tx)) return tx.collectedAt || tx.collected_at || tx.date || tx.created_at;
     if (isDepositedTransaction(tx)) return tx.depositedAt || tx.deposited_at || tx.date || tx.created_at;
@@ -8303,7 +8318,7 @@ function StatisticsTab() {
     const inv = invById.get(tx.investmentId);
     const risk = toRiskBucket(inv?.risk);
     incomeByYearRisk[year] = incomeByYearRisk[year] || emptyRiskRow();
-    incomeByYearStatus[statusYear] = incomeByYearStatus[statusYear] || Object.fromEntries(statuses.map((s)=>[s,0]));
+    incomeByYearStatus[statusYear] = incomeByYearStatus[statusYear] || Object.fromEntries(statusGroups.map((group)=>[group.key,0]));
 
     if (tx.type === "income" && !isCancelledTransaction(tx)) {
       incomeByYearRisk[year][risk] += toBaseAmount(db, parseFloat(tx.amount) || 0, portfolioCurrency(db, tx.portfolioId), primaryCurrency);
@@ -8354,10 +8369,10 @@ function StatisticsTab() {
     : Object.keys(incomeByYearStatus).map(Number).sort((a, b) => b - a);
   const statusRows = statusVisibleYears.map((year) => {
     const byStatus = incomeByYearStatus[year] || {};
-    const values = statuses.map((s) => byStatus[s] || 0);
+    const values = statusGroups.map((group) => byStatus[group.key] || 0);
     return { key:`status-${year}`, values:[String(year), ...values, values.reduce((sum, n) => sum + n, 0)] };
   });
-  const statusTotals = statuses.map((status, idx) => statusRows.reduce((sum, row) => sum + (row.values[idx + 1] || 0), 0));
+  const statusTotals = statusGroups.map((group, idx) => statusRows.reduce((sum, row) => sum + (row.values[idx + 1] || 0), 0));
   statusRows.push({ key:"status-total", isTotal:true, values:[t.totalLabel, ...statusTotals, statusTotals.reduce((sum, n) => sum + n, 0)] });
 
   const lossRows = visibleYears.map((year) => {
@@ -8695,7 +8710,7 @@ function StatisticsTab() {
       <AccordionSection title={t.annualProfitsByStatus} icon={<Layers size={14} color="#94a3b8" />}>
         <StatisticsMatrixTable
           currency={primaryCurrency}
-          headers={[t.yearLabel, ...statuses, t.totalLabel]}
+          headers={[t.yearLabel, ...statusGroups.map((group) => group.label), t.totalLabel]}
           rows={statusRows}
         />
       </AccordionSection>

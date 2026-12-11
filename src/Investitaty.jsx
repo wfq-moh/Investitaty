@@ -184,6 +184,7 @@ const TRANSLATIONS = {
     splitFunding: "Split Funding",
     addSplit: "Add Split",
     riskLow: "Low",
+    unspecifiedRisk: "Unspecified", // CR-10
     riskMedium: "Medium",
     riskHigh: "High",
     riskSpeculative: "Speculative",
@@ -223,6 +224,9 @@ const TRANSLATIONS = {
     allStatuses: "All statuses",
     unarchive: "Unarchive",
     deleteCascadeWarning: "This will also delete all related investments and transactions. This action cannot be undone.",
+    // CR-14: delete messages with what will really be deleted (archived items included)
+    deletePortfolioConfirm: "Delete the portfolio \"{name}\" with its {investments} investments, {transactions} transactions and {trades} buy / sell records? This can't be undone.",
+    deleteInvestmentConfirm: "Delete the investment \"{name}\" with its {transactions} transactions and {trades} buy / sell records? This can't be undone.",
     quantity: "Quantity",
     initialCapital: "Initial Capital",
     purchasePrice: "Purchase Price (Per Unit)",
@@ -543,6 +547,7 @@ const TRANSLATIONS = {
     splitFunding: "تقسيم التمويل",
     addSplit: "إضافة تقسيم",
     riskLow: "منخفض",
+    unspecifiedRisk: "غير محدد", // CR-10
     riskMedium: "متوسط",
     riskHigh: "مرتفع",
     riskSpeculative: "مضاربي",
@@ -578,6 +583,8 @@ const TRANSLATIONS = {
     allStatuses: "كل الحالات",
     unarchive: "إلغاء الأرشفة",
     deleteCascadeWarning: "سيؤدي هذا أيضًا إلى حذف جميع الاستثمارات والمعاملات المرتبطة. لا يمكن التراجع عن هذا الإجراء.",
+    deletePortfolioConfirm: "حذف المحفظة «{name}» ومعها {investments} استثمار و{transactions} معاملة و{trades} عملية شراء وبيع؟ لا يمكن التراجع عن هذا.",
+    deleteInvestmentConfirm: "حذف الاستثمار «{name}» ومعه {transactions} معاملة و{trades} عملية شراء وبيع؟ لا يمكن التراجع عن هذا.",
     quantity: "الكمية",
     initialCapital: "رأس المال الابتدائي",
     purchasePrice: "سعر الشراء (لكل وحدة)",
@@ -3238,6 +3245,28 @@ const effectiveCurrentPrice = (db, inv) => {
 };
 const isActiveInvestment = (inv) => String(inv?.status || "Active").toLowerCase() === "active";
 
+// CR-14: the delete message says what will really be deleted, archived items and
+// buy / sell records included (the cash account is counted with its portfolio, not apart).
+function deleteConfirmMessage(db, t, collection, item) {
+  const investments = db?.investments || [];
+  const fill = (template, values) => Object.entries(values).reduce((text, [k, v]) => text.split(`{${k}}`).join(String(v)), String(template || ""));
+  if (collection === "portfolios") {
+    const invIds = new Set(investments.filter((inv) => inv.portfolioId === item.id).map((inv) => inv.id));
+    const belongs = (x) => x.portfolioId === item.id || invIds.has(x.investmentId);
+    return fill(t.deletePortfolioConfirm, {
+      name: item.name || "—",
+      investments: investments.filter((inv) => inv.portfolioId === item.id && !isCashInvestment(inv)).length,
+      transactions: (db?.transactions || []).filter(belongs).length,
+      trades: (db?.trades || []).filter(belongs).length,
+    });
+  }
+  return fill(t.deleteInvestmentConfirm, {
+    name: item.name || "—",
+    transactions: (db?.transactions || []).filter((x) => x.investmentId === item.id).length,
+    trades: (db?.trades || []).filter((x) => x.investmentId === item.id).length,
+  });
+}
+
 // CR-05: income on the portfolio card leaves out cancelled transactions; the year of a
 // transaction is the date of its status (same rule as the Dashboard expected-income card).
 const isCancelledTransaction = (tx) => {
@@ -3443,7 +3472,7 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
   // Funding source distribution chart + modal dataset
   const fundingDistribution = [...new Set([...(safeDb?.settings?.fundingSources || []), ...investments.flatMap((inv) => (inv.funding || []).map((f) => f.source).filter(Boolean))])]
     .map((source, idx) => {
-      const activeInvestments = investments.filter((inv) => (inv.status || "Active") === "Active");
+      const activeInvestments = investments.filter(isActiveInvestment); // CR-10: the app-wide "active" rule
       const items = activeInvestments
         .map((inv) => {
           const amount = (inv.funding || [])
@@ -3946,7 +3975,7 @@ function PortfoliosTab({ onQuickAddInvestment, onViewInvestments }) {
                       <button onClick={()=>onQuickAddInvestment?.(p.id)} data-icon-tooltip={t.addInvestmentAction} style={{ background:"none",border:"none",cursor:"pointer",color:T.textMuted,padding:"4px",borderRadius:"6px",display:"flex" }} onMouseEnter={e=>e.currentTarget.style.color=T.emerald} onMouseLeave={e=>e.currentTarget.style.color=T.textMuted}><Plus size={14}/></button>
                       <button onClick={()=>onViewInvestments?.(p)} data-icon-tooltip={t.investments} style={{ background:"none",border:"none",cursor:"pointer",color:T.textMuted,padding:"4px",borderRadius:"6px",display:"flex" }} onMouseEnter={e=>e.currentTarget.style.color=T.info} onMouseLeave={e=>e.currentTarget.style.color=T.textMuted}><ListTree size={14}/></button>
                       <button onClick={()=>p.is_hidden?unarchiveItem("portfolios",p.id):archiveItem("portfolios",p.id)} data-icon-tooltip={p.is_hidden ? t.unarchive : t.archivePortfolio} style={{ background:"none",border:"none",cursor:"pointer",color:T.textMuted,padding:"4px",borderRadius:"6px",display:"flex" }} onMouseEnter={e=>e.currentTarget.style.color=T.warning} onMouseLeave={e=>e.currentTarget.style.color=T.textMuted}>{p.is_hidden?<Eye size={14}/>:<EyeOff size={14}/>}</button>
-                      <button data-icon-tooltip={t.deleteItem} onClick={()=>{ if(window.confirm(t.deleteCascadeWarning)) hardDeleteItem("portfolios",p.id); }} style={{ background:"none",border:"none",cursor:"pointer",color:T.textMuted,padding:"4px",borderRadius:"6px",display:"flex" }}
+                      <button data-icon-tooltip={t.deleteItem} onClick={()=>{ if(window.confirm(deleteConfirmMessage(db, t, "portfolios", p))) hardDeleteItem("portfolios",p.id); }} style={{ background:"none",border:"none",cursor:"pointer",color:T.textMuted,padding:"4px",borderRadius:"6px",display:"flex" }}
                         onMouseEnter={e=>e.currentTarget.style.color=T.negative} onMouseLeave={e=>e.currentTarget.style.color=T.textMuted}>
                         <Trash2 size={14}/>
                       </button>
@@ -4599,7 +4628,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
                                 <button data-icon-tooltip={t.addTransactionAction} onClick={()=>onQuickAddTransaction?.(inv)} style={{ background:"none",border:"none",cursor:"pointer",color:T.emerald,padding:"4px",borderRadius:"6px",display:"flex" }} onMouseEnter={e=>e.currentTarget.style.color="#059669"} onMouseLeave={e=>e.currentTarget.style.color=T.emerald}><Plus size={13}/></button>
                                 <button data-icon-tooltip={t.viewTransactions} onClick={()=>onViewTransactions?.(inv)} style={{ background:"none",border:"none",cursor:"pointer",color:T.textMuted,padding:"4px",borderRadius:"6px",display:"flex" }} onMouseEnter={e=>e.currentTarget.style.color=T.warning} onMouseLeave={e=>e.currentTarget.style.color=T.textMuted}><ListTree size={13}/></button>
                                 {!isCashInvestment(inv) && <button data-icon-tooltip={inv.is_hidden ? t.unarchive : t.archiveInvestment} onClick={()=>inv.is_hidden?unarchiveItem("investments",inv.id):archiveItem("investments",inv.id)} style={{ background:"none",border:"none",cursor:"pointer",color:T.textMuted,padding:"4px",borderRadius:"6px",display:"flex" }} onMouseEnter={e=>e.currentTarget.style.color=T.warning} onMouseLeave={e=>e.currentTarget.style.color=T.textMuted}>{inv.is_hidden?<Eye size={13}/>:<EyeOff size={13}/>}</button>}
-                                {!isCashInvestment(inv) && <button data-icon-tooltip={t.deleteItem} onClick={()=>{ if(window.confirm(t.deleteCascadeWarning)) hardDeleteItem("investments",inv.id); }} style={{ background:"none",border:"none",cursor:"pointer",color:T.textMuted,padding:"4px",borderRadius:"6px",display:"flex" }}
+                                {!isCashInvestment(inv) && <button data-icon-tooltip={t.deleteItem} onClick={()=>{ if(window.confirm(deleteConfirmMessage(db, t, "investments", inv))) hardDeleteItem("investments",inv.id); }} style={{ background:"none",border:"none",cursor:"pointer",color:T.textMuted,padding:"4px",borderRadius:"6px",display:"flex" }}
                                   onMouseEnter={e=>e.currentTarget.style.color=T.negative} onMouseLeave={e=>e.currentTarget.style.color=T.textMuted}>
                                   <Trash2 size={13}/>
                                 </button>}
@@ -7942,13 +7971,17 @@ function StatisticsTab() {
   const filteredInvestmentIds = new Set(filteredInvestments.map((inv) => inv.id));
   const filteredTransactions = transactions.filter((tx) => filteredInvestmentIds.has(tx.investmentId));
 
-  const toRiskBucket = (risk) => {
-    const val = String(risk || "").toLowerCase();
-    if (val.includes("low") || val.includes("منخفض")) return "low";
-    if (val.includes("med") || val.includes("متوسط")) return "medium";
-    if (val.includes("high") || val.includes("مرتفع")) return "high";
-    return null;
-  };
+  // CR-10: risk columns come from the Settings list, in its order, plus "Unspecified"
+  // for a value that isn't in the list, so nothing drops out and columns add up to the total.
+  const riskLevels = db?.settings?.riskLevels?.length ? db.settings.riskLevels : INITIAL_SCHEMA.settings.riskLevels;
+  const UNSPECIFIED_RISK = "__unspecified__";
+  const riskColumns = [...riskLevels, UNSPECIFIED_RISK];
+  const riskHeaderLabels = [...riskLevels, t.unspecifiedRisk];
+  const toRiskBucket = (risk) => riskLevels.find((level) => sameSettingValue(level, risk)) || UNSPECIFIED_RISK;
+  const emptyRiskRow = () => Object.fromEntries(riskColumns.map((column) => [column, 0]));
+  const riskValues = (row) => riskColumns.map((column) => row?.[column] || 0);
+  const sumNumbers = (values) => values.reduce((sum, n) => sum + (typeof n === "number" ? n : 0), 0);
+  const columnTotals = (rows) => riskColumns.map((_, idx) => rows.reduce((sum, row) => sum + (typeof row.values[idx + 1] === "number" ? row.values[idx + 1] : 0), 0));
 
   const invById = new Map(filteredInvestments.map((i) => [i.id, i]));
   const currentYear = new Date().getFullYear();
@@ -7974,10 +8007,10 @@ function StatisticsTab() {
     .sort((a, b) => b - a);
   const visibleYears = selectedYears.length ? yearlyRows.filter((y) => selectedYears.includes(String(y))) : yearlyRows;
 
-  const capitalByRisk = { low:0, medium:0, high:0 };
+  const capitalByRisk = emptyRiskRow();
   filteredInvestments.forEach((inv) => {
+    if (isCashInvestment(inv)) return; // CR-21: cash has no risk level
     const bucket = toRiskBucket(inv.risk);
-    if (!bucket) return;
     capitalByRisk[bucket] += toBaseAmount(db, costBasis(inv), portfolioCurrency(db, inv.portfolioId), primaryCurrency);
   });
 
@@ -8000,11 +8033,11 @@ function StatisticsTab() {
     if (!Number.isFinite(year) || !Number.isFinite(statusYear)) return;
     const inv = invById.get(tx.investmentId);
     const risk = toRiskBucket(inv?.risk);
-    incomeByYearRisk[year] = incomeByYearRisk[year] || { low:0, medium:0, high:0 };
+    incomeByYearRisk[year] = incomeByYearRisk[year] || emptyRiskRow();
     incomeByYearStatus[statusYear] = incomeByYearStatus[statusYear] || Object.fromEntries(statuses.map((s)=>[s,0]));
 
     if (tx.type === "income" && !sameStatus(tx.status, "cancelled")) {
-      if (risk) incomeByYearRisk[year][risk] += toBaseAmount(db, parseFloat(tx.amount) || 0, portfolioCurrency(db, tx.portfolioId), primaryCurrency);
+      incomeByYearRisk[year][risk] += toBaseAmount(db, parseFloat(tx.amount) || 0, portfolioCurrency(db, tx.portfolioId), primaryCurrency);
       const statusColumn = statusColumnFor(tx.status);
       if (incomeByYearStatus[statusYear][statusColumn] === undefined) incomeByYearStatus[statusYear][statusColumn] = 0;
       incomeByYearStatus[statusYear][statusColumn] += toBaseAmount(db, parseFloat(tx.amount) || 0, portfolioCurrency(db, tx.portfolioId), primaryCurrency);
@@ -8013,10 +8046,10 @@ function StatisticsTab() {
 
   visibleYears.forEach((year) => {
     if (year > currentYear) return;
-    lossByYearRisk[year] = lossByYearRisk[year] || { low:0, medium:0, high:0 };
+    lossByYearRisk[year] = lossByYearRisk[year] || emptyRiskRow();
     filteredInvestments.forEach((inv) => {
+      if (isCashInvestment(inv)) return;
       const risk = toRiskBucket(inv?.risk);
-      if (!risk) return;
       const investmentStart = new Date(inv.startDate || inv.purchaseDate || inv.created_at || Date.now()).getFullYear();
       const investmentEndRaw = inv.endDate ? new Date(inv.endDate).getFullYear() : currentYear;
       const investmentEnd = Number.isFinite(investmentEndRaw) ? investmentEndRaw : currentYear;
@@ -8037,18 +8070,15 @@ function StatisticsTab() {
   });
 
   const capitalRows = [
-    { key:"capital", values:[t.totalCapitalLabel, capitalByRisk.low, capitalByRisk.medium, capitalByRisk.high, capitalByRisk.low + capitalByRisk.medium + capitalByRisk.high] },
+    { key:"capital", values:[t.totalCapitalLabel, ...riskValues(capitalByRisk), sumNumbers(riskValues(capitalByRisk))] },
   ];
 
   const riskProfitRows = visibleYears.map((year) => {
-    const row = incomeByYearRisk[year] || { low:0, medium:0, high:0 };
-    return { key:`risk-profit-${year}`, values:[String(year), row.low, row.medium, row.high, row.low + row.medium + row.high] };
+    const values = riskValues(incomeByYearRisk[year]);
+    return { key:`risk-profit-${year}`, values:[String(year), ...values, sumNumbers(values)] };
   });
-  const riskProfitTotals = riskProfitRows.reduce((acc, row) => {
-    acc[0] += row.values[1]; acc[1] += row.values[2]; acc[2] += row.values[3];
-    return acc;
-  }, [0, 0, 0]);
-  riskProfitRows.push({ key:"risk-profit-total", isTotal:true, values:[t.totalLabel, riskProfitTotals[0], riskProfitTotals[1], riskProfitTotals[2], riskProfitTotals[0]+riskProfitTotals[1]+riskProfitTotals[2]] });
+  const riskProfitTotals = columnTotals(riskProfitRows);
+  riskProfitRows.push({ key:"risk-profit-total", isTotal:true, values:[t.totalLabel, ...riskProfitTotals, sumNumbers(riskProfitTotals)] });
 
   const statusVisibleYears = selectedYears.length
     ? Object.keys(incomeByYearStatus).map(Number).filter((y) => selectedYears.includes(String(y))).sort((a, b) => b - a)
@@ -8063,17 +8093,13 @@ function StatisticsTab() {
 
   const lossRows = visibleYears.map((year) => {
     if (year > currentYear) {
-      return { key:`loss-${year}`, values:[String(year), "-", "-", "-", "-"] };
+      return { key:`loss-${year}`, values:[String(year), ...riskColumns.map(() => "-"), "-"] };
     }
-    const row = lossByYearRisk[year] || { low:0, medium:0, high:0 };
-    return { key:`loss-${year}`, values:[String(year), row.low, row.medium, row.high, row.low + row.medium + row.high] };
+    const values = riskValues(lossByYearRisk[year]);
+    return { key:`loss-${year}`, values:[String(year), ...values, sumNumbers(values)] };
   });
-  const lossTotals = lossRows.reduce((acc, row) => {
-    if (typeof row.values[1] !== "number" || typeof row.values[2] !== "number" || typeof row.values[3] !== "number") return acc;
-    acc[0] += row.values[1]; acc[1] += row.values[2]; acc[2] += row.values[3];
-    return acc;
-  }, [0, 0, 0]);
-  lossRows.push({ key:"loss-total", isTotal:true, values:[t.totalLabel, lossTotals[0], lossTotals[1], lossTotals[2], lossTotals[0]+lossTotals[1]+lossTotals[2]] });
+  const lossTotals = columnTotals(lossRows);
+  lossRows.push({ key:"loss-total", isTotal:true, values:[t.totalLabel, ...lossTotals, sumNumbers(lossTotals)] });
 
   const portfolioById = new Map(portfolios.map((portfolio) => [portfolio.id, portfolio]));
   const allocationByType = {};
@@ -8380,7 +8406,7 @@ function StatisticsTab() {
       <AccordionSection title={t.investmentVolumeRiskMatrix} icon={<PieChartIcon size={14} color="#94a3b8" />}>
         <StatisticsMatrixTable
           currency={primaryCurrency}
-          headers={[t.totalCapitalLabel, t.lowLabel, t.mediumLabel, t.highLabel, t.grandTotalLabel]}
+          headers={[t.totalCapitalLabel, ...riskHeaderLabels, t.grandTotalLabel]}
           rows={capitalRows}
         />
       </AccordionSection>
@@ -8388,7 +8414,7 @@ function StatisticsTab() {
       <AccordionSection title={t.annualProfitsByRiskLevel} icon={<BarChart2 size={14} color="#94a3b8" />}>
         <StatisticsMatrixTable
           currency={primaryCurrency}
-          headers={[t.yearLabel, t.lowLabel, t.mediumLabel, t.highLabel, t.totalLabel]}
+          headers={[t.yearLabel, ...riskHeaderLabels, t.totalLabel]}
           rows={riskProfitRows}
         />
       </AccordionSection>
@@ -8413,7 +8439,7 @@ function StatisticsTab() {
         <StatisticsMatrixTable
           currency={primaryCurrency}
           colorizeNumeric
-          headers={[t.yearLabel, t.lowLabel, t.mediumLabel, t.highLabel, t.totalLabel]}
+          headers={[t.yearLabel, ...riskHeaderLabels, t.totalLabel]}
           rows={lossRows}
         />
       </AccordionSection>

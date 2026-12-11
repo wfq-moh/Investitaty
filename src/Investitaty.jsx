@@ -297,6 +297,7 @@ const TRANSLATIONS = {
     markScheduled: "Mark as Scheduled",
     markScheduledConfirm: "Put this transaction back to Scheduled? Its deposit date will be cleared and it will no longer count as realized income.",
     dueDateRequiredForScheduled: "A scheduled transaction needs a due date. Enter it, then save.",
+    collectedBeforeDeposited: "The collected date can't be before the deposited date. Fix one of them, then save.",
     cancelItem: "Cancel",
     portfolio: "Portfolio",
     investment: "Investment",
@@ -667,6 +668,7 @@ const TRANSLATIONS = {
     markScheduled: "تحديد كمجدول",
     markScheduledConfirm: "هل تريد إرجاع هذه المعاملة إلى مجدولة؟ سيتم مسح تاريخ الإيداع ولن تُحسب ضمن الأرباح المحققة.",
     dueDateRequiredForScheduled: "المعاملة المجدولة تحتاج إلى تاريخ استحقاق. أدخله ثم احفظ.",
+    collectedBeforeDeposited: "تاريخ التحصيل لا يمكن أن يكون قبل تاريخ الإيداع. صحّح أحدهما ثم احفظ.",
     cancelItem: "إلغاء",
     portfolio: "المحفظة",
     investment: "الاستثمار",
@@ -3158,8 +3160,15 @@ const canMarkTransactionScheduled = (tx) => {
   const deposited = hasDepositedDate || status.includes("deposit");
   return deposited && !collected;
 };
+// CR-03 AC3: a collection date the system fills in is never before the deposit date,
+// so with a later deposit date the collection takes that date instead of today.
+const collectedDateAfterDeposit = (date, depositedAt) => {
+  const deposit = String(depositedAt || "").slice(0, 10);
+  return deposit && deposit > date ? deposit : date;
+};
 const buildCollectedTransactionPatch = (tx, date) => {
-  const patch = { status:"Collected", collected_at:date, collectedAt:date };
+  const collectedOn = collectedDateAfterDeposit(date, tx?.depositedAt || tx?.deposited_at);
+  const patch = { status:"Collected", collected_at:collectedOn, collectedAt:collectedOn };
   if (!getTransactionActionAvailability(tx).hasDepositedDate) {
     patch.deposited_at = date;
     patch.depositedAt = date;
@@ -6546,7 +6555,17 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
     };
     // CR-04 + CR-12: every Scheduled transaction (new or put back) needs a due date.
     const dueDateMissing = savingStatus.includes("schedule") && !form.dueDate;
-    const nextInvalid = { ...missing, amount: missing.amount || amountNotPositive, dueDate: dueDateMissing };
+    // CR-12 (with CR-03 AC3): an entered collected date can't be before the deposited
+    // date; the same day is fine. Old records show as they are but must be fixed to save.
+    const collectedDay = String(form.collectedAt || "").slice(0, 10);
+    const depositedDay = String(form.depositedAt || "").slice(0, 10);
+    const collectedBeforeDeposit = Boolean(collectedDay && depositedDay && collectedDay < depositedDay);
+    const nextInvalid = {
+      ...missing,
+      amount: missing.amount || amountNotPositive,
+      dueDate: dueDateMissing,
+      collectedAt: missing.collectedAt || collectedBeforeDeposit,
+    };
     setInvalidFields(nextInvalid);
     if (Object.values(missing).some(Boolean)) {
       setFormError(t.requiredFieldsError);
@@ -6558,6 +6577,10 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
     }
     if (amountNotPositive) {
       setFormError(t.amountMustBePositive);
+      return;
+    }
+    if (collectedBeforeDeposit) {
+      setFormError(t.collectedBeforeDeposited);
       return;
     }
     setFormError("");
@@ -6657,7 +6680,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
     setForm((prev) => {
       const updated = { ...prev, status: nextStatus };
       if (next.includes("deposit") && !prev.depositedAt) updated.depositedAt = todayIso();
-      if (next.includes("collect") && !prev.collectedAt) updated.collectedAt = todayIso();
+      if (next.includes("collect") && !prev.collectedAt) updated.collectedAt = collectedDateAfterDeposit(todayIso(), updated.depositedAt);
       return updated;
     });
     setInvalidFields((prev) => ({ ...prev, depositedAt:false, collectedAt:false }));
@@ -6758,7 +6781,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
     const patch = buildCollectedTransactionPatch(tx, todayDate);
     patchItem("transactions", txId, patch);
     setEditItem((prev) => prev?.id === txId ? { ...prev, ...patch } : prev);
-    setForm((prev) => ({ ...prev, status:"Collected", depositedAt:patch.depositedAt ?? prev.depositedAt, collectedAt:todayDate }));
+    setForm((prev) => ({ ...prev, status:"Collected", depositedAt:patch.depositedAt ?? prev.depositedAt, collectedAt:patch.collectedAt }));
     setModalActionsOpen(false);
   };
 

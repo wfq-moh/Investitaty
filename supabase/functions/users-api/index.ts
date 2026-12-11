@@ -21,6 +21,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import {
   LOCKED_STATUSES,
+  canActOnUser,
   canManageUsers,
   getRolePermissions,
   normalizeRole,
@@ -95,6 +96,15 @@ const isOwnerRow = (row: UserRow | null) => Boolean(row) && normalizeRole(row!.r
 const statusOf = (row: UserRow | null) => String(row?.status ?? "active").toLowerCase();
 const asksForOwner = (role: unknown) => normalizeRole(role) === "Owner";
 
+// CR-16 part 2: nobody changes their own row, and nobody touches a user whose role is
+// the same as theirs or higher.
+function assertCanActOn(me: UserRow | null, target: UserRow) {
+  if (String(me?.email ?? "").toLowerCase() === String(target.email ?? "").toLowerCase()) {
+    throw new HttpError(403, "You can't change your own account.");
+  }
+  if (!canActOnUser(me, target)) throw new HttpError(403, "You can only manage users with a lower role than yours.");
+}
+
 function callerRole(row: UserRow | null): string {
   return normalizeRole(row?.role ?? "Member");
 }
@@ -160,6 +170,7 @@ async function update(email: string, body: Record<string, unknown>) {
   const target = targetEmail ? await getUserRow(targetEmail) : null;
   if (!target) throw new HttpError(404, "User not found.");
   if (isOwnerRow(target)) throw new HttpError(403, "The owner account is protected.");
+  assertCanActOn(me, target);
   // CR-16 part 4: a deleted user can only come back through "restore" (Owner only).
   if (statusOf(target) === "deleted") throw new HttpError(403, "This user is deleted. Only the owner can restore them.");
 
@@ -168,6 +179,8 @@ async function update(email: string, body: Record<string, unknown>) {
   if (changes.role !== undefined) {
     const role = normalizeRole(changes.role);
     if (!perms.assignableRoles.includes(role)) throw new HttpError(403, "Not allowed to assign this role.");
+    // The new role must also be lower than the caller's (the table already keeps it so).
+    if (!canActOnUser(me, { email: targetEmail, role })) throw new HttpError(403, "Not allowed to assign this role.");
     patch.role = role;
   }
 
@@ -196,6 +209,7 @@ async function remove(email: string, body: Record<string, unknown>) {
   const target = targetEmail ? await getUserRow(targetEmail) : null;
   if (!target) throw new HttpError(404, "User not found.");
   if (isOwnerRow(target)) throw new HttpError(403, "The owner account is protected.");
+  assertCanActOn(me, target);
 
   // CR-16 part 4: keep the row and mark it deleted, so the gatekeeper refuses this account
   // instead of signing it up again as a new Member.
@@ -215,6 +229,7 @@ async function restore(email: string, body: Record<string, unknown>) {
   const target = targetEmail ? await getUserRow(targetEmail) : null;
   if (!target) throw new HttpError(404, "User not found.");
   if (isOwnerRow(target)) throw new HttpError(403, "The owner account is protected.");
+  assertCanActOn(me, target);
   if (statusOf(target) !== "deleted") throw new HttpError(400, "This user is not deleted.");
 
   const role = normalizeRole(body.role);

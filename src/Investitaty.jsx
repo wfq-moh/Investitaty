@@ -254,6 +254,7 @@ const TRANSLATIONS = {
     currencyColumn: "Currency", // CR-13
     sellNeedsQuantity: "Nothing to sell: the quantity is zero.",
     totalExpenses: "Total Expenses",
+    recordsCount: "{count} records",
     // CR-12
     endDateBeforeStart: "The end date can't be before the start date.",
     quantityMustBePositive: "The quantity must be greater than zero.",
@@ -631,6 +632,7 @@ const TRANSLATIONS = {
     currencyColumn: "العملة",
     sellNeedsQuantity: "لا يوجد ما يُباع: الكمية صفر.",
     totalExpenses: "إجمالي المصروفات",
+    recordsCount: "عدد السجلات: {count}",
     endDateBeforeStart: "تاريخ النهاية لا يمكن أن يكون قبل تاريخ البداية.",
     quantityMustBePositive: "الكمية لازم تكون أكبر من صفر.",
     purchasePriceMustBePositive: "سعر الشراء لازم يكون أكبر من صفر.",
@@ -7221,7 +7223,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
         <div style={{ display:"flex",alignItems:"center",gap:"8px" }}>
           <div>
           <h2 style={{ margin:0,fontSize:"1.4rem",fontWeight:700,color:T.textPrimary }}>{t.transactions}</h2>
-          <div style={{ fontSize:"0.8rem",color:T.textMuted,marginTop:"2px" }}>{totalRecords} records</div>
+          <div style={{ fontSize:"0.8rem",color:T.textMuted,marginTop:"2px" }}>{fillTemplate(t.recordsCount, { count: totalRecords })}</div>
           </div>
         </div>
         <div style={{ display:"flex", gap:"8px", flexWrap:"wrap" }}>
@@ -7267,11 +7269,11 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
       {/* Summary + filter */}
       <div style={{ display:"flex",gap:"12px",alignItems:"center",marginBottom:"12px",flexWrap:"wrap" }}>
         <div style={{ padding:"8px 16px",background:T.bgCard,border:`1px solid ${T.border}`,borderRadius:"8px",fontSize:"0.82rem",fontWeight:500 }}>
-          <span style={{ color:T.textMuted,marginRight:"6px" }}>{t.totalIncome}:</span>
+          <span style={{ color:T.textMuted,marginInlineEnd:"6px" }}>{t.totalIncome}:</span>
           <span style={{ color:T.positive }}>{fmtMoney(totalInc, { currency:headerCurrency, decimals:2, sign:"+" })}</span>
         </div>
         <div style={{ padding:"8px 16px",background:T.bgCard,border:`1px solid ${T.border}`,borderRadius:"8px",fontSize:"0.82rem",fontWeight:500 }}>
-          <span style={{ color:T.textMuted,marginRight:"6px" }}>Expenses:</span>
+          <span style={{ color:T.textMuted,marginInlineEnd:"6px" }}>{t.totalExpenses}:</span>
           <span style={{ color:T.negative }}>{fmtMoney(totalExp, { currency:headerCurrency, decimals:2, sign:"-" })}</span>
         </div>
       </div>

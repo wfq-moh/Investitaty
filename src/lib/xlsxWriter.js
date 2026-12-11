@@ -55,7 +55,9 @@ const safeSheetName = (name, used) => {
 function cellXml(ref, value, type, isTotal) {
   if (value === null || value === undefined || value === "") return "";
   if (type === "number" && typeof value === "number" && Number.isFinite(value)) {
-    return `<c r="${ref}" s="${isTotal ? STYLE.totalNumber : STYLE.number}"><v>${value}</v></c>`;
+    // Full precision, without binary float noise (106.66666666699999 -> 106.666666667);
+    // the cell format still shows 2 decimals.
+    return `<c r="${ref}" s="${isTotal ? STYLE.totalNumber : STYLE.number}"><v>${Number(value.toFixed(9))}</v></c>`;
   }
   if (type === "date") {
     const serial = excelDateSerial(value);

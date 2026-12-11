@@ -777,7 +777,10 @@ async function findOrCreateDB(token, options = {}) {
       }
       const migrated = migrateSchema(data);
       await saveDB(token, fileId, migrated);
-      return { fileId, data: migrated };
+      // CR-03: record what the one-time migration changed, so it can be reviewed.
+      const { summary } = migrateTransactionStatuses(data?.settings?.transactionStatuses, data?.transactions || data?.dividends);
+      console.info("[Investaty] CR-03 status migration (a backup was taken first):", summary);
+      return { fileId, data: migrated, statusMigrationSummary: summary };
     }
 
     const migrated = migrateSchema(data);

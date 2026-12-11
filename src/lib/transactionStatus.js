@@ -39,21 +39,48 @@ export function migrateRecordedTransaction(tx, collectedLabel = "Collected") {
   };
 }
 
+// A transaction with no status was never counted as realized, so it must not become
+// realized just because of the migration (BA decision). Its dates decide:
+// collection date → Collected (deposit date = collection date if missing),
+// deposit date only → Deposited, neither → Scheduled.
+export function migrateNoStatusTransaction(tx, list) {
+  if (!hasNoStatus(tx)) return tx;
+  const collectedAt = dateOnlyIso(tx.collectedAt || tx.collected_at);
+  const depositedAt = dateOnlyIso(tx.depositedAt || tx.deposited_at);
+  if (collectedAt) {
+    const deposit = depositedAt || collectedAt;
+    return {
+      ...tx,
+      status: statusValueFor(list, "Collected"),
+      collectedAt, collected_at: collectedAt,
+      depositedAt: deposit, deposited_at: deposit,
+    };
+  }
+  if (depositedAt) return { ...tx, status: statusValueFor(list, "Deposited"), depositedAt, deposited_at: depositedAt };
+  return { ...tx, status: statusValueFor(list, "Scheduled") };
+}
+
 /**
  * Runs the whole CR-03 migration on a settings status list and its transactions.
  * Safe to run on every load: the second run changes nothing.
- * A transaction with no status used to get the first status of the OLD list (normally
- * "recorded"); that meaning is kept before the list changes.
+ * Returns the new list, the new transactions and a summary of what changed (for the log).
  */
 export function migrateTransactionStatuses(statusList, transactions) {
-  const oldFirstStatus = (Array.isArray(statusList) && statusList[0]) || "recorded";
   const list = migrateTransactionStatusList(statusList);
   const collectedLabel = statusValueFor(list, "Collected");
+  const summary = { recordedToCollected: 0, noStatusToCollected: 0, noStatusToDeposited: 0, noStatusToScheduled: 0 };
   const txs = (transactions || []).map((tx) => {
-    const withStatus = hasNoStatus(tx) ? { ...tx, status: oldFirstStatus } : tx;
-    return migrateRecordedTransaction(withStatus, collectedLabel);
+    if (hasNoStatus(tx)) {
+      const migrated = migrateNoStatusTransaction(tx, list);
+      if (sameStatus(migrated.status, "Collected")) summary.noStatusToCollected += 1;
+      else if (sameStatus(migrated.status, "Deposited")) summary.noStatusToDeposited += 1;
+      else summary.noStatusToScheduled += 1;
+      return migrated;
+    }
+    if (isLegacyRecordedStatus(tx?.status)) summary.recordedToCollected += 1;
+    return migrateRecordedTransaction(tx, collectedLabel);
   });
-  return { list, transactions: txs };
+  return { list, transactions: txs, summary };
 }
 
 // True when stored data still needs the migration (used to take a backup first).

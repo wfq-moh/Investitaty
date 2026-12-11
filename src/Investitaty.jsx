@@ -3225,9 +3225,11 @@ function EgpSymbolIcon() {
   );
 }
 // SAR: the official SAMA symbol goes here as an SVG (SarSymbolIcon) once its file is in
-// the project; until then SAR keeps the text symbol below.
+// the project; until then SAR shows its code.
 const CURRENCY_ICONS = { EGP: EgpSymbolIcon };
-const CURRENCY_TEXT_SYMBOLS = { USD:"$", EUR:"€", GBP:"£", AED:"د.إ", SAR:"﷼" };
+// SAR is not here on purpose: U+FDFC is the Iranian rial sign, so SAR shows its code
+// until the official SAMA icon is added (BA decision).
+const CURRENCY_TEXT_SYMBOLS = { USD:"$", EUR:"€", GBP:"£", AED:"د.إ" };
 // Text-only places (tooltips, chart labels, option lists) can't hold an icon: they get
 // the text symbol, or the code for a currency drawn as an icon.
 const currencySymbol = (currency="USD") => CURRENCY_TEXT_SYMBOLS[currency] || currency;
@@ -3349,8 +3351,8 @@ const isTransactionInYear = (tx, year) => {
 
 // CR-08 (with CR-21): the three returns of a portfolio. All amounts in the portfolio currency.
 //   external capital = what came in from outside: the cost of the active (non-cash)
-//                      holdings + the cost of everything sold − the part of active buys
-//                      funded by "Investment Return" + cash deposited − cash withdrawn
+//                      holdings + the cost of everything sold − the part of ALL buys
+//                      (sold ones included) funded by "Investment Return" + cash deposited − cash withdrawn
 //                      (the last two from non-"Investment Return" sources only).
 //                      With only opening buys and no cash this is the active principal,
 //                      so the numbers are the same as before CR-21.
@@ -3363,7 +3365,6 @@ const isTransactionInYear = (tx, year) => {
 function portfolioReturns(db, portfolioId) {
   const invs = inv_of_portfolio(db, portfolioId);
   const holdings = invs.filter((inv) => isActiveInvestment(inv) && !isCashInvestment(inv));
-  const activeIds = new Set(holdings.map((inv) => inv.id));
   const visibleIds = new Set(invs.map((inv) => inv.id));
   const cost = holdings.reduce((sum, inv) => sum + costBasis(inv), 0);
   const value = holdings.reduce((sum, inv) => sum + curVal(inv, db), 0);
@@ -3377,7 +3378,8 @@ function portfolioReturns(db, portfolioId) {
     if (trade.kind === TRADE_KINDS.SELL) {
       external += num(trade.costOfSold);
       saleLosses += Math.min(0, num(trade.realized));
-    } else if (trade.kind === TRADE_KINDS.BUY && activeIds.has(trade.investmentId)) {
+    } else if (trade.kind === TRADE_KINDS.BUY) {
+      // BA: reinvested money stays out of external capital even after it was sold.
       external -= fundingFrom(trade.funding, true);
     } else if (trade.kind === TRADE_KINDS.DEPOSIT) {
       external += fundingFrom(trade.funding, false);
@@ -6095,15 +6097,38 @@ function TradeModal({ kind, trade = null, presetPortfolioId = "", presetInvestme
   );
 }
 
+// The Buy & Sell rows the tab shows, newest first, after its filters. The Excel export
+// uses the same function, so sheet 2 matches the tab (CR-13, BA decision).
+const EMPTY_TRADE_FILTERS = { portfolioId:"", investmentId:"", kind:"", startDate:"", endDate:"" };
+function filterTradesForPanel(db, portfolios, filters = EMPTY_TRADE_FILTERS) {
+  const portfolioIds = new Set((portfolios || []).map((p) => p.id));
+  const from = toDateOnly(filters.startDate);
+  const to = toDateOnly(filters.endDate);
+  return (db?.trades || [])
+    .filter((x) => portfolioIds.has(x.portfolioId))
+    .filter((x) => !filters.portfolioId || x.portfolioId === filters.portfolioId)
+    .filter((x) => !filters.investmentId || x.investmentId === filters.investmentId)
+    .filter((x) => !filters.kind || x.kind === filters.kind)
+    .filter((x) => {
+      const date = toDateOnly(x.date);
+      return (!from || (date && date >= from)) && (!to || (date && date <= to));
+    })
+    .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")) || String(b.created_at || "").localeCompare(String(a.created_at || "")));
+}
+
 // The "Buy & Sell" tab of the Transactions page (CR-21). Deposits and withdrawals of
-// cash are listed here too, so the history stays complete.
-function TradesPanel({ onEditTrade }) {
+// cash are listed here too, so the history stays complete. Its filters live in
+// TransactionsTab so the export can follow them.
+function TradesPanel({ onEditTrade, filters = EMPTY_TRADE_FILTERS, onFiltersChange }) {
   const { db, tryUpdateDb, t, isRTL, font, selectedCountry } = useApp();
-  const [filterPortfolio, setFilterPortfolio] = useState("");
-  const [filterInvestment, setFilterInvestment] = useState("");
-  const [filterKind, setFilterKind] = useState("");
-  const [filterStartDate, setFilterStartDate] = useState("");
-  const [filterEndDate, setFilterEndDate] = useState("");
+  const setFilter = (key) => (value) => onFiltersChange?.({ ...filters, [key]: value });
+  const filterPortfolio = filters.portfolioId;
+  const filterInvestment = filters.investmentId;
+  const filterKind = filters.kind;
+  const filterStartDate = filters.startDate;
+  const filterEndDate = filters.endDate;
+  const setFilterInvestment = setFilter("investmentId");
+  const setFilterKind = setFilter("kind");
   const [notice, setNotice] = useState("");
   const portfolios = visible(db?.portfolios || []);
   const portfolioIds = new Set(portfolios.map((p) => p.id));
@@ -6112,18 +6137,7 @@ function TradesPanel({ onEditTrade }) {
   const kindLabel = (kind) => ({ buy: t.buy, sell: t.sell, deposit: t.deposit, withdraw: t.withdraw }[kind] || kind);
   const kindColor = (kind) => (kind === "buy" || kind === "deposit" ? T.info : T.warning);
 
-  const rows = (db?.trades || [])
-    .filter((x) => portfolioIds.has(x.portfolioId))
-    .filter((x) => !filterPortfolio || x.portfolioId === filterPortfolio)
-    .filter((x) => !filterInvestment || x.investmentId === filterInvestment)
-    .filter((x) => !filterKind || x.kind === filterKind)
-    .filter((x) => {
-      const date = toDateOnly(x.date);
-      const from = toDateOnly(filterStartDate);
-      const to = toDateOnly(filterEndDate);
-      return (!from || (date && date >= from)) && (!to || (date && date <= to));
-    })
-    .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")) || String(b.created_at || "").localeCompare(String(a.created_at || "")));
+  const rows = filterTradesForPanel(db, portfolios, filters);
 
   const toHeader = (x, value) => toBaseAmount(db, num(value), portfolioCurrency(db, x.portfolioId), headerCurrency);
   const totalBuys = rows.filter((x) => x.kind === "buy").reduce((sum, x) => sum + toHeader(x, x.amount), 0);
@@ -6162,7 +6176,7 @@ function TradesPanel({ onEditTrade }) {
       </div>
       <div style={{ ...filterBarCss, marginBottom:"20px" }}>
         <SearchableSingleSelect options={portfolios.map((p) => ({ value:p.id, label:p.name }))} value={filterPortfolio}
-          onChange={(value) => { setFilterPortfolio(value); setFilterInvestment(""); }} placeholder={t.allPortfolios} searchPlaceholder={t.allPortfolios}
+          onChange={(value) => onFiltersChange?.({ ...filters, portfolioId: value, investmentId: "" })} placeholder={t.allPortfolios} searchPlaceholder={t.allPortfolios}
           font={font} minWidth="220px" variant="lightFilter" isRTL={isRTL}/>
         <SearchableSingleSelect options={investmentFilterOptions.map((inv) => ({ value:inv.id, label:inv.name }))} value={filterInvestment}
           onChange={setFilterInvestment} placeholder={t.filterByInvestment} searchPlaceholder={t.filterByInvestment}
@@ -6171,8 +6185,8 @@ function TradesPanel({ onEditTrade }) {
           options={[{ value:"", label:t.tradeKind }, ...["buy", "sell", "deposit", "withdraw"].map((k) => ({ value:k, label:kindLabel(k) }))]}
           isRTL={isRTL} style={{ ...filterInputCss(isRTL), flex:"0 0 auto", width:"fit-content", minWidth:"120px" }}/>
         <DateRangeFilter startDate={filterStartDate} endDate={filterEndDate}
-          onChange={(start, end) => { setFilterStartDate(start); setFilterEndDate(end); }}
-          onClear={() => { setFilterStartDate(""); setFilterEndDate(""); }}
+          onChange={(start, end) => onFiltersChange?.({ ...filters, startDate: start, endDate: end })}
+          onClear={() => onFiltersChange?.({ ...filters, startDate: "", endDate: "" })}
           isRTL={isRTL} label={t.transactionDateRange} clearLabel={t.clearDateRange}/>
       </div>
       {notice && <div style={{ color:T.negative, fontSize:"0.8rem", marginBottom:"10px" }}>{notice}</div>}
@@ -6423,10 +6437,8 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
   // the content, a totals block follows the CR-06 rule, and Arabic sheets run right-to-left.
   const SMART_STATUS_EXPORT = { early:"Early", onTime:"On Time", late:"Late", upcoming:"Upcoming", overdue:"Overdue", defaulted:"Defaulted" };
   const handleExportToExcel = () => {
-    const portfolioIds = new Set(portfolios.map((p) => p.id));
-    const trades = (db?.trades || [])
-      .filter((x) => portfolioIds.has(x.portfolioId))
-      .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")) || String(b.created_at || "").localeCompare(String(a.created_at || "")));
+    // BA: sheet 2 follows the Buy & Sell tab's filters, like sheet 1 follows its tab.
+    const trades = filterTradesForPanel(db, portfolios, tradeFilters);
     if (!sorted.length && !trades.length) return;
     const nameOfPortfolio = (id) => portfolios.find((p) => p.id === id)?.name || "";
     const nameOfInvestment = (id) => allInvestments.find((inv) => inv.id === id)?.name || "";
@@ -6768,6 +6780,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
 
   // ─── CR-21: tabs, the "new transaction" type menu and the buy / sell form ───
   const [activeTxTab, setActiveTxTab] = useState("income");
+  const [tradeFilters, setTradeFilters] = useState(EMPTY_TRADE_FILTERS);
   const [newTypeMenuOpen, setNewTypeMenuOpen] = useState(false);
   const [tradeModal, setTradeModal] = useState(null);
   const newTypeMenuRef = useRef(null);
@@ -6843,7 +6856,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
         <TradeModal key={tradeModal.trade?.id || tradeModal.kind} kind={tradeModal.kind} trade={tradeModal.trade}
           presetPortfolioId={tradeModal.portfolioId} presetInvestmentId={tradeModal.investmentId} onClose={() => setTradeModal(null)}/>
       )}
-      {activeTxTab === "trades" ? <TradesPanel onEditTrade={(trade) => setTradeModal({ kind:trade.kind, trade })}/> : (<>
+      {activeTxTab === "trades" ? <TradesPanel filters={tradeFilters} onFiltersChange={setTradeFilters} onEditTrade={(trade) => setTradeModal({ kind:trade.kind, trade })}/> : (<>
 
       {/* Summary + filter */}
       <div style={{ display:"flex",gap:"12px",alignItems:"center",marginBottom:"12px",flexWrap:"wrap" }}>

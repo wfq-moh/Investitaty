@@ -270,6 +270,8 @@ const TRANSLATIONS = {
     markDeposited: "Mark as Deposited",
     markCollected: "Mark as Collected",
     markScheduled: "Mark as Scheduled",
+    markScheduledConfirm: "Put this transaction back to Scheduled? Its deposit date will be cleared and it will no longer count as realized income.",
+    dueDateRequiredForScheduled: "A scheduled transaction needs a due date. Enter it, then save.",
     cancelItem: "Cancel",
     portfolio: "Portfolio",
     investment: "Investment",
@@ -565,6 +567,8 @@ const TRANSLATIONS = {
     done: "منتهي",
     hideLate: "إخفاء المتأخر",
     markScheduled: "تحديد كمجدول",
+    markScheduledConfirm: "هل تريد إرجاع هذه المعاملة إلى مجدولة؟ سيتم مسح تاريخ الإيداع ولن تُحسب ضمن الأرباح المحققة.",
+    dueDateRequiredForScheduled: "المعاملة المجدولة تحتاج إلى تاريخ استحقاق. أدخله ثم احفظ.",
     cancelItem: "إلغاء",
     portfolio: "المحفظة",
     investment: "الاستثمار",
@@ -2817,6 +2821,14 @@ const getTransactionActionAvailability = (tx) => {
     canMarkCollected: !hasCollectedDate,
     actionsComplete: hasCollectedDate,
   };
+};
+// CR-04: "Mark as Scheduled" is only for a deposited transaction that isn't collected yet.
+const canMarkTransactionScheduled = (tx) => {
+  const { hasDepositedDate, hasCollectedDate } = getTransactionActionAvailability(tx);
+  const status = String(tx?.status || "").trim().toLowerCase();
+  const collected = hasCollectedDate || status.includes("collect");
+  const deposited = hasDepositedDate || status.includes("deposit");
+  return deposited && !collected;
 };
 const buildCollectedTransactionPatch = (tx, date) => {
   const patch = { status:"Collected", collected_at:date, collectedAt:date };
@@ -5515,6 +5527,8 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
       // CR-03: the date of the chosen status is required.
       depositedAt: savingStatus.includes("deposit") && !form.depositedAt,
       collectedAt: savingStatus.includes("collect") && !form.collectedAt,
+      // CR-04: putting a transaction back to Scheduled needs a due date.
+      dueDate: requireDueDate && savingStatus.includes("schedule") && !form.dueDate,
     };
     setInvalidFields(nextInvalid);
     if (Object.values(nextInvalid).some(Boolean)) {
@@ -5560,6 +5574,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
       patchItem("transactions",editItem.id,payload);
       setEditItem(updatedTransaction);
       setInvalidFields({});
+      setRequireDueDate(false);
       setModalMode("view");
       return;
     }
@@ -5576,6 +5591,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
     setEditItem(tx); setModalMode("view"); setFormError(""); setInvalidFields({}); setShowModal(true);
   };
   const closeTransactionModal = () => {
+    setRequireDueDate(false);
     setShowModal(false);
     setEditItem(null);
     setModalMode("create");
@@ -5724,6 +5740,32 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
     patchItem("transactions", txId, patch);
     setEditItem((prev) => prev?.id === txId ? { ...prev, ...patch } : prev);
     setForm((prev) => ({ ...prev, status:"Collected", depositedAt:patch.depositedAt ?? prev.depositedAt, collectedAt:todayDate }));
+    setModalActionsOpen(false);
+  };
+
+  // ─── CR-04: Mark as Scheduled really puts the transaction back to Scheduled ───
+  // Only for a deposited transaction that isn't collected yet. After a confirmation the
+  // status becomes Scheduled and the deposit date is cleared; the due date stays. With no
+  // due date, the form opens so the user enters one before saving.
+  const [requireDueDate, setRequireDueDate] = useState(false);
+  const markTransactionScheduled = (tx) => {
+    const txId = tx?.id;
+    if (!txId || !canMarkTransactionScheduled(tx)) return;
+    if (!window.confirm(t.markScheduledConfirm)) return;
+    const scheduledLabel = statusValueFor(db?.settings?.transactionStatuses, "Scheduled");
+    if (!hasTransactionDateValue(tx.dueDate || tx.due_date)) {
+      openView(tx);
+      setForm((prev) => ({ ...prev, status:scheduledLabel, depositedAt:"", collectedAt:"" }));
+      setModalMode("edit");
+      setRequireDueDate(true);
+      setInvalidFields({ dueDate:true });
+      setFormError(t.dueDateRequiredForScheduled);
+      return;
+    }
+    const patch = { status:scheduledLabel, depositedAt:"", deposited_at:"" };
+    patchItem("transactions", txId, patch);
+    setEditItem((prev) => prev?.id === txId ? { ...prev, ...patch } : prev);
+    setForm((prev) => editItem?.id === txId ? { ...prev, status:scheduledLabel, depositedAt:"" } : prev);
     setModalActionsOpen(false);
   };
 
@@ -5917,7 +5959,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
                             onMouseEnter={e=>{e.currentTarget.style.background=T.bgApp; e.currentTarget.style.color=T.warning;}} onMouseLeave={e=>{e.currentTarget.style.background="none"; e.currentTarget.style.color=T.textMuted;}}>
                             <MoreVertical size={13}/>
                           </button>
-                          {openMenu?.id===txRowId && <TxActionMenu tx={tx} anchorEl={openMenu?.anchorEl} onClose={()=>setOpenMenu(null)}/>}
+                          {openMenu?.id===txRowId && <TxActionMenu tx={tx} anchorEl={openMenu?.anchorEl} onClose={()=>setOpenMenu(null)} onMarkScheduled={markTransactionScheduled}/>}
                         </div>
                       </td>
                     </tr>
@@ -6057,7 +6099,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
             <FormField label={t.status}><Select value={form.status} onChange={e=>handleStatusChange(e.target.value)} options={statusOpts} isRTL={isRTL}/></FormField>
           </div>
           <div style={{ display:"grid",gridTemplateColumns:"1fr",gap:"12px" }}>
-            {showDueDate && <FormField label={t.dueDate}><Input type="date" value={form.dueDate} onChange={e=>f("dueDate")(e.target.value)} isRTL={isRTL}/></FormField>}
+            {showDueDate && <FormField label={t.dueDate} required={requireDueDate}><Input type="date" value={form.dueDate} onChange={e=>{f("dueDate")(e.target.value);setInvalidFields(prev=>({...prev,dueDate:false}));}} invalid={invalidFields.dueDate} isRTL={isRTL}/></FormField>}
             {showDepositedAt && <FormField label="Deposited At" required><Input type="date" value={form.depositedAt} onChange={e=>{f("depositedAt")(e.target.value);setInvalidFields(prev=>({...prev,depositedAt:false}));}} invalid={invalidFields.depositedAt} isRTL={isRTL}/></FormField>}
             {showCollectedAt && <FormField label="Collected At" required><Input type="date" value={form.collectedAt} onChange={e=>{f("collectedAt")(e.target.value);setInvalidFields(prev=>({...prev,collectedAt:false}));}} invalid={invalidFields.collectedAt} isRTL={isRTL}/></FormField>}
           </div>
@@ -6101,7 +6143,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
   );
 }
 
-function TxActionMenu({ tx, onClose, anchorEl }) {
+function TxActionMenu({ tx, onClose, anchorEl, onMarkScheduled }) {
   const { patchItem, archiveItem, unarchiveItem, hardDeleteItem, t, db, isRTL } = useApp();
   const ref = useRef(null);
   const [position, setPosition] = useState({ top:0, left:0, openUp:false });
@@ -6138,7 +6180,6 @@ function TxActionMenu({ tx, onClose, anchorEl }) {
     document.addEventListener("mousedown",h); return ()=>document.removeEventListener("mousedown",h);
   }, [onClose]);
   const statuses = db?.settings?.transactionStatuses || CORE_TX_STATUSES;
-  const queuedStatus = statuses.find(s=>String(s).toLowerCase().includes("schedule")) || statuses[1] || statuses[0];
   const normalizedStatus = String(tx?.status || "").trim().toLowerCase();
   const transactionActions = getTransactionActionAvailability(tx);
   const todayDate = new Date().toISOString().slice(0, 10);
@@ -6165,7 +6206,9 @@ function TxActionMenu({ tx, onClose, anchorEl }) {
         onClose();
       },
     },
-    { label:t.markScheduled, icon:<RefreshCw size={13}/>, color:T.warning, show:!transactionActions.actionsComplete && (normalizedStatus === "collected" || normalizedStatus === "deposited"), action:()=>{ if (!txId) return onClose(); patchItem("transactions",txId,{status:queuedStatus}); onClose(); } },
+    // CR-04: deposited-but-not-collected only; the confirm, the date clearing and the
+    // missing-due-date form live in TransactionsTab (markTransactionScheduled).
+    { label:t.markScheduled, icon:<RefreshCw size={13}/>, color:T.warning, show:Boolean(onMarkScheduled) && canMarkTransactionScheduled(tx), action:()=>{ onClose(); if (txId) onMarkScheduled(tx); } },
     { label:tx.is_hidden ? t.unarchive : t.archive, icon:tx.is_hidden ? <Eye size={13}/> : <EyeOff size={13}/>, color:T.warning, show:true, action:()=>{ if (!txId) return onClose(); tx.is_hidden ? unarchiveItem("transactions",txId) : archiveItem("transactions",txId); onClose(); } },
     { label:t.deleteItem, icon:<Trash2 size={13}/>, color:T.negative, show:true, action:()=>{ if (!txId) return onClose(); if(window.confirm(t.deleteCascadeWarning)) hardDeleteItem("transactions",txId); onClose(); } },
   ].filter(a=>a.show);

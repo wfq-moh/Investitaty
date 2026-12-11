@@ -282,6 +282,10 @@ const TRANSLATIONS = {
     portfolio: "Portfolio",
     investment: "Investment",
     roi: "ROI %",
+    priceRoi: "Price ROI %", // CR-08
+    totalReturn: "Total Return",
+    priceReturn: "Price Return",
+    incomeReturn: "Income Return",
     principal: "Principal",
     unitPurchasePrice: "Unit Purchase Price",
     currentValue: "Current Value",
@@ -633,6 +637,10 @@ const TRANSLATIONS = {
     portfolio: "المحفظة",
     investment: "الاستثمار",
     roi: "نسبة العائد %",
+    priceRoi: "عائد السعر %", // CR-08
+    totalReturn: "العائد الكلي",
+    priceReturn: "عائد السعر",
+    incomeReturn: "عائد الأرباح",
     principal: "رأس المال",
     unitPurchasePrice: "سعر شراء الوحدة",
     currentValue: "القيمة الحالية",
@@ -3229,6 +3237,67 @@ const effectiveCurrentPrice = (db, inv) => {
   return parseFloat(inv?.currentPrice) || 0;
 };
 const isActiveInvestment = (inv) => String(inv?.status || "Active").toLowerCase() === "active";
+
+// CR-05: income on the portfolio card leaves out cancelled transactions; the year of a
+// transaction is the date of its status (same rule as the Dashboard expected-income card).
+const isCancelledTransaction = (tx) => {
+  const status = String(tx?.status || "").toLowerCase();
+  return status.includes("cancel") || status.includes("ملغ");
+};
+const portfolioIncomeTransactions = (txs) => (txs || []).filter((tx) => tx.type === "income" && !isCancelledTransaction(tx));
+const isTransactionInYear = (tx, year) => {
+  const dt = txStatusDate(tx);
+  if (!dt) return false;
+  const parsed = new Date(dt);
+  return !Number.isNaN(parsed.getTime()) && parsed.getFullYear() === year;
+};
+
+// CR-08 (with CR-21): the three returns of a portfolio. All amounts in the portfolio currency.
+//   external capital = what came in from outside: the cost of the active (non-cash)
+//                      holdings + the cost of everything sold − the part of active buys
+//                      funded by "Investment Return" + cash deposited − cash withdrawn
+//                      (the last two from non-"Investment Return" sources only).
+//                      With only opening buys and no cash this is the active principal,
+//                      so the numbers are the same as before CR-21.
+//   price return     = (value − cost of the active non-cash holdings) ÷ external capital
+//   income return    = (realized income [Deposited + Collected, sale gains included]
+//                       − sale losses) ÷ external capital
+//   total return     = price return + income return
+// The cash balance is not part of any return: it is capital not spent yet or a gain
+// already counted.
+function portfolioReturns(db, portfolioId) {
+  const invs = inv_of_portfolio(db, portfolioId);
+  const holdings = invs.filter((inv) => isActiveInvestment(inv) && !isCashInvestment(inv));
+  const activeIds = new Set(holdings.map((inv) => inv.id));
+  const visibleIds = new Set(invs.map((inv) => inv.id));
+  const cost = holdings.reduce((sum, inv) => sum + costBasis(inv), 0);
+  const value = holdings.reduce((sum, inv) => sum + curVal(inv, db), 0);
+  const fundingFrom = (rows, wantInvestmentReturn) => parseFundingRows(rows)
+    .filter((row) => isInvestmentReturnSource(row.source) === wantInvestmentReturn)
+    .reduce((sum, row) => sum + num(row.amount), 0);
+  let external = cost;
+  let saleLosses = 0;
+  (db?.trades || []).forEach((trade) => {
+    if (trade.portfolioId !== portfolioId || !visibleIds.has(trade.investmentId)) return;
+    if (trade.kind === TRADE_KINDS.SELL) {
+      external += num(trade.costOfSold);
+      saleLosses += Math.min(0, num(trade.realized));
+    } else if (trade.kind === TRADE_KINDS.BUY && activeIds.has(trade.investmentId)) {
+      external -= fundingFrom(trade.funding, true);
+    } else if (trade.kind === TRADE_KINDS.DEPOSIT) {
+      external += fundingFrom(trade.funding, false);
+    } else if (trade.kind === TRADE_KINDS.WITHDRAW) {
+      external -= fundingFrom(trade.funding, false);
+    }
+  });
+  const realizedIncome = tx_of_portfolio(db, portfolioId)
+    .filter(isRealizedIncomeTransaction)
+    .reduce((sum, tx) => sum + num(tx.amount), 0);
+  const realized = realizedIncome + saleLosses;
+  const priceReturn = external > 0 ? ((value - cost) / external) * 100 : 0;
+  const incomeReturn = external > 0 ? (realized / external) * 100 : 0;
+  return { external, cost, value, realized, priceReturn, incomeReturn, totalReturn: priceReturn + incomeReturn };
+}
 const investmentValue = (inv, db) => (parseFloat(inv?.quantity) || 0) * effectiveCurrentPrice(db, inv);
 const riskColor = (risk) => {
   const r = String(risk||"").toLowerCase();
@@ -3661,9 +3730,10 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
               const pvInvs = inv_of_portfolio(db,p.id);
               const pActiveInvs = pvInvs.filter(isActiveInvestment);
               const pValue = pActiveInvs.reduce((s,inv)=>s+investmentValue(inv, db),0);
-              const pActivePrincipal = pActiveInvs.reduce((s,inv)=>s+costBasis(inv),0);
-              const pRealizedIncome = tx_of_portfolio(db,p.id).filter((tx)=>tx.type==="income" && isCollectedTransaction(tx)).reduce((s,tx)=>s+(parseFloat(tx.amount)||0),0);
-              const pRoi   = pActivePrincipal>0?(((pValue + pRealizedIncome)-pActivePrincipal)/pActivePrincipal)*100:0;
+              // CR-08: the Dashboard card keeps one indicator, the total return.
+              const pRoi   = portfolioReturns(db, p.id).totalReturn;
+              // CR-14: the share bar compares amounts in the same (country) currency.
+              const pValueInBase = pActiveInvs.reduce((s,inv)=>s+toBaseAmount(safeDb, curVal(inv, db), p.currency || "USD", baseCurrency),0);
               const color  = p.color || T.chart[i%T.chart.length];
               return (
                 <Card key={p.id} hover style={{ minWidth:"195px",maxWidth:"220px",flexShrink:0,padding:"18px",borderTop:`3px solid ${color}` }}>
@@ -3674,7 +3744,7 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
                   <div style={{ fontSize:"1.3rem",fontWeight:700,color:T.textPrimary,marginBottom:"2px" }}>{fmtMoney(pValue,{compact:true,currency:p.currency||"USD"})}</div>
                   <div style={{ fontSize:"0.75rem",color:T.textMuted,marginBottom:"12px" }}>{p.name}</div>
                   <div style={{ height:"4px",background:T.bgApp,borderRadius:"100px",overflow:"hidden",marginBottom:"10px" }}>
-                    <div style={{ height:"100%",width:`${totalAlloc>0?(pValue/totalAlloc)*100:0}%`,background:color,borderRadius:"100px",transition:"width 0.8s ease" }}/>
+                    <div style={{ height:"100%",width:`${totalAlloc>0?Math.min(100,(pValueInBase/totalAlloc)*100):0}%`,background:color,borderRadius:"100px",transition:"width 0.8s ease" }}/>
                   </div>
                   <div style={{ display:"flex",justifyContent:"space-between",alignItems:"center" }}>
                     <span style={{ fontSize:"0.72rem",color:T.textMuted }}>{t.dominantRisk}: {p.risk}</span>
@@ -3843,19 +3913,16 @@ function PortfoliosTab({ onQuickAddInvestment, onViewInvestments }) {
           const activePrincipal = invs.filter(isActiveInvestment).reduce((sum, inv) => sum + costBasis(inv), 0);
           const totalValue = invs.filter(isActiveInvestment).reduce((sum, inv)=>sum+curVal(inv, db),0);
           const pTx    = tx_of_portfolio(db,p.id);
-          const pIncome = txIncome(pTx);
-          const pRealizedIncome = txIncome(pTx.filter((tx)=>isCollectedTransaction(tx)));
+          // CR-05: no cancelled income; the year follows the status date.
+          const pIncomeTx = portfolioIncomeTransactions(pTx);
+          const pIncome = txIncome(pIncomeTx);
           const currentYear = new Date().getFullYear();
-          const pIncomeCurrentYear = txIncome(
-            pTx.filter((tx) => {
-              const dt = tx.date || tx.created_at;
-              if (!dt) return false;
-              const year = new Date(dt).getFullYear();
-              return year === currentYear;
-            })
-          );
+          const pIncomeCurrentYear = txIncome(pIncomeTx.filter((tx) => isTransactionInYear(tx, currentYear)));
           const yearLabel = t.incomeYearLabel.replace("{year}", isRTL ? currentYear.toLocaleString("ar-EG") : String(currentYear));
-          const pRoi   = activePrincipal>0?(((totalValue + pRealizedIncome)-activePrincipal)/activePrincipal)*100:0;
+          // CR-08: three returns; the total is the main one.
+          const returns = portfolioReturns(db, p.id);
+          const pRoi   = returns.totalReturn;
+          const pctText = (v) => `${v>=0?"+":""}${v.toFixed(3)}%`;
           const color  = p.color || T.chart[i%T.chart.length];
           const isCollapsed = Boolean(collapsedPortfolios[p.id]);
           return (
@@ -3904,9 +3971,9 @@ function PortfoliosTab({ onQuickAddInvestment, onViewInvestments }) {
                     { label:t.totalValue,  val:fmtMoney(totalValue,{compact:true,currency:p.currency||"USD"}) },
                     {
                       label:t.roi,
-                      val:`${pRoi>=0?"+":""}${pRoi.toFixed(3)}%`,
+                      val:pctText(pRoi),
                       color:pRoi>=0?T.positive:T.negative,
-                      roiValue: fmtMoney(Number.isFinite(totalValue + pRealizedIncome) ? (totalValue + pRealizedIncome) : 0,{compact:true,currency:p.currency||"USD"}),
+                      roiValue: fmtMoney(Number.isFinite(returns.value + returns.realized) ? (returns.value + returns.realized) : 0,{compact:true,currency:p.currency||"USD"}),
                     },
                     { label:t.positions,   val:invs.length },
                     { label:yearLabel, val:fmtMoney(pIncomeCurrentYear,{compact:true,currency:p.currency||"USD"}) },
@@ -3916,9 +3983,18 @@ function PortfoliosTab({ onQuickAddInvestment, onViewInvestments }) {
                       {m.label === t.roi ? (
                         <div style={{ display:"flex",flexDirection:"column",gap:"4px" }}>
                           <div style={{ display:"flex",justifyContent:"space-between",alignItems:"center",gap:"8px" }}>
-                            <span style={{ fontSize:"0.68rem",color:T.textMuted }}>{t.roi}:</span>
-                            <span style={{ fontSize:"0.95rem",fontWeight:600,color:m.color||T.textPrimary,whiteSpace:"nowrap" }}>{m.val}</span>
+                            <span style={{ fontSize:"0.68rem",color:T.textMuted }}>{t.totalReturn}:</span>
+                            <span style={{ fontSize:"1.05rem",fontWeight:700,color:m.color||T.textPrimary,whiteSpace:"nowrap" }}>{m.val}</span>
                           </div>
+                          {[
+                            { label:t.priceReturn, value:returns.priceReturn },
+                            { label:t.incomeReturn, value:returns.incomeReturn },
+                          ].map((r) => (
+                            <div key={r.label} style={{ display:"flex",justifyContent:"space-between",alignItems:"center",gap:"8px" }}>
+                              <span style={{ fontSize:"0.64rem",color:T.textMuted }}>{r.label}:</span>
+                              <span style={{ fontSize:"0.72rem",fontWeight:600,color:r.value>=0?T.positive:T.negative,whiteSpace:"nowrap" }}>{pctText(r.value)}</span>
+                            </div>
+                          ))}
                           <div style={{ fontSize:"0.72rem",fontWeight:500,color:T.textMuted,whiteSpace:"nowrap",textAlign:isRTL?"right":"left" }}>{m.roiValue || fmtMoney(0,{compact:true,currency:p.currency||"USD"})}</div>
                         </div>
                       ) : (
@@ -4456,7 +4532,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
                 <table style={{ width:"100%",minWidth:"980px",borderCollapse:"collapse",fontSize:"0.85rem" }}>
                   <thead>
                     <tr style={{ background:T.bgApp }}>
-                      {[t.name,t.startDate,t.endDate,t.investmentMethod,t.unitPurchasePrice,t.currentUnitPrice,t.principal,t.currentValue,t.roi,t.risk,t.status,""].map((h,i)=>(
+                      {[t.name,t.startDate,t.endDate,t.investmentMethod,t.unitPurchasePrice,t.currentUnitPrice,t.principal,t.currentValue,t.priceRoi,t.risk,t.status,""].map((h,i)=>(
                         <th key={i} style={{ padding:"10px 14px",textAlign:isRTL?"right":"left",fontSize:"0.7rem",fontWeight:600,color:T.textMuted,whiteSpace:"nowrap",borderBottom:`1px solid ${T.border}` }}>{h}</th>
                       ))}
                     </tr>
@@ -5022,7 +5098,7 @@ function StockAnalysisTab() {
                   { key:t.investmentMethod, tip:t.investmentMethod },
                   { key:t.principal, tip:t.principal },
                   { key:t.currentValue, tip:t.currentValue },
-                  { key:t.roi, tip:t.roi },
+                  { key:t.priceRoi, tip:t.priceRoi },
                   { key:t.currentPrice, tip:t.currentPrice },
                   { key:t.status, tip:t.status },
                   { key:t.settings, tip:t.settings },
@@ -6302,9 +6378,13 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
     setModalActionsOpen(false);
   };
 
-  const totalInc = txIncome(filtered);
-  const totalExp = txExpense(filtered);
   const headerCurrency = selectedCountry?.baseCurrency || baseCurrencyCode(db);
+  // CR-06: totals follow the filters, leave out cancelled transactions and convert each
+  // amount from its portfolio currency to the selected country's currency first.
+  const totalsBase = filtered.filter((tx) => !isCancelledTransaction(tx));
+  const sumInHeaderCurrency = (txs) => txs.reduce((sum, tx) => sum + toBaseAmount(db, parseFloat(tx.amount) || 0, portfolioCurrency(db, tx.portfolioId), headerCurrency), 0);
+  const totalInc = sumInHeaderCurrency(totalsBase.filter((tx) => tx.type === "income"));
+  const totalExp = sumInHeaderCurrency(totalsBase.filter((tx) => tx.type === "expense"));
   const formatHeaderAmount = useCallback((value) => {
     const absValue = Math.abs(Number(value) || 0);
     const locale = isRTL ? "ar-SA" : "en-US";

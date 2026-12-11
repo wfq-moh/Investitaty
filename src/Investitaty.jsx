@@ -254,7 +254,7 @@ const TRANSLATIONS = {
     currencyColumn: "Currency", // CR-13
     sellNeedsQuantity: "Nothing to sell: the quantity is zero.",
     totalExpenses: "Total Expenses",
-    recordsCount: "{count} records",
+    recordsCount: "{n} record|{n} records",
     // CR-12
     endDateBeforeStart: "The end date can't be before the start date.",
     quantityMustBePositive: "The quantity must be greater than zero.",
@@ -267,6 +267,7 @@ const TRANSLATIONS = {
     deleteInvestmentConfirm: "Delete the investment \"{name}\" with its {transactions} and {trades}? This can't be undone.",
     // Count wording: "one|other" ({n} is the number).
     countInvestments: "{n} investment|{n} investments",
+    countPortfolios: "{n} portfolio|{n} portfolios",
     countTransactions: "{n} transaction|{n} transactions",
     countTrades: "{n} buy / sell record|{n} buy / sell records",
     quantity: "Quantity",
@@ -637,7 +638,7 @@ const TRANSLATIONS = {
     currencyColumn: "العملة",
     sellNeedsQuantity: "لا يوجد ما يُباع: الكمية صفر.",
     totalExpenses: "إجمالي المصروفات",
-    recordsCount: "عدد السجلات: {count}",
+    recordsCount: "عدد السجلات: {n}",
     endDateBeforeStart: "تاريخ النهاية لا يمكن أن يكون قبل تاريخ البداية.",
     quantityMustBePositive: "الكمية لازم تكون أكبر من صفر.",
     purchasePriceMustBePositive: "سعر الشراء لازم يكون أكبر من صفر.",
@@ -648,6 +649,7 @@ const TRANSLATIONS = {
     deleteInvestmentConfirm: "حذف الاستثمار «{name}» ومعه {transactions} و{trades}؟ لا يمكن التراجع عن هذا.",
     // صيغ العدد: واحد|اتنين|من 3 لـ 10|غير كده ({n} هو الرقم).
     countInvestments: "استثمار واحد|استثماران|{n} استثمارات|{n} استثمار",
+    countPortfolios: "محفظة واحدة|محفظتان|{n} محافظ|{n} محفظة",
     countTransactions: "معاملة واحدة|معاملتان|{n} معاملات|{n} معاملة",
     countTrades: "عملية شراء وبيع واحدة|عمليتا شراء وبيع|{n} عمليات شراء وبيع|{n} عملية شراء وبيع",
     quantity: "الكمية",
@@ -4231,7 +4233,7 @@ function PortfoliosTab({ onQuickAddInvestment, onViewInvestments }) {
       <div style={{ display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:"24px",gap:"10px",flexWrap:"wrap" }}>
         <div>
           <h2 style={{ margin:0,fontSize:"1.4rem",fontWeight:700,color:T.textPrimary }}>{t.portfolios}</h2>
-          <div style={{ fontSize:"0.8rem",color:T.textMuted,marginTop:"2px" }}>{allPortfolios.length} {t.portfolios.toLowerCase()}</div>
+          <div style={{ fontSize:"0.8rem",color:T.textMuted,marginTop:"2px" }}>{countPhrase(t.countPortfolios, allPortfolios.length)}</div>
         </div>
         <div style={{ display:"flex",alignItems:"center",gap:"8px",flexWrap:"wrap" }}>
           <Btn size="sm" variant="secondary" onClick={()=>setCollapsedPortfolios(Object.fromEntries(portfolios.map((p)=>[p.id,false])))}>{t.expandAll}</Btn>
@@ -4831,7 +4833,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
       <div style={{ display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:"24px",gap:"12px",flexWrap:"wrap" }}>
         <div>
           <h2 style={{ margin:0,fontSize:"1.4rem",fontWeight:700,color:T.textPrimary }}>{t.investments}</h2>
-          <div style={{ fontSize:"0.8rem",color:T.textMuted,marginTop:"2px" }}>{filteredInvestments.filter((inv)=>!isCashInvestment(inv)).length} {t.investments.toLowerCase()}</div>
+          <div style={{ fontSize:"0.8rem",color:T.textMuted,marginTop:"2px" }}>{countPhrase(t.countInvestments, filteredInvestments.filter((inv)=>!isCashInvestment(inv)).length)}</div>
           {showPortfolioBack && (
             <button
               type="button"
@@ -4947,7 +4949,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
                 <ChevronRight size={14} color={T.textMuted} style={{ transform:collapsedPortfolios[p.id]?"none":"rotate(90deg)",transition:"transform 0.2s" }} />
                 <FolderOpen size={14} color={T.textMuted}/>
                 <span style={{ fontSize:"0.75rem",fontWeight:600,color:T.textSecondary,textTransform:"uppercase",letterSpacing:"0.08em" }}>{p.name}</span>
-                <span style={{ fontSize:"0.7rem",color:T.textMuted }}>· {invs.filter((inv)=>!isCashInvestment(inv)).length} {t.investments.toLowerCase()}</span>
+                <span style={{ fontSize:"0.7rem",color:T.textMuted }}>· {countPhrase(t.countInvestments, invs.filter((inv)=>!isCashInvestment(inv)).length)}</span>
               </button>
               {!collapsedPortfolios[p.id] && (
               <div style={{ overflow:"hidden" }}>
@@ -5504,7 +5506,7 @@ function StockAnalysisTab() {
       <div style={{ display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:"24px",gap:"12px",flexWrap:"wrap" }}>
         <div>
           <h2 style={{ margin:0,fontSize:"1.4rem",fontWeight:700,color:T.textPrimary }}>{t.stockAnalysis}</h2>
-          <div style={{ fontSize:"0.8rem",color:T.textMuted,marginTop:"2px" }}>{filteredInvestments.length} {t.investments.toLowerCase()}</div>
+          <div style={{ fontSize:"0.8rem",color:T.textMuted,marginTop:"2px" }}>{countPhrase(t.countInvestments, filteredInvestments.length)}</div>
         </div>
         <Btn icon={<Plus size={15}/>} onClick={() => setCreationStep(1)}>{t.addPlan}</Btn>
       </div>
@@ -7251,7 +7253,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
         <div style={{ display:"flex",alignItems:"center",gap:"8px" }}>
           <div>
           <h2 style={{ margin:0,fontSize:"1.4rem",fontWeight:700,color:T.textPrimary }}>{t.transactions}</h2>
-          <div style={{ fontSize:"0.8rem",color:T.textMuted,marginTop:"2px" }}>{fillTemplate(t.recordsCount, { count: totalRecords })}</div>
+          <div style={{ fontSize:"0.8rem",color:T.textMuted,marginTop:"2px" }}>{countPhrase(t.recordsCount, totalRecords)}</div>
           </div>
         </div>
         <div style={{ display:"flex", gap:"8px", flexWrap:"wrap" }}>

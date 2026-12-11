@@ -7519,10 +7519,11 @@ function StatisticsTab() {
 }
 
 function UserManagementTab() {
-  const { usersConfig, updateUserEntry, deleteUserEntry, restoreUserEntry, rolePermissions, currentRole, auth, isRTL, font, t } = useApp();
+  const { usersConfig, updateUserEntry, deleteUserEntry, restoreUserEntry, rolePermissions, currentRole, user, isRTL, font, t } = useApp();
   const users = usersConfig?.users || [];
   // CR-16 part 2: the signed-in user acts only on users with a lower role, never on their own row.
-  const actor = { email: String(auth?.user?.email || "").toLowerCase(), role: currentRole };
+  // The context spreads the auth state, so the signed-in user is `user` (there is no `auth` key).
+  const actor = { email: String(user?.email || "").toLowerCase(), role: currentRole };
   const canActOn = (entry) => !isOwnerEntry(entry) && canActOnUser(actor, entry);
   const [updatingEmail, setUpdatingEmail] = useState(null);
   // CR-16 part 4: the role the Owner picked for each deleted user before restoring them.

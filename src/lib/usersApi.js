@@ -105,11 +105,25 @@ export async function updateUser({ googleToken, email, changes, legacyPayload })
   if (error) throw error;
 }
 
+/**
+ * CR-16 part 4: "delete" keeps the row and sets its status to deleted, so the account is
+ * refused at login instead of being signed up again as a new Member.
+ */
 export async function deleteUser({ googleToken, email }) {
   if (USERS_API_MODE === "edge") {
     await callEdge("delete", googleToken, { email });
     return;
   }
-  const { error } = await supabase.from("users").delete().eq("email", email);
+  const { error } = await supabase.from("users").update({ status: "deleted" }).eq("email", email);
+  if (error) throw error;
+}
+
+/** CR-16 part 4: the Owner brings a deleted user back with the role they choose. */
+export async function restoreUser({ googleToken, email, role }) {
+  if (USERS_API_MODE === "edge") {
+    await callEdge("restore", googleToken, { email, role });
+    return;
+  }
+  const { error } = await supabase.from("users").update({ status: "active", role }).eq("email", email);
   if (error) throw error;
 }

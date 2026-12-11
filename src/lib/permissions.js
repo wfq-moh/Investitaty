@@ -6,12 +6,17 @@
 
 export const ROLES = ["Owner", "Supervisor", "Admin", "Member"];
 
+// restoreUser (CR-16 part 4): bring a deleted user back, choosing their role. Owner only.
 export const ROLE_PERMISSIONS = Object.freeze({
-  Owner:      Object.freeze({ block: true,  unblock: true,  assignableRoles: Object.freeze(["Supervisor", "Admin", "Member"]), deleteUser: true }),
-  Supervisor: Object.freeze({ block: true,  unblock: true,  assignableRoles: Object.freeze(["Admin", "Member"]),               deleteUser: false }),
-  Admin:      Object.freeze({ block: true,  unblock: false, assignableRoles: Object.freeze([]),                                deleteUser: false }),
-  Member:     Object.freeze({ block: false, unblock: false, assignableRoles: Object.freeze([]),                                deleteUser: false }),
+  Owner:      Object.freeze({ block: true,  unblock: true,  assignableRoles: Object.freeze(["Supervisor", "Admin", "Member"]), deleteUser: true,  restoreUser: true }),
+  Supervisor: Object.freeze({ block: true,  unblock: true,  assignableRoles: Object.freeze(["Admin", "Member"]),               deleteUser: false, restoreUser: false }),
+  Admin:      Object.freeze({ block: true,  unblock: false, assignableRoles: Object.freeze([]),                                deleteUser: false, restoreUser: false }),
+  Member:     Object.freeze({ block: false, unblock: false, assignableRoles: Object.freeze([]),                                deleteUser: false, restoreUser: false }),
 });
+
+// CR-16 part 4: deleting a user keeps the row with this status, so they can't sign up again.
+export const DELETED_STATUS = "deleted";
+export const isDeletedEntry = (entry) => String(entry?.status || "").trim().toLowerCase() === DELETED_STATUS;
 
 export const normalizeRole = (role) => {
   const value = String(role || "").trim().toLowerCase();

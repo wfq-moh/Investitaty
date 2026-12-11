@@ -7,13 +7,14 @@ export type RolePermissions = {
   unblock: boolean;
   assignableRoles: string[];
   deleteUser: boolean;
+  restoreUser: boolean; // CR-16 part 4: bring a deleted user back (Owner only)
 };
 
 export const ROLE_PERMISSIONS: Record<string, RolePermissions> = {
-  Owner:      { block: true,  unblock: true,  assignableRoles: ["Supervisor", "Admin", "Member"], deleteUser: true },
-  Supervisor: { block: true,  unblock: true,  assignableRoles: ["Admin", "Member"],               deleteUser: false },
-  Admin:      { block: true,  unblock: false, assignableRoles: [],                                deleteUser: false },
-  Member:     { block: false, unblock: false, assignableRoles: [],                                deleteUser: false },
+  Owner:      { block: true,  unblock: true,  assignableRoles: ["Supervisor", "Admin", "Member"], deleteUser: true,  restoreUser: true },
+  Supervisor: { block: true,  unblock: true,  assignableRoles: ["Admin", "Member"],               deleteUser: false, restoreUser: false },
+  Admin:      { block: true,  unblock: false, assignableRoles: [],                                deleteUser: false, restoreUser: false },
+  Member:     { block: false, unblock: false, assignableRoles: [],                                deleteUser: false, restoreUser: false },
 };
 
 export const LOCKED_STATUSES = ["blocked", "paused", "deleted"];

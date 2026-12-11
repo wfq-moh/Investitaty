@@ -155,6 +155,8 @@ async function update(email: string, body: Record<string, unknown>) {
   const target = targetEmail ? await getUserRow(targetEmail) : null;
   if (!target) throw new HttpError(404, "User not found.");
   if (isOwnerRow(target)) throw new HttpError(403, "The owner account is protected.");
+  // CR-16 part 4: a deleted user can only come back through "restore" (Owner only).
+  if (statusOf(target) === "deleted") throw new HttpError(403, "This user is deleted. Only the owner can restore them.");
 
   const patch: Record<string, string> = {};
 
@@ -190,8 +192,31 @@ async function remove(email: string, body: Record<string, unknown>) {
   if (!target) throw new HttpError(404, "User not found.");
   if (isOwnerRow(target)) throw new HttpError(403, "The owner account is protected.");
 
-  const { error } = await admin.from("users").delete().eq("email", targetEmail);
+  // CR-16 part 4: keep the row and mark it deleted, so the gatekeeper refuses this account
+  // instead of signing it up again as a new Member.
+  const { error } = await admin.from("users").update({ status: "deleted" }).eq("email", targetEmail);
   if (error) throw new HttpError(500, "Unable to delete user.");
+  return { ok: true };
+}
+
+// CR-16 part 4: the Owner brings a deleted user back and chooses their role.
+async function restore(email: string, body: Record<string, unknown>) {
+  const me = await getUserRow(email);
+  assertCallerActive(email, me);
+  const perms = getRolePermissions(callerRole(email, me));
+  if (!perms.restoreUser) throw new HttpError(403, "Only the owner can restore a deleted user.");
+
+  const targetEmail = String(body.email ?? "").trim().toLowerCase();
+  const target = targetEmail ? await getUserRow(targetEmail) : null;
+  if (!target) throw new HttpError(404, "User not found.");
+  if (isOwnerRow(target)) throw new HttpError(403, "The owner account is protected.");
+  if (statusOf(target) !== "deleted") throw new HttpError(400, "This user is not deleted.");
+
+  const role = normalizeRole(body.role);
+  if (!body.role || !perms.assignableRoles.includes(role)) throw new HttpError(400, "Choose a valid role for the restored user.");
+
+  const { error } = await admin.from("users").update({ status: "active", role }).eq("email", targetEmail);
+  if (error) throw new HttpError(500, "Unable to restore user.");
   return { ok: true };
 }
 
@@ -212,6 +237,7 @@ Deno.serve(async (req) => {
       case "list":       return json(await list(email), 200, origin);
       case "update":     return json(await update(email, body), 200, origin);
       case "delete":     return json(await remove(email, body), 200, origin);
+      case "restore":    return json(await restore(email, body), 200, origin);
       default:           throw new HttpError(400, "Unknown action.");
     }
   } catch (error) {

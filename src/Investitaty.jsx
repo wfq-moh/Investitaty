@@ -3544,11 +3544,17 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
   const baseCurrency = selectedCountry?.baseCurrency || baseCurrencyCode(safeDb);
 
   const activeInvestments = useMemo(() => investments.filter(isActiveInvestment), [investments]);
-  const activePrincipal = activeInvestments
+  // CR-21 (BA): the principal leaves the cash account out; the portfolio value includes the
+  // cash balance. The gain badge compares holdings only (value without cash − principal):
+  // value-with-cash − principal would count the profit sitting in cash twice.
+  const activeHoldings = activeInvestments.filter((inv) => !isCashInvestment(inv));
+  const activePrincipal = activeHoldings
     .reduce((s,i)=>s+toBaseAmount(safeDb, costBasis(i), portfolioCurrency(safeDb, i.portfolioId), baseCurrency),0);
   const totalPortfolioValue = activeInvestments
     .reduce((s,i)=>s+toBaseAmount(safeDb, investmentValue(i, safeDb), portfolioCurrency(safeDb, i.portfolioId), baseCurrency),0);
-  const portfolioDeltaValue = totalPortfolioValue - activePrincipal;
+  const holdingsValue = activeHoldings
+    .reduce((s,i)=>s+toBaseAmount(safeDb, investmentValue(i, safeDb), portfolioCurrency(safeDb, i.portfolioId), baseCurrency),0);
+  const portfolioDeltaValue = holdingsValue - activePrincipal;
   const portfolioDeltaPct = activePrincipal > 0 ? (portfolioDeltaValue / activePrincipal) * 100 : 0;
 
   const currentYear = new Date().getFullYear();
@@ -4160,7 +4166,8 @@ function PortfoliosTab({ onQuickAddInvestment, onViewInvestments }) {
       <div style={{ display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(280px,1fr))",gap:"16px",alignItems:"start" }}>
         {portfolios.map((p,i) => {
           const invs = inv_of_portfolio(db,p.id);
-          const activePrincipal = invs.filter(isActiveInvestment).reduce((sum, inv) => sum + costBasis(inv), 0);
+          // CR-21 (BA): principal without the cash account; total value includes the cash balance.
+          const activePrincipal = invs.filter((inv) => isActiveInvestment(inv) && !isCashInvestment(inv)).reduce((sum, inv) => sum + costBasis(inv), 0);
           const totalValue = invs.filter(isActiveInvestment).reduce((sum, inv)=>sum+curVal(inv, db),0);
           const pTx    = tx_of_portfolio(db,p.id);
           // CR-05: no cancelled income; the year follows the status date.

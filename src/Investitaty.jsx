@@ -2879,7 +2879,8 @@ function Select({ value, onChange, options, placeholder, isRTL, style, disabled 
 }
 
 // Large modal overlay
-function Modal({ title, children, onClose, maxWidth = "520px", badge }) {
+// zIndex: a modal opened from inside another modal passes a higher value so it shows on top.
+function Modal({ title, children, onClose, maxWidth = "520px", badge, zIndex = 300 }) {
   useEffect(() => {
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -2887,7 +2888,7 @@ function Modal({ title, children, onClose, maxWidth = "520px", badge }) {
   }, []);
   return (
     <div style={{
-      position:"fixed",inset:0,zIndex:300,
+      position:"fixed",inset:0,zIndex,
       background:T.bgOverlay,backdropFilter:"blur(6px)",
       display:"flex",alignItems:"center",justifyContent:"center",padding:"16px",
       overflowY:"auto",
@@ -4341,7 +4342,8 @@ function PortfoliosTab({ onQuickAddInvestment, onViewInvestments }) {
   return (
     <div dir={isRTL?"rtl":"ltr"} style={{ fontFamily:font }}>
       {reactivation && (
-        <Modal title={t.reactivateInvestmentsTitle} onClose={() => setReactivation(null)}>
+        // CR-11: can open from the View Portfolio modal (Edit → Active → Save), so it goes on top.
+        <Modal title={t.reactivateInvestmentsTitle} onClose={() => setReactivation(null)} zIndex={400}>
           <div style={{ fontSize:"0.82rem", color:T.textSecondary, marginBottom:"12px" }}>{t.reactivateInvestmentsIntro}</div>
           <div style={{ display:"grid", gap:"6px", maxHeight:"320px", overflowY:"auto", marginBottom:"14px" }}>
             {reactivation.items.map((item) => (

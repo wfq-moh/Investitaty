@@ -354,6 +354,7 @@ const TRANSLATIONS = {
     backupNoItems: "No backups available.",
     backupPreview: "Preview backup",
     backupPreviewBanner: "Preview mode",
+    backupPreviewEditWarning: "You are previewing a backup. Any change you make now will be saved inside this backup file, not in your current data. Continue?",
     backupPreviewApply: "Apply",
     backupPreviewCancel: "Cancel",
     backupPreviewActive: "Previewing",
@@ -644,6 +645,7 @@ const TRANSLATIONS = {
     backupNoItems: "لا توجد نسخ احتياطية متاحة.",
     backupPreview: "معاينة النسخة",
     backupPreviewBanner: "وضع المعاينة",
+    backupPreviewEditWarning: "أنت تعاين نسخة احتياطية. أي تعديل تقوم به الآن سيُحفظ داخل ملف النسخة الاحتياطية نفسه، وليس في بياناتك الحالية. هل تريد المتابعة؟",
     backupPreviewApply: "تطبيق",
     backupPreviewCancel: "إلغاء",
     backupPreviewActive: "تتم المعاينة",
@@ -1691,9 +1693,17 @@ function AppProvider({ children }) {
     };
   }, [auth.user?.id, auth.token, auth.authLoading, isBlocked, userSyncDone, clearLocalSessionState]);
 
+  // CR-15: check the auto-backup schedule once when the app opens, not after every edit
+  // (listing the Drive backups on each edit slowed the app down).
+  const autoBackupCheckedRef = useRef(false);
+  const dbReady = Boolean(rawDb);
   useEffect(() => {
-    if (!auth.token || !rawDb || isBlocked || !userSyncDone || previewState.active) return;
+    if (!auth.token) { autoBackupCheckedRef.current = false; return; } // new login = new check
+    if (!dbReady || isBlocked || !userSyncDone || previewState.active) return;
+    if (autoBackupCheckedRef.current) return;
+    autoBackupCheckedRef.current = true;
     let cancelled = false;
+    let finished = false;
     const run = async () => {
       try {
         const files = await fetchBackups();
@@ -1707,11 +1717,19 @@ function AppProvider({ children }) {
         }
       } catch (error) {
         if (!cancelled) setSyncError(`Backup list failed: ${error?.message || "Unknown error"}`);
+      } finally {
+        finished = true;
       }
     };
     run();
-    return () => { cancelled = true; };
-  }, [auth.token, rawDb, isBlocked, userSyncDone, previewState.active, fetchBackups, triggerBackup]);
+    return () => {
+      cancelled = true;
+      if (!finished) autoBackupCheckedRef.current = false; // interrupted: check again
+    };
+    // triggerBackup is left out on purpose: it changes with every edit, and this check
+    // must not re-run because of that.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [auth.token, dbReady, isBlocked, userSyncDone, previewState.active, fetchBackups]);
 
   useEffect(() => {
     if (!auth.user?.id || !auth.token) return;
@@ -1771,7 +1789,33 @@ function AppProvider({ children }) {
     }
   }, [auth.user?.id, auth.token, clearLocalSessionState]);
 
+  // ─── CR-15: warn once before editing while a backup is being previewed ───
+  // While previewing, edits are saved into the backup file itself, not the live data.
+  // The first add/edit/delete asks for confirmation; after "OK" no more prompts until
+  // the preview ends. "Cancel" drops the edit (and any other edit fired by the same click).
+  const previewActiveRef = useRef(false);
+  const previewEditConfirmedRef = useRef(false);
+  const previewEditDeclinedRef = useRef(false);
+  useEffect(() => {
+    previewActiveRef.current = previewState.active;
+    previewEditConfirmedRef.current = false;
+    previewEditDeclinedRef.current = false;
+  }, [previewState.active, previewState.backup?.id]);
+
+  const allowEditDuringPreview = useCallback(() => {
+    if (!previewActiveRef.current || previewEditConfirmedRef.current) return true;
+    if (previewEditDeclinedRef.current) return false;
+    if (window.confirm(t.backupPreviewEditWarning)) {
+      previewEditConfirmedRef.current = true;
+      return true;
+    }
+    previewEditDeclinedRef.current = true;
+    setTimeout(() => { previewEditDeclinedRef.current = false; }, 0);
+    return false;
+  }, [t.backupPreviewEditWarning]);
+
   const updateDb = useCallback((updater) => {
+    if (!allowEditDuringPreview()) return false;
     setRawDb((prev) => {
       const next = typeof updater === "function" ? updater(prev) : updater;
       if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
@@ -1787,7 +1831,8 @@ function AppProvider({ children }) {
       }, 800);
       return next;
     });
-  }, [auth.token, fileId]);
+    return true;
+  }, [auth.token, fileId, allowEditDuringPreview]);
 
   const archiveItem = useCallback((collection, id) => {
     updateDb(prev => {

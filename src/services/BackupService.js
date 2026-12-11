@@ -4,12 +4,21 @@ const BACKUP_META_KEY = "investitaty_backup_meta_v1";
 const MAX_BACKUPS = 5;
 const BACKUP_INTERVAL_MS = 7 * 24 * 60 * 60 * 1000;
 
-function formatDate(date = new Date()) {
-  return date.toISOString().slice(0, 10);
+// CR-15: names now carry the hour and minute (local time) so two backups on the same
+// day don't share a name: backup_2026-12-11_14-05_investaty.json
+// Old names with the date only (backup_2026-12-11_investaty.json) are still read and
+// still count in the retention rule.
+const BACKUP_NAME_PATTERN = /backup_(\d{4}-\d{2}-\d{2})(?:_(\d{2})-(\d{2}))?_investaty\.json$/;
+
+const pad2 = (n) => String(n).padStart(2, "0");
+
+function formatBackupStamp(date = new Date()) {
+  const day = `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
+  return `${day}_${pad2(date.getHours())}-${pad2(date.getMinutes())}`;
 }
 
 function parseBackupDate(name = "") {
-  const match = String(name).match(/backup_(\d{4}-\d{2}-\d{2})_investaty\.json$/);
+  const match = String(name).match(BACKUP_NAME_PATTERN);
   if (!match) return null;
   return match[1];
 }
@@ -27,7 +36,7 @@ async function listBackups(token, folderId) {
   await ensureDriveOk(listRes, "Unable to list backup files");
   const listData = await listRes.json();
   return (listData?.files || [])
-    .filter((file) => /backup_\d{4}-\d{2}-\d{2}_investaty\.json$/.test(file.name || ""))
+    .filter((file) => BACKUP_NAME_PATTERN.test(file.name || ""))
     .sort((a, b) => new Date(b.createdTime).getTime() - new Date(a.createdTime).getTime());
 }
 
@@ -50,7 +59,7 @@ function setStoredMeta(meta) {
 
 async function createBackup(token, db) {
   const folderId = await findOrCreateBackupFolder(token);
-  const backupName = `backup_${formatDate()}_investaty.json`;
+  const backupName = `backup_${formatBackupStamp()}_investaty.json`;
   const boundary = "investitaty_backup_boundary";
   const metadata = JSON.stringify({ name: backupName, parents: [folderId], mimeType: "application/json" });
   const content = JSON.stringify(db, null, 2);

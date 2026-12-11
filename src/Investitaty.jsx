@@ -57,6 +57,8 @@ const INACTIVITY_TIMEOUT_MS = 20 * 60 * 1000;
 const USERS_POLL_INTERVAL_MS = 5000;
 const AUTH_DEBUG_PREFIX = "[AuthFlow]";
 const ARCHIVED_FILTER = "__archived__";
+// CR-03: a filter value for a custom transaction status from Settings (prefix + its name).
+const CUSTOM_STATUS_FILTER = "__status__:";
 const RUNTIME_ENV = String(pkg?.environment || "").trim().toLowerCase();
 const DISABLE_SUPABASE = pkg.disableSupabase === true;
 
@@ -1232,7 +1234,7 @@ function useGoogleAuth(lang = "en") {
       const raw = localStorage.getItem(AUTH_STORAGE_KEY);
       const loginDay = localStorage.getItem(AUTH_LOGIN_DAY_KEY);
       if (!raw || !loginDay) return;
-      const today = new Date().toISOString().slice(0, 10);
+      const today = todayIso();
       if (today !== loginDay) {
         authLog("Daily re-auth required", { loginDay, today });
         localStorage.removeItem(AUTH_STORAGE_KEY);
@@ -1385,7 +1387,7 @@ function useGoogleAuth(lang = "en") {
             authLog("User profile loaded", { id: normalizedUser?.id, email: normalizedUser?.email });
             setUser(normalizedUser);
             setToken(accessToken);
-            localStorage.setItem(AUTH_LOGIN_DAY_KEY, new Date().toISOString().slice(0, 10));
+            localStorage.setItem(AUTH_LOGIN_DAY_KEY, todayIso());
             sessionStorage.setItem(POST_LOGIN_REDIRECT_KEY, "dashboard");
           } catch (err) {
             authLog("User profile fetch failed; trying token payload fallback", err);
@@ -1399,7 +1401,7 @@ function useGoogleAuth(lang = "en") {
               };
               setUser(fallbackUser);
               setToken(accessToken);
-              localStorage.setItem(AUTH_LOGIN_DAY_KEY, new Date().toISOString().slice(0, 10));
+              localStorage.setItem(AUTH_LOGIN_DAY_KEY, todayIso());
               sessionStorage.setItem(POST_LOGIN_REDIRECT_KEY, "dashboard");
               authLog("Fallback profile created from id_token", fallbackUser);
             } else {
@@ -3359,6 +3361,24 @@ function deleteConfirmMessage(db, t, collection, item) {
 const isCancelledTransaction = (tx) => {
   const status = String(tx?.status || "").toLowerCase();
   return status.includes("cancel") || status.includes("ملغ");
+};
+// CR-03 (BA): which core status a stored status text means, whatever its spelling
+// ("deposited", "Deposited", "مودع" …). Reads the status text only, never the dates.
+// Returns "scheduled" | "deposited" | "collected" | "cancelled", or "" for a custom status.
+const coreStatusKey = (status) => {
+  const s = String(status || "").trim().toLowerCase();
+  if (!s) return "";
+  if (s.includes("cancel") || s.includes("ملغ")) return "cancelled";
+  if (s.includes("collect") || s.includes("محصل") || s.includes("محصّل")) return "collected";
+  if (s.includes("deposit") || s.includes("مودع")) return "deposited";
+  if (s.includes("schedule") || s.includes("مجدول")) return "scheduled";
+  return "";
+};
+// The label shown for a status: one name per core status in the UI language; a custom
+// status shows as stored. The stored value is never changed.
+const transactionStatusLabel = (status, t) => {
+  const key = coreStatusKey(status);
+  return key ? (t?.[key] || status) : String(status || "");
 };
 const portfolioIncomeTransactions = (txs) => (txs || []).filter((tx) => tx.type === "income" && !isCancelledTransaction(tx));
 const isTransactionInYear = (tx, year) => {
@@ -6388,9 +6408,12 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
       if (filterStatus === ARCHIVED_FILTER) return Boolean(tx.is_hidden);
       if (tx.is_hidden) return false;
       if (!filterStatus) return true;
-      if (filterStatus === "scheduled") return isScheduledTransaction(tx);
-      if (filterStatus === "deposited") return isDepositedTransaction(tx) && !isCollectedTransaction(tx);
-      if (filterStatus === "collected") return isCollectedTransaction(tx);
+      // CR-03: a cancelled transaction only shows under Cancelled.
+      if (filterStatus === "cancelled") return isCancelledTransaction(tx);
+      if (filterStatus === "scheduled") return isScheduledTransaction(tx) && !isCancelledTransaction(tx);
+      if (filterStatus === "deposited") return isDepositedTransaction(tx) && !isCollectedTransaction(tx) && !isCancelledTransaction(tx);
+      if (filterStatus === "collected") return isCollectedTransaction(tx) && !isCancelledTransaction(tx);
+      if (filterStatus.startsWith(CUSTOM_STATUS_FILTER)) return sameStatus(tx.status, filterStatus.slice(CUSTOM_STATUS_FILTER.length));
       return tx.status === filterStatus;
     })();
     const investmentMatch = !filterInvestment || tx.investmentId===filterInvestment;
@@ -6495,7 +6518,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
           currency,
           toBaseAmount(db, amount, currency, headerCurrency),
           tx.type === "income" ? t.income : (tx.type === "expense" ? t.expense : (tx.type || "")),
-          tx.status || "",
+          transactionStatusLabel(tx.status, t),
           SMART_STATUS_EXPORT[getTransactionsSmartStatus(tx)] || "",
           tx.dueDate || tx.due_date || "",
           tx.depositedAt || tx.deposited_at || "",
@@ -6537,7 +6560,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
       ]),
       totals: [],
     };
-    downloadXlsx({ sheets:[incomeSheet, tradesSheet] }, `transactions_export_${new Date().toISOString().slice(0,10)}.xlsx`);
+    downloadXlsx({ sheets:[incomeSheet, tradesSheet] }, `transactions_export_${todayIso()}.xlsx`);
   };
   const handleSave = () => {
     const savingStatus = String(form.status || "").toLowerCase();
@@ -6661,10 +6684,16 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
 
 
   const typeOpts = [{value:"income",label:t.income},{value:"expense",label:t.expense}];
+  // CR-03 (BA): the four core statuses, then any extra status from Settings, then Archived.
+  const extraStatusesForFilter = (db?.settings?.transactionStatuses || [])
+    .filter((status) => String(status || "").trim() && !CORE_TX_STATUSES.some((core) => sameStatus(core, status)))
+    .filter((status, index, list) => list.findIndex((other) => sameStatus(other, status)) === index);
   const statusFilterOptions = [
-    { value:"collected", label:t.collected },
-    { value:"deposited", label:t.deposited },
     { value:"scheduled", label:t.scheduled },
+    { value:"deposited", label:t.deposited },
+    { value:"collected", label:t.collected },
+    { value:"cancelled", label:t.cancelled },
+    ...extraStatusesForFilter.map((status) => ({ value:`${CUSTOM_STATUS_FILTER}${status}`, label:status })),
     { value:ARCHIVED_FILTER, label:t.archivedFilter },
   ];
   const statusOpts = ((db?.settings?.transactionStatuses&&db.settings.transactionStatuses.length)?db.settings.transactionStatuses:CORE_TX_STATUSES).map(v=>({ value:v, label:v }));
@@ -6766,7 +6795,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
     const txId = tx?.id;
     if (!txId) return;
     if (!getTransactionActionAvailability(tx).canMarkDeposited) return;
-    const todayDate = new Date().toISOString().slice(0, 10);
+    const todayDate = todayIso();
     const patch = { status:"Deposited", deposited_at:todayDate, depositedAt:todayDate };
     patchItem("transactions", txId, patch);
     setEditItem((prev) => prev?.id === txId ? { ...prev, ...patch } : prev);
@@ -6777,7 +6806,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
     const txId = tx?.id;
     if (!txId) return;
     if (!getTransactionActionAvailability(tx).canMarkCollected) return;
-    const todayDate = new Date().toISOString().slice(0, 10);
+    const todayDate = todayIso();
     const patch = buildCollectedTransactionPatch(tx, todayDate);
     patchItem("transactions", txId, patch);
     setEditItem((prev) => prev?.id === txId ? { ...prev, ...patch } : prev);
@@ -7037,7 +7066,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
                               background:palette.bg,
                               border:`1px solid ${palette.border}`,
                             }}>
-                              {tx.status}
+                              {transactionStatusLabel(tx.status, t)}
                             </span>
                           );
                         })()}
@@ -7280,7 +7309,7 @@ function TxActionMenu({ tx, onClose, anchorEl, onMarkScheduled }) {
   const statuses = db?.settings?.transactionStatuses || CORE_TX_STATUSES;
   const normalizedStatus = String(tx?.status || "").trim().toLowerCase();
   const transactionActions = getTransactionActionAvailability(tx);
-  const todayDate = new Date().toISOString().slice(0, 10);
+  const todayDate = todayIso();
   const actions = [
     {
       label: t.markDeposited || "Mark as Deposited",

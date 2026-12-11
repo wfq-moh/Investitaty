@@ -9,7 +9,13 @@ export const CORE_TX_STATUSES = ["Scheduled", "Deposited", "Collected", "Cancell
 export const sameStatus = (a, b) => String(a ?? "").trim().toLowerCase() === String(b ?? "").trim().toLowerCase();
 export const isLegacyRecordedStatus = (status) => sameStatus(status, "recorded");
 export const hasNoStatus = (tx) => !String(tx?.status ?? "").trim();
-export const todayIso = () => new Date().toISOString().slice(0, 10);
+// Today in the device's own time zone (not UTC), as YYYY-MM-DD. toISOString() gives the
+// UTC date, which east of UTC is still yesterday for the first hours after midnight.
+export const todayIso = () => {
+  const now = new Date();
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+};
 const dateOnlyIso = (value) => (value ? String(value).slice(0, 10) : "");
 
 // Settings list: core statuses first (keeping the user's own spelling), then any custom ones.

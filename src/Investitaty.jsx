@@ -224,6 +224,13 @@ const TRANSLATIONS = {
     allStatuses: "All statuses",
     unarchive: "Unarchive",
     deleteCascadeWarning: "This will also delete all related investments and transactions. This action cannot be undone.",
+    // CR-12
+    endDateBeforeStart: "The end date can't be before the start date.",
+    quantityMustBePositive: "The quantity must be greater than zero.",
+    purchasePriceMustBePositive: "The purchase price must be greater than zero.",
+    currentPriceMustBePositive: "The current price must be greater than zero.",
+    fundingAmountMustBePositive: "Every split funding amount must be greater than zero.",
+    amountMustBePositive: "The amount must be greater than zero.",
     // CR-14: delete messages with what will really be deleted (archived items included)
     deletePortfolioConfirm: "Delete the portfolio \"{name}\" with its {investments} investments, {transactions} transactions and {trades} buy / sell records? This can't be undone.",
     deleteInvestmentConfirm: "Delete the investment \"{name}\" with its {transactions} transactions and {trades} buy / sell records? This can't be undone.",
@@ -583,6 +590,12 @@ const TRANSLATIONS = {
     allStatuses: "كل الحالات",
     unarchive: "إلغاء الأرشفة",
     deleteCascadeWarning: "سيؤدي هذا أيضًا إلى حذف جميع الاستثمارات والمعاملات المرتبطة. لا يمكن التراجع عن هذا الإجراء.",
+    endDateBeforeStart: "تاريخ النهاية لا يمكن أن يكون قبل تاريخ البداية.",
+    quantityMustBePositive: "الكمية لازم تكون أكبر من صفر.",
+    purchasePriceMustBePositive: "سعر الشراء لازم يكون أكبر من صفر.",
+    currentPriceMustBePositive: "السعر الحالي لازم يكون أكبر من صفر.",
+    fundingAmountMustBePositive: "كل مبلغ في التمويل المقسم لازم يكون أكبر من صفر.",
+    amountMustBePositive: "المبلغ لازم يكون أكبر من صفر.",
     deletePortfolioConfirm: "حذف المحفظة «{name}» ومعها {investments} استثمار و{transactions} معاملة و{trades} عملية شراء وبيع؟ لا يمكن التراجع عن هذا.",
     deleteInvestmentConfirm: "حذف الاستثمار «{name}» ومعه {transactions} معاملة و{trades} عملية شراء وبيع؟ لا يمكن التراجع عن هذا.",
     quantity: "الكمية",
@@ -4179,8 +4192,9 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
     const nextInvalid = {
       portfolioId: !form.portfolioId,
       name: !form.name.trim(),
-      quantity: !String(form.quantity ?? "").trim(),
-      purchasePrice: !String(form.purchasePrice ?? "").trim(),
+      // CR-21: quantity and purchase price are only typed when the investment is created.
+      quantity: !editItem && !String(form.quantity ?? "").trim(),
+      purchasePrice: !editItem && !String(form.purchasePrice ?? "").trim(),
       purchaseDate: !form.purchaseDate,
       startDate: !form.startDate,
       risk: !form.risk,
@@ -4188,11 +4202,28 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
       investmentMethod: !form.investmentMethod,
       investmentType: !form.investmentType,
     };
-    setInvalidFields(nextInvalid);
     if (Object.values(nextInvalid).some(Boolean)) {
+      setInvalidFields(nextInvalid);
       setFormError(t.requiredFieldsError);
       return;
     }
+    // CR-12: checked on save, only on the fields this form can change (locked fields
+    // are fixed with a buy / sell transaction).
+    const isPositive = (value) => parseFloat(value) > 0;
+    const hasValue = (value) => String(value ?? "").trim() !== "";
+    const ruleErrors = [
+      { field:"endDate", bad: Boolean(form.endDate && form.startDate && form.endDate < form.startDate), message:t.endDateBeforeStart },
+      { field:"quantity", bad: !editItem && !isPositive(form.quantity), message:t.quantityMustBePositive },
+      { field:"purchasePrice", bad: !editItem && !isPositive(form.purchasePrice), message:t.purchasePriceMustBePositive },
+      { field:"currentPrice", bad: !form.inheritPrice && hasValue(form.currentPrice) && !isPositive(form.currentPrice), message:t.currentPriceMustBePositive },
+      { field:"funding", bad: !editItem && (form.funding || []).some((row) => (hasValue(row.source) || hasValue(row.amount)) && !isPositive(row.amount)), message:t.fundingAmountMustBePositive },
+    ].filter((rule) => rule.bad);
+    if (ruleErrors.length) {
+      setInvalidFields(Object.fromEntries(ruleErrors.map((rule) => [rule.field, true])));
+      setFormError(ruleErrors.map((rule) => rule.message).join(" "));
+      return;
+    }
+    setInvalidFields({});
     if (!editItem && Math.abs(splitFundingTotal - totalInvestmentValue) > 0.01) {
       setFormError(t.splitFundingMismatchError);
       return;
@@ -4543,12 +4574,16 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
           const invs = filteredInvestments.filter(i=>i.portfolioId===p.id);
           if (invs.length === 0) return null;
           return (
-            <div key={portfolioKey} style={{ marginBottom:"24px" }}>
+            // CR-20: each portfolio is one framed block; the whole header row is clickable.
+            <div key={portfolioKey} style={{ marginBottom:"12px", border:`1px solid ${T.border}`, borderRadius:"12px", overflow:"hidden", background:T.bgCard }}>
               <button
+                type="button"
                 onClick={() => setCollapsedPortfolios(prev => ({ ...prev, [p.id]: !prev[p.id] }))}
                 title={p.name}
                 aria-expanded={!collapsedPortfolios[p.id]}
-                style={{ display:"flex",alignItems:"center",gap:"8px",marginBottom:"10px",background:"none",border:"none",padding:0,cursor:"pointer",width:"fit-content" }}
+                onMouseEnter={e=>{ e.currentTarget.style.background = T.border; }}
+                onMouseLeave={e=>{ e.currentTarget.style.background = T.bgApp; }}
+                style={{ display:"flex",alignItems:"center",gap:"8px",width:"100%",padding:"12px 14px",background:T.bgApp,border:"none",borderBottom:collapsedPortfolios[p.id] ? "none" : `1px solid ${T.border}`,cursor:"pointer",transition:"background 0.15s",textAlign:isRTL?"right":"left" }}
               >
                 <ChevronRight size={14} color={T.textMuted} style={{ transform:collapsedPortfolios[p.id]?"none":"rotate(90deg)",transition:"transform 0.2s" }} />
                 <FolderOpen size={14} color={T.textMuted}/>
@@ -4556,7 +4591,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
                 <span style={{ fontSize:"0.7rem",color:T.textMuted }}>· {invs.length} {t.investments.toLowerCase()}</span>
               </button>
               {!collapsedPortfolios[p.id] && (
-              <Card style={{ overflow:"hidden" }}>
+              <div style={{ overflow:"hidden" }}>
                 <div className="overflow-x-auto">
                 <table style={{ width:"100%",minWidth:"980px",borderCollapse:"collapse",fontSize:"0.85rem" }}>
                   <thead>
@@ -4648,7 +4683,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
                   </tbody>
                 </table>
                 </div>
-              </Card>
+              </div>
               )}
             </div>
           );
@@ -4716,7 +4751,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
                 <div style={{ flex:"0 1 320px", minWidth:"252px" }}>
                   <FormField label={t.currentPrice}>
                     <div style={{ display:"flex", alignItems:"center", gap:"10px" }}>
-                      <Input type="number" value={form.currentPrice} onChange={e=>f("currentPrice")(e.target.value)} isRTL={isRTL} placeholder="0.00" disabled={Boolean(form.inheritPrice)} style={{ maxWidth:"186px" }}/>
+                      <Input type="number" value={form.currentPrice} onChange={e=>{f("currentPrice")(e.target.value);setInvalidFields(prev=>({...prev,currentPrice:false}));}} invalid={invalidFields.currentPrice} isRTL={isRTL} placeholder="0.00" disabled={Boolean(form.inheritPrice)} style={{ maxWidth:"186px" }}/>
                       <label style={{ display:"inline-flex", alignItems:"center", gap:"6px", minHeight:"36px", whiteSpace:"nowrap", fontSize:"0.72rem", fontWeight:700, color:T.textMuted }}>
                         <input
                           type="checkbox"
@@ -4744,7 +4779,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
                   {form.funding.map((row, idx)=>(
                     <div key={idx} style={{ display:"grid",gridTemplateColumns:"1fr 120px 24px",gap:"6px",alignItems:"center" }}>
                       <Select value={row.source||""} onChange={e=>updateFunding(idx,"source",e.target.value)} options={db?.settings?.fundingSources||[]} placeholder={t.selectSource} isRTL={isRTL}/>
-                      <Input type="number" value={row.amount||""} onChange={e=>updateFunding(idx,"amount",e.target.value)} isRTL={isRTL} placeholder="0.00"/>
+                      <Input type="number" value={row.amount||""} onChange={e=>{updateFunding(idx,"amount",e.target.value);setInvalidFields(prev=>({...prev,funding:false}));}} invalid={invalidFields.funding && (Boolean(row.source) || String(row.amount ?? "").trim() !== "") && !(parseFloat(row.amount) > 0)} isRTL={isRTL} placeholder="0.00"/>
                       {form.funding.length>1 && <button onClick={()=>setForm(prev=>({ ...prev, funding: prev.funding.filter((_,i)=>i!==idx) }))} style={{ border:"none",background:"none",color:T.negative,cursor:"pointer",display:"flex",padding:0 }}><Trash2 size={12}/></button>}
                     </div>
                   ))}
@@ -4759,7 +4794,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
               <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
                 <FormField label={t.purchaseDate} required><Input type="date" value={form.purchaseDate} onChange={e=>{f("purchaseDate")(e.target.value);setInvalidFields(prev=>({...prev,purchaseDate:false}));}} invalid={invalidFields.purchaseDate} isRTL={isRTL}/></FormField>
                 <FormField label={t.startDate} required><Input type="date" value={form.startDate} onChange={e=>{f("startDate")(e.target.value);setInvalidFields(prev=>({...prev,startDate:false}));}} invalid={invalidFields.startDate} isRTL={isRTL}/></FormField>
-                <FormField label={t.endDate}><Input type="date" value={form.endDate} onChange={e=>f("endDate")(e.target.value)} isRTL={isRTL}/></FormField>
+                <FormField label={t.endDate}><Input type="date" value={form.endDate} onChange={e=>{f("endDate")(e.target.value);setInvalidFields(prev=>({...prev,endDate:false}));}} invalid={invalidFields.endDate} isRTL={isRTL}/></FormField>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-4 gap-2">
                 <FormField label={t.risk} required><Select value={form.risk} onChange={e=>{f("risk")(e.target.value);setInvalidFields(prev=>({...prev,risk:false}));}} invalid={invalidFields.risk} options={db?.settings?.riskLevels||[]} placeholder={t.selectRisk} isRTL={isRTL}/></FormField>
@@ -6098,7 +6133,7 @@ function TradesPanel({ onEditTrade }) {
 
 function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmartBack, onBackToDashboard }) {
 
-  const { db, addItem, archiveItem, hardDeleteItem, patchItem, t, isRTL, font, selectedCountry } = useApp();
+  const { db, addItem, archiveItem, hardDeleteItem, patchItem, tryUpdateDb, t, isRTL, font, selectedCountry } = useApp();
   const [showModal, setShowModal] = useState(false);
   const [editItem, setEditItem] = useState(null);
   const [modalMode, setModalMode] = useState("create");
@@ -6324,21 +6359,32 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
 
   const handleSave = () => {
     const savingStatus = String(form.status || "").toLowerCase();
-    const nextInvalid = {
+    // CR-12: the amount must be greater than zero (income or expense comes from the type).
+    const amountNotPositive = String(form.amount ?? "").trim() !== "" && !(parseFloat(form.amount) > 0);
+    const missing = {
       portfolioId: !form.portfolioId,
       investmentId: !form.investmentId,
       category: !form.category,
-      amount: !form.amount,
+      amount: !String(form.amount ?? "").trim(),
       date: !form.date,
       // CR-03: the date of the chosen status is required.
       depositedAt: savingStatus.includes("deposit") && !form.depositedAt,
       collectedAt: savingStatus.includes("collect") && !form.collectedAt,
-      // CR-04: putting a transaction back to Scheduled needs a due date.
-      dueDate: requireDueDate && savingStatus.includes("schedule") && !form.dueDate,
     };
+    // CR-04 + CR-12: every Scheduled transaction (new or put back) needs a due date.
+    const dueDateMissing = savingStatus.includes("schedule") && !form.dueDate;
+    const nextInvalid = { ...missing, amount: missing.amount || amountNotPositive, dueDate: dueDateMissing };
     setInvalidFields(nextInvalid);
-    if (Object.values(nextInvalid).some(Boolean)) {
+    if (Object.values(missing).some(Boolean)) {
       setFormError(t.requiredFieldsError);
+      return;
+    }
+    if (dueDateMissing) {
+      setFormError(t.dueDateRequiredForScheduled || t.requiredFieldsError);
+      return;
+    }
+    if (amountNotPositive) {
+      setFormError(t.amountMustBePositive);
       return;
     }
     setFormError("");
@@ -6377,7 +6423,9 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
 
     if (editItem) {
       const updatedTransaction = { ...editItem, ...payload };
-      patchItem("transactions",editItem.id,payload);
+      // CR-21: a change that would take the cash below zero is refused here, with the reason.
+      const result = tryUpdateDb((prev) => ({ ...prev, transactions:(prev.transactions || []).map((item) => item.id === editItem.id ? { ...item, ...payload } : item) }));
+      if (!result.ok) { if (result.message) setFormError(result.message); return; }
       setEditItem(updatedTransaction);
       setInvalidFields({});
       setRequireDueDate(false);

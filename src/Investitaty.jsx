@@ -360,6 +360,8 @@ const TRANSLATIONS = {
     allRecords: "All",
     exportToExcel: "Export to Excel",
     expandAll: "Expand all",
+    tradeCountText: "Trades: {count}", // CR-23
+    groupsPerPage: "Investments per page",
     collapseAll: "Collapse all",
     pageLabel: "Page",
     addItem: "Add",
@@ -733,6 +735,8 @@ const TRANSLATIONS = {
     allRecords: "الكل",
     exportToExcel: "تصدير إلى Excel",
     expandAll: "فتح الكل",
+    tradeCountText: "الحركات: {count}",
+    groupsPerPage: "استثمارات في الصفحة",
     collapseAll: "طي الكل",
     pageLabel: "الصفحة",
     addItem: "إضافة",
@@ -6421,6 +6425,35 @@ function TradesPanel({ onEditTrade, filters = EMPTY_TRADE_FILTERS, onFiltersChan
   // CR-22 (Prince): the first click sorts newest first, the next one flips.
   const toggleDateSort = () => onDateSortChange?.(dateSort === "desc" ? "asc" : "desc");
 
+  // CR-23: one collapsible group per investment (cash deposits/withdrawals under the cash
+  // account), groups A to Z by investment name; inside a group the rows keep the order
+  // above (newest first, or the Date header sort). All groups start collapsed, and the
+  // pages count groups, so a group never splits across two pages.
+  const tradeGroups = (() => {
+    const byInvestment = new Map();
+    rows.forEach((x) => {
+      if (!byInvestment.has(x.investmentId)) byInvestment.set(x.investmentId, []);
+      byInvestment.get(x.investmentId).push(x);
+    });
+    return [...byInvestment.entries()].map(([id, list]) => ({
+      id,
+      name: investments.find((inv) => inv.id === id)?.name || "—",
+      portfolioName: portfolios.find((p) => p.id === list[0]?.portfolioId)?.name || "—",
+      rows: list,
+    })).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }));
+  })();
+  const [expandedGroups, setExpandedGroups] = useState({});
+  const toggleGroup = (id) => setExpandedGroups((prev) => ({ ...prev, [id]: !prev[id] }));
+  const GROUPS_ALL = "all";
+  const [groupPageSize, setGroupPageSize] = useState(20);
+  const [groupPage, setGroupPage] = useState(1);
+  const groupsPerPage = groupPageSize === GROUPS_ALL ? Math.max(tradeGroups.length, 1) : groupPageSize;
+  const groupPages = Math.max(1, Math.ceil(tradeGroups.length / groupsPerPage));
+  const safeGroupPage = Math.min(Math.max(groupPage, 1), groupPages);
+  const pageGroups = tradeGroups.slice((safeGroupPage - 1) * groupsPerPage, safeGroupPage * groupsPerPage);
+  const filtersKey = JSON.stringify(filters);
+  useEffect(() => { setGroupPage(1); }, [filtersKey, dateSort, groupPageSize]);
+
   const toHeader = (x, value) => toBaseAmount(db, num(value), portfolioCurrency(db, x.portfolioId), headerCurrency);
   const totalBuys = rows.filter((x) => x.kind === "buy").reduce((sum, x) => sum + toHeader(x, x.amount), 0);
   const totalSells = rows.filter((x) => x.kind === "sell").reduce((sum, x) => sum + toHeader(x, x.amount), 0);
@@ -6472,6 +6505,12 @@ function TradesPanel({ onEditTrade, filters = EMPTY_TRADE_FILTERS, onFiltersChan
           isRTL={isRTL} label={t.transactionDateRange} clearLabel={t.clearDateRange}/>
       </div>
       {notice && <div style={{ color:T.negative, fontSize:"0.8rem", marginBottom:"10px" }}>{notice}</div>}
+      {tradeGroups.length > 0 && (
+        <div style={{ display:"flex", gap:"8px", justifyContent:"flex-end", marginBottom:"10px" }}>
+          <Btn size="sm" variant="secondary" onClick={() => setExpandedGroups(Object.fromEntries(tradeGroups.map((group) => [group.id, true])))}>{t.expandAll}</Btn>
+          <Btn size="sm" variant="secondary" onClick={() => setExpandedGroups({})}>{t.collapseAll}</Btn>
+        </div>
+      )}
       <Card style={{ overflow:"visible" }}>
         {rows.length === 0
           ? <div style={{ padding:"32px" }}><EmptyState text={t.noTrades}/></div>
@@ -6496,12 +6535,30 @@ function TradesPanel({ onEditTrade, filters = EMPTY_TRADE_FILTERS, onFiltersChan
                   </tr>
                 </thead>
                 <tbody>
-                  {rows.map((x, i) => {
+                  {pageGroups.map((group) => {
+                    const open = Boolean(expandedGroups[group.id]);
+                    return (
+                      <React.Fragment key={group.id || "none"}>
+                        <tr>
+                          <td colSpan={9} style={{ padding:0, borderBottom:`1px solid ${T.border}` }}>
+                            {/* CR-23: group header, styled like the CR-20 portfolio headers; the whole row toggles. */}
+                            <button type="button" onClick={() => toggleGroup(group.id)} aria-expanded={open} title={group.name}
+                              onMouseEnter={(e) => { e.currentTarget.style.background = T.border; }}
+                              onMouseLeave={(e) => { e.currentTarget.style.background = T.bgApp; }}
+                              style={{ display:"flex", alignItems:"center", gap:"8px", width:"100%", padding:"12px 14px", background:T.bgApp, border:"none", cursor:"pointer", transition:"background 0.15s", textAlign:isRTL ? "right" : "left", fontFamily:font }}>
+                              <ChevronRight size={14} color={T.textMuted} style={{ transform:open ? "rotate(90deg)" : "none", transition:"transform 0.2s", flexShrink:0 }} />
+                              <span style={{ fontSize:"0.75rem", fontWeight:600, color:T.textSecondary, textTransform:"uppercase", letterSpacing:"0.08em" }}>{group.name}</span>
+                              <span style={{ fontSize:"0.7rem", color:T.textMuted }}>· {group.portfolioName}</span>
+                              <span style={{ fontSize:"0.7rem", color:T.textMuted }}>· {fillTemplate(t.tradeCountText, { count: group.rows.length })}</span>
+                            </button>
+                          </td>
+                        </tr>
+                        {open && group.rows.map((x) => {
                     const currency = portfolioCurrency(db, x.portfolioId);
                     const inv = investments.find((item) => item.id === x.investmentId);
                     const realized = num(x.realized);
                     return (
-                      <tr key={x.id} style={{ borderBottom: i < rows.length - 1 ? `1px solid ${T.border}` : "none" }}>
+                      <tr key={x.id} style={{ borderBottom:`1px solid ${T.border}` }}>
                         <td style={cell}>{formatDateDisplay(x.date) || x.date || "—"}</td>
                         <td style={cell}>{portfolios.find((p) => p.id === x.portfolioId)?.name || "—"}</td>
                         <td style={{ ...cell, color:T.textPrimary, fontWeight:500 }}>{inv?.name || "—"}</td>
@@ -6523,11 +6580,39 @@ function TradesPanel({ onEditTrade, filters = EMPTY_TRADE_FILTERS, onFiltersChan
                         </td>
                       </tr>
                     );
+                        })}
+                      </React.Fragment>
+                    );
                   })}
                 </tbody>
               </table>
             </div>
           )}
+        {tradeGroups.length > 0 && (
+          // CR-23: pages count investment groups, not rows.
+          <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", gap:"12px", flexWrap:"wrap", padding:"14px 16px", borderTop:`1px solid ${T.border}` }}>
+            <div style={{ display:"flex", alignItems:"center", gap:"10px", flexWrap:"wrap" }}>
+              <label style={{ fontSize:"0.8rem", color:T.textMuted }}>{t.groupsPerPage}</label>
+              <select value={groupPageSize} onChange={(e) => setGroupPageSize(e.target.value === GROUPS_ALL ? GROUPS_ALL : Number(e.target.value))}
+                style={{ border:`1px solid ${T.border}`, borderRadius:"8px", padding:"6px 8px", fontSize:"0.8rem", background:T.bgCard, color:T.textPrimary }}>
+                {[20, 50, 100].map((size) => <option key={size} value={size}>{size}</option>)}
+                <option value={GROUPS_ALL}>{t.allRecords}</option>
+              </select>
+              <span style={{ fontSize:"0.8rem", color:T.textMuted }}>{t.pageLabel} {safeGroupPage} / {groupPages}</span>
+            </div>
+            <div style={{ display:"flex", alignItems:"center", gap:"8px" }}>
+              {[
+                { label:t.previous, disabled:safeGroupPage <= 1, go:() => setGroupPage(Math.max(1, safeGroupPage - 1)) },
+                { label:t.next, disabled:safeGroupPage >= groupPages, go:() => setGroupPage(Math.min(groupPages, safeGroupPage + 1)) },
+              ].map((nav) => (
+                <button key={nav.label} type="button" onClick={nav.go} disabled={nav.disabled}
+                  style={{ border:`1px solid ${T.border}`, borderRadius:"8px", padding:"6px 10px", fontSize:"0.8rem", background:T.bgCard, color:T.textPrimary, cursor:nav.disabled ? "not-allowed" : "pointer", opacity:nav.disabled ? 0.5 : 1 }}>
+                  {nav.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
       </Card>
     </div>
   );

@@ -6334,8 +6334,21 @@ const formatDateDisplay = (value) => {
 
 // The Buy & Sell rows the tab shows, newest first, after its filters. The Excel export
 // uses the same function, so sheet 2 matches the tab (CR-13, BA decision).
+// CR-22: date sorting on the Transactions page, saved for next time.
+const TX_SORT_KEYS = ["date", "dueDate", "depositedAt", "collectedAt", "remainingTime"];
+const TRANSACTIONS_SORT_STORAGE_KEY = "transactions_sort_v1";
+const readTransactionsSort = () => {
+  try { return JSON.parse(localStorage.getItem(TRANSACTIONS_SORT_STORAGE_KEY) || "null") || {}; }
+  catch (_) { return {}; }
+};
+const saveTransactionsSort = (patch) => {
+  try { localStorage.setItem(TRANSACTIONS_SORT_STORAGE_KEY, JSON.stringify({ ...readTransactionsSort(), ...patch })); }
+  catch (_) {}
+};
 const EMPTY_TRADE_FILTERS = { portfolioId:"", investmentId:"", kind:"", startDate:"", endDate:"" };
-function filterTradesForPanel(db, portfolios, filters = EMPTY_TRADE_FILTERS) {
+// CR-22: dateSort "" keeps the default (newest first); "asc" / "desc" come from the Date
+// header. Rows without a date always go last.
+function filterTradesForPanel(db, portfolios, filters = EMPTY_TRADE_FILTERS, dateSort = "") {
   const portfolioIds = new Set((portfolios || []).map((p) => p.id));
   const from = toDateOnly(filters.startDate);
   const to = toDateOnly(filters.endDate);
@@ -6348,13 +6361,22 @@ function filterTradesForPanel(db, portfolios, filters = EMPTY_TRADE_FILTERS) {
       const date = toDateOnly(x.date);
       return (!from || (date && date >= from)) && (!to || (date && date <= to));
     })
-    .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")) || String(b.created_at || "").localeCompare(String(a.created_at || "")));
+    .sort((a, b) => {
+      if (dateSort === "asc" || dateSort === "desc") {
+        const left = String(a.date || "");
+        const right = String(b.date || "");
+        if (!left !== !right) return left ? -1 : 1;
+        const byDate = dateSort === "asc" ? left.localeCompare(right) : right.localeCompare(left);
+        if (byDate) return byDate;
+      }
+      return String(b.date || "").localeCompare(String(a.date || "")) || String(b.created_at || "").localeCompare(String(a.created_at || ""));
+    });
 }
 
 // The "Buy & Sell" tab of the Transactions page (CR-21). Deposits and withdrawals of
 // cash are listed here too, so the history stays complete. Its filters live in
 // TransactionsTab so the export can follow them.
-function TradesPanel({ onEditTrade, filters = EMPTY_TRADE_FILTERS, onFiltersChange }) {
+function TradesPanel({ onEditTrade, filters = EMPTY_TRADE_FILTERS, onFiltersChange, dateSort = "", onDateSortChange }) {
   const { db, tryUpdateDb, t, isRTL, font, selectedCountry } = useApp();
   const setFilter = (key) => (value) => onFiltersChange?.({ ...filters, [key]: value });
   const filterPortfolio = filters.portfolioId;
@@ -6372,7 +6394,8 @@ function TradesPanel({ onEditTrade, filters = EMPTY_TRADE_FILTERS, onFiltersChan
   const kindLabel = (kind) => ({ buy: t.buy, sell: t.sell, deposit: t.deposit, withdraw: t.withdraw }[kind] || kind);
   const kindColor = (kind) => (kind === "buy" || kind === "deposit" ? T.info : T.warning);
 
-  const rows = filterTradesForPanel(db, portfolios, filters);
+  const rows = filterTradesForPanel(db, portfolios, filters, dateSort);
+  const toggleDateSort = () => onDateSortChange?.(dateSort === "asc" ? "desc" : "asc");
 
   const toHeader = (x, value) => toBaseAmount(db, num(value), portfolioCurrency(db, x.portfolioId), headerCurrency);
   const totalBuys = rows.filter((x) => x.kind === "buy").reduce((sum, x) => sum + toHeader(x, x.amount), 0);
@@ -6434,7 +6457,17 @@ function TradesPanel({ onEditTrade, filters = EMPTY_TRADE_FILTERS, onFiltersChan
                 <thead>
                   <tr style={{ background:T.bgApp }}>
                     {[t.date, t.portfolio, t.investment, t.tradeKind, t.quantity, t.price, t.amount, t.realizedResult, ""].map((label, i) => (
-                      <th key={i} style={{ padding:"10px 14px", textAlign:isRTL ? "right" : "left", fontSize:"0.7rem", fontWeight:600, color:T.textMuted, borderBottom:`1px solid ${T.border}`, whiteSpace:"nowrap" }}>{label}</th>
+                      <th key={i} style={{ padding:"10px 14px", textAlign:isRTL ? "right" : "left", fontSize:"0.7rem", fontWeight:600, color:T.textMuted, borderBottom:`1px solid ${T.border}`, whiteSpace:"nowrap" }}>
+                        {i === 0 ? (
+                          // CR-22: the Date header sorts (first click oldest first, then flips).
+                          <button type="button" onClick={toggleDateSort} aria-sort={dateSort ? (dateSort === "asc" ? "ascending" : "descending") : undefined}
+                            onMouseEnter={(e) => { e.currentTarget.style.color = T.textPrimary; e.currentTarget.style.textDecoration = "underline"; }}
+                            onMouseLeave={(e) => { e.currentTarget.style.color = "inherit"; e.currentTarget.style.textDecoration = "none"; }}
+                            style={{ background:"none", border:"none", padding:0, color:"inherit", font:"inherit", fontWeight:600, cursor:"pointer" }}>
+                            {label}{dateSort === "asc" ? " ↑" : dateSort === "desc" ? " ↓" : ""}
+                          </button>
+                        ) : label}
+                      </th>
                     ))}
                   </tr>
                 </thead>
@@ -6500,7 +6533,13 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
   const autoOpenedTxRef = useRef("");
   const appliedNavigationRef = useRef("");
   const [viewOpenedFromDashboard, setViewOpenedFromDashboard] = useState(false);
-  const [sortConfig, setSortConfig] = useState({ key:"remainingTime", direction:"asc" });
+  // CR-22: the chosen sort is kept for next time (default: Remaining Time).
+  const [sortConfig, setSortConfig] = useState(() => {
+    const saved = readTransactionsSort().income;
+    return saved && TX_SORT_KEYS.includes(saved.key) && ["asc", "desc"].includes(saved.direction)
+      ? saved : { key:"remainingTime", direction:"asc" };
+  });
+  useEffect(() => { saveTransactionsSort({ income: sortConfig }); }, [sortConfig]);
   const [modalActionsOpen, setModalActionsOpen] = useState(false);
 
   // CR-03: a new transaction starts as Scheduled.
@@ -6637,10 +6676,12 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
     if (isTransactionDone(tx)) return Number.POSITIVE_INFINITY;
     return transactionRemainingDays(tx);
   };
+  // CR-22: null when the row has no such date; those rows go last in both directions.
   const getSortValue = (tx, key) => {
-    if (key === "depositedAt") return toDateOnly(tx.depositedAt || tx.deposited_at)?.getTime() ?? Number.POSITIVE_INFINITY;
-    if (key === "collectedAt") return toDateOnly(tx.collectedAt || tx.collected_at)?.getTime() ?? Number.POSITIVE_INFINITY;
-    return toDateOnly(tx.date || tx.created_at)?.getTime() ?? Number.POSITIVE_INFINITY;
+    if (key === "depositedAt") return toDateOnly(tx.depositedAt || tx.deposited_at)?.getTime() ?? null;
+    if (key === "collectedAt") return toDateOnly(tx.collectedAt || tx.collected_at)?.getTime() ?? null;
+    if (key === "dueDate") return toDateOnly(tx.dueDate || tx.due_date)?.getTime() ?? null;
+    return toDateOnly(tx.date)?.getTime() ?? null;
   };
   const sorted = [...filtered].sort((a,b)=>{
     if (sortConfig.key === "remainingTime") {
@@ -6653,13 +6694,19 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
     const direction = sortConfig.direction === "asc" ? 1 : -1;
     const left = getSortValue(a, sortConfig.key);
     const right = getSortValue(b, sortConfig.key);
+    if (left === null || right === null) {
+      if (left === null && right !== null) return 1;
+      if (right === null && left !== null) return -1;
+      return new Date(b.date||b.created_at||0)-new Date(a.date||a.created_at||0);
+    }
     if (left === right) return new Date(b.date||b.created_at||0)-new Date(a.date||a.created_at||0);
     return (left > right ? 1 : -1) * direction;
   });
+  // CR-22: a new column starts ascending (oldest first); the same column flips direction.
   const toggleSort = (key) => {
     setSortConfig((prev) => prev.key === key
       ? { key, direction:prev.direction === "asc" ? "desc" : "asc" }
-      : { key, direction:key === "date" ? "desc" : "asc" });
+      : { key, direction:"asc" });
   };
   const sortIndicator = (key) => sortConfig.key === key ? (sortConfig.direction === "asc" ? " ↑" : " ↓") : "";
   const totalRecords = sorted.length;
@@ -6678,7 +6725,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
   const SMART_STATUS_EXPORT = { early:"Early", onTime:"On Time", late:"Late", upcoming:"Upcoming", overdue:"Overdue", defaulted:"Defaulted" };
   const handleExportToExcel = () => {
     // BA: sheet 2 follows the Buy & Sell tab's filters, like sheet 1 follows its tab.
-    const trades = filterTradesForPanel(db, portfolios, tradeFilters);
+    const trades = filterTradesForPanel(db, portfolios, tradeFilters, tradeDateSort);
     if (!sorted.length && !trades.length) return;
     const nameOfPortfolio = (id) => portfolios.find((p) => p.id === id)?.name || "";
     const nameOfInvestment = (id) => allInvestments.find((inv) => inv.id === id)?.name || "";
@@ -6947,7 +6994,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
     setFilterStartDate(navigationFilter.startDate ? String(navigationFilter.startDate) : "");
     setFilterEndDate(navigationFilter.endDate ? String(navigationFilter.endDate) : "");
     setFilterDateField(normalizedDateField);
-    if (["date", "depositedAt", "collectedAt", "remainingTime"].includes(navigationFilter.sortBy)) {
+    if (TX_SORT_KEYS.includes(navigationFilter.sortBy)) {
       setSortConfig({ key:navigationFilter.sortBy, direction:navigationFilter.sortDirection === "desc" ? "desc" : "asc" });
     }
 
@@ -7032,6 +7079,8 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
   // ─── CR-21: tabs, the "new transaction" type menu and the buy / sell form ───
   const [activeTxTab, setActiveTxTab] = useState("income");
   const [tradeFilters, setTradeFilters] = useState(EMPTY_TRADE_FILTERS);
+  const [tradeDateSort, setTradeDateSort] = useState(() => (["asc", "desc"].includes(readTransactionsSort().trades) ? readTransactionsSort().trades : ""));
+  useEffect(() => { saveTransactionsSort({ trades: tradeDateSort }); }, [tradeDateSort]);
   const [newTypeMenuOpen, setNewTypeMenuOpen] = useState(false);
   const [tradeModal, setTradeModal] = useState(null);
   const newTypeMenuRef = useRef(null);
@@ -7107,7 +7156,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
         <TradeModal key={tradeModal.trade?.id || tradeModal.kind} kind={tradeModal.kind} trade={tradeModal.trade}
           presetPortfolioId={tradeModal.portfolioId} presetInvestmentId={tradeModal.investmentId} onClose={() => setTradeModal(null)}/>
       )}
-      {activeTxTab === "trades" ? <TradesPanel filters={tradeFilters} onFiltersChange={setTradeFilters} onEditTrade={(trade) => setTradeModal({ kind:trade.kind, trade })}/> : (<>
+      {activeTxTab === "trades" ? <TradesPanel filters={tradeFilters} onFiltersChange={setTradeFilters} dateSort={tradeDateSort} onDateSortChange={setTradeDateSort} onEditTrade={(trade) => setTradeModal({ kind:trade.kind, trade })}/> : (<>
 
       {/* Summary + filter */}
       <div style={{ display:"flex",gap:"12px",alignItems:"center",marginBottom:"12px",flexWrap:"wrap" }}>
@@ -7207,7 +7256,10 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
                   ].map((h,i)=>(
                     <th key={i} style={{ padding:"10px 14px",textAlign:isRTL?"right":"left",fontSize:"0.7rem",fontWeight:600,color:T.textMuted,borderBottom:`1px solid ${T.border}`,whiteSpace:"nowrap" }}>
                       {h.sortKey ? (
-                        <button type="button" onClick={() => toggleSort(h.sortKey)} style={{ background:"none", border:"none", padding:0, color:"inherit", font:"inherit", fontWeight:600, cursor:"pointer" }}>
+                        <button type="button" onClick={() => toggleSort(h.sortKey)} aria-sort={sortConfig.key === h.sortKey ? (sortConfig.direction === "asc" ? "ascending" : "descending") : undefined}
+                          onMouseEnter={(e) => { e.currentTarget.style.color = T.textPrimary; e.currentTarget.style.textDecoration = "underline"; }}
+                          onMouseLeave={(e) => { e.currentTarget.style.color = "inherit"; e.currentTarget.style.textDecoration = "none"; }}
+                          style={{ background:"none", border:"none", padding:0, color:"inherit", font:"inherit", fontWeight:600, cursor:"pointer" }}>
                           {h.label}{sortIndicator(h.sortKey)}
                         </button>
                       ) : h.label}

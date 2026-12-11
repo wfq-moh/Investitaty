@@ -3593,7 +3593,7 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
       {/* KPI Row */}
       <SectionHeader title={t.portfolioOverview} />
       <div style={{ display:"flex",gap:"14px",flexWrap:"wrap",marginBottom:"28px" }}>
-        <KPICard label={t.totalActivePrincipal} value={activePrincipal} valueDecimals={2} currency={baseCurrency} sub={`${activeInvestments.length} ${t.activePositions}`} accent={T.info} icon={Wallet} />
+        <KPICard label={t.totalActivePrincipal} value={activePrincipal} valueDecimals={2} currency={baseCurrency} sub={`${activeInvestments.filter((inv)=>!isCashInvestment(inv)).length} ${t.activePositions}`} accent={T.info} icon={Wallet} />
         <KPICard
           label={t.totalPortfolioValue}
           value={totalPortfolioValue}
@@ -3834,7 +3834,7 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
                 <Card key={p.id} hover style={{ minWidth:"195px",maxWidth:"220px",flexShrink:0,padding:"18px",borderTop:`3px solid ${color}` }}>
                   <div style={{ display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:"12px" }}>
                     <span style={{ fontSize:"0.7rem",fontWeight:600,color,textTransform:"uppercase",letterSpacing:"0.06em" }}>{p.type}</span>
-                    <Chip color={color}>{pvInvs.length}</Chip>
+                    <Chip color={color}>{pvInvs.filter((inv)=>!isCashInvestment(inv)).length}</Chip>
                   </div>
                   <div style={{ fontSize:"1.3rem",fontWeight:700,color:T.textPrimary,marginBottom:"2px" }}>{fmtMoney(pValue,{compact:true,currency:p.currency||"USD"})}</div>
                   <div style={{ fontSize:"0.75rem",color:T.textMuted,marginBottom:"12px" }}>{p.name}</div>
@@ -4114,7 +4114,7 @@ function PortfoliosTab({ onQuickAddInvestment, onViewInvestments }) {
                       color:pRoi>=0?T.positive:T.negative,
                       roiValue: fmtMoney(Number.isFinite(returns.value + returns.realized) ? (returns.value + returns.realized) : 0,{compact:true,currency:p.currency||"USD"}),
                     },
-                    { label:t.positions,   val:invs.length },
+                    { label:t.positions,   val:invs.filter((inv)=>!isCashInvestment(inv)).length },
                     { label:yearLabel, val:fmtMoney(pIncomeCurrentYear,{compact:true,currency:p.currency||"USD"}) },
                     { label:t.totalIncome, val:fmtMoney(pIncome,{compact:true,currency:p.currency||"USD"}) },
                   ].map(m=>(
@@ -4569,7 +4569,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
       <div style={{ display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:"24px",gap:"12px",flexWrap:"wrap" }}>
         <div>
           <h2 style={{ margin:0,fontSize:"1.4rem",fontWeight:700,color:T.textPrimary }}>{t.investments}</h2>
-          <div style={{ fontSize:"0.8rem",color:T.textMuted,marginTop:"2px" }}>{filteredInvestments.length} {t.investments.toLowerCase()}</div>
+          <div style={{ fontSize:"0.8rem",color:T.textMuted,marginTop:"2px" }}>{filteredInvestments.filter((inv)=>!isCashInvestment(inv)).length} {t.investments.toLowerCase()}</div>
           {showPortfolioBack && (
             <button
               type="button"
@@ -4685,7 +4685,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
                 <ChevronRight size={14} color={T.textMuted} style={{ transform:collapsedPortfolios[p.id]?"none":"rotate(90deg)",transition:"transform 0.2s" }} />
                 <FolderOpen size={14} color={T.textMuted}/>
                 <span style={{ fontSize:"0.75rem",fontWeight:600,color:T.textSecondary,textTransform:"uppercase",letterSpacing:"0.08em" }}>{p.name}</span>
-                <span style={{ fontSize:"0.7rem",color:T.textMuted }}>· {invs.length} {t.investments.toLowerCase()}</span>
+                <span style={{ fontSize:"0.7rem",color:T.textMuted }}>· {invs.filter((inv)=>!isCashInvestment(inv)).length} {t.investments.toLowerCase()}</span>
               </button>
               {!collapsedPortfolios[p.id] && (
               <div style={{ overflow:"hidden" }}>

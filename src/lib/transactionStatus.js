@@ -25,12 +25,20 @@ export function migrateTransactionStatusList(list) {
 export const statusValueFor = (statuses, coreName) =>
   (Array.isArray(statuses) ? statuses : []).find((s) => sameStatus(s, coreName)) || coreName;
 
-// A "recorded" transaction becomes Collected. Missing collection date → transaction date;
-// missing deposit date → same date (the Mark as Collected rule).
+// A "recorded" transaction becomes Collected (CR-03 AC3, as corrected by the BA):
+//   - missing collection date, deposit date present → the deposit date
+//     (the collection is never dated before the deposit);
+//   - both missing → the transaction date;
+//   - missing deposit date → the collection date (the Mark as Collected rule).
+// Dates the user already stored are kept as they are.
 export function migrateRecordedTransaction(tx, collectedLabel = "Collected") {
   if (!isLegacyRecordedStatus(tx?.status)) return tx;
-  const collectedAt = dateOnlyIso(tx.collectedAt || tx.collected_at || tx.date || tx.created_at) || todayIso();
-  const depositedAt = dateOnlyIso(tx.depositedAt || tx.deposited_at) || collectedAt;
+  const storedDeposit = dateOnlyIso(tx.depositedAt || tx.deposited_at);
+  const collectedAt = dateOnlyIso(tx.collectedAt || tx.collected_at)
+    || storedDeposit
+    || dateOnlyIso(tx.date || tx.created_at)
+    || todayIso();
+  const depositedAt = storedDeposit || collectedAt;
   return {
     ...tx,
     status: collectedLabel,

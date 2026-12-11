@@ -1,6 +1,7 @@
 -- ═══════════════════════════════════════════════════════════════════════════
--- CR-16 part 5: exactly one Owner, and only the Prince can change it, from the
--- Supabase SQL Editor.
+-- CR-16 part 5: Owner rows are protected, and only the Prince can change them, from
+-- the Supabase SQL Editor. More than one Owner is allowed (Prince decision,
+-- 2026-12-12); the Prince's own row must be one of them.
 --
 -- RUN THIS FIRST, before cr16_users_lockdown.sql. It is safe to run while the
 -- app is still in legacy mode: it closes the "make myself Owner" hole for the
@@ -18,32 +19,24 @@ where lower(coalesce(role, '')) = 'owner';
 
 begin;
 
--- 1) CHECK: exactly one Owner row, and it is the Prince's account.
+-- 1) CHECK: the Prince's account is one of the Owner rows (there may be others).
 --    If the Prince's email ever changes, change it here before running.
 do $$
 declare
   expected_owner constant text := 'wafique22@gmail.com';
-  owner_count int;
-  owner_email text;
 begin
-  select count(*), min(lower(email))
-    into owner_count, owner_email
-  from public.users
-  where lower(coalesce(role, '')) = 'owner';
-
-  if owner_count = 0 then
-    raise exception 'CR-16: no Owner row found. Set the Prince''s row to role Owner first, then run this again.';
-  elsif owner_count > 1 then
-    raise exception 'CR-16: % Owner rows found. Keep only the Prince as Owner (set the others to Member), then run this again.', owner_count;
-  elsif owner_email <> expected_owner then
-    raise exception 'CR-16: the Owner row is % but the Prince is %. Fix the Owner row, then run this again.', owner_email, expected_owner;
+  if not exists (
+    select 1 from public.users
+    where lower(email) = expected_owner
+      and lower(coalesce(role, '')) = 'owner'
+  ) then
+    raise exception 'CR-16: the Prince (%) is not an Owner. Set the Prince''s row to role Owner first, then run this again.', expected_owner;
   end if;
 end $$;
 
--- 2) ONE OWNER: the table itself refuses a second Owner row, whatever the letter case.
-create unique index if not exists users_single_owner
-  on public.users ((true))
-  where lower(coalesce(role, '')) = 'owner';
+-- 2) MORE THAN ONE OWNER IS ALLOWED: an earlier version of this file added an index
+--    that refused a second Owner. Remove it if it is there (does nothing otherwise).
+drop index if exists public.users_single_owner;
 
 -- 3) PROTECT THE OWNER ROW: only the SQL Editor may touch it.
 --
@@ -54,10 +47,11 @@ create unique index if not exists users_single_owner
 --    The function is SECURITY INVOKER (the default), so current_user is the
 --    caller's role, not the function owner's.
 --
---    Refused for anyone except postgres:
+--    Refused for anyone except postgres, for EVERY Owner row (another Owner
+--    included, since the app and the function never run as postgres):
 --      - giving any row the Owner role (insert or update)
---      - changing the Owner row's role, status or email
---      - deleting the Owner row
+--      - changing an Owner row's role, status or email
+--      - deleting an Owner row
 --    Still allowed for everyone who could already do it: the Owner's name and
 --    last login, which the app updates on every sign-in.
 create or replace function public.cr16_protect_owner_row()
@@ -105,7 +99,7 @@ create trigger cr16_protect_owner_row
 
 commit;
 
--- 4) AFTER: should show one index and one trigger.
+-- 4) AFTER: the one-Owner index must be gone (no row) and the trigger must be there.
 select indexname from pg_indexes
 where schemaname = 'public' and tablename = 'users' and indexname = 'users_single_owner';
 
@@ -114,7 +108,7 @@ where tgrelid = 'public.users'::regclass and tgname = 'cr16_protect_owner_row';
 
 -- ═══════════════════════════════════════════════════════════════════════════
 -- TEST (optional, changes nothing): pretend to be the Edge Function and try to
--- block the Owner. Expected result: the error
+-- block an Owner. Expected result: the error
 --   "CR-16: the Owner account can only be changed from the Supabase SQL Editor."
 -- Run these 4 lines on their own, in a new query:
 -- ═══════════════════════════════════════════════════════════════════════════
@@ -128,4 +122,3 @@ where tgrelid = 'public.users'::regclass and tgname = 'cr16_protect_owner_row';
 -- ═══════════════════════════════════════════════════════════════════════════
 -- drop trigger if exists cr16_protect_owner_row on public.users;
 -- drop function if exists public.cr16_protect_owner_row();
--- drop index if exists public.users_single_owner;

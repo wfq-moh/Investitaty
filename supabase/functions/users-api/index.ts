@@ -13,8 +13,8 @@
 //   GOOGLE_CLIENT_ID, ALLOWED_ORIGINS (comma separated, optional)
 // SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are provided by Supabase automatically.
 //
-// CR-16 part 5: the Owner is the one row in public.users whose role is Owner. There
-// is no owner email setting any more. Nobody can be made Owner through this
+// CR-16 part 5: an Owner is a row in public.users whose role is Owner (there may be
+// more than one). There is no owner email setting any more. Nobody can be made Owner through this
 // function; that is only done by the Prince in the Supabase SQL Editor (and the
 // database itself refuses it from here too, see supabase/sql/cr16_single_owner.sql).
 // ═══════════════════════════════════════════════════════════════════════════════

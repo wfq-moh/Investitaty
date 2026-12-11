@@ -34,7 +34,8 @@ export function canManageUsers(role) {
   return perms.block || perms.unblock || perms.deleteUser || perms.assignableRoles.length > 0;
 }
 
-// CR-16 part 5: the Owner is decided by the row's role only (one Owner row in the database).
+// CR-16 part 5: an Owner is decided by the row's role only. There may be more than one
+// Owner (Prince decision); an Owner can't act on another Owner (same rank).
 export const isOwnerEntry = (entry) => normalizeRole(entry?.role) === "Owner";
 
 // CR-16 part 2 (BA decision): a user acts only on users with a strictly lower role, and

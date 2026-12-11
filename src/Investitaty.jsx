@@ -23,6 +23,7 @@ import {
   deriveTradeState, tradeErrorKey, migrateTrades, needsTradeMigration, markCashIncome, isCashIncome,
   cashEntries, replayCash, openingTradeFor,
 } from "./lib/trades";
+import { downloadXlsx } from "./lib/xlsxWriter";
 import BackupService from "./services/BackupService";
 import { DRIVE_DB_PATH, ensureDriveOk, getDriveAppFolders, setDriveUnauthorizedHandler } from "./services/DrivePaths";
 import pkg from "../package.json";
@@ -229,6 +230,8 @@ const TRANSLATIONS = {
     reactivateInvestmentsIntro: "The portfolio is active again. Choose the investments to make active too. Those closed with the portfolio are ticked; those you closed yourself are not.",
     activateSelected: "Activate selected",
     skip: "Skip",
+    currencyColumn: "Currency", // CR-13
+    totalExpenses: "Total Expenses",
     // CR-12
     endDateBeforeStart: "The end date can't be before the start date.",
     quantityMustBePositive: "The quantity must be greater than zero.",
@@ -599,6 +602,8 @@ const TRANSLATIONS = {
     reactivateInvestmentsIntro: "المحفظة رجعت فعالة. اختار الاستثمارات اللي عايزها ترجع فعالة كمان. اللي اتقفلت مع المحفظة متعلّم عليها، واللي إنت قفلتها بنفسك مش متعلّم عليها.",
     activateSelected: "تفعيل المختار",
     skip: "تخطي",
+    currencyColumn: "العملة",
+    totalExpenses: "إجمالي المصروفات",
     endDateBeforeStart: "تاريخ النهاية لا يمكن أن يكون قبل تاريخ البداية.",
     quantityMustBePositive: "الكمية لازم تكون أكبر من صفر.",
     purchasePriceMustBePositive: "سعر الشراء لازم يكون أكبر من صفر.",
@@ -6413,41 +6418,94 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
 
   const investmentsForPortfolio = form.portfolioId ? visible(db?.investments||[]).filter(i=>i.portfolioId===form.portfolioId) : [];
 
+  // CR-13: a real .xlsx with two sheets (income & expenses, buy & sell). Amounts are
+  // numbers, dates are dates, the header is bold and frozen with a filter, columns fit
+  // the content, a totals block follows the CR-06 rule, and Arabic sheets run right-to-left.
+  const SMART_STATUS_EXPORT = { early:"Early", onTime:"On Time", late:"Late", upcoming:"Upcoming", overdue:"Overdue", defaulted:"Defaulted" };
   const handleExportToExcel = () => {
-    if (!sorted.length) return;
-    const rows = sorted.map((tx) => {
-      const portfolioName = portfolios.find((p) => p.id === tx.portfolioId)?.name || "";
-      const investmentName = allInvestments.find((inv) => inv.id === tx.investmentId)?.name || "";
-      return {
-        Date: tx.date || "",
-        Category: tx.category || "",
-        Portfolio: portfolioName,
-        Investment: investmentName,
-        Amount: tx.amount || 0,
-        Type: tx.type || "",
-        Status: tx.status || "",
-        // CR-07: defaulted transactions are written as "Defaulted".
-        SmartStatus: (() => { const s = getTransactionsSmartStatus(tx); return s === "defaulted" ? "Defaulted" : (s || ""); })(),
-        DueDate: tx.dueDate || tx.due_date || "",
-        DepositedAt: tx.depositedAt || tx.deposited_at || "",
-        CollectedAt: tx.collectedAt || tx.collected_at || "",
-        Notes: tx.notes || "",
-      };
-    });
-    const headers = Object.keys(rows[0]);
-    const escapeCSV = (value) => `"${String(value ?? "").replace(/"/g, '""')}"`;
-    const csv = [headers.join(","), ...rows.map((row) => headers.map((header) => escapeCSV(row[header])).join(","))].join("\n");
-    const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `transactions_export_${new Date().toISOString().slice(0,10)}.csv`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    const portfolioIds = new Set(portfolios.map((p) => p.id));
+    const trades = (db?.trades || [])
+      .filter((x) => portfolioIds.has(x.portfolioId))
+      .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")) || String(b.created_at || "").localeCompare(String(a.created_at || "")));
+    if (!sorted.length && !trades.length) return;
+    const nameOfPortfolio = (id) => portfolios.find((p) => p.id === id)?.name || "";
+    const nameOfInvestment = (id) => allInvestments.find((inv) => inv.id === id)?.name || "";
+    const convertedHeader = `${t.amount} (${headerCurrency})`;
+    const incomeSheet = {
+      name: t.incomeExpensesTab,
+      rtl: isRTL,
+      columns: [
+        { header:t.date, type:"date" },
+        { header:t.category, type:"text" },
+        { header:t.portfolio, type:"text" },
+        { header:t.investment, type:"text" },
+        { header:t.amount, type:"number" },
+        { header:t.currencyColumn, type:"text" },
+        { header:convertedHeader, type:"number" },
+        { header:t.transactionType, type:"text" },
+        { header:t.status, type:"text" },
+        { header:t.smartStatusLabel, type:"text" },
+        { header:t.dueDate, type:"date" },
+        { header:t.depositedDate, type:"date" },
+        { header:t.collectedDate, type:"date" },
+        { header:t.notes, type:"text" },
+      ],
+      rows: sorted.map((tx) => {
+        const currency = portfolioCurrency(db, tx.portfolioId);
+        const amount = parseFloat(tx.amount) || 0;
+        return [
+          tx.date || "",
+          tx.category || "",
+          nameOfPortfolio(tx.portfolioId),
+          nameOfInvestment(tx.investmentId),
+          amount,
+          currency,
+          toBaseAmount(db, amount, currency, headerCurrency),
+          tx.type === "income" ? t.income : (tx.type === "expense" ? t.expense : (tx.type || "")),
+          tx.status || "",
+          SMART_STATUS_EXPORT[getTransactionsSmartStatus(tx)] || "",
+          tx.dueDate || tx.due_date || "",
+          tx.depositedAt || tx.deposited_at || "",
+          tx.collectedAt || tx.collected_at || "",
+          tx.notes || "",
+        ];
+      }),
+      // Same totals as the page header (CR-06): converted, without cancelled.
+      totals: [
+        [t.totalIncome, "", "", "", null, headerCurrency, totalInc],
+        [t.totalExpenses || "Expenses", "", "", "", null, headerCurrency, totalExp],
+      ],
+    };
+    const kindLabel = (kind) => ({ buy:t.buy, sell:t.sell, deposit:t.deposit, withdraw:t.withdraw }[kind] || kind);
+    const tradesSheet = {
+      name: t.buySellTab,
+      rtl: isRTL,
+      columns: [
+        { header:t.date, type:"date" },
+        { header:t.portfolio, type:"text" },
+        { header:t.investment, type:"text" },
+        { header:t.tradeKind, type:"text" },
+        { header:t.quantity, type:"number" },
+        { header:t.price, type:"number" },
+        { header:t.amount, type:"number" },
+        { header:t.realizedResult, type:"number" },
+        { header:t.currencyColumn, type:"text" },
+      ],
+      rows: trades.map((x) => [
+        x.date || "",
+        nameOfPortfolio(x.portfolioId),
+        nameOfInvestment(x.investmentId),
+        kindLabel(x.kind),
+        num(x.quantity),
+        num(x.price),
+        num(x.amount),
+        x.kind === "sell" ? num(x.realized) : null,
+        portfolioCurrency(db, x.portfolioId),
+      ]),
+      totals: [],
+    };
+    downloadXlsx({ sheets:[incomeSheet, tradesSheet] }, `transactions_export_${new Date().toISOString().slice(0,10)}.xlsx`);
   };
-
   const handleSave = () => {
     const savingStatus = String(form.status || "").toLowerCase();
     // CR-12: the amount must be greater than zero (income or expense comes from the type).

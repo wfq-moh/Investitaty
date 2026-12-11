@@ -1,6 +1,8 @@
 // ═══════════════════════════════════════════════════════════════════════════════
 // APP CONFIG (CR-16)
-// Keys and the owner email are read from the Vite env files (.env), not from the code.
+// Keys are read from the Vite env files (.env), not from the code.
+// CR-16 part 5: there is no owner email setting. The Owner is the one row in the
+// Supabase users table whose role is Owner, and only the Prince changes it there.
 // All values here are public client values: they end up in the browser bundle anyway.
 // Real protection comes from Supabase RLS + the users-api Edge Function, and from
 // restricting the Google keys to the app domain (see docs/security/CR-16-security-report.md).
@@ -18,7 +20,6 @@ export const GOOGLE_CLIENT_ID = readEnv("VITE_GOOGLE_CLIENT_ID");
 export const GOOGLE_API_KEY = readEnv("VITE_GOOGLE_API_KEY");
 export const SUPABASE_URL = readEnv("VITE_SUPABASE_URL");
 export const SUPABASE_ANON_KEY = readEnv("VITE_SUPABASE_ANON_KEY");
-export const OWNER_EMAIL = readEnv("VITE_OWNER_EMAIL").toLowerCase();
 
 // "legacy": the app talks to the users table directly with the anon key (old behaviour).
 // "edge":   the app goes through the users-api Edge Function, which verifies the Google

@@ -10,8 +10,13 @@
 //   4. only then reads/writes the table with the service role key.
 //
 // Secrets it needs (set with `supabase secrets set`, see the security report):
-//   GOOGLE_CLIENT_ID, OWNER_EMAIL, ALLOWED_ORIGINS (comma separated, optional)
+//   GOOGLE_CLIENT_ID, ALLOWED_ORIGINS (comma separated, optional)
 // SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are provided by Supabase automatically.
+//
+// CR-16 part 5: the Owner is the one row in public.users whose role is Owner. There
+// is no owner email setting any more. Nobody can be made Owner through this
+// function; that is only done by the Prince in the Supabase SQL Editor (and the
+// database itself refuses it from here too, see supabase/sql/cr16_single_owner.sql).
 // ═══════════════════════════════════════════════════════════════════════════════
 import { createClient } from "npm:@supabase/supabase-js@2";
 import {
@@ -24,7 +29,6 @@ import {
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 const GOOGLE_CLIENT_ID = Deno.env.get("GOOGLE_CLIENT_ID") ?? "";
-const OWNER_EMAIL = (Deno.env.get("OWNER_EMAIL") ?? "").trim().toLowerCase();
 const ALLOWED_ORIGINS = (Deno.env.get("ALLOWED_ORIGINS") ?? "")
   .split(",")
   .map((o) => o.trim())
@@ -86,18 +90,18 @@ async function getUserRow(email: string): Promise<UserRow | null> {
   return data as UserRow | null;
 }
 
-const isOwnerEmail = (email: string) => Boolean(OWNER_EMAIL) && email === OWNER_EMAIL;
-const isOwnerRow = (row: UserRow) => isOwnerEmail(String(row.email).toLowerCase()) || normalizeRole(row.role) === "Owner";
+// CR-16 part 5: the Owner is decided by the row's role only.
+const isOwnerRow = (row: UserRow | null) => Boolean(row) && normalizeRole(row!.role) === "Owner";
 const statusOf = (row: UserRow | null) => String(row?.status ?? "active").toLowerCase();
+const asksForOwner = (role: unknown) => normalizeRole(role) === "Owner";
 
-function callerRole(email: string, row: UserRow | null): string {
-  if (isOwnerEmail(email)) return "Owner";
+function callerRole(row: UserRow | null): string {
   return normalizeRole(row?.role ?? "Member");
 }
 
-function assertCallerActive(email: string, row: UserRow | null) {
-  if (isOwnerEmail(email)) return;
+function assertCallerActive(row: UserRow | null) {
   if (!row) throw new HttpError(403, "Account not found.");
+  if (isOwnerRow(row)) return; // the Owner is never locked out
   if (LOCKED_STATUSES.includes(statusOf(row))) throw new HttpError(403, "Account is locked.");
 }
 
@@ -109,10 +113,11 @@ async function gatekeeper(email: string, body: Record<string, unknown>) {
   const existing = await getUserRow(email);
 
   if (!existing) {
+    // A new account is always a Member (CR-16 part 5).
     const { error } = await admin.from("users").insert({
       full_name: fullName,
       email,
-      role: isOwnerEmail(email) ? "Owner" : "Member",
+      role: "Member",
       status: "active",
       last_login: now,
     });
@@ -121,7 +126,7 @@ async function gatekeeper(email: string, body: Record<string, unknown>) {
   }
 
   const status = statusOf(existing);
-  if (!isOwnerEmail(email) && LOCKED_STATUSES.includes(status)) {
+  if (!isOwnerRow(existing) && LOCKED_STATUSES.includes(status)) {
     return { ok: true, locked: true, status };
   }
 
@@ -134,10 +139,10 @@ async function gatekeeper(email: string, body: Record<string, unknown>) {
 
 async function list(email: string) {
   const me = await getUserRow(email);
-  const locked = !isOwnerEmail(email) && (!me || LOCKED_STATUSES.includes(statusOf(me)));
+  const locked = !me || (!isOwnerRow(me) && LOCKED_STATUSES.includes(statusOf(me)));
   // A locked or deleted caller still gets their own row (or nothing), so the app can see
   // the new status and sign them out. Only active managers see the whole list.
-  if (locked || !canManageUsers(callerRole(email, me))) {
+  if (locked || !canManageUsers(callerRole(me))) {
     return { ok: true, users: me ? [me] : [] };
   }
   const { data, error } = await admin.from("users").select(USER_COLUMNS).order("email", { ascending: true });
@@ -147,8 +152,8 @@ async function list(email: string) {
 
 async function update(email: string, body: Record<string, unknown>) {
   const me = await getUserRow(email);
-  assertCallerActive(email, me);
-  const perms = getRolePermissions(callerRole(email, me));
+  assertCallerActive(me);
+  const perms = getRolePermissions(callerRole(me));
 
   const targetEmail = String(body.email ?? "").trim().toLowerCase();
   const changes = (body.changes ?? {}) as Record<string, unknown>;
@@ -184,8 +189,8 @@ async function update(email: string, body: Record<string, unknown>) {
 
 async function remove(email: string, body: Record<string, unknown>) {
   const me = await getUserRow(email);
-  assertCallerActive(email, me);
-  if (!getRolePermissions(callerRole(email, me)).deleteUser) throw new HttpError(403, "Not allowed to delete users.");
+  assertCallerActive(me);
+  if (!getRolePermissions(callerRole(me)).deleteUser) throw new HttpError(403, "Not allowed to delete users.");
 
   const targetEmail = String(body.email ?? "").trim().toLowerCase();
   const target = targetEmail ? await getUserRow(targetEmail) : null;
@@ -202,8 +207,8 @@ async function remove(email: string, body: Record<string, unknown>) {
 // CR-16 part 4: the Owner brings a deleted user back and chooses their role.
 async function restore(email: string, body: Record<string, unknown>) {
   const me = await getUserRow(email);
-  assertCallerActive(email, me);
-  const perms = getRolePermissions(callerRole(email, me));
+  assertCallerActive(me);
+  const perms = getRolePermissions(callerRole(me));
   if (!perms.restoreUser) throw new HttpError(403, "Only the owner can restore a deleted user.");
 
   const targetEmail = String(body.email ?? "").trim().toLowerCase();
@@ -231,6 +236,12 @@ Deno.serve(async (req) => {
     if (!SUPABASE_URL || !SERVICE_ROLE_KEY) throw new HttpError(500, "Function is not configured.");
     const email = await verifyGoogleToken(req.headers.get("x-google-token") ?? "");
     const body = await req.json().catch(() => ({})) as Record<string, unknown>;
+
+    // CR-16 part 5: nobody is made Owner through this function, whatever the action.
+    const changes = (body.changes ?? {}) as Record<string, unknown>;
+    if ((body.role !== undefined && asksForOwner(body.role)) || (changes.role !== undefined && asksForOwner(changes.role))) {
+      throw new HttpError(403, "The Owner role can only be given by the Prince in the database.");
+    }
 
     switch (body.action) {
       case "gatekeeper": return json(await gatekeeper(email, body), 200, origin);

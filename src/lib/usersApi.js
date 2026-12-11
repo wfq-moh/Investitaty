@@ -37,8 +37,9 @@ async function callEdge(action, googleToken, payload = {}) {
 /**
  * Login check. Creates the user row on first login, refreshes name + last login.
  * Returns { locked: boolean, status: string }.
+ * CR-16 part 5: a new account is always a Member; the Owner is the row whose role is Owner.
  */
-export async function gatekeeper({ googleToken, email, fullName, isOwner }) {
+export async function gatekeeper({ googleToken, email, fullName }) {
   if (USERS_API_MODE === "edge") {
     const data = await callEdge("gatekeeper", googleToken, { fullName });
     return { locked: Boolean(data.locked), status: String(data.status || "active").toLowerCase() };
@@ -56,7 +57,7 @@ export async function gatekeeper({ googleToken, email, fullName, isOwner }) {
     const { error: insertError } = await supabase.from("users").insert({
       full_name: fullName || String(email).split("@")[0],
       email,
-      role: isOwner ? "Owner" : "Member",
+      role: "Member",
       status: "active",
       last_login: now,
     });
@@ -65,6 +66,7 @@ export async function gatekeeper({ googleToken, email, fullName, isOwner }) {
   }
 
   const status = String(existing.status || "active").toLowerCase();
+  const isOwner = String(existing.role || "").trim().toLowerCase() === "owner";
   if (!isOwner && ["blocked", "paused", "deleted"].includes(status)) {
     return { locked: true, status };
   }

@@ -449,14 +449,15 @@ const TRANSLATIONS = {
     deposit: "Deposit",
     withdraw: "Withdraw",
     tradeKind: "Type",
-    price: "Price",
+    price: "Unit price",
+    totalAmount: "Total amount",
     realizedResult: "Realized Gain / Loss",
     totalBuys: "Total Buys",
     totalSells: "Total Sells",
     netRealized: "Net Realized Gain",
     enterBy: "Enter by",
-    byQuantityPrice: "Quantity & price",
-    byAmountPrice: "Amount & price",
+    byQuantityPrice: "Quantity & unit price",
+    byAmountPrice: "Total amount & unit price",
     keepPriceLabel: "Don't affect the current price (the current price becomes the new average purchase price)",
     saleCost: "Cost of the sold quantity",
     deductFunding: "Deduct the cost from",
@@ -850,14 +851,15 @@ const TRANSLATIONS = {
     deposit: "إيداع",
     withdraw: "سحب",
     tradeKind: "النوع",
-    price: "السعر",
+    price: "سعر الوحدة",
+    totalAmount: "إجمالي المبلغ",
     realizedResult: "الربح / الخسارة المحققة",
     totalBuys: "إجمالي الشراء",
     totalSells: "إجمالي البيع",
     netRealized: "صافي الربح المحقق",
     enterBy: "الإدخال بـ",
-    byQuantityPrice: "الكمية والسعر",
-    byAmountPrice: "القيمة والسعر",
+    byQuantityPrice: "الكمية وسعر الوحدة",
+    byAmountPrice: "إجمالي المبلغ وسعر الوحدة",
     keepPriceLabel: "لا تؤثر على السعر الحالي (السعر الحالي يصبح متوسط سعر الشراء الجديد)",
     saleCost: "تكلفة الكمية المباعة",
     deductFunding: "خصم التكلفة من",
@@ -6484,7 +6486,7 @@ function TradeModal({ kind, trade = null, presetPortfolioId = "", presetInvestme
                 : <Input value={quantity ? String(Number(quantity.toFixed(6))) : ""} isRTL={isRTL} readOnly style={{ color:T.textSecondary }}/>}
             </FormField>
             <FormField label={t.price} required><Input type="number" value={form.price} onChange={(e) => set("price")(e.target.value)} isRTL={isRTL}/></FormField>
-            <FormField label={t.amount} required>
+            <FormField label={t.totalAmount} required>
               {form.mode === "ap"
                 ? <Input type="number" value={form.amount} onChange={(e) => set("amount")(e.target.value)} isRTL={isRTL}/>
                 : <Input value={amount ? amount.toFixed(3) : ""} isRTL={isRTL} readOnly style={{ color:T.textSecondary }}/>}
@@ -6696,7 +6698,7 @@ function TradesPanel({ onEditTrade, filters = EMPTY_TRADE_FILTERS, onFiltersChan
               <table style={{ width:"100%", minWidth:"900px", borderCollapse:"collapse", fontSize:"0.85rem" }}>
                 <thead>
                   <tr style={{ background:T.bgApp }}>
-                    {[t.date, t.portfolio, t.investment, t.tradeKind, t.quantity, t.price, t.amount, t.realizedResult, ""].map((label, i) => (
+                    {[t.date, t.portfolio, t.investment, t.tradeKind, t.quantity, t.price, t.totalAmount, t.realizedResult, ""].map((label, i) => (
                       <th key={i} style={{ padding:"10px 14px", textAlign:isRTL ? "right" : "left", fontSize:"0.7rem", fontWeight:600, color:T.textMuted, borderBottom:`1px solid ${T.border}`, whiteSpace:"nowrap" }}>
                         {i === 0 ? (
                           // CR-22: the Date header sorts (first click newest first, then flips).
@@ -7068,7 +7070,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
         { header:t.tradeKind, type:"text" },
         { header:t.quantity, type:"number" },
         { header:t.price, type:"number" },
-        { header:t.amount, type:"number" },
+        { header:t.totalAmount, type:"number" },
         { header:t.realizedResult, type:"number" },
         { header:t.currencyColumn, type:"text" },
       ],

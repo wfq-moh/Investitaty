@@ -3144,24 +3144,31 @@ const isSaleProfitTransaction = (tx) => Boolean(tx?.tradeId);
 const getTransactionActionAvailability = (tx) => {
   const hasDepositedDate = hasTransactionDateValue(tx?.depositedAt || tx?.deposited_at);
   const hasCollectedDate = hasTransactionDateValue(tx?.collectedAt || tx?.collected_at);
-  if (isSaleProfitTransaction(tx)) {
+  // CR-03 (BA): a cancelled transaction (any spelling, with or without dates) offers no
+  // Mark-as actions; it comes back only through Edit, by changing its status.
+  if (isSaleProfitTransaction(tx) || isCancelledTransaction(tx)) {
     return { hasDepositedDate, hasCollectedDate, canMarkDeposited:false, canMarkCollected:false, actionsComplete:true };
   }
+  // CR-03 (merge rule): the status counts by what it means, whatever its spelling, so a
+  // row stored as "مودع" with no deposit date is treated as Deposited.
+  const statusKey = coreStatusKey(tx?.status);
+  const deposited = hasDepositedDate || statusKey === "deposited";
+  const collected = hasCollectedDate || statusKey === "collected";
   return {
     hasDepositedDate,
     hasCollectedDate,
-    canMarkDeposited: !hasDepositedDate && !hasCollectedDate,
-    canMarkCollected: !hasCollectedDate,
-    actionsComplete: hasCollectedDate,
+    canMarkDeposited: !deposited && !collected,
+    canMarkCollected: !collected,
+    actionsComplete: collected,
   };
 };
 // CR-04: "Mark as Scheduled" is only for a deposited transaction that isn't collected yet.
 const canMarkTransactionScheduled = (tx) => {
   const { hasDepositedDate, hasCollectedDate } = getTransactionActionAvailability(tx);
-  const status = String(tx?.status || "").trim().toLowerCase();
-  if (isSaleProfitTransaction(tx)) return false;
-  const collected = hasCollectedDate || status.includes("collect");
-  const deposited = hasDepositedDate || status.includes("deposit");
+  if (isSaleProfitTransaction(tx) || isCancelledTransaction(tx)) return false;
+  const statusKey = coreStatusKey(tx?.status);
+  const collected = hasCollectedDate || statusKey === "collected";
+  const deposited = hasDepositedDate || statusKey === "deposited";
   return deposited && !collected;
 };
 // CR-03 AC3: a collection date the system fills in is never before the deposit date,

@@ -412,6 +412,7 @@ const TRANSLATIONS = {
     backupInfo: "Last backup date",
     backupNow: "Backup Now",
     backupRestoreConfirm: "Restore this backup and replace your current data?",
+    restoreBackupAction: "Restore",
     backupRestoreSuccess: "Backup restored successfully.",
     backupNoDate: "No backup yet",
     backupNoItems: "No backups available.",
@@ -788,6 +789,7 @@ const TRANSLATIONS = {
     backupInfo: "تاريخ آخر نسخة احتياطية",
     backupNow: "نسخ احتياطي الآن",
     backupRestoreConfirm: "هل تريد استعادة هذه النسخة واستبدال البيانات الحالية؟",
+    restoreBackupAction: "استرجاع",
     backupRestoreSuccess: "تمت استعادة النسخة الاحتياطية بنجاح.",
     backupNoDate: "لا توجد نسخة احتياطية بعد",
     backupNoItems: "لا توجد نسخ احتياطية متاحة.",
@@ -8242,7 +8244,7 @@ function SettingsTab() {
           <p style={{ margin:"0 0 16px",fontSize:"0.84rem",color:T.textSecondary }}>{t.backupRestoreConfirm}</p>
           <div style={{ display:"flex",justifyContent:"flex-end",gap:"8px" }}>
             <Btn variant="secondary" onClick={() => setRestoreCandidate(null)}>{t.cancel}</Btn>
-            <Btn onClick={confirmRestore}>{t.save}</Btn>
+            <Btn onClick={confirmRestore}>{t.restoreBackupAction}</Btn>
           </div>
         </Modal>
       )}

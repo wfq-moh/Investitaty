@@ -2924,19 +2924,8 @@ const isSamePriceValue = (left, right) => {
   if (Number.isFinite(leftNum) && Number.isFinite(rightNum)) return leftNum === rightNum;
   return String(left ?? "").trim() === String(right ?? "").trim();
 };
-const getSmartTxStatus = (tx) => {
-  const due = toDateOnly(tx?.dueDate || tx?.due_date);
-  const collected = toDateOnly(tx?.collectedAt || tx?.collected_at);
-  if (!due) return null;
-  if (collected && collected < due) return "early";
-  if (isCollectedTransaction(tx)) return null;
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  if (due > today) return "upcoming";
-  const diffDays = Math.floor((today - due) / 86400000);
-  if (diffDays > 90) return "defaulted";
-  return "late";
-};
+// CR-07: a scheduled transaction more than this many days past its due date is Defaulted.
+const DEFAULTED_AFTER_DAYS = 90;
 const smartStatusColor = (status) => {
   if (status === "early") return T.positive;
   if (status === "onTime") return T.info;
@@ -5360,6 +5349,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
   const smartStatusOptions = [
     { value:"upcoming", label:t.smartStatusUpcoming },
     { value:"overdue", label:t.smartStatusOverdue },
+    { value:"defaulted", label:t.smartStatusDefaulted },
     { value:"late", label:t.smartStatusLate },
     { value:"early", label:t.smartStatusEarly },
     { value:"onTime", label:t.smartStatusOnTime },
@@ -5383,7 +5373,10 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
     const today = new Date();
     today.setHours(0, 0, 0, 0);
     if (today <= due) return "upcoming";
-    return "overdue";
+    // CR-07: 1–90 days past due = Overdue, from day 91 = Defaulted.
+    // Math.round keeps the day count right across daylight-saving changes.
+    const daysPastDue = Math.round((today - due) / 86400000);
+    return daysPastDue > DEFAULTED_AFTER_DAYS ? "defaulted" : "overdue";
   };
   const transactionStatusPalette = (tx) => {
     const status = String(tx?.status || "").toLowerCase().trim();
@@ -5495,7 +5488,8 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
         Amount: tx.amount || 0,
         Type: tx.type || "",
         Status: tx.status || "",
-        SmartStatus: getTransactionsSmartStatus(tx) || "",
+        // CR-07: defaulted transactions are written as "Defaulted".
+        SmartStatus: (() => { const s = getTransactionsSmartStatus(tx); return s === "defaulted" ? "Defaulted" : (s || ""); })(),
         DueDate: tx.dueDate || tx.due_date || "",
         DepositedAt: tx.depositedAt || tx.deposited_at || "",
         CollectedAt: tx.collectedAt || tx.collected_at || "",

@@ -3,3 +3,5 @@ dist/
 # Local overrides (secrets or per-machine values) never go to git.
 .env.local
 .env.*.local
+# Supabase CLI cache (created by supabase link)
+supabase/.temp/

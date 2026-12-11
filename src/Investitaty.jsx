@@ -224,6 +224,11 @@ const TRANSLATIONS = {
     allStatuses: "All statuses",
     unarchive: "Unarchive",
     deleteCascadeWarning: "This will also delete all related investments and transactions. This action cannot be undone.",
+    // CR-11
+    reactivateInvestmentsTitle: "Re-activate investments?",
+    reactivateInvestmentsIntro: "The portfolio is active again. Choose the investments to make active too. Those closed with the portfolio are ticked; those you closed yourself are not.",
+    activateSelected: "Activate selected",
+    skip: "Skip",
     // CR-12
     endDateBeforeStart: "The end date can't be before the start date.",
     quantityMustBePositive: "The quantity must be greater than zero.",
@@ -590,6 +595,10 @@ const TRANSLATIONS = {
     allStatuses: "كل الحالات",
     unarchive: "إلغاء الأرشفة",
     deleteCascadeWarning: "سيؤدي هذا أيضًا إلى حذف جميع الاستثمارات والمعاملات المرتبطة. لا يمكن التراجع عن هذا الإجراء.",
+    reactivateInvestmentsTitle: "إعادة تفعيل الاستثمارات؟",
+    reactivateInvestmentsIntro: "المحفظة رجعت فعالة. اختار الاستثمارات اللي عايزها ترجع فعالة كمان. اللي اتقفلت مع المحفظة متعلّم عليها، واللي إنت قفلتها بنفسك مش متعلّم عليها.",
+    activateSelected: "تفعيل المختار",
+    skip: "تخطي",
     endDateBeforeStart: "تاريخ النهاية لا يمكن أن يكون قبل تاريخ البداية.",
     quantityMustBePositive: "الكمية لازم تكون أكبر من صفر.",
     purchasePriceMustBePositive: "سعر الشراء لازم يكون أكبر من صفر.",
@@ -3815,7 +3824,9 @@ function EmptyState({ text }) {
 // ═══════════════════════════════════════════════════════════════════════════════
 function PortfoliosTab({ onQuickAddInvestment, onViewInvestments }) {
 
-  const { db, addItem, archiveItem, unarchiveItem, hardDeleteItem, patchItem, t, isRTL, font, selectedCountry } = useApp();
+  const { db, updateDb, addItem, archiveItem, unarchiveItem, hardDeleteItem, patchItem, t, isRTL, font, selectedCountry } = useApp();
+  // CR-11: { portfolioId, status, items:[{ id, name, status, checked }] } after a portfolio becomes active again.
+  const [reactivation, setReactivation] = useState(null);
   const [showModal, setShowModal] = useState(false);
   const [editItem, setEditItem] = useState(null);
   const [modalMode, setModalMode] = useState("create");
@@ -3903,10 +3914,19 @@ function PortfoliosTab({ onQuickAddInvestment, onViewInvestments }) {
     setFormError("");
      if (editItem) {
       const updatedPortfolio = { ...editItem, ...form };
+      const storedPortfolio = (db?.portfolios || []).find((item) => item.id === editItem.id) || editItem;
       patchItem("portfolios",editItem.id,form);
       setEditItem(updatedPortfolio);
       setInvalidFields({});
       setModalMode("view");
+      // CR-11: the portfolio is active again: offer to re-activate its inactive investments.
+      // Those that were closed with the portfolio are ticked; those closed on their own are not.
+      if (!isActiveInvestment(storedPortfolio) && isActiveInvestment(form)) {
+        const items = (db?.investments || [])
+          .filter((inv) => inv.portfolioId === editItem.id && !isCashInvestment(inv) && !inv.is_hidden && !isActiveInvestment(inv))
+          .map((inv) => ({ id: inv.id, name: inv.name || "—", status: inv.status || "—", checked: Boolean(inv.statusByParent) }));
+        if (items.length) setReactivation({ portfolioId: editItem.id, status: form.status, items });
+      }
       return;
     }
     addItem("portfolios",form);
@@ -3916,8 +3936,41 @@ function PortfoliosTab({ onQuickAddInvestment, onViewInvestments }) {
 
   const openView = (p) => { setForm({name:p.name,country:p.country || "",type:p.type,target:p.target||"",current_price:p.current_price??"",risk:p.risk,currency:p.currency,status:p.status||"Active",color:p.color||T.chart[0],notes:p.notes||""}); setEditItem(p); setModalMode("view"); setFormError(""); setInvalidFields({}); setShowModal(true); };
 
+  const applyReactivation = () => {
+    if (!reactivation) return;
+    const chosen = new Set(reactivation.items.filter((item) => item.checked).map((item) => item.id));
+    if (chosen.size) {
+      updateDb((prev) => ({
+        ...prev,
+        investments: (prev.investments || []).map((inv) => (chosen.has(inv.id) ? { ...inv, status: reactivation.status, statusByParent: false } : inv)),
+      }));
+    }
+    setReactivation(null);
+  };
+
   return (
     <div dir={isRTL?"rtl":"ltr"} style={{ fontFamily:font }}>
+      {reactivation && (
+        <Modal title={t.reactivateInvestmentsTitle} onClose={() => setReactivation(null)}>
+          <div style={{ fontSize:"0.82rem", color:T.textSecondary, marginBottom:"12px" }}>{t.reactivateInvestmentsIntro}</div>
+          <div style={{ display:"grid", gap:"6px", maxHeight:"320px", overflowY:"auto", marginBottom:"14px" }}>
+            {reactivation.items.map((item) => (
+              <label key={item.id} style={{ display:"flex", alignItems:"center", gap:"10px", padding:"8px 10px", border:`1px solid ${T.border}`, borderRadius:"8px", cursor:"pointer", fontSize:"0.84rem" }}>
+                <input type="checkbox" checked={item.checked} onChange={(e) => {
+                  const checked = e.target.checked;
+                  setReactivation((prev) => ({ ...prev, items: prev.items.map((row) => (row.id === item.id ? { ...row, checked } : row)) }));
+                }}/>
+                <span style={{ flex:1, color:T.textPrimary, fontWeight:500 }}>{item.name}</span>
+                <Chip color={statusColor(item.status)}>{item.status}</Chip>
+              </label>
+            ))}
+          </div>
+          <div style={{ display:"flex", justifyContent:"flex-end", gap:"10px" }}>
+            <Btn variant="secondary" onClick={() => setReactivation(null)}>{t.skip}</Btn>
+            <Btn onClick={applyReactivation}>{t.activateSelected}</Btn>
+          </div>
+        </Modal>
+      )}
       <div style={{ display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:"24px",gap:"10px",flexWrap:"wrap" }}>
         <div>
           <h2 style={{ margin:0,fontSize:"1.4rem",fontWeight:700,color:T.textPrimary }}>{t.portfolios}</h2>

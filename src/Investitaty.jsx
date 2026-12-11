@@ -2490,7 +2490,10 @@ function AppProvider({ children }) {
     const investments = (rawDb.investments || []).filter((inv) => allowedPortfolioIds.has(inv.portfolioId));
     const allowedInvestmentIds = new Set(investments.map((inv) => inv.id));
     const transactions = (rawDb.transactions || []).filter((tx) => allowedPortfolioIds.has(tx.portfolioId) || allowedInvestmentIds.has(tx.investmentId));
-    return { ...rawDb, portfolios: [...allowedPortfolioIds].length ? (rawDb.portfolios || []).filter((p) => allowedPortfolioIds.has(p.id)) : [], investments, transactions };
+    // CR-21: trades are scoped to the country too. Left unscoped, the Dashboard's
+    // migrateSchema() re-created other countries' sale-gain incomes (in the wrong currency).
+    const trades = (rawDb.trades || []).filter((trade) => allowedPortfolioIds.has(trade.portfolioId) || allowedInvestmentIds.has(trade.investmentId));
+    return { ...rawDb, portfolios: [...allowedPortfolioIds].length ? (rawDb.portfolios || []).filter((p) => allowedPortfolioIds.has(p.id)) : [], investments, transactions, trades };
   }, [rawDb, selectedCountryName]);
 
   const selectedCountry = useMemo(() => {

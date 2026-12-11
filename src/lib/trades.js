@@ -292,8 +292,12 @@ export function deriveTradeState(db) {
     transactionsChanged = true;
     transactions.push({ ...tx, amount: String(gain), date, depositedAt: date, deposited_at: date, investmentId: trade.investmentId, portfolioId: trade.portfolioId });
   });
+  const portfolioIds = new Set(portfolios.map((p) => p.id));
   nextTrades.forEach((trade) => {
     if (trade.kind !== TRADE_KINDS.SELL || seenLinked.has(trade.id) || num(trade.realized) <= TINY) return;
+    // Never create a gain income for a portfolio this data does not hold (e.g. a view
+    // scoped to one country): it would land with no portfolio and the wrong currency.
+    if (!portfolioIds.has(trade.portfolioId)) return;
     const date = String(trade.date || "").slice(0, 10);
     transactionsChanged = true;
     transactions.push({

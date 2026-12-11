@@ -17,6 +17,12 @@ import {
   migrateTransactionStatuses, needsTransactionStatusMigration,
   realizedIncomeStatus, isRealizedIncomeTransaction,
 } from "./lib/transactionStatus";
+import {
+  INVESTMENT_RETURN_SOURCE, TRADE_KINDS, MONEY_TOLERANCE, num, isCashInvestment, isInvestmentReturnSource,
+  cashInvestmentOf, newCashInvestment, parseFundingRows, fundingTotal, replayInvestmentTrades,
+  deriveTradeState, tradeErrorKey, migrateTrades, needsTradeMigration, markCashIncome, isCashIncome,
+  cashEntries, replayCash, openingTradeFor,
+} from "./lib/trades";
 import BackupService from "./services/BackupService";
 import { DRIVE_DB_PATH, ensureDriveOk, getDriveAppFolders, setDriveUnauthorizedHandler } from "./services/DrivePaths";
 import pkg from "../package.json";
@@ -60,7 +66,7 @@ const INITIAL_SCHEMA = {
   settings: {
     portfolioTypes:   ["Real Estate", "Stocks", "Crypto", "Bonds", "Commodities", "ETF", "Private Equity"],
     riskLevels:       ["Low", "Medium", "High", "Speculative"],
-    fundingSources:   ["Personal Savings", "Bank Loan", "Brokerage", "Exchange", "Partner Capital"],
+    fundingSources:   ["Personal Savings", "Bank Loan", "Brokerage", "Exchange", "Partner Capital", INVESTMENT_RETURN_SOURCE], // CR-21: Investment Return is fixed
     investmentMethods: ["Lump Sum", "DCA", "SIP", "Manual"],
     investmentTargets: ["Growth", "Income", "Balanced"],
     investmentStatuses: ["Active", "Paused", "Closed"],
@@ -77,6 +83,7 @@ const INITIAL_SCHEMA = {
   investments:  [],   // { id, portfolioId, name, quantity, purchasePrice, currentPrice, purchaseDate, startDate, endDate, investmentMethod, risk, funding:[{source,amount}], notes, status, is_hidden, created_at }
   transactions: [],   // { id, investmentId, portfolioId, category, amount, date, dueDate, depositedAt, collectedAt, type:"income"|"expense", notes, status:"Scheduled"|"Deposited"|"Collected"|"Cancelled", is_hidden, created_at }
   priceHistory: [],   // { id, investmentId, investmentName, purchasePrice, currentPrice, timestamp, created_at }
+  trades:       [],   // CR-21, see src/lib/trades.js
 };
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -364,12 +371,59 @@ const TRANSLATIONS = {
     settingsValueInUse: "\"{value}\" is used by {count} record(s), so it can't be deleted.",
     settingsCountryInUse: "\"{value}\" has {count} portfolio(s). Move or delete them before removing this country.",
     settingsCoreStatusLocked: "\"{value}\" is a core transaction status and can't be deleted.",
+    settingsFixedSourceLocked: "\"{value}\" is a fixed funding source and can't be deleted or renamed.",
     settingsDeleteConfirm: "Delete \"{value}\"?",
     backupPreviewEditWarning: "You are previewing a backup. Any change you make now will be saved inside this backup file, not in your current data. Continue?",
     backupPreviewApply: "Apply",
     backupPreviewCancel: "Cancel",
     backupPreviewActive: "Previewing",
     sessionExpiredSecurity: "Session expired for your security",
+    // CR-21
+    tradeErrorQuantity: "This change can't be saved: the quantity of \"{name}\" would go below zero.",
+    tradeErrorFunding: "This change can't be saved: the funding source \"{source}\" in \"{name}\" would go below zero.",
+    tradeErrorCash: "This change can't be saved: the cash balance of \"{name}\" would go below zero.",
+    tradeErrorCashFunding: "This change can't be saved: the source \"{source}\" in \"{name}\" would go below zero.",
+    incomeExpensesTab: "Income & Expenses",
+    buySellTab: "Buy & Sell",
+    newTransactionType: "Transaction type",
+    buy: "Buy",
+    sell: "Sell",
+    deposit: "Deposit",
+    withdraw: "Withdraw",
+    tradeKind: "Type",
+    price: "Price",
+    realizedResult: "Realized Gain / Loss",
+    totalBuys: "Total Buys",
+    totalSells: "Total Sells",
+    netRealized: "Net Realized Gain",
+    enterBy: "Enter by",
+    byQuantityPrice: "Quantity & price",
+    byAmountPrice: "Amount & price",
+    keepPriceLabel: "Don't affect the current price (the current price becomes the new average purchase price)",
+    saleCost: "Cost of the sold quantity",
+    deductFunding: "Deduct the cost from",
+    fundingAvailable: "available",
+    fundingMustEqualAmount: "The funding total must equal the amount ({amount}).",
+    fundingMustEqualCost: "The deducted total must equal the cost of the sold quantity ({amount}).",
+    fundingRowSourceRequired: "Choose a source for every funding row.",
+    positiveNumberRequired: "Quantity, price and amount must be greater than zero.",
+    holdingQuantity: "Current quantity",
+    cashBalance: "Cash balance",
+    depositNotActive: "Deposits are allowed only while the portfolio is active.",
+    portfolioArchivedNoCash: "The portfolio is archived: no deposit or withdrawal.",
+    lockedByTrades: "Changed only through buy and sell transactions",
+    cashLockedNote: "The cash account follows its portfolio: name and status can't be edited.",
+    saleProfitLocked: "Linked to a sale (locked)",
+    saleProfitNote: "Made automatically from a sale. It changes and is deleted with the sale.",
+    deleteTradeConfirm: "Delete this {kind}? The investment will be recalculated.",
+    lastTradeNoDelete: "This is the only buy of the investment. Delete the investment instead.",
+    openingTrade: "Opening",
+    noTrades: "No buy or sell transactions yet",
+    avgPurchasePrice: "Average purchase price",
+    selectFundingSource: "Select source",
+    addFundingSource: "Add source",
+    editTrade: "Edit",
+    deleteTransactionConfirm: "Delete this transaction? This can't be undone.",
     statusMigrationTitle: "Transaction statuses were updated",
     statusMigrationIntro: "Some transactions had no status. Each one got a status from its dates (a backup was taken first):",
     statusMigrationToCollected: "{count} became Collected (they had a collection date)",
@@ -668,12 +722,59 @@ const TRANSLATIONS = {
     settingsValueInUse: "لا يمكن حذف \"{value}\" لأنه مستخدم في {count} سجل.",
     settingsCountryInUse: "لا يمكن حذف الدولة \"{value}\" لأن بها {count} محفظة. انقل المحافظ أو احذفها أولاً.",
     settingsCoreStatusLocked: "\"{value}\" حالة أساسية للمعاملات ولا يمكن حذفها.",
+    settingsFixedSourceLocked: "«{value}» مصدر تمويل ثابت في النظام ولا يمكن حذفه أو تغيير اسمه.",
     settingsDeleteConfirm: "هل تريد حذف \"{value}\"؟",
     backupPreviewEditWarning: "أنت تعاين نسخة احتياطية. أي تعديل تقوم به الآن سيُحفظ داخل ملف النسخة الاحتياطية نفسه، وليس في بياناتك الحالية. هل تريد المتابعة؟",
     backupPreviewApply: "تطبيق",
     backupPreviewCancel: "إلغاء",
     backupPreviewActive: "تتم المعاينة",
     sessionExpiredSecurity: "انتهت الجلسة حفاظًا على أمانك",
+    // CR-21
+    tradeErrorQuantity: "لا يمكن حفظ هذا التغيير: كمية \"{name}\" ستصبح أقل من صفر.",
+    tradeErrorFunding: "لا يمكن حفظ هذا التغيير: مصدر التمويل \"{source}\" في \"{name}\" سيصبح أقل من صفر.",
+    tradeErrorCash: "لا يمكن حفظ هذا التغيير: رصيد الكاش في \"{name}\" سيصبح أقل من صفر.",
+    tradeErrorCashFunding: "لا يمكن حفظ هذا التغيير: المصدر \"{source}\" في \"{name}\" سيصبح أقل من صفر.",
+    incomeExpensesTab: "الأرباح والمصروفات",
+    buySellTab: "الشراء والبيع",
+    newTransactionType: "نوع المعاملة",
+    buy: "شراء",
+    sell: "بيع",
+    deposit: "إيداع",
+    withdraw: "سحب",
+    tradeKind: "النوع",
+    price: "السعر",
+    realizedResult: "الربح / الخسارة المحققة",
+    totalBuys: "إجمالي الشراء",
+    totalSells: "إجمالي البيع",
+    netRealized: "صافي الربح المحقق",
+    enterBy: "الإدخال بـ",
+    byQuantityPrice: "الكمية والسعر",
+    byAmountPrice: "القيمة والسعر",
+    keepPriceLabel: "لا تؤثر على السعر الحالي (السعر الحالي يصبح متوسط سعر الشراء الجديد)",
+    saleCost: "تكلفة الكمية المباعة",
+    deductFunding: "خصم التكلفة من",
+    fundingAvailable: "متاح",
+    fundingMustEqualAmount: "مجموع التمويل لازم يساوي المبلغ ({amount}).",
+    fundingMustEqualCost: "مجموع الخصم لازم يساوي تكلفة الكمية المباعة ({amount}).",
+    fundingRowSourceRequired: "اختر مصدرًا لكل سطر تمويل.",
+    positiveNumberRequired: "الكمية والسعر والمبلغ لازم تكون أكبر من صفر.",
+    holdingQuantity: "الكمية الحالية",
+    cashBalance: "رصيد الكاش",
+    depositNotActive: "الإيداع مسموح فقط والمحفظة فعالة.",
+    portfolioArchivedNoCash: "المحفظة مؤرشفة: لا إيداع ولا سحب.",
+    lockedByTrades: "يتغير فقط من معاملات الشراء والبيع",
+    cashLockedNote: "حساب الكاش يتبع المحفظة: لا يمكن تعديل الاسم أو الحالة.",
+    saleProfitLocked: "مرتبطة بعملية بيع (مقفولة)",
+    saleProfitNote: "اتعملت تلقائيًا من عملية بيع، وبتتعدل وتتحذف مع البيع.",
+    deleteTradeConfirm: "حذف عملية {kind} دي؟ الاستثمار هيتحسب من جديد.",
+    lastTradeNoDelete: "دي عملية الشراء الوحيدة للاستثمار. احذف الاستثمار نفسه بدلًا منها.",
+    openingTrade: "افتتاحي",
+    noTrades: "لا توجد معاملات شراء أو بيع بعد",
+    avgPurchasePrice: "متوسط سعر الشراء",
+    selectFundingSource: "اختر المصدر",
+    addFundingSource: "إضافة مصدر",
+    editTrade: "تعديل",
+    deleteTransactionConfirm: "حذف هذه المعاملة؟ لا يمكن التراجع.",
     statusMigrationTitle: "تم تحديث حالات المعاملات",
     statusMigrationIntro: "بعض المعاملات لم تكن لها حالة، فأُعطيت كل واحدة حالة حسب تواريخها (بعد أخذ نسخة احتياطية):",
     statusMigrationToCollected: "{count} أصبحت محصّلة (كان لها تاريخ تحصيل)",
@@ -775,9 +876,10 @@ async function findOrCreateDB(token, options = {}) {
     await ensureDriveOk(fileRes, "Unable to read database file");
     const data = await fileRes.json();
 
-    // CR-03: before the one-time status migration, take a backup of the data as it is on
-    // Drive, then save the migrated data. If the backup fails nothing is changed on Drive.
-    if (needsTransactionStatusMigration(data)) {
+    // CR-03 / CR-21 / CR-14: before a one-time data migration, take a backup of the data
+    // as it is on Drive, then save the migrated data. If the backup fails nothing is
+    // changed on Drive.
+    if (needsDataMigration(data)) {
       onLongTask?.();
       try {
         await BackupService.createBackup(token, data);
@@ -826,6 +928,7 @@ function migrateSchema(data) {
     investments:  [],
     transactions: [],
     priceHistory: data.priceHistory || [],
+    trades:       data.trades || [], // CR-21
   };
 
   // Ensure all new settings keys exist
@@ -920,7 +1023,7 @@ function migrateSchema(data) {
 
   out.investments = (out.investments || []).map(inv => ({
     ...inv,
-    risk: inv.risk || "Medium",
+    risk: isCashInvestment(inv) ? (inv.risk || "") : (inv.risk || "Medium"),
     startDate: inv.startDate || inv.purchaseDate || "",
     endDate: inv.endDate || "",
     investmentMethod: inv.investmentMethod || "",
@@ -939,10 +1042,31 @@ function migrateSchema(data) {
     ...entry,
     timestamp: entry.timestamp || entry.created_at || new Date().toISOString(),
   }));
+  // CR-14: price history of an investment that no longer exists is removed (one-time
+  // clean-up; running it again changes nothing).
+  out.priceHistory = removeOrphanPriceHistory(out.priceHistory, out.investments);
 
-
-  return out;
+  // CR-21: an opening buy for every existing investment, a cash investment for every
+  // portfolio, and the fixed "Investment Return" funding source. Then every number that
+  // follows from the trades is recomputed (unchanged for data with only opening buys).
+  const withTrades = migrateTrades(out);
+  return deriveTradeState(withTrades).db;
 }
+
+// CR-14: price history entries whose investment was deleted.
+function removeOrphanPriceHistory(priceHistory, investments) {
+  const ids = new Set((investments || []).map((inv) => inv.id));
+  const kept = (priceHistory || []).filter((entry) => ids.has(entry.investmentId));
+  return kept.length === (priceHistory || []).length ? priceHistory : kept;
+}
+
+const hasOrphanPriceHistory = (data) =>
+  removeOrphanPriceHistory(data?.priceHistory || [], data?.investments || []) !== (data?.priceHistory || []);
+
+// True when the stored data needs a one-time change that must be backed up first
+// (CR-03 statuses, CR-21 opening buys and cash, CR-14 orphan price history).
+const needsDataMigration = (data) =>
+  needsTransactionStatusMigration(data) || needsTradeMigration(data) || hasOrphanPriceHistory(data);
 
 async function saveDB(token, fileId, data) {
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
@@ -1892,10 +2016,55 @@ function AppProvider({ children }) {
     return false;
   }, [t.backupPreviewEditWarning]);
 
+  // ─── CR-21: trade rules on every change ─────────────────────────────────────
+  // Every change goes through deriveTradeState(): quantities, average prices, funding,
+  // cash balances and automatic profit transactions are recomputed from the trades.
+  // A change that makes a quantity, a funding source or a cash balance negative is
+  // refused. Problems that were already in the data before the change don't block it.
+  const rawDbRef = useRef(rawDb);
+  rawDbRef.current = rawDb;
+  const lastTradeAlertRef = useRef({ key: "", at: 0 });
+
+  const tradeErrorMessage = useCallback((error) => {
+    const values = { name: error?.name || "—", source: error?.source || "—" };
+    const template = {
+      quantity: t.tradeErrorQuantity,
+      funding: t.tradeErrorFunding,
+      cash: t.tradeErrorCash,
+      cashFunding: t.tradeErrorCashFunding,
+    }[error?.code] || t.tradeErrorCash;
+    return Object.entries(values).reduce((text, [k, v]) => text.split(`{${k}}`).join(String(v)), String(template || ""));
+  }, [t]);
+
+  const checkTradeRules = useCallback((prev, candidate) => {
+    if (!candidate || candidate === prev) return { next: candidate };
+    const { db: next, errors } = deriveTradeState(markCashIncome(prev, candidate));
+    if (!errors.length) return { next };
+    const before = new Set(deriveTradeState(prev).errors.map(tradeErrorKey));
+    const fresh = errors.filter((error) => !before.has(tradeErrorKey(error)));
+    return fresh.length ? { error: fresh[0] } : { next };
+  }, []);
+
+  const alertTradeError = useCallback((error) => {
+    const key = tradeErrorKey(error);
+    const now = Date.now();
+    // React may run a state updater twice in development; show the message once.
+    if (lastTradeAlertRef.current.key === key && now - lastTradeAlertRef.current.at < 1000) return;
+    lastTradeAlertRef.current = { key, at: now };
+    const message = tradeErrorMessage(error);
+    setTimeout(() => window.alert(message), 0);
+  }, [tradeErrorMessage]);
+
   const updateDb = useCallback((updater) => {
     if (!allowEditDuringPreview()) return false;
     setRawDb((prev) => {
-      const next = typeof updater === "function" ? updater(prev) : updater;
+      const candidate = typeof updater === "function" ? updater(prev) : updater;
+      const checked = checkTradeRules(prev, candidate);
+      if (checked.error) {
+        alertTradeError(checked.error);
+        return prev;
+      }
+      const next = checked.next;
       if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
       pendingSaveRef.current = auth.token && fileId ? { token: auth.token, fileId, data: next } : null;
       saveTimerRef.current = setTimeout(async () => {
@@ -1916,24 +2085,49 @@ function AppProvider({ children }) {
       return next;
     });
     return true;
-  }, [auth.token, fileId, allowEditDuringPreview]);
+  }, [auth.token, fileId, allowEditDuringPreview, checkTradeRules, alertTradeError]);
+
+  // CR-21: check a change first and get the reason back instead of an alert, so a form
+  // can show it and stay open. Returns { ok, message }.
+  const tryUpdateDb = useCallback((updater) => {
+    const prev = rawDbRef.current;
+    if (!prev) return { ok: false, message: "" };
+    const checked = checkTradeRules(prev, updater(prev));
+    if (checked.error) return { ok: false, message: tradeErrorMessage(checked.error) };
+    return { ok: updateDb(updater) !== false, message: "" };
+  }, [checkTradeRules, tradeErrorMessage, updateDb]);
+
+  // ─── Archive / restore (CR-11) ──────────────────────────────────────────────
+  // archiveReason: "self" = the user archived this item; "parent" = it was archived
+  // because its portfolio / investment was. Restoring a parent brings back only the
+  // children it archived ("parent") and old items with no reason recorded (they were
+  // archived before CR-11, so we can't tell). Restoring clears the reason.
+  const hideItem = (item, reason) => (item.is_hidden ? item : { ...item, is_hidden: true, archiveReason: reason });
+  const showItem = (item) => {
+    if (!item.is_hidden) return item;
+    const { archiveReason, ...rest } = item;
+    return { ...rest, is_hidden: false };
+  };
+  const restoredWithParent = (item) => item.is_hidden && item.archiveReason !== "self";
 
   const archiveItem = useCallback((collection, id) => {
     updateDb(prev => {
       const next = { ...prev };
       if (collection === "portfolios") {
         const invIds = (prev.investments || []).filter(inv => inv.portfolioId === id).map(inv => inv.id);
-        next.portfolios = (prev.portfolios || []).map(item => item.id === id ? { ...item, is_hidden: true } : item);
-        next.investments = (prev.investments || []).map(item => item.portfolioId === id ? { ...item, is_hidden: true } : item);
-        next.transactions = (prev.transactions || []).map(item => (item.portfolioId === id || invIds.includes(item.investmentId)) ? { ...item, is_hidden: true } : item);
+        next.portfolios = (prev.portfolios || []).map(item => item.id === id ? hideItem(item, "self") : item);
+        next.investments = (prev.investments || []).map(item => item.portfolioId === id ? hideItem(item, "parent") : item);
+        next.transactions = (prev.transactions || []).map(item => (item.portfolioId === id || invIds.includes(item.investmentId)) ? hideItem(item, "parent") : item);
         return next;
       }
       if (collection === "investments") {
-        next.investments = (prev.investments || []).map(item => item.id === id ? { ...item, is_hidden: true } : item);
-        next.transactions = (prev.transactions || []).map(item => item.investmentId === id ? { ...item, is_hidden: true } : item);
+        // CR-21: the cash investment is archived only with its portfolio.
+        if (isCashInvestment((prev.investments || []).find(item => item.id === id))) return prev;
+        next.investments = (prev.investments || []).map(item => item.id === id ? hideItem(item, "self") : item);
+        next.transactions = (prev.transactions || []).map(item => item.investmentId === id ? hideItem(item, "parent") : item);
         return next;
       }
-      next[collection] = (prev[collection] || []).map(item => item.id === id ? { ...item, is_hidden: true } : item);
+      next[collection] = (prev[collection] || []).map(item => item.id === id ? hideItem(item, "self") : item);
       return next;
     });
   }, [updateDb]);
@@ -1942,18 +2136,23 @@ function AppProvider({ children }) {
     updateDb(prev => {
       const next = { ...prev };
       if (collection === "portfolios") {
-        const invIds = (prev.investments || []).filter(inv => inv.portfolioId === id).map(inv => inv.id);
-        next.portfolios = (prev.portfolios || []).map(item => item.id === id ? { ...item, is_hidden: false } : item);
-        next.investments = (prev.investments || []).map(item => item.portfolioId === id ? { ...item, is_hidden: false } : item);
-        next.transactions = (prev.transactions || []).map(item => (item.portfolioId === id || invIds.includes(item.investmentId)) ? { ...item, is_hidden: false } : item);
+        const restoredInvIds = new Set((prev.investments || [])
+          .filter(inv => inv.portfolioId === id && (restoredWithParent(inv) || isCashInvestment(inv)))
+          .map(inv => inv.id));
+        next.portfolios = (prev.portfolios || []).map(item => item.id === id ? showItem(item) : item);
+        next.investments = (prev.investments || []).map(item => restoredInvIds.has(item.id) ? showItem(item) : item);
+        next.transactions = (prev.transactions || []).map(item => {
+          const underPortfolio = item.portfolioId === id && (!item.investmentId || restoredInvIds.has(item.investmentId));
+          return underPortfolio && restoredWithParent(item) ? showItem(item) : item;
+        });
         return next;
       }
       if (collection === "investments") {
-        next.investments = (prev.investments || []).map(item => item.id === id ? { ...item, is_hidden: false } : item);
-        next.transactions = (prev.transactions || []).map(item => item.investmentId === id ? { ...item, is_hidden: false } : item);
+        next.investments = (prev.investments || []).map(item => item.id === id ? showItem(item) : item);
+        next.transactions = (prev.transactions || []).map(item => item.investmentId === id && restoredWithParent(item) ? showItem(item) : item);
         return next;
       }
-      next[collection] = (prev[collection] || []).map(item => item.id === id ? { ...item, is_hidden: false } : item);
+      next[collection] = (prev[collection] || []).map(item => item.id === id ? showItem(item) : item);
       return next;
     });
   }, [updateDb]);
@@ -1961,18 +2160,27 @@ function AppProvider({ children }) {
   const hardDeleteItem = useCallback((collection, id) => {
     updateDb(prev => {
       const next = { ...prev };
+      const dropPriceHistory = (invIds) => (prev.priceHistory || []).filter(entry => !invIds.includes(entry.investmentId)); // CR-14
       if (collection === "portfolios") {
         const invIds = (prev.investments || []).filter(inv => inv.portfolioId === id).map(inv => inv.id);
         next.portfolios = (prev.portfolios || []).filter(item => item.id !== id);
         next.investments = (prev.investments || []).filter(item => item.portfolioId !== id);
         next.transactions = (prev.transactions || []).filter(item => item.portfolioId !== id && !invIds.includes(item.investmentId));
+        next.trades = (prev.trades || []).filter(item => item.portfolioId !== id && !invIds.includes(item.investmentId));
+        next.priceHistory = dropPriceHistory(invIds);
         return next;
       }
       if (collection === "investments") {
+        // CR-21: the cash investment can't be deleted while its portfolio exists.
+        if (isCashInvestment((prev.investments || []).find(item => item.id === id))) return prev;
         next.investments = (prev.investments || []).filter(item => item.id !== id);
         next.transactions = (prev.transactions || []).filter(item => item.investmentId !== id);
+        next.trades = (prev.trades || []).filter(item => item.investmentId !== id);
+        next.priceHistory = dropPriceHistory([id]);
         return next;
       }
+      // CR-21: the automatic profit transaction of a sale is deleted only with the sale.
+      if (collection === "transactions" && (prev.transactions || []).find(item => item.id === id)?.tradeId) return prev;
       next[collection] = (prev[collection] || []).filter(item => item.id !== id);
       return next;
     });
@@ -1982,14 +2190,24 @@ function AppProvider({ children }) {
 
   const patchItem = useCallback((collection, id, patch) => {
     updateDb(prev => {
+      // CR-11: a status the user sets on an investment is their own choice, not the portfolio's.
+      const ownPatch = collection === "investments" && Object.prototype.hasOwnProperty.call(patch || {}, "status")
+        ? { ...patch, statusByParent: false }
+        : patch;
       const next = {
         ...prev,
-        [collection]: prev[collection].map(item => item.id === id ? { ...item, ...patch } : item),
+        [collection]: (prev[collection] || []).map(item => item.id === id ? { ...item, ...ownPatch } : item),
       };
       if (collection === "portfolios") {
         const nextStatus = String(patch?.status || "").toLowerCase();
         if (["cancelled", "paused", "closed"].includes(nextStatus)) {
-          next.investments = (prev.investments || []).map((inv) => inv.portfolioId === id ? { ...inv, status: patch.status } : inv);
+          // CR-11: remember which investments took the portfolio's status, so they can be
+          // offered for re-activation when the portfolio becomes active again.
+          next.investments = (prev.investments || []).map((inv) => {
+            if (inv.portfolioId !== id || isCashInvestment(inv)) return inv;
+            if (String(inv.status || "").toLowerCase() === nextStatus) return inv;
+            return { ...inv, status: patch.status, statusByParent: isActiveInvestment(inv) ? true : Boolean(inv.statusByParent) };
+          });
         }
         const existingPortfolio = (prev.portfolios || []).find((item) => item.id === id);
         const hasCurrentPricePatch = Object.prototype.hasOwnProperty.call(patch || {}, "current_price");
@@ -2039,7 +2257,12 @@ function AppProvider({ children }) {
       id: Date.now() + "_" + Math.random().toString(36).slice(2),
       created_at: new Date().toISOString(),
     };
-    updateDb(prev => ({ ...prev, [collection]: [...prev[collection], newItem] }));
+    updateDb(prev => {
+      const next = { ...prev, [collection]: [...(prev[collection] || []), newItem] };
+      // CR-21: every new portfolio gets its cash investment right away.
+      if (collection === "portfolios") next.investments = [...(prev.investments || []), newCashInvestment(newItem)];
+      return next;
+    });
     return newItem;
   }, [updateDb, selectedCountryName]);
 
@@ -2152,7 +2375,7 @@ function AppProvider({ children }) {
 
   const value = useMemo(() => ({
     ...auth, db, rawDb, fileId, syncing, syncError, dbLoading,
-    updateDb, softDelete, archiveItem, unarchiveItem, hardDeleteItem, patchItem, addItem,
+    updateDb, tryUpdateDb, softDelete, archiveItem, unarchiveItem, hardDeleteItem, patchItem, addItem,
     selectedCountry, setSelectedCountry,
     lang, setLang, t, isRTL, font,
     usersConfig, usersConfigReady, currentRole, isBlocked, rolePermissions,
@@ -2162,7 +2385,7 @@ function AppProvider({ children }) {
     previewState, enterBackupPreview, cancelBackupPreview, applyBackupPreview,
   }), [
     auth, db, rawDb, fileId, syncing, syncError, dbLoading,
-    updateDb, softDelete, archiveItem, unarchiveItem, hardDeleteItem, patchItem, addItem,
+    updateDb, tryUpdateDb, softDelete, archiveItem, unarchiveItem, hardDeleteItem, patchItem, addItem,
     selectedCountry, setSelectedCountry,
     lang, t, isRTL, font,
     usersConfig, usersConfigReady, currentRole, isBlocked, rolePermissions,
@@ -2867,9 +3090,15 @@ const normalizeTradingPlan = (plan = {}, purchasePrice = 0) => {
   };
 };
 const hasTransactionDateValue = (value) => String(value || "").trim().length > 0;
+// CR-21: the profit transaction made by a sale is locked: no status action, no edit or
+// delete on its own (it changes and goes with the sale).
+const isSaleProfitTransaction = (tx) => Boolean(tx?.tradeId);
 const getTransactionActionAvailability = (tx) => {
   const hasDepositedDate = hasTransactionDateValue(tx?.depositedAt || tx?.deposited_at);
   const hasCollectedDate = hasTransactionDateValue(tx?.collectedAt || tx?.collected_at);
+  if (isSaleProfitTransaction(tx)) {
+    return { hasDepositedDate, hasCollectedDate, canMarkDeposited:false, canMarkCollected:false, actionsComplete:true };
+  }
   return {
     hasDepositedDate,
     hasCollectedDate,
@@ -2882,6 +3111,7 @@ const getTransactionActionAvailability = (tx) => {
 const canMarkTransactionScheduled = (tx) => {
   const { hasDepositedDate, hasCollectedDate } = getTransactionActionAvailability(tx);
   const status = String(tx?.status || "").trim().toLowerCase();
+  if (isSaleProfitTransaction(tx)) return false;
   const collected = hasCollectedDate || status.includes("collect");
   const deposited = hasDepositedDate || status.includes("deposit");
   return deposited && !collected;
@@ -3808,7 +4038,8 @@ function SplitFundingTags({ funding = [], currency = "USD" }) {
 // ═══════════════════════════════════════════════════════════════════════════════
 function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefill, navigationFilter, onModalPrefillConsumed, showPortfolioBack = false, onPortfolioBack }) {
 
-  const { db, addItem, archiveItem, unarchiveItem, hardDeleteItem, patchItem, t, isRTL, font } = useApp();
+  const { db, updateDb, addItem, archiveItem, unarchiveItem, hardDeleteItem, patchItem, t, isRTL, font } = useApp();
+  const [cashAction, setCashAction] = useState(null); // CR-21: { kind, portfolioId }
   const [showModal, setShowModal] = useState(false);
   const [editItem, setEditItem] = useState(null);
   const [expandedRow, setExpandedRow] = useState(null);
@@ -3857,25 +4088,34 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
       setFormError(t.requiredFieldsError);
       return;
     }
-    if (Math.abs(splitFundingTotal - totalInvestmentValue) > 0.01) {
+    if (!editItem && Math.abs(splitFundingTotal - totalInvestmentValue) > 0.01) {
       setFormError(t.splitFundingMismatchError);
       return;
     }
     setFormError("");
     const payload = { ...form, funding:(form.funding||[]).filter(r=>r.source||r.amount), source:undefined };
     if (editItem) {
+      // CR-21: quantity, purchase price and split funding come from the buy / sell
+      // transactions; they are not saved from this form.
+      const { quantity, purchasePrice, funding, ...editable } = payload;
       const storedInvestment = investments.find((inv) => inv.id === editItem.id) || editItem;
-      const purchaseChanged = !isSamePriceValue(storedInvestment?.purchasePrice, payload.purchasePrice);
-      const currentChanged = !isSamePriceValue(storedInvestment?.currentPrice, payload.currentPrice);
-      const updatedInvestment = { ...editItem, ...payload };
-      patchItem("investments",editItem.id,payload);
-      if (purchaseChanged || currentChanged) createPriceHistoryEntry(editItem, payload.purchasePrice, payload.currentPrice);
+      const currentChanged = !isSamePriceValue(storedInvestment?.currentPrice, editable.currentPrice);
+      const updatedInvestment = { ...storedInvestment, ...editable };
+      patchItem("investments",editItem.id,editable);
+      if (currentChanged) createPriceHistoryEntry(storedInvestment, storedInvestment.purchasePrice, editable.currentPrice);
       setEditItem(updatedInvestment);
       setInvalidFields({});
       setModalMode("view");
       return;
     }
-    const createdInvestment = addItem("investments", payload);
+    // CR-21: the new investment and its first buy are saved together.
+    const createdInvestment = { ...payload, id:newRecordId(), created_at:new Date().toISOString() };
+    const firstBuy = { ...openingTradeFor(createdInvestment), id:newRecordId(), opening:false };
+    updateDb((prev) => ({
+      ...prev,
+      investments:[...(prev.investments || []), createdInvestment],
+      trades:[...(prev.trades || []), firstBuy],
+    }));
     const initialCurrentPrice = payload.inheritPrice
       ? String(portfolioCurrentPrice(db, payload.portfolioId))
       : payload.currentPrice;
@@ -4005,6 +4245,21 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
 
   const totalInvestmentValue = (Number(form.quantity)||0) * (Number(form.purchasePrice)||0);
   const splitFundingTotal = (form.funding||[]).reduce((sum, row) => sum + (parseFloat(row.amount)||0), 0);
+  // CR-21: after creation, quantity / purchase price / split funding / portfolio are read-only.
+  const financialsLocked = modalMode === "edit" && Boolean(editItem);
+  // CR-21: the open investment shows the numbers its trades give (they change after a
+  // deposit, withdrawal, buy or sell).
+  useEffect(() => {
+    if (!editItem?.id || modalMode === "create") return;
+    const live = investments.find((inv) => inv.id === editItem.id);
+    if (!live) return;
+    setForm((prev) => {
+      const nextFunding = live.funding && live.funding.length ? live.funding : prev.funding;
+      if (String(prev.quantity) === String(live.quantity || "") && String(prev.purchasePrice) === String(live.purchasePrice || "")
+        && JSON.stringify(prev.funding) === JSON.stringify(nextFunding)) return prev;
+      return { ...prev, quantity: live.quantity || "", purchasePrice: live.purchasePrice || "", funding: nextFunding };
+    });
+  }, [editItem?.id, modalMode, investments]);
 
   useEffect(() => {
     const saved = JSON.parse(localStorage.getItem("investments_filters_v1") || "null");
@@ -4267,11 +4522,11 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
                                 </button>
                                 <button data-icon-tooltip={t.addTransactionAction} onClick={()=>onQuickAddTransaction?.(inv)} style={{ background:"none",border:"none",cursor:"pointer",color:T.emerald,padding:"4px",borderRadius:"6px",display:"flex" }} onMouseEnter={e=>e.currentTarget.style.color="#059669"} onMouseLeave={e=>e.currentTarget.style.color=T.emerald}><Plus size={13}/></button>
                                 <button data-icon-tooltip={t.viewTransactions} onClick={()=>onViewTransactions?.(inv)} style={{ background:"none",border:"none",cursor:"pointer",color:T.textMuted,padding:"4px",borderRadius:"6px",display:"flex" }} onMouseEnter={e=>e.currentTarget.style.color=T.warning} onMouseLeave={e=>e.currentTarget.style.color=T.textMuted}><ListTree size={13}/></button>
-                                <button data-icon-tooltip={inv.is_hidden ? t.unarchive : t.archiveInvestment} onClick={()=>inv.is_hidden?unarchiveItem("investments",inv.id):archiveItem("investments",inv.id)} style={{ background:"none",border:"none",cursor:"pointer",color:T.textMuted,padding:"4px",borderRadius:"6px",display:"flex" }} onMouseEnter={e=>e.currentTarget.style.color=T.warning} onMouseLeave={e=>e.currentTarget.style.color=T.textMuted}>{inv.is_hidden?<Eye size={13}/>:<EyeOff size={13}/>}</button>
-                                <button data-icon-tooltip={t.deleteItem} onClick={()=>{ if(window.confirm(t.deleteCascadeWarning)) hardDeleteItem("investments",inv.id); }} style={{ background:"none",border:"none",cursor:"pointer",color:T.textMuted,padding:"4px",borderRadius:"6px",display:"flex" }}
+                                {!isCashInvestment(inv) && <button data-icon-tooltip={inv.is_hidden ? t.unarchive : t.archiveInvestment} onClick={()=>inv.is_hidden?unarchiveItem("investments",inv.id):archiveItem("investments",inv.id)} style={{ background:"none",border:"none",cursor:"pointer",color:T.textMuted,padding:"4px",borderRadius:"6px",display:"flex" }} onMouseEnter={e=>e.currentTarget.style.color=T.warning} onMouseLeave={e=>e.currentTarget.style.color=T.textMuted}>{inv.is_hidden?<Eye size={13}/>:<EyeOff size={13}/>}</button>}
+                                {!isCashInvestment(inv) && <button data-icon-tooltip={t.deleteItem} onClick={()=>{ if(window.confirm(t.deleteCascadeWarning)) hardDeleteItem("investments",inv.id); }} style={{ background:"none",border:"none",cursor:"pointer",color:T.textMuted,padding:"4px",borderRadius:"6px",display:"flex" }}
                                   onMouseEnter={e=>e.currentTarget.style.color=T.negative} onMouseLeave={e=>e.currentTarget.style.color=T.textMuted}>
                                   <Trash2 size={13}/>
-                                </button>
+                                </button>}
                               </div>
                             </td>
                           </tr>
@@ -4327,22 +4582,28 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
               </ReadOnlyField>
               <ReadOnlyField label={t.notes} value={form.notes} />
               <ReadOnlyField label="Created At" value={editItem?.created_at} />
+              {isCashInvestment(editItem) && <div style={{ gridColumn:"1 / -1", fontSize:"0.78rem", color:T.textMuted }}>{t.cashLockedNote}</div>}
             </div>
           ) : (
             <div style={{ padding:"4px 2px" }}>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
                 <FormField label={t.name} required><Input value={form.name} onChange={e=>{f("name")(e.target.value);setInvalidFields(prev=>({...prev,name:false}));}} invalid={invalidFields.name} isRTL={isRTL}/></FormField>
                 <FormField label={t.portfolio} required>
-                  <Select value={form.portfolioId} onChange={e=>{f("portfolioId")(e.target.value);setInvalidFields(prev=>({...prev,portfolioId:false}));}} invalid={invalidFields.portfolioId}
+                  <Select value={form.portfolioId} disabled={financialsLocked} onChange={e=>{f("portfolioId")(e.target.value);setInvalidFields(prev=>({...prev,portfolioId:false}));}} invalid={invalidFields.portfolioId}
                     options={portfolios.map(p=>({value:p.id,label:p.name}))} placeholder={t.selectPortfolio} isRTL={isRTL}/>
                 </FormField>
               </div>
+              {financialsLocked && (
+                <div style={{ display:"flex", alignItems:"center", gap:"6px", marginBottom:"10px", fontSize:"0.76rem", color:T.textMuted }}>
+                  <Lock size={12}/> {t.lockedByTrades}
+                </div>
+              )}
               <div style={{ display:"flex", gap:"12px", alignItems:"flex-end", flexWrap:"wrap" }}>
                 <div style={{ flex:"0 1 104px", minWidth:"92px" }}>
-                  <FormField label={t.quantity} required><Input type="number" value={form.quantity} onChange={e=>{f("quantity")(e.target.value);setInvalidFields(prev=>({...prev,quantity:false}));}} invalid={invalidFields.quantity} isRTL={isRTL} placeholder="0" style={{ maxWidth:"104px" }}/></FormField>
+                  <FormField label={t.quantity} required><Input type="number" value={form.quantity} readOnly={financialsLocked} onChange={e=>{f("quantity")(e.target.value);setInvalidFields(prev=>({...prev,quantity:false}));}} invalid={invalidFields.quantity} isRTL={isRTL} placeholder="0" style={{ maxWidth:"104px", ...(financialsLocked ? { color:T.textSecondary } : {}) }}/></FormField>
                 </div>
                 <div style={{ flex:"0 1 164px", minWidth:"136px" }}>
-                  <FormField label={t.purchasePrice} required><Input type="number" value={form.purchasePrice} onChange={e=>{f("purchasePrice")(e.target.value);setInvalidFields(prev=>({...prev,purchasePrice:false}));}} invalid={invalidFields.purchasePrice} isRTL={isRTL} placeholder="0.00" style={{ maxWidth:"164px" }}/></FormField>
+                  <FormField label={t.purchasePrice} required><Input type="number" value={form.purchasePrice} readOnly={financialsLocked} onChange={e=>{f("purchasePrice")(e.target.value);setInvalidFields(prev=>({...prev,purchasePrice:false}));}} invalid={invalidFields.purchasePrice} isRTL={isRTL} placeholder="0.00" style={{ maxWidth:"164px", ...(financialsLocked ? { color:T.textSecondary } : {}) }}/></FormField>
                 </div>
                 <div style={{ flex:"0 1 176px", minWidth:"150px" }}>
                   <FormField label="Total Value"><Input value={totalInvestmentValue.toFixed(3)} isRTL={isRTL} readOnly style={{ maxWidth:"176px", color:T.textSecondary }}/></FormField>
@@ -4368,6 +4629,11 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
                   </FormField>
                 </div>
               </div>
+              {financialsLocked ? (
+                <FormField label={t.splitFunding}>
+                  <SplitFundingTags funding={form.funding || []} currency={portfolioCurrency(db, form.portfolioId)} />
+                </FormField>
+              ) : (
               <FormField label={t.splitFunding}>
                 <div style={{ display:"flex",flexDirection:"column",gap:"8px" }}>
                   {form.funding.map((row, idx)=>(
@@ -4384,6 +4650,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
                   {formError === t.splitFundingMismatchError && <div style={{ color:T.negative, fontSize:"0.78rem" }}>{formError}</div>}
                 </div>
               </FormField>
+              )}
               <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
                 <FormField label={t.purchaseDate} required><Input type="date" value={form.purchaseDate} onChange={e=>{f("purchaseDate")(e.target.value);setInvalidFields(prev=>({...prev,purchaseDate:false}));}} invalid={invalidFields.purchaseDate} isRTL={isRTL}/></FormField>
                 <FormField label={t.startDate} required><Input type="date" value={form.startDate} onChange={e=>{f("startDate")(e.target.value);setInvalidFields(prev=>({...prev,startDate:false}));}} invalid={invalidFields.startDate} isRTL={isRTL}/></FormField>
@@ -4410,7 +4677,10 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
               >
                 {t.viewPriceHistory || "View Price History"}
               </button>
-              <Btn onClick={()=>setModalMode("edit")}>{t.editInModal}</Btn>
+              {isCashInvestment(editItem) ? (<>
+                <Btn onClick={()=>setCashAction({ kind:TRADE_KINDS.DEPOSIT, portfolioId:editItem.portfolioId })}>{t.deposit}</Btn>
+                <Btn variant="secondary" onClick={()=>setCashAction({ kind:TRADE_KINDS.WITHDRAW, portfolioId:editItem.portfolioId })}>{t.withdraw}</Btn>
+              </>) : <Btn onClick={()=>setModalMode("edit")}>{t.editInModal}</Btn>}
               <Btn variant="secondary" onClick={closeModal}>{t.returnLabel}</Btn>
             </>)}
             {modalMode==="edit" && (<>
@@ -4423,6 +4693,9 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
             </>)}
           </div>
         </Modal>
+      )}
+      {cashAction && (
+        <TradeModal kind={cashAction.kind} presetPortfolioId={cashAction.portfolioId} onClose={() => setCashAction(null)}/>
       )}
       {showHistoryModal && editItem && (
         <Modal
@@ -5340,6 +5613,384 @@ function InvestmentDetailExpanded({ inv, txs, db }) {
 // ═══════════════════════════════════════════════════════════════════════════════
 // TRANSACTIONS TAB
 // ═══════════════════════════════════════════════════════════════════════════════
+// ═══════════════════════════════════════════════════════════════════════════════
+// CR-21 — BUY / SELL / DEPOSIT / WITHDRAW
+// ═══════════════════════════════════════════════════════════════════════════════
+const fillTemplate = (template, values) =>
+  Object.entries(values || {}).reduce((text, [k, v]) => text.split(`{${k}}`).join(String(v)), String(template || ""));
+const newRecordId = () => `${Date.now()}_${Math.random().toString(36).slice(2)}`;
+const roundMoney = (value) => Math.round((Number(value) || 0) * 100) / 100;
+const isPortfolioActiveForCash = (portfolio) => {
+  const status = String(portfolio?.status || "Active").toLowerCase();
+  return !["paused", "closed", "cancelled", "canceled"].some((s) => status.includes(s));
+};
+
+// Splits `target` over the available rows in proportion to what each source holds.
+function proportionalFunding(available, target) {
+  const rows = (available || []).filter((row) => num(row.amount) > 0);
+  const total = rows.reduce((sum, row) => sum + num(row.amount), 0);
+  if (!rows.length || total <= 0 || !(target > 0)) return rows.map((row) => ({ source: row.source, amount: "" }));
+  let used = 0;
+  return rows.map((row, idx) => {
+    const amount = idx === rows.length - 1 ? roundMoney(target - used) : roundMoney((num(row.amount) / total) * target);
+    used += amount;
+    return { source: row.source, amount: String(amount) };
+  });
+}
+
+function TradeModal({ kind, trade = null, presetPortfolioId = "", presetInvestmentId = "", onClose }) {
+  const { db, tryUpdateDb, t, isRTL } = useApp();
+  const isCashKind = kind === TRADE_KINDS.DEPOSIT || kind === TRADE_KINDS.WITHDRAW;
+  const isOutflow = kind === TRADE_KINDS.SELL || kind === TRADE_KINDS.WITHDRAW;
+  const allInvestments = db?.investments || [];
+  const portfolios = visible(db?.portfolios || []);
+  const [form, setForm] = useState(() => ({
+    portfolioId: trade?.portfolioId || presetPortfolioId || "",
+    investmentId: trade?.investmentId || presetInvestmentId || "",
+    date: trade?.date || todayIso(),
+    mode: "qp",
+    quantity: trade?.quantity ?? "",
+    price: isCashKind ? "1" : (trade?.price ?? ""),
+    amount: trade?.amount ?? "",
+    funding: trade ? parseFundingRows(trade.funding) : [{ source: "", amount: "" }],
+    keepPrice: Boolean(trade?.keepPrice),
+    notes: trade?.notes || "",
+  }));
+  const [fundingTouched, setFundingTouched] = useState(Boolean(trade));
+  const [error, setError] = useState("");
+  const set = (key) => (value) => setForm((prev) => ({ ...prev, [key]: value }));
+
+  const portfolio = (db?.portfolios || []).find((p) => p.id === form.portfolioId) || null;
+  const cashInv = isCashKind ? cashInvestmentOf(allInvestments, form.portfolioId) : null;
+  const investmentId = isCashKind ? (cashInv?.id || "") : form.investmentId;
+  const investment = allInvestments.find((inv) => inv.id === investmentId) || null;
+  const currency = portfolioCurrency(db, form.portfolioId);
+  const investmentOptions = visible(allInvestments).filter((inv) => inv.portfolioId === form.portfolioId && !isCashInvestment(inv));
+
+  // Numbers typed in the form.
+  const price = isCashKind ? 1 : num(form.price);
+  const quantity = isCashKind ? num(form.amount) : (form.mode === "qp" ? num(form.quantity) : (price > 0 ? num(form.amount) / price : 0));
+  const amount = isCashKind ? num(form.amount) : (form.mode === "qp" ? num(form.quantity) * price : num(form.amount));
+
+  // What the investment / cash holds before this trade (the trade being edited left out).
+  const otherTrades = useMemo(() => (db?.trades || []).filter((x) => x.investmentId === investmentId && x.id !== trade?.id), [db?.trades, investmentId, trade?.id]);
+  const before = useMemo(() => replayInvestmentTrades(otherTrades.filter((x) => String(x.date || "") <= String(form.date || ""))), [otherTrades, form.date]);
+  const cashBefore = useMemo(() => {
+    if (!isCashKind || !cashInv) return null;
+    const withoutThis = { ...db, trades: (db?.trades || []).filter((x) => x.id !== trade?.id) };
+    return replayCash(cashEntries(withoutThis, form.portfolioId, cashInv.id).filter((entry) => String(entry.date || "") <= String(form.date || "")));
+  }, [isCashKind, cashInv, db, trade?.id, form.portfolioId, form.date]);
+
+  const saleCost = kind === TRADE_KINDS.SELL ? quantity * before.avgPrice : 0;
+  const available = kind === TRADE_KINDS.SELL ? before.funding : (kind === TRADE_KINDS.WITHDRAW ? (cashBefore?.funding || []) : []);
+  const availableTotal = available.reduce((sum, row) => sum + num(row.amount), 0);
+  // Assumption (sent to the BA): an investment with no recorded funding has nothing to deduct.
+  const needsFunding = !(kind === TRADE_KINDS.SELL && availableTotal <= MONEY_TOLERANCE);
+  const fundingTarget = kind === TRADE_KINDS.SELL ? saleCost : amount;
+
+  useEffect(() => {
+    if (!isOutflow || fundingTouched) return;
+    setForm((prev) => ({ ...prev, funding: proportionalFunding(available, fundingTarget) }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOutflow, fundingTouched, fundingTarget, JSON.stringify(available)]);
+
+  const sourceOptions = isOutflow
+    ? available.map((row) => ({ value: row.source, label: `${row.source || "—"} (${t.fundingAvailable}: ${fmtMoney(num(row.amount), { currency })})` }))
+    : (db?.settings?.fundingSources || []).map((s) => ({ value: s, label: s }));
+  const fundingRows = form.funding || [];
+  const fundingSum = fundingRows.reduce((sum, row) => sum + num(row.amount), 0);
+  const updateRow = (idx, key, value) => {
+    setFundingTouched(true);
+    setForm((prev) => ({ ...prev, funding: prev.funding.map((row, i) => (i === idx ? { ...row, [key]: value } : row)) }));
+  };
+
+  const title = { buy: t.buy, sell: t.sell, deposit: t.deposit, withdraw: t.withdraw }[kind];
+
+  const handleSave = () => {
+    setError("");
+    if (!form.portfolioId || !investmentId || !form.date) { setError(t.requiredFieldsError); return; }
+    if (!(quantity > 0) || !(price > 0) || !(amount > 0)) { setError(t.positiveNumberRequired); return; }
+    if (isCashKind) {
+      if (portfolio?.is_hidden) { setError(t.portfolioArchivedNoCash); return; }
+      if (kind === TRADE_KINDS.DEPOSIT && !isPortfolioActiveForCash(portfolio)) { setError(t.depositNotActive); return; }
+    }
+    const rows = fundingRows.filter((row) => String(row.source || "").trim() || String(row.amount || "").trim());
+    if (rows.some((row) => !String(row.source || "").trim())) { setError(t.fundingRowSourceRequired); return; }
+    if (needsFunding) {
+      const total = rows.reduce((sum, row) => sum + num(row.amount), 0);
+      if (Math.abs(total - fundingTarget) > MONEY_TOLERANCE) {
+        const template = kind === TRADE_KINDS.SELL ? t.fundingMustEqualCost : t.fundingMustEqualAmount;
+        setError(fillTemplate(template, { amount: fundingTarget.toFixed(3) }));
+        return;
+      }
+    }
+    const record = {
+      ...(trade || {}),
+      id: trade?.id || newRecordId(),
+      portfolioId: form.portfolioId,
+      investmentId,
+      kind,
+      date: form.date,
+      quantity: String(quantity),
+      price: String(price),
+      amount: String(amount),
+      funding: needsFunding ? rows.map((row) => ({ source: row.source, amount: String(num(row.amount)) })) : [],
+      keepPrice: !isCashKind && Boolean(form.keepPrice),
+      notes: form.notes || "",
+      created_at: trade?.created_at || new Date().toISOString(),
+    };
+    const timestamp = new Date().toISOString();
+    const historyId = newRecordId();
+    const result = tryUpdateDb((prev) => {
+      const trades = trade ? (prev.trades || []).map((x) => (x.id === trade.id ? record : x)) : [...(prev.trades || []), record];
+      const next = { ...prev, trades };
+      if (record.keepPrice) {
+        // "Don't affect the current price": the current price becomes the new average.
+        const replay = replayInvestmentTrades(trades.filter((x) => x.investmentId === investmentId));
+        const target = (prev.investments || []).find((inv) => inv.id === investmentId);
+        next.investments = (prev.investments || []).map((inv) => (inv.id === investmentId ? { ...inv, currentPrice: String(replay.avgPrice), inheritPrice: false } : inv));
+        next.priceHistory = [...(prev.priceHistory || []), {
+          id: historyId, created_at: timestamp, timestamp, investmentId,
+          investmentName: target?.name || "—", purchasePrice: String(replay.avgPrice), currentPrice: String(replay.avgPrice),
+        }];
+      }
+      return next;
+    });
+    if (!result.ok) { setError(result.message || t.requiredFieldsError); return; }
+    onClose?.();
+  };
+
+  const infoBox = (label, value) => (
+    <div style={{ padding:"8px 12px", border:`1px solid ${T.border}`, borderRadius:"10px", background:T.bgApp, fontSize:"0.8rem" }}>
+      <div style={{ color:T.textMuted, fontSize:"0.72rem" }}>{label}</div>
+      <div style={{ color:T.textPrimary, fontWeight:700 }}>{value}</div>
+    </div>
+  );
+
+  return (
+    <Modal title={title} onClose={onClose}>
+      {isCashKind ? (
+        <FormField label={t.investment}><Input value={cashInv?.name || "—"} isRTL={isRTL} readOnly/></FormField>
+      ) : (
+        <>
+          <FormField label={t.portfolio} required>
+            <Select value={form.portfolioId} disabled={Boolean(trade)} onChange={(e) => setForm((prev) => ({ ...prev, portfolioId: e.target.value, investmentId: "" }))}
+              options={portfolios.map((p) => ({ value: p.id, label: p.name }))} placeholder={t.selectPortfolio} isRTL={isRTL}/>
+          </FormField>
+          <FormField label={t.investment} required>
+            <Select value={form.investmentId} disabled={Boolean(trade)} onChange={(e) => set("investmentId")(e.target.value)}
+              options={investmentOptions.map((inv) => ({ value: inv.id, label: inv.name }))} placeholder={t.selectInvestment} isRTL={isRTL}/>
+          </FormField>
+        </>
+      )}
+      <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:"10px", marginBottom:"14px" }}>
+        {isCashKind
+          ? infoBox(t.cashBalance, fmtMoney(cashBefore?.balance || 0, { currency }))
+          : infoBox(t.holdingQuantity, (investmentId ? before.quantity : 0).toLocaleString("en-US", { maximumFractionDigits: 6 }))}
+        {!isCashKind && infoBox(t.avgPurchasePrice || "Average purchase price", fmtMoney(investmentId ? before.avgPrice : 0, { currency }))}
+      </div>
+      <FormField label={t.date} required><Input type="date" value={form.date} onChange={(e) => set("date")(e.target.value)} isRTL={isRTL}/></FormField>
+      {isCashKind ? (
+        <FormField label={t.amount} required><Input type="number" value={form.amount} onChange={(e) => set("amount")(e.target.value)} isRTL={isRTL} placeholder="0.00" style={{ maxWidth:"220px" }}/></FormField>
+      ) : (
+        <>
+          <FormField label={t.enterBy}>
+            <Select value={form.mode} onChange={(e) => {
+              const mode = e.target.value;
+              setForm((prev) => mode === "ap"
+                ? { ...prev, mode, amount: prev.amount || (num(prev.quantity) * num(prev.price) ? String(num(prev.quantity) * num(prev.price)) : "") }
+                : { ...prev, mode, quantity: prev.quantity || (num(prev.price) > 0 && num(prev.amount) ? String(num(prev.amount) / num(prev.price)) : "") });
+            }} options={[{ value:"qp", label:t.byQuantityPrice }, { value:"ap", label:t.byAmountPrice }]} isRTL={isRTL}/>
+          </FormField>
+          <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr 1fr", gap:"10px" }}>
+            <FormField label={t.quantity} required>
+              {form.mode === "qp"
+                ? <Input type="number" value={form.quantity} onChange={(e) => set("quantity")(e.target.value)} isRTL={isRTL}/>
+                : <Input value={quantity ? String(Number(quantity.toFixed(6))) : ""} isRTL={isRTL} readOnly style={{ color:T.textSecondary }}/>}
+            </FormField>
+            <FormField label={t.price} required><Input type="number" value={form.price} onChange={(e) => set("price")(e.target.value)} isRTL={isRTL}/></FormField>
+            <FormField label={t.amount} required>
+              {form.mode === "ap"
+                ? <Input type="number" value={form.amount} onChange={(e) => set("amount")(e.target.value)} isRTL={isRTL}/>
+                : <Input value={amount ? amount.toFixed(3) : ""} isRTL={isRTL} readOnly style={{ color:T.textSecondary }}/>}
+            </FormField>
+          </div>
+        </>
+      )}
+      {kind === TRADE_KINDS.SELL && (
+        <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:"10px", marginBottom:"14px" }}>
+          {infoBox(t.saleCost, fmtMoney(saleCost, { currency }))}
+          {infoBox(t.realizedResult, fmtMoney(amount - saleCost, { currency }))}
+        </div>
+      )}
+      {needsFunding && (
+        <FormField label={isOutflow ? (kind === TRADE_KINDS.SELL ? t.deductFunding : t.withdraw) : t.splitFunding}>
+          <div style={{ display:"grid", gap:"8px" }}>
+            {fundingRows.map((row, idx) => (
+              <div key={idx} style={{ display:"grid", gridTemplateColumns:"1fr 140px 32px", gap:"8px", alignItems:"center" }}>
+                <Select value={row.source} onChange={(e) => updateRow(idx, "source", e.target.value)} options={sourceOptions} placeholder={t.selectFundingSource || "—"} isRTL={isRTL}/>
+                <Input type="number" value={row.amount} onChange={(e) => updateRow(idx, "amount", e.target.value)} isRTL={isRTL} placeholder="0.00"/>
+                <button type="button" onClick={() => { setFundingTouched(true); setForm((prev) => ({ ...prev, funding: prev.funding.filter((_, i) => i !== idx) })); }}
+                  style={{ background:"none", border:"none", cursor:"pointer", color:T.textMuted, display:"flex" }}><X size={14}/></button>
+              </div>
+            ))}
+            <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", gap:"8px" }}>
+              <Btn size="sm" variant="secondary" icon={<Plus size={13}/>} onClick={() => { setFundingTouched(true); setForm((prev) => ({ ...prev, funding: [...(prev.funding || []), { source:"", amount:"" }] })); }}>{t.addFundingSource || "+"}</Btn>
+              <span style={{ fontSize:"0.78rem", color: Math.abs(fundingSum - fundingTarget) > MONEY_TOLERANCE ? T.negative : T.textMuted }}>
+                {fundingSum.toFixed(3)} / {fundingTarget.toFixed(3)}
+              </span>
+            </div>
+          </div>
+        </FormField>
+      )}
+      {!isCashKind && (
+        <label style={{ display:"flex", alignItems:"flex-start", gap:"8px", fontSize:"0.8rem", color:T.textSecondary, marginBottom:"14px", cursor:"pointer" }}>
+          <input type="checkbox" checked={Boolean(form.keepPrice)} onChange={(e) => set("keepPrice")(e.target.checked)} style={{ marginTop:"2px" }}/>
+          <span>{t.keepPriceLabel}</span>
+        </label>
+      )}
+      <FormField label={t.notes}><Input value={form.notes} onChange={(e) => set("notes")(e.target.value)} isRTL={isRTL} placeholder={`(${t.optional})`}/></FormField>
+      {error && <div style={{ color:T.negative, fontSize:"0.78rem", marginBottom:"10px" }}>{error}</div>}
+      <div style={{ display:"flex", justifyContent:"flex-end", gap:"10px", marginTop:"8px" }}>
+        <Btn variant="secondary" onClick={onClose}>{t.cancel}</Btn>
+        <Btn onClick={handleSave}>{t.save}</Btn>
+      </div>
+    </Modal>
+  );
+}
+
+// The "Buy & Sell" tab of the Transactions page (CR-21). Deposits and withdrawals of
+// cash are listed here too, so the history stays complete.
+function TradesPanel({ onEditTrade }) {
+  const { db, tryUpdateDb, t, isRTL, font, selectedCountry } = useApp();
+  const [filterPortfolio, setFilterPortfolio] = useState("");
+  const [filterInvestment, setFilterInvestment] = useState("");
+  const [filterKind, setFilterKind] = useState("");
+  const [filterStartDate, setFilterStartDate] = useState("");
+  const [filterEndDate, setFilterEndDate] = useState("");
+  const [notice, setNotice] = useState("");
+  const portfolios = visible(db?.portfolios || []);
+  const portfolioIds = new Set(portfolios.map((p) => p.id));
+  const investments = db?.investments || [];
+  const headerCurrency = selectedCountry?.baseCurrency || baseCurrencyCode(db);
+  const kindLabel = (kind) => ({ buy: t.buy, sell: t.sell, deposit: t.deposit, withdraw: t.withdraw }[kind] || kind);
+  const kindColor = (kind) => (kind === "buy" || kind === "deposit" ? T.info : T.warning);
+
+  const rows = (db?.trades || [])
+    .filter((x) => portfolioIds.has(x.portfolioId))
+    .filter((x) => !filterPortfolio || x.portfolioId === filterPortfolio)
+    .filter((x) => !filterInvestment || x.investmentId === filterInvestment)
+    .filter((x) => !filterKind || x.kind === filterKind)
+    .filter((x) => {
+      const date = toDateOnly(x.date);
+      const from = toDateOnly(filterStartDate);
+      const to = toDateOnly(filterEndDate);
+      return (!from || (date && date >= from)) && (!to || (date && date <= to));
+    })
+    .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")) || String(b.created_at || "").localeCompare(String(a.created_at || "")));
+
+  const toHeader = (x, value) => toBaseAmount(db, num(value), portfolioCurrency(db, x.portfolioId), headerCurrency);
+  const totalBuys = rows.filter((x) => x.kind === "buy").reduce((sum, x) => sum + toHeader(x, x.amount), 0);
+  const totalSells = rows.filter((x) => x.kind === "sell").reduce((sum, x) => sum + toHeader(x, x.amount), 0);
+  const netRealized = rows.filter((x) => x.kind === "sell").reduce((sum, x) => sum + toHeader(x, x.realized), 0);
+
+  const investmentFilterOptions = visible(investments).filter((inv) => portfolioIds.has(inv.portfolioId) && (!filterPortfolio || inv.portfolioId === filterPortfolio));
+
+  const deleteTrade = (trade) => {
+    setNotice("");
+    const sameInvestment = (db?.trades || []).filter((x) => x.investmentId === trade.investmentId);
+    const inv = investments.find((i) => i.id === trade.investmentId);
+    if (trade.kind === "buy" && !isCashInvestment(inv) && sameInvestment.filter((x) => x.kind === "buy").length <= 1) {
+      setNotice(t.lastTradeNoDelete);
+      return;
+    }
+    if (!window.confirm(fillTemplate(t.deleteTradeConfirm, { kind: kindLabel(trade.kind) }))) return;
+    const result = tryUpdateDb((prev) => ({ ...prev, trades: (prev.trades || []).filter((x) => x.id !== trade.id) }));
+    if (!result.ok && result.message) setNotice(result.message);
+  };
+
+  const summaryBox = (label, value, color) => (
+    <div style={{ padding:"8px 16px", background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"8px", fontSize:"0.82rem", fontWeight:500 }}>
+      <span style={{ color:T.textMuted, marginInlineEnd:"6px" }}>{label}:</span>
+      <span style={{ color }}>{fmtMoney(value, { currency: headerCurrency })}</span>
+    </div>
+  );
+  const cell = { padding:"11px 14px", textAlign:isRTL ? "right" : "left", color:T.textSecondary, whiteSpace:"nowrap" };
+
+  return (
+    <div style={{ fontFamily:font }}>
+      <div style={{ display:"flex", gap:"12px", alignItems:"center", marginBottom:"12px", flexWrap:"wrap" }}>
+        {summaryBox(t.totalBuys, totalBuys, T.info)}
+        {summaryBox(t.totalSells, totalSells, T.warning)}
+        {summaryBox(t.netRealized, netRealized, netRealized >= 0 ? T.positive : T.negative)}
+      </div>
+      <div style={{ ...filterBarCss, marginBottom:"20px" }}>
+        <SearchableSingleSelect options={portfolios.map((p) => ({ value:p.id, label:p.name }))} value={filterPortfolio}
+          onChange={(value) => { setFilterPortfolio(value); setFilterInvestment(""); }} placeholder={t.allPortfolios} searchPlaceholder={t.allPortfolios}
+          font={font} minWidth="220px" variant="lightFilter" isRTL={isRTL}/>
+        <SearchableSingleSelect options={investmentFilterOptions.map((inv) => ({ value:inv.id, label:inv.name }))} value={filterInvestment}
+          onChange={setFilterInvestment} placeholder={t.filterByInvestment} searchPlaceholder={t.filterByInvestment}
+          font={font} minWidth="220px" variant="lightFilter" isRTL={isRTL}/>
+        <Select value={filterKind} onChange={(e) => setFilterKind(e.target.value)}
+          options={[{ value:"", label:t.tradeKind }, ...["buy", "sell", "deposit", "withdraw"].map((k) => ({ value:k, label:kindLabel(k) }))]}
+          isRTL={isRTL} style={{ ...filterInputCss(isRTL), flex:"0 0 auto", width:"fit-content", minWidth:"120px" }}/>
+        <DateRangeFilter startDate={filterStartDate} endDate={filterEndDate}
+          onChange={(start, end) => { setFilterStartDate(start); setFilterEndDate(end); }}
+          onClear={() => { setFilterStartDate(""); setFilterEndDate(""); }}
+          isRTL={isRTL} label={t.transactionDateRange} clearLabel={t.clearDateRange}/>
+      </div>
+      {notice && <div style={{ color:T.negative, fontSize:"0.8rem", marginBottom:"10px" }}>{notice}</div>}
+      <Card style={{ overflow:"visible" }}>
+        {rows.length === 0
+          ? <div style={{ padding:"32px" }}><EmptyState text={t.noTrades}/></div>
+          : (
+            <div className="overflow-x-auto">
+              <table style={{ width:"100%", minWidth:"900px", borderCollapse:"collapse", fontSize:"0.85rem" }}>
+                <thead>
+                  <tr style={{ background:T.bgApp }}>
+                    {[t.date, t.portfolio, t.investment, t.tradeKind, t.quantity, t.price, t.amount, t.realizedResult, ""].map((label, i) => (
+                      <th key={i} style={{ padding:"10px 14px", textAlign:isRTL ? "right" : "left", fontSize:"0.7rem", fontWeight:600, color:T.textMuted, borderBottom:`1px solid ${T.border}`, whiteSpace:"nowrap" }}>{label}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((x, i) => {
+                    const currency = portfolioCurrency(db, x.portfolioId);
+                    const inv = investments.find((item) => item.id === x.investmentId);
+                    const realized = num(x.realized);
+                    return (
+                      <tr key={x.id} style={{ borderBottom: i < rows.length - 1 ? `1px solid ${T.border}` : "none" }}>
+                        <td style={cell}>{formatDateDisplay(x.date) || x.date || "—"}</td>
+                        <td style={cell}>{portfolios.find((p) => p.id === x.portfolioId)?.name || "—"}</td>
+                        <td style={{ ...cell, color:T.textPrimary, fontWeight:500 }}>{inv?.name || "—"}</td>
+                        <td style={cell}>
+                          <Chip color={kindColor(x.kind)}>{kindLabel(x.kind)}</Chip>
+                          {x.opening && <span style={{ marginInlineStart:"6px", fontSize:"0.7rem", color:T.textMuted }}>{t.openingTrade}</span>}
+                        </td>
+                        <td style={cell}>{num(x.quantity).toLocaleString("en-US", { maximumFractionDigits: 6 })}</td>
+                        <td style={cell}>{fmtMoney(num(x.price), { currency })}</td>
+                        <td style={{ ...cell, fontWeight:600, color:T.textPrimary }}>{fmtMoney(num(x.amount), { currency })}</td>
+                        <td style={{ ...cell, fontWeight:600, color: x.kind !== "sell" ? T.textMuted : (realized >= 0 ? T.positive : T.negative) }}>
+                          {x.kind === "sell" ? fmtMoney(realized, { currency }) : "—"}
+                        </td>
+                        <td style={{ padding:"11px 10px" }}>
+                          <div style={{ display:"flex", gap:"3px", justifyContent:"flex-end" }}>
+                            <button type="button" data-icon-tooltip={t.editTrade} onClick={() => onEditTrade?.(x)} style={{ background:"none", border:"none", cursor:"pointer", color:T.textMuted, padding:"4px", display:"flex" }}><Edit3 size={13}/></button>
+                            <button type="button" data-icon-tooltip={t.deleteItem} onClick={() => deleteTrade(x)} style={{ background:"none", border:"none", cursor:"pointer", color:T.negative, padding:"4px", display:"flex" }}><Trash2 size={13}/></button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+      </Card>
+    </div>
+  );
+}
+
 function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmartBack, onBackToDashboard }) {
 
   const { db, addItem, archiveItem, hardDeleteItem, patchItem, t, isRTL, font, selectedCountry } = useApp();
@@ -5821,6 +6472,36 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
 
   const modalTransactionActions = getTransactionActionAvailability(editItem);
 
+  // ─── CR-21: tabs, the "new transaction" type menu and the buy / sell form ───
+  const [activeTxTab, setActiveTxTab] = useState("income");
+  const [newTypeMenuOpen, setNewTypeMenuOpen] = useState(false);
+  const [tradeModal, setTradeModal] = useState(null);
+  const newTypeMenuRef = useRef(null);
+  useEffect(() => {
+    if (!newTypeMenuOpen) return undefined;
+    const close = (e) => { if (newTypeMenuRef.current && !newTypeMenuRef.current.contains(e.target)) setNewTypeMenuOpen(false); };
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, [newTypeMenuOpen]);
+  const openNewTransaction = (kind) => {
+    setNewTypeMenuOpen(false);
+    const selectedInvestment = allInvestments.find((inv) => inv.id === filterInvestment);
+    const preset = selectedInvestment && !isCashInvestment(selectedInvestment)
+      ? { portfolioId:selectedInvestment.portfolioId || "", investmentId:selectedInvestment.id || "" }
+      : { portfolioId:filterPortfolio || "", investmentId:"" };
+    if (kind === TRADE_KINDS.BUY || kind === TRADE_KINDS.SELL) {
+      setActiveTxTab("trades");
+      setTradeModal({ kind, trade:null, ...preset });
+      return;
+    }
+    setActiveTxTab("income");
+    setForm({ ...EMPTY, type:kind, ...(selectedInvestment ? { portfolioId:selectedInvestment.portfolioId || "", investmentId:selectedInvestment.id || "" } : {}) });
+    setEditItem(null);
+    setModalMode("create");
+    setFormError("");
+    setShowModal(true);
+  };
+
   return (
     <div dir={isRTL?"rtl":"ltr"} style={{ fontFamily:font }}>
       <div style={{ display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:"16px",gap:"10px" }}>
@@ -5832,19 +6513,43 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
         </div>
         <div style={{ display:"flex", gap:"8px", flexWrap:"wrap" }}>
         <Btn icon={<Download size={15}/>} onClick={handleExportToExcel}>{t.exportToExcel}</Btn>
-        <Btn icon={<Plus size={15}/>} onClick={()=>{
-          const selectedInvestment = allInvestments.find((inv) => inv.id === filterInvestment);
-          const nextForm = selectedInvestment
-            ? { ...EMPTY, portfolioId:selectedInvestment.portfolioId || "", investmentId:selectedInvestment.id || "" }
-            : { ...EMPTY };
-          setForm(nextForm);
-          setEditItem(null);
-          setModalMode("create");
-          setFormError("");
-          setShowModal(true);
-        }}>{t.addTransaction}</Btn>
+        {/* CR-21: "New transaction" asks for the type first. */}
+        <div style={{ position:"relative" }} ref={newTypeMenuRef}>
+          <Btn icon={<Plus size={15}/>} onClick={() => setNewTypeMenuOpen((open) => !open)}>{t.addTransaction}</Btn>
+          {newTypeMenuOpen && (
+            <div style={{ position:"absolute", top:"calc(100% + 6px)", [isRTL ? "left" : "right"]:0, zIndex:13000, background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"10px", minWidth:"170px", boxShadow:"0 8px 28px rgba(0,0,0,0.15)", overflow:"hidden" }}>
+              {[
+                { key:"income", label:t.income, color:T.positive },
+                { key:"expense", label:t.expense, color:T.negative },
+                { key:TRADE_KINDS.BUY, label:t.buy, color:T.info },
+                { key:TRADE_KINDS.SELL, label:t.sell, color:T.warning },
+              ].map((option) => (
+                <button key={option.key} type="button" onClick={() => openNewTransaction(option.key)}
+                  onMouseEnter={(e)=>{e.currentTarget.style.background=T.bgApp;}} onMouseLeave={(e)=>{e.currentTarget.style.background="transparent";}}
+                  style={{ display:"block", width:"100%", padding:"9px 14px", background:"transparent", border:"none", color:option.color, fontSize:"0.8rem", fontWeight:600, cursor:"pointer", textAlign:isRTL?"right":"left" }}>
+                  {option.label}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
         </div>
       </div>
+
+      {/* CR-21: two tabs */}
+      <div style={{ display:"flex", gap:"6px", marginBottom:"14px", borderBottom:`1px solid ${T.border}` }}>
+        {[{ key:"income", label:t.incomeExpensesTab }, { key:"trades", label:t.buySellTab }].map((tab) => (
+          <button key={tab.key} type="button" onClick={() => setActiveTxTab(tab.key)}
+            style={{ background:"none", border:"none", borderBottom:`2px solid ${activeTxTab === tab.key ? T.emerald : "transparent"}`, color:activeTxTab === tab.key ? T.textPrimary : T.textMuted, fontWeight:600, fontSize:"0.85rem", padding:"8px 12px", cursor:"pointer", marginBottom:"-1px" }}>
+            {tab.label}
+          </button>
+        ))}
+      </div>
+      {tradeModal && (
+        <TradeModal key={tradeModal.trade?.id || tradeModal.kind} kind={tradeModal.kind} trade={tradeModal.trade}
+          presetPortfolioId={tradeModal.portfolioId} presetInvestmentId={tradeModal.investmentId} onClose={() => setTradeModal(null)}/>
+      )}
+      {activeTxTab === "trades" ? <TradesPanel onEditTrade={(trade) => setTradeModal({ kind:trade.kind, trade })}/> : (<>
 
       {/* Summary + filter */}
       <div style={{ display:"flex",gap:"12px",alignItems:"center",marginBottom:"12px",flexWrap:"wrap" }}>
@@ -6066,6 +6771,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
           </div>
         </div>
       </Card>
+      </>)}
 
       {showModal && (
         <Modal
@@ -6168,7 +6874,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
                   </div>
                 )}
               </div>
-              <Btn onClick={()=>setModalMode("edit")}>{t.editInModal}</Btn>
+              {!isSaleProfitTransaction(editItem) && <Btn onClick={()=>setModalMode("edit")}>{t.editInModal}</Btn>}
               <Btn variant="secondary" onClick={() => {
                 if (viewOpenedFromDashboard) {
                   closeTransactionModal();
@@ -6259,8 +6965,9 @@ function TxActionMenu({ tx, onClose, anchorEl, onMarkScheduled }) {
     // CR-04: deposited-but-not-collected only; the confirm, the date clearing and the
     // missing-due-date form live in TransactionsTab (markTransactionScheduled).
     { label:t.markScheduled, icon:<RefreshCw size={13}/>, color:T.warning, show:Boolean(onMarkScheduled) && canMarkTransactionScheduled(tx), action:()=>{ onClose(); if (txId) onMarkScheduled(tx); } },
-    { label:tx.is_hidden ? t.unarchive : t.archive, icon:tx.is_hidden ? <Eye size={13}/> : <EyeOff size={13}/>, color:T.warning, show:true, action:()=>{ if (!txId) return onClose(); tx.is_hidden ? unarchiveItem("transactions",txId) : archiveItem("transactions",txId); onClose(); } },
-    { label:t.deleteItem, icon:<Trash2 size={13}/>, color:T.negative, show:true, action:()=>{ if (!txId) return onClose(); if(window.confirm(t.deleteCascadeWarning)) hardDeleteItem("transactions",txId); onClose(); } },
+    { label:tx.is_hidden ? t.unarchive : t.archive, icon:tx.is_hidden ? <Eye size={13}/> : <EyeOff size={13}/>, color:T.warning, show:!isSaleProfitTransaction(tx), action:()=>{ if (!txId) return onClose(); tx.is_hidden ? unarchiveItem("transactions",txId) : archiveItem("transactions",txId); onClose(); } },
+    { label:t.deleteItem, icon:<Trash2 size={13}/>, color:T.negative, show:!isSaleProfitTransaction(tx), action:()=>{ if (!txId) return onClose(); if(window.confirm(t.deleteTransactionConfirm || t.deleteCascadeWarning)) hardDeleteItem("transactions",txId); onClose(); } },
+    { label:t.saleProfitLocked, icon:<Lock size={13}/>, color:T.textMuted, show:isSaleProfitTransaction(tx), action:()=>onClose() },
   ].filter(a=>a.show);
   return (
     <div
@@ -6306,7 +7013,7 @@ const SETTING_USAGE_FIELDS = {
   portfolioTypes:        { portfolios: ["type"], investments: ["investmentType"] },
   investmentTargets:     { portfolios: ["target"], investments: ["target"] },
   riskLevels:            { portfolios: ["risk"], investments: ["risk"] },
-  fundingSources:        { investments: ["funding[].source"] },
+  fundingSources:        { investments: ["funding[].source"], trades: ["funding[].source"] }, // CR-21
   investmentMethods:     { investments: ["investmentMethod"] },
   investmentStatuses:    { portfolios: ["status"], investments: ["status"] },
   transactionStatuses:   { transactions: ["status"] },
@@ -6389,6 +7096,11 @@ function SettingsTab() {
       window.alert(fillMessage(t.settingsCoreStatusLocked, { value }));
       return;
     }
+    // CR-21: "Investment Return" is a fixed funding source.
+    if (key === "fundingSources" && isInvestmentReturnSource(value)) {
+      window.alert(fillMessage(t.settingsFixedSourceLocked, { value }));
+      return;
+    }
     const usedBy = countSettingUsage(rawDb, key, value);
     if (usedBy > 0) {
       window.alert(fillMessage(t.settingsValueInUse, { value, count: usedBy }));
@@ -6407,6 +7119,11 @@ function SettingsTab() {
     const nextVal = (editingItems[editKey] || "").trim();
     if (!nextVal) return;
     if ((db?.settings?.[key] || []).some((item, i) => i !== idx && item === nextVal)) return;
+    // CR-21: "Investment Return" can't be renamed, and no other source can take its name.
+    if (key === "fundingSources" && (isInvestmentReturnSource((db?.settings?.[key] || [])[idx]) || isInvestmentReturnSource(nextVal))) {
+      window.alert(fillMessage(t.settingsFixedSourceLocked, { value: INVESTMENT_RETURN_SOURCE }));
+      return;
+    }
     updateDb((prev) => {
       const list = [...(prev.settings[key] || [])];
       list[idx] = nextVal;
@@ -6474,8 +7191,12 @@ function SettingsTab() {
       const countryBaseCurrencies = Object.fromEntries(
         Object.entries(prev.settings.countryBaseCurrencies || {}).map(([country, currency]) => [country, currency === current ? nextName : currency])
       );
+      // CR-09: every record holding the old code moves to the new one (all countries,
+      // archived portfolios included), like a country rename.
+      const portfolios = (prev.portfolios || []).map((p) => (p.currency === current ? { ...p, currency: nextName } : p));
       return {
         ...prev,
+        portfolios,
         settings: {
           ...prev.settings,
           currencies: list,

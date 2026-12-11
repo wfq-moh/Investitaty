@@ -1,0 +1,392 @@
+// ═══════════════════════════════════════════════════════════════════════════════
+// BUY / SELL / CASH (CR-21)
+//
+// Trades are stored in db.trades:
+//   { id, portfolioId, investmentId, kind:"buy"|"sell"|"deposit"|"withdraw", date,
+//     quantity, price, amount, funding:[{source,amount}], opening?, keepPrice?,
+//     costOfSold?, realized?, created_at }
+//   - buy / sell      : on a normal investment
+//   - deposit/withdraw: on the portfolio's cash investment
+//
+// An investment's quantity, average purchase price and split funding are NOT typed by
+// hand any more: deriveTradeState() replays the trades and writes them back on the
+// investment, so the rest of the app (costBasis, curVal, funding charts) keeps working.
+//
+// Every portfolio has one cash investment ({ isCash:true }) whose quantity is the cash
+// balance (unit price 1). Cash goes up with deposits, the full amount of every sale in
+// the portfolio, and income marked Collected (only transactions with cashIn:true, i.e.
+// collected after cash existed). It goes down only with withdrawals.
+// ═══════════════════════════════════════════════════════════════════════════════
+import { statusValueFor, sameStatus } from "./transactionStatus.js";
+
+export const INVESTMENT_RETURN_SOURCE = "Investment Return";
+export const CAPITAL_GAIN_CATEGORY = "Capital Gain";
+export const TRADE_KINDS = Object.freeze({ BUY: "buy", SELL: "sell", DEPOSIT: "deposit", WITHDRAW: "withdraw" });
+// Totals may differ by this much (same rule as split funding today).
+export const MONEY_TOLERANCE = 0.01;
+const TINY = 1e-9;
+
+export const num = (value) => {
+  const n = parseFloat(value);
+  return Number.isFinite(n) ? n : 0;
+};
+const sameText = (a, b) => String(a ?? "").trim().toLowerCase() === String(b ?? "").trim().toLowerCase();
+
+export const isCashInvestment = (inv) => Boolean(inv?.isCash);
+export const isInvestmentReturnSource = (source) => sameText(source, INVESTMENT_RETURN_SOURCE);
+export const cashNameFor = (portfolio) => `${portfolio?.name || ""} - Cash`;
+export const cashInvestmentOf = (investments, portfolioId) =>
+  (investments || []).find((inv) => isCashInvestment(inv) && inv.portfolioId === portfolioId) || null;
+
+// Old data may keep split funding as "Source:amount|Source:amount".
+export function parseFundingRows(funding) {
+  const rows = Array.isArray(funding)
+    ? funding
+    : String(funding || "").split("|").map((part) => {
+      const [source, ...rest] = part.split(":");
+      return { source: source?.trim(), amount: rest.join(":").trim() };
+    });
+  return rows
+    .filter((row) => String(row?.source ?? "").trim() || String(row?.amount ?? "").trim())
+    .map((row) => ({ source: String(row.source ?? "").trim(), amount: row.amount }));
+}
+
+export const fundingTotal = (rows) => parseFundingRows(rows).reduce((sum, row) => sum + num(row.amount), 0);
+
+const tradeOrder = (a, b) =>
+  String(a?.date || "").localeCompare(String(b?.date || ""))
+  || String(a?.created_at || "").localeCompare(String(b?.created_at || ""))
+  || String(a?.id || "").localeCompare(String(b?.id || ""));
+
+function addFunding(map, rows, sign) {
+  parseFundingRows(rows).forEach((row) => {
+    const key = row.source || "";
+    map.set(key, (map.get(key) || 0) + sign * num(row.amount));
+  });
+}
+
+const fundingRowsFromMap = (map) =>
+  [...map.entries()]
+    .filter(([, amount]) => Math.abs(amount) > TINY)
+    .map(([source, amount]) => ({ source, amount: String(amount) }));
+
+function negativeFundingSource(map) {
+  for (const [source, amount] of map.entries()) if (amount < -MONEY_TOLERANCE) return source;
+  return null;
+}
+
+/**
+ * Replays the buys and sells of one investment, in date order.
+ * Average price is a weighted average that only changes on a buy; a sale removes
+ * quantity × average from the capital and keeps the average.
+ */
+export function replayInvestmentTrades(trades) {
+  const ordered = [...(trades || [])].sort(tradeOrder);
+  let quantity = 0;
+  let avg = null;
+  let error = null;
+  const funding = new Map();
+  const sells = {};
+
+  for (const trade of ordered) {
+    const q = num(trade.quantity);
+    if (trade.kind === TRADE_KINDS.BUY) {
+      const before = quantity;
+      quantity += q;
+      if (before <= TINY || avg === null) avg = trade.price !== undefined && trade.price !== "" ? num(trade.price) : (q ? num(trade.amount) / q : 0);
+      else avg = quantity > TINY ? (before * avg + num(trade.amount)) / quantity : avg;
+      addFunding(funding, trade.funding, +1);
+    } else if (trade.kind === TRADE_KINDS.SELL) {
+      if (q - quantity > TINY && !error) error = { code: "quantity", tradeId: trade.id };
+      const avgAtSale = avg ?? 0;
+      const costOfSold = q * avgAtSale;
+      quantity = Math.max(0, quantity - q);
+      addFunding(funding, trade.funding, -1);
+      sells[trade.id] = { costOfSold, realized: num(trade.amount) - costOfSold };
+    }
+    const badSource = negativeFundingSource(funding);
+    if (badSource !== null && !error) error = { code: "funding", source: badSource, tradeId: trade.id };
+  }
+
+  return { quantity, avgPrice: avg ?? 0, cost: quantity * (avg ?? 0), funding: fundingRowsFromMap(funding), sells, error };
+}
+
+// Collected income that entered cash (CR-21: only transactions marked cashIn).
+export const isCashIncome = (tx) =>
+  tx?.type === "income" && Boolean(tx?.cashIn) && !tx?.tradeId && sameStatus(tx?.status, "Collected");
+
+/** Every cash movement of a portfolio, with the funding source of each. */
+export function cashEntries(db, portfolioId, cashInvestmentId) {
+  const entries = [];
+  (db?.trades || []).forEach((trade) => {
+    if (cashInvestmentId && trade.investmentId === cashInvestmentId) {
+      if (trade.kind === TRADE_KINDS.DEPOSIT) entries.push({ date: trade.date, created_at: trade.created_at, id: trade.id, delta: num(trade.amount), funding: trade.funding, sign: +1 });
+      if (trade.kind === TRADE_KINDS.WITHDRAW) entries.push({ date: trade.date, created_at: trade.created_at, id: trade.id, delta: -num(trade.amount), funding: trade.funding, sign: -1 });
+    } else if (trade.kind === TRADE_KINDS.SELL && trade.portfolioId === portfolioId) {
+      entries.push({ date: trade.date, created_at: trade.created_at, id: trade.id, delta: num(trade.amount), funding: [{ source: INVESTMENT_RETURN_SOURCE, amount: trade.amount }], sign: +1 });
+    }
+  });
+  (db?.transactions || []).forEach((tx) => {
+    if (tx.portfolioId !== portfolioId || !isCashIncome(tx)) return;
+    const date = tx.collectedAt || tx.collected_at || tx.date;
+    entries.push({ date, created_at: tx.created_at, id: tx.id, delta: num(tx.amount), funding: [{ source: INVESTMENT_RETURN_SOURCE, amount: tx.amount }], sign: +1 });
+  });
+  return entries.sort(tradeOrder);
+}
+
+/**
+ * Marks income that becomes Collected now (cash exists) as cashIn, so its amount enters
+ * the portfolio cash. Income that was already Collected before cash existed is left as
+ * it is and never touches the cash (BA decision).
+ */
+export function markCashIncome(prevDb, nextDb) {
+  const before = new Map((prevDb?.transactions || []).map((tx) => [tx.id, tx]));
+  let changed = false;
+  const transactions = (nextDb?.transactions || []).map((tx) => {
+    if (tx.type !== "income" || tx.tradeId || tx.cashIn || !sameStatus(tx.status, "Collected")) return tx;
+    const old = before.get(tx.id);
+    if (old && sameStatus(old.status, "Collected")) return tx;
+    changed = true;
+    return { ...tx, cashIn: true };
+  });
+  return changed ? { ...nextDb, transactions } : nextDb;
+}
+
+/** Running cash balance; refuses a balance or a source that goes below zero. */
+export function replayCash(entries) {
+  let balance = 0;
+  let error = null;
+  const funding = new Map();
+  for (const entry of entries) {
+    balance += entry.delta;
+    addFunding(funding, entry.funding, entry.sign);
+    if (balance < -MONEY_TOLERANCE && !error) error = { code: "cash", entryId: entry.id };
+    const badSource = negativeFundingSource(funding);
+    if (badSource !== null && !error) error = { code: "cashFunding", source: badSource, entryId: entry.id };
+  }
+  return { balance: Math.max(0, balance), funding: fundingRowsFromMap(funding), error };
+}
+
+const sameValue = (a, b) => String(a ?? "") === String(b ?? "");
+// Same money per source (rows with no amount and number formatting don't count), so
+// stored funding that already matches the trades is kept exactly as it is.
+function sameFunding(a, b) {
+  const totals = (rows) => {
+    const map = new Map();
+    addFunding(map, rows, +1);
+    return map;
+  };
+  const left = totals(a);
+  const right = totals(b);
+  const keys = new Set([...left.keys(), ...right.keys()]);
+  for (const key of keys) if (Math.abs((left.get(key) || 0) - (right.get(key) || 0)) > TINY) return false;
+  return true;
+}
+
+/**
+ * Recomputes everything that follows from trades, and checks the rules.
+ * Returns { db, errors }. Safe to run on every change: with nothing to change it
+ * returns the same objects.
+ */
+export function deriveTradeState(db) {
+  if (!db) return { db, errors: [] };
+  const errors = [];
+  const trades = db.trades || [];
+  const portfolios = db.portfolios || [];
+  const byInvestment = new Map();
+  trades.forEach((trade) => {
+    if (!byInvestment.has(trade.investmentId)) byInvestment.set(trade.investmentId, []);
+    byInvestment.get(trade.investmentId).push(trade);
+  });
+
+  const sellInfo = {};
+  let investmentsChanged = false;
+  let investments = (db.investments || []).map((inv) => {
+    if (isCashInvestment(inv)) return inv;
+    const list = byInvestment.get(inv.id);
+    if (!list?.length) return inv;
+    const result = replayInvestmentTrades(list);
+    if (result.error) errors.push({ ...result.error, investmentId: inv.id, name: inv.name });
+    Object.assign(sellInfo, result.sells);
+    const patch = { quantity: String(result.quantity), purchasePrice: String(result.avgPrice), funding: result.funding };
+    if (num(inv.quantity) === result.quantity && num(inv.purchasePrice) === result.avgPrice && sameFunding(inv.funding, result.funding)) return inv;
+    investmentsChanged = true;
+    return { ...inv, ...patch };
+  });
+
+  // Sales: keep their cost and realized result up to date.
+  let tradesChanged = false;
+  const nextTrades = trades.map((trade) => {
+    const info = sellInfo[trade.id];
+    if (!info) return trade;
+    if (num(trade.costOfSold) === info.costOfSold && num(trade.realized) === info.realized && trade.costOfSold !== undefined) return trade;
+    tradesChanged = true;
+    return { ...trade, costOfSold: info.costOfSold, realized: info.realized };
+  });
+
+  // The profit transaction made automatically for a sale with a gain (CR-21).
+  const statuses = db.settings?.transactionStatuses;
+  const depositedLabel = statusValueFor(statuses, "Deposited");
+  const tradeById = new Map(nextTrades.map((trade) => [trade.id, trade]));
+  let transactionsChanged = false;
+  const seenLinked = new Set();
+  let transactions = [];
+  (db.transactions || []).forEach((tx) => {
+    if (!tx.tradeId) { transactions.push(tx); return; }
+    const trade = tradeById.get(tx.tradeId);
+    const gain = trade?.kind === TRADE_KINDS.SELL ? num(trade.realized) : 0;
+    if (!trade || gain <= TINY || seenLinked.has(tx.tradeId)) { transactionsChanged = true; return; }
+    seenLinked.add(tx.tradeId);
+    const date = String(trade.date || "").slice(0, 10);
+    if (num(tx.amount) === gain && tx.date === date && tx.investmentId === trade.investmentId && tx.portfolioId === trade.portfolioId) {
+      transactions.push(tx);
+      return;
+    }
+    transactionsChanged = true;
+    transactions.push({ ...tx, amount: String(gain), date, depositedAt: date, deposited_at: date, investmentId: trade.investmentId, portfolioId: trade.portfolioId });
+  });
+  nextTrades.forEach((trade) => {
+    if (trade.kind !== TRADE_KINDS.SELL || seenLinked.has(trade.id) || num(trade.realized) <= TINY) return;
+    const date = String(trade.date || "").slice(0, 10);
+    transactionsChanged = true;
+    transactions.push({
+      id: `gain_${trade.id}`,
+      tradeId: trade.id,
+      portfolioId: trade.portfolioId,
+      investmentId: trade.investmentId,
+      type: "income",
+      category: CAPITAL_GAIN_CATEGORY,
+      amount: String(num(trade.realized)),
+      date,
+      dueDate: "",
+      depositedAt: date,
+      deposited_at: date,
+      collectedAt: "",
+      status: depositedLabel,
+      notes: "",
+      created_at: trade.created_at || new Date().toISOString(),
+    });
+  });
+  if (!transactionsChanged) transactions = db.transactions || [];
+
+  // Cash investments: name, status and archive follow the portfolio; quantity = balance.
+  const working = { ...db, trades: nextTrades, transactions };
+  investments = investments.map((inv) => {
+    if (!isCashInvestment(inv)) return inv;
+    const portfolio = portfolios.find((p) => p.id === inv.portfolioId);
+    if (!portfolio) return inv;
+    const ledger = replayCash(cashEntries(working, portfolio.id, inv.id));
+    if (ledger.error) errors.push({ ...ledger.error, investmentId: inv.id, name: inv.name, portfolioId: portfolio.id });
+    const patch = {
+      name: cashNameFor(portfolio),
+      status: portfolio.status || "Active",
+      is_hidden: Boolean(portfolio.is_hidden),
+      quantity: String(ledger.balance),
+      purchasePrice: "1",
+      currentPrice: "1",
+      inheritPrice: false,
+      funding: ledger.funding,
+    };
+    const unchanged = sameValue(inv.name, patch.name) && sameValue(inv.status, patch.status)
+      && Boolean(inv.is_hidden) === patch.is_hidden && num(inv.quantity) === ledger.balance
+      && sameValue(inv.purchasePrice, "1") && sameValue(inv.currentPrice, "1") && !inv.inheritPrice
+      && sameFunding(inv.funding, ledger.funding);
+    if (unchanged) return inv;
+    investmentsChanged = true;
+    return { ...inv, ...patch };
+  });
+
+  if (!investmentsChanged && !tradesChanged && !transactionsChanged) return { db, errors };
+  return {
+    db: {
+      ...db,
+      investments: investmentsChanged ? investments : db.investments,
+      trades: tradesChanged ? nextTrades : db.trades,
+      transactions,
+    },
+    errors,
+  };
+}
+
+export const tradeErrorKey = (error) => [error.code, error.investmentId, error.source || ""].join("|");
+
+// ─── TEMPORARY: create missing cash investments ─────────────────────────────────
+// TEMPORARY (CR-21): portfolios made before CR-21 have no cash investment. This
+// creates one with a zero balance when the data loads. It will be REMOVED once every
+// user's data has been migrated. New portfolios get their cash investment when created.
+export function ensureCashInvestmentsTemporary(data) {
+  const portfolios = data?.portfolios || [];
+  const investments = data?.investments || [];
+  const missing = portfolios.filter((p) => !cashInvestmentOf(investments, p.id));
+  if (!missing.length) return data;
+  return { ...data, investments: [...investments, ...missing.map((p) => newCashInvestment(p))] };
+}
+
+export function newCashInvestment(portfolio) {
+  const now = new Date().toISOString();
+  return {
+    id: `cash_${portfolio.id}`,
+    isCash: true,
+    portfolioId: portfolio.id,
+    name: cashNameFor(portfolio),
+    quantity: "0",
+    purchasePrice: "1",
+    currentPrice: "1",
+    inheritPrice: false,
+    purchaseDate: String(portfolio.created_at || now).slice(0, 10),
+    startDate: String(portfolio.created_at || now).slice(0, 10),
+    endDate: "",
+    investmentMethod: "",
+    investmentType: portfolio.investmentType || portfolio.type || "",
+    risk: "",
+    funding: [],
+    status: portfolio.status || "Active",
+    notes: "",
+    is_hidden: Boolean(portfolio.is_hidden),
+    created_at: now,
+  };
+}
+
+// ─── One-time migration: an opening buy for every existing investment ───────────
+export function openingTradeFor(inv) {
+  const quantity = num(inv.quantity);
+  const price = num(inv.purchasePrice);
+  return {
+    id: `open_${inv.id}`,
+    portfolioId: inv.portfolioId,
+    investmentId: inv.id,
+    kind: TRADE_KINDS.BUY,
+    opening: true,
+    date: String(inv.purchaseDate || inv.startDate || inv.created_at || "").slice(0, 10),
+    quantity: String(inv.quantity ?? ""),
+    price: String(inv.purchasePrice ?? ""),
+    amount: String(quantity * price),
+    funding: parseFundingRows(inv.funding),
+    keepPrice: false,
+    created_at: inv.created_at || new Date().toISOString(),
+  };
+}
+
+export function needsTradeMigration(data) {
+  const investments = data?.investments || [];
+  const traded = new Set((data?.trades || []).map((trade) => trade.investmentId));
+  if ((data?.portfolios || []).some((p) => !cashInvestmentOf(investments, p.id))) return true;
+  if (investments.some((inv) => !isCashInvestment(inv) && !traded.has(inv.id))) return true;
+  const sources = data?.settings?.fundingSources;
+  return Array.isArray(sources) && !sources.some(isInvestmentReturnSource);
+}
+
+export function migrateTrades(data) {
+  let next = { ...data, trades: [...(data.trades || [])] };
+  const traded = new Set(next.trades.map((trade) => trade.investmentId));
+  (next.investments || []).forEach((inv) => {
+    if (isCashInvestment(inv) || traded.has(inv.id)) return;
+    next.trades.push(openingTradeFor(inv));
+  });
+  next = ensureCashInvestmentsTemporary(next);
+  const sources = next.settings?.fundingSources || [];
+  if (!sources.some(isInvestmentReturnSource)) {
+    next = { ...next, settings: { ...next.settings, fundingSources: [...sources, INVESTMENT_RETURN_SOURCE] } };
+  }
+  return next;
+}

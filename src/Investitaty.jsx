@@ -1300,6 +1300,10 @@ function AppProvider({ children }) {
   // CR-16: the edit waiting for the debounced auto-save, so it can be saved right away
   // before a forced sign-out.
   const pendingSaveRef = useRef(null);
+  // CR-02: the auto-save currently uploading, if any, and whether a manual Sync is running
+  // (so the auto-save doesn't turn the orange "syncing" state off in the middle of it).
+  const inFlightSaveRef = useRef(null);
+  const manualSyncActiveRef = useRef(false);
   const dbFetchAbortRef = useRef(null);
   const dbLoadingWatchdogRef = useRef(null);
 
@@ -1540,11 +1544,21 @@ function AppProvider({ children }) {
   const isBlocked = currentEmail && currentEmail !== ownerEmail ? LOCKED_STATUSES.includes(userStatus) : false;
   const rolePermissions = useMemo(() => getRolePermissions(currentRole), [currentRole]);
 
+  // CR-02: Sync = upload anything not saved yet, then reload the latest copy from Drive.
+  // If the upload fails, nothing is reloaded (so no edit is lost) and an error shows.
   const manualSync = useCallback(async () => {
-    if (!auth.token || isBlocked || !userSyncDone) return false;
+    if (!auth.token || isBlocked || !userSyncDone || manualSyncActiveRef.current) return false;
+    manualSyncActiveRef.current = true;
     setSyncError(null);
     setSyncing(true);
     try {
+      try {
+        if (inFlightSaveRef.current) await inFlightSaveRef.current; // an auto-save already uploading
+        await flushPendingSave();                                     // an edit still waiting for its timer
+      } catch (error) {
+        setSyncError(`Sync failed: your latest changes could not be saved (${error?.message || "Unknown error"}). Nothing was reloaded.`);
+        return false;
+      }
       const { fileId: fid, data } = await findOrCreateDB(auth.token);
       setFileId(fid);
       setPrimaryFileId(fid);
@@ -1556,9 +1570,10 @@ function AppProvider({ children }) {
       setSyncError(`Sync failed: ${error?.message || "Unknown error"}`);
       return false;
     } finally {
+      manualSyncActiveRef.current = false;
       setSyncing(false);
     }
-  }, [auth.token, isBlocked, userSyncDone, fetchBackups]);
+  }, [auth.token, isBlocked, userSyncDone, fetchBackups, flushPendingSave]);
 
 
   useEffect(() => {
@@ -1870,9 +1885,15 @@ function AppProvider({ children }) {
         pendingSaveRef.current = null;
         if (!auth.token || !fileId) return;
         setSyncing(true);
-        try { await saveDB(auth.token, fileId, next); }
+        // CR-02: keep the running save so the Sync button can wait for it.
+        const savePromise = saveDB(auth.token, fileId, next);
+        inFlightSaveRef.current = savePromise;
+        try { await savePromise; }
         catch { setSyncError("Sync failed."); }
-        finally { setSyncing(false); }
+        finally {
+          if (inFlightSaveRef.current === savePromise) inFlightSaveRef.current = null;
+          if (!manualSyncActiveRef.current) setSyncing(false);
+        }
       }, 800);
       return next;
     });

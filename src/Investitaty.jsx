@@ -3292,7 +3292,7 @@ const transactionRemainingDays = (tx) => {
   today.setHours(0, 0, 0, 0);
   return Math.ceil((due - today) / 86400000);
 };
-const isTransactionDone = (tx) => isDepositedTransaction(tx) || isCollectedTransaction(tx);
+const isTransactionDone = (tx) => !isCancelledTransaction(tx) && (isDepositedTransaction(tx) || isCollectedTransaction(tx));
 const formatTransactionRemainingTime = (tx, t = {}) => {
   if (isTransactionDone(tx)) return t.done || "Done";
   const days = transactionRemainingDays(tx);
@@ -3513,6 +3513,8 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
 
   const currentYearIncomeTransactions = transactions.filter((tx) => {
     if (tx.type !== "income") return false;
+    // A cancelled transaction never counts, even if it has deposit or collection dates.
+    if (isCancelledTransaction(tx)) return false;
     const expectedStatus = isCollectedTransaction(tx) || isDepositedTransaction(tx) || isScheduledTransaction(tx);
     if (!expectedStatus) return false;
     const dt = txStatusDate(tx);
@@ -6138,6 +6140,14 @@ function TradeModal({ kind, trade = null, presetPortfolioId = "", presetInvestme
   );
 }
 
+// A stored date shown as YYYY-MM-DD (a date-time is cut to its date; anything else as is).
+// Top level so both the Transactions table and the Buy & Sell tab can use it.
+const formatDateDisplay = (value) => {
+  if (!value) return "";
+  const raw = String(value);
+  return /^\d{4}-\d{2}-\d{2}/.test(raw) ? raw.slice(0, 10) : raw;
+};
+
 // The Buy & Sell rows the tab shows, newest first, after its filters. The Excel export
 // uses the same function, so sheet 2 matches the tab (CR-13, BA decision).
 const EMPTY_TRADE_FILTERS = { portfolioId:"", investmentId:"", kind:"", startDate:"", endDate:"" };
@@ -6354,6 +6364,8 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
   ];
   const smartStatusLabel = (status) => smartStatusOptions.find((item) => item.value === status)?.label || "—";
   const getTransactionsSmartStatus = (tx) => {
+    // A cancelled transaction has no smart status (not early/late/overdue), whatever its dates.
+    if (isCancelledTransaction(tx)) return null;
     const due = toDateOnly(tx?.dueDate || tx?.due_date);
     if (!due) return null;
     const isCompleted = isDepositedTransaction(tx) || isCollectedTransaction(tx);
@@ -6713,11 +6725,6 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
       return updated;
     });
     setInvalidFields((prev) => ({ ...prev, depositedAt:false, collectedAt:false }));
-  };
-  const formatDateDisplay = (value) => {
-    if (!value) return "";
-    const raw = String(value);
-    return /^\d{4}-\d{2}-\d{2}/.test(raw) ? raw.slice(0, 10) : raw;
   };
 
   useEffect(() => {
@@ -8298,7 +8305,7 @@ function StatisticsTab() {
     incomeByYearRisk[year] = incomeByYearRisk[year] || emptyRiskRow();
     incomeByYearStatus[statusYear] = incomeByYearStatus[statusYear] || Object.fromEntries(statuses.map((s)=>[s,0]));
 
-    if (tx.type === "income" && !sameStatus(tx.status, "cancelled")) {
+    if (tx.type === "income" && !isCancelledTransaction(tx)) {
       incomeByYearRisk[year][risk] += toBaseAmount(db, parseFloat(tx.amount) || 0, portfolioCurrency(db, tx.portfolioId), primaryCurrency);
       const statusColumn = statusColumnFor(tx.status);
       if (incomeByYearStatus[statusYear][statusColumn] === undefined) incomeByYearStatus[statusYear][statusColumn] = 0;

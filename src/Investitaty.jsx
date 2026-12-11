@@ -3351,9 +3351,14 @@ const isTransactionInYear = (tx, year) => {
 
 // CR-08 (with CR-21): the three returns of a portfolio. All amounts in the portfolio currency.
 //   external capital = what came in from outside: the cost of the active (non-cash)
-//                      holdings + the cost of everything sold − the part of ALL buys
-//                      (sold ones included) funded by "Investment Return" + cash deposited − cash withdrawn
-//                      (the last two from non-"Investment Return" sources only).
+//                      holdings + the cost of everything sold (any source, "Investment
+//                      Return" included) + manual cash deposits (any source) − cash
+//                      withdrawn from non-"Investment Return" sources.
+//                      Prince decision: "Investment Return" picked by the user on a buy or
+//                      a deposit is returns coming from outside, so it is capital. The
+//                      "Investment Return" the system puts in cash (sale proceeds, collected
+//                      income) is profit and never counts; it only reaches cash through
+//                      sells and income, never through a deposit trade, so no flag is needed.
 //                      With only opening buys and no cash this is the active principal,
 //                      so the numbers are the same as before CR-21.
 //   price return     = (value − cost of the active non-cash holdings) ÷ external capital
@@ -3378,11 +3383,8 @@ function portfolioReturns(db, portfolioId) {
     if (trade.kind === TRADE_KINDS.SELL) {
       external += num(trade.costOfSold);
       saleLosses += Math.min(0, num(trade.realized));
-    } else if (trade.kind === TRADE_KINDS.BUY) {
-      // BA: reinvested money stays out of external capital even after it was sold.
-      external -= fundingFrom(trade.funding, true);
     } else if (trade.kind === TRADE_KINDS.DEPOSIT) {
-      external += fundingFrom(trade.funding, false);
+      external += num(trade.amount);
     } else if (trade.kind === TRADE_KINDS.WITHDRAW) {
       external -= fundingFrom(trade.funding, false);
     }

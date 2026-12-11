@@ -25,7 +25,7 @@ import {
 } from "./lib/trades";
 import { downloadXlsx } from "./lib/xlsxWriter";
 import BackupService from "./services/BackupService";
-import { DRIVE_DB_PATH, ensureDriveOk, getDriveAppFolders, setDriveUnauthorizedHandler } from "./services/DrivePaths";
+import { DRIVE_DB_PATH, clearDriveFolderCache, ensureDriveOk, getDriveAppFolders, setDriveUnauthorizedHandler } from "./services/DrivePaths";
 import pkg from "../package.json";
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -908,14 +908,27 @@ const useApp = () => useContext(AppContext);
 // ═══════════════════════════════════════════════════════════════════════════════
 async function findOrCreateDB(token, options = {}) {
   const { signal, onLongTask } = options;
-  const { dbFolder } = await getDriveAppFolders(token);
-  const q = encodeURIComponent(`name='${DB_FILENAME}' and trashed=false and '${dbFolder.id}' in parents`);
-  const searchRes = await fetch(
-    `https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name)&pageSize=1`,
-    { headers: { Authorization: `Bearer ${token}` }, signal }
-  );
-  await ensureDriveOk(searchRes, "Unable to locate database file");
-  const searchData = await searchRes.json();
+  const searchDbFile = async (fresh) => {
+    const { dbFolder } = await getDriveAppFolders(token, { fresh });
+    const q = encodeURIComponent(`name='${DB_FILENAME}' and trashed=false and '${dbFolder.id}' in parents`);
+    const searchRes = await fetch(
+      `https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name)&pageSize=1`,
+      { headers: { Authorization: `Bearer ${token}` }, signal }
+    );
+    await ensureDriveOk(searchRes, "Unable to locate database file");
+    return { dbFolder, searchData: await searchRes.json() };
+  };
+  let found;
+  try {
+    found = await searchDbFile(false);
+    // The folder IDs may be remembered from earlier (DrivePaths). Before ever creating a new,
+    // empty database, look the folders up again, in case they were moved or trashed.
+    if (!(found.searchData?.files?.length > 0)) found = await searchDbFile(true);
+  } catch (error) {
+    clearDriveFolderCache();
+    throw error;
+  }
+  const { dbFolder, searchData } = found;
 
   if (searchData?.files?.length > 0) {
     const fileId = searchData.files[0].id;
@@ -1513,6 +1526,7 @@ function AppProvider({ children }) {
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
     pendingSaveRef.current = null;
     setHasUnsavedChanges(false);
+    clearDriveFolderCache();
     if (inactivityTimerRef.current) clearTimeout(inactivityTimerRef.current);
     if (dbLoadingWatchdogRef.current) clearTimeout(dbLoadingWatchdogRef.current);
     if (dbFetchAbortRef.current) {

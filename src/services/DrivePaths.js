@@ -63,7 +63,32 @@ export async function findOrCreateFolder(token, name, parentId = null) {
   return createFolder(token, name, parentId);
 }
 
-export async function getDriveAppFolders(token) {
+// The app's folder IDs don't change while the user stays signed in, so they are looked up
+// once (5 requests in a row) and remembered for this sign-in, instead of on every Sync.
+// Kept for FOLDER_CACHE_MS at most, dropped on sign-out, on a failed lookup, and by
+// clearDriveFolderCache() when a caller finds the folders may have changed.
+const FOLDER_CACHE_MS = 10 * 60 * 1000;
+let folderCache = null; // { token, at, promise }
+
+export function clearDriveFolderCache() {
+  folderCache = null;
+}
+
+export function getDriveAppFolders(token, { fresh = false } = {}) {
+  const now = Date.now();
+  if (!fresh && folderCache && folderCache.token === token && now - folderCache.at < FOLDER_CACHE_MS) {
+    return folderCache.promise;
+  }
+  const entry = { token, at: now, promise: null };
+  entry.promise = lookUpDriveAppFolders(token).catch((error) => {
+    if (folderCache === entry) folderCache = null; // never remember a failed lookup
+    throw error;
+  });
+  folderCache = entry;
+  return entry.promise;
+}
+
+async function lookUpDriveAppFolders(token) {
   const root = await findOrCreateFolder(token, DRIVE_ROOT_FOLDER);
   const envFolder = await findOrCreateFolder(token, ENV_FOLDER_NAME, root.id);
   const dataFolder = await findOrCreateFolder(token, DATA_FOLDER_NAME, envFolder.id);

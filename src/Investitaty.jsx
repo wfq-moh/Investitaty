@@ -105,6 +105,7 @@ const TRANSLATIONS = {
     loading: "LOADING YOUR PORTFOLIO...",
     synced: "SYNCED",
     syncing: "SYNCING...",
+    notSaved: "NOT SAVED", // CR-02
     sync: "Sync",
     signOut: "Sign Out",
     dashboard: "Dashboard",
@@ -480,6 +481,7 @@ const TRANSLATIONS = {
     loading: "جارٍ تحميل محفظتك...",
     synced: "تمت المزامنة",
     syncing: "جارٍ المزامنة...",
+    notSaved: "غير محفوظ",
     sync: "المزامنة",
     signOut: "تسجيل الخروج",
     dashboard: "لوحة التحكم",
@@ -1493,12 +1495,24 @@ function AppProvider({ children }) {
   // (so the auto-save doesn't turn the orange "syncing" state off in the middle of it).
   const inFlightSaveRef = useRef(null);
   const manualSyncActiveRef = useRef(false);
+  // CR-02 (TC-02-04): true while an edit is not on Drive yet (waiting, uploading, or after a
+  // failed upload). A failed upload is kept as the pending save, so the next Sync (or the
+  // network coming back) uploads it BEFORE anything is downloaded; it is never dropped.
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+  const keepFailedSave = useCallback((failed) => {
+    if (!pendingSaveRef.current) pendingSaveRef.current = failed; // a newer edit wins
+    setHasUnsavedChanges(true);
+  }, []);
+  const markSaveDone = useCallback(() => {
+    if (!pendingSaveRef.current) setHasUnsavedChanges(false);
+  }, []);
   const dbFetchAbortRef = useRef(null);
   const dbLoadingWatchdogRef = useRef(null);
 
   const clearLocalSessionState = useCallback((shouldSignOut = false) => {
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
     pendingSaveRef.current = null;
+    setHasUnsavedChanges(false);
     if (inactivityTimerRef.current) clearTimeout(inactivityTimerRef.current);
     if (dbLoadingWatchdogRef.current) clearTimeout(dbLoadingWatchdogRef.current);
     if (dbFetchAbortRef.current) {
@@ -1531,8 +1545,24 @@ function AppProvider({ children }) {
       saveTimerRef.current = null;
     }
     pendingSaveRef.current = null;
-    await saveDB(pending.token, pending.fileId, pending.data);
-  }, []);
+    try {
+      await saveDB(pending.token, pending.fileId, pending.data);
+    } catch (error) {
+      keepFailedSave(pending);
+      throw error;
+    }
+    markSaveDone();
+  }, [keepFailedSave, markSaveDone]);
+
+  // CR-02: when the connection comes back, upload a change that failed while offline.
+  useEffect(() => {
+    const retry = () => {
+      if (!pendingSaveRef.current || saveTimerRef.current || inFlightSaveRef.current || manualSyncActiveRef.current) return;
+      flushPendingSave().then(() => setSyncError(null)).catch(() => {});
+    };
+    window.addEventListener("online", retry);
+    return () => window.removeEventListener("online", retry);
+  }, [flushPendingSave]);
 
   useEffect(() => {
     const onUnauthorized = () => {
@@ -1742,8 +1772,9 @@ function AppProvider({ children }) {
     setSyncing(true);
     try {
       try {
-        if (inFlightSaveRef.current) await inFlightSaveRef.current; // an auto-save already uploading
-        await flushPendingSave();                                     // an edit still waiting for its timer
+        // an auto-save already uploading; if it fails, its change is kept as pending
+        if (inFlightSaveRef.current) await inFlightSaveRef.current.catch(() => {});
+        await flushPendingSave(); // an edit waiting for its timer, or one that failed before
       } catch (error) {
         setSyncError(`Sync failed: your latest changes could not be saved (${error?.message || "Unknown error"}). Nothing was reloaded.`);
         return false;
@@ -2115,16 +2146,25 @@ function AppProvider({ children }) {
       const next = checked.next;
       if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
       pendingSaveRef.current = auth.token && fileId ? { token: auth.token, fileId, data: next } : null;
+      // set outside the state updater (it must stay free of other state changes)
+      if (pendingSaveRef.current) queueMicrotask(() => setHasUnsavedChanges(true));
       saveTimerRef.current = setTimeout(async () => {
         saveTimerRef.current = null;
+        const thisSave = pendingSaveRef.current;
         pendingSaveRef.current = null;
         if (!auth.token || !fileId) return;
         setSyncing(true);
         // CR-02: keep the running save so the Sync button can wait for it.
         const savePromise = saveDB(auth.token, fileId, next);
         inFlightSaveRef.current = savePromise;
-        try { await savePromise; }
-        catch { setSyncError("Sync failed."); }
+        try {
+          await savePromise;
+          markSaveDone();
+        } catch (error) {
+          // CR-02: keep the change to upload later instead of losing it.
+          keepFailedSave(thisSave || { token: auth.token, fileId, data: next });
+          setSyncError(`Sync failed: your latest changes are not saved yet (${error?.message || "Unknown error"}). They will be uploaded on the next Sync.`);
+        }
         finally {
           if (inFlightSaveRef.current === savePromise) inFlightSaveRef.current = null;
           if (!manualSyncActiveRef.current) setSyncing(false);
@@ -2133,7 +2173,7 @@ function AppProvider({ children }) {
       return next;
     });
     return true;
-  }, [auth.token, fileId, allowEditDuringPreview, checkTradeRules, alertTradeError]);
+  }, [auth.token, fileId, allowEditDuringPreview, checkTradeRules, alertTradeError, keepFailedSave, markSaveDone]);
 
   // CR-21: check a change first and get the reason back instead of an alert, so a form
   // can show it and stay open. Returns { ok, message }.
@@ -2422,7 +2462,7 @@ function AppProvider({ children }) {
   }, [selectedCountryName]);
 
   const value = useMemo(() => ({
-    ...auth, db, rawDb, fileId, syncing, syncError, dbLoading,
+    ...auth, db, rawDb, fileId, syncing, syncError, dbLoading, hasUnsavedChanges,
     updateDb, tryUpdateDb, softDelete, archiveItem, unarchiveItem, hardDeleteItem, patchItem, addItem,
     selectedCountry, setSelectedCountry,
     lang, setLang, t, isRTL, font,
@@ -2432,7 +2472,7 @@ function AppProvider({ children }) {
     backupFiles, lastBackupAt, backupBusy, triggerBackup, restoreBackup, fetchBackups, manualSync,
     previewState, enterBackupPreview, cancelBackupPreview, applyBackupPreview,
   }), [
-    auth, db, rawDb, fileId, syncing, syncError, dbLoading,
+    auth, db, rawDb, fileId, syncing, syncError, dbLoading, hasUnsavedChanges,
     updateDb, tryUpdateDb, softDelete, archiveItem, unarchiveItem, hardDeleteItem, patchItem, addItem,
     selectedCountry, setSelectedCountry,
     lang, t, isRTL, font,
@@ -2871,7 +2911,7 @@ function LoadingScreen({ message }) {
 // SIDEBAR
 // ═══════════════════════════════════════════════════════════════════════════════
 function Sidebar({ activeTab, setActiveTab, isOpen, setIsOpen, isMobile, mobileOpen, setMobileOpen }) {
-  const { user, signOut, syncing, t, font, lang, setLang, isRTL, currentRole, manualSync, selectedCountry, setSelectedCountry, rawDb } = useApp();
+  const { user, signOut, syncing, hasUnsavedChanges, t, font, lang, setLang, isRTL, currentRole, manualSync, selectedCountry, setSelectedCountry, rawDb } = useApp();
   const canManageUsers = roleCanManageUsers(currentRole);
   const countries = rawDb?.settings?.countries || [];
 
@@ -2904,14 +2944,15 @@ function Sidebar({ activeTab, setActiveTab, isOpen, setIsOpen, isMobile, mobileO
         </div>
         {showLabels && (
           <div style={{ display:"flex",alignItems:"center",gap:"6px",marginTop:"8px" }}>
-            <div style={{ width:"6px",height:"6px",borderRadius:"50%",background:syncing?"#f59e0b":T.emerald,transition:"background 0.3s" }}/>
+            {/* CR-02: red "not saved" while a change failed to upload (or is waiting); never "synced". */}
+            <div style={{ width:"6px",height:"6px",borderRadius:"50%",background:syncing?"#f59e0b":(hasUnsavedChanges?"#ef4444":T.emerald),transition:"background 0.3s" }}/>
             <button
               onClick={manualSync}
-              style={{ background:"none",border:"none",padding:0,cursor:"pointer",color:syncing?"#f59e0b90":`${T.emerald}80`,fontSize:"0.62rem",letterSpacing:"0.1em",textTransform:"uppercase",textDecoration:"none" }}
+              style={{ background:"none",border:"none",padding:0,cursor:"pointer",color:syncing?"#f59e0b90":(hasUnsavedChanges?"#ef4444":`${T.emerald}80`),fontSize:"0.62rem",letterSpacing:"0.1em",textTransform:"uppercase",textDecoration:"none" }}
               onMouseEnter={(e) => { e.currentTarget.style.textDecoration = "underline"; }}
               onMouseLeave={(e) => { e.currentTarget.style.textDecoration = "none"; }}
             >
-              {syncing ? t.syncing : t.synced}
+              {syncing ? t.syncing : (hasUnsavedChanges ? t.notSaved : t.synced)}
             </button>
           </div>
         )}

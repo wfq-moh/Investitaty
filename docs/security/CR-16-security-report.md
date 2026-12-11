@@ -26,6 +26,17 @@ select email, role, status from public.users where lower(role) = 'owner';
 - **ليه القفل بعد الكود الجديد مش قبله:** القفل بيمنع التطبيق القديم من الوصول للجدول خالص. فلو اتعمل قبل ما التطبيق الجديد يشتغل بالدالة، كل المستخدمين هيتقفلوا بره، وإنت معاهم.
 - بعد الأربع خطوات دول، اعمل تقييد مفاتيح `Google`، وده الخطوة 4 في القسم 4.
 
+**اللي اتعمل لحد 2026-12-12:**
+
+| الخطوة | الحالة |
+| :--- | :--- |
+| 1، حماية صفوف الـ `Owner` | خلصت |
+| 2، رفع الدالة | خلصت، من فولدر `Dev\wave-3`، ومعاها `ALLOWED_ORIGINS=http://localhost:5174,https://invsty.vercel.app`. و`OWNER_EMAIL` ما كانش موجود أصلًا |
+| 3، الكود الجديد | اتجرّب على الجهاز بس، والموقع لسه `legacy` |
+| 4، قفل الجدول | لسه، بعد دمج الـ `PR` |
+
+- **التفاصيل وخطوات تغيير الدومين:** في ملف `references/deployment.md` في الـ `skill` بتاعة المشروع.
+
 ## 1. الوضع قبل التعديل
 
 | # | المشكلة | الخطورة |
@@ -96,32 +107,34 @@ select email, role, status from public.users where lower(role) = 'owner';
 
 ### الخطوة 1: رفع الدالة على `Supabase`
 
-افتح `PowerShell` في فولدر `Source` واكتب الأوامر دي واحد ورا التاني:
+افتح `PowerShell` في الفولدر اللي فيه آخر كود للدالة، واكتب الأوامر دي واحد ورا التاني.
+- **على الويندوز:** استخدم `npx.cmd` بدل `npx`، لأن `PowerShell` بيمنع ملف `npx.ps1`.
 
 ```powershell
-npx supabase login
+npx.cmd supabase login
 ```
 
 ```powershell
-npx supabase link --project-ref sucuonebmfhemebscmlo
+npx.cmd supabase link --project-ref sucuonebmfhemebscmlo
 ```
 
 ```powershell
-npx supabase secrets set GOOGLE_CLIENT_ID=535223974831-1h74evq1hj8o493p66e6090h47ttrael.apps.googleusercontent.com ALLOWED_ORIGINS=https://YOUR-APP-DOMAIN
+npx.cmd supabase secrets set GOOGLE_CLIENT_ID=535223974831-1h74evq1hj8o493p66e6090h47ttrael.apps.googleusercontent.com ALLOWED_ORIGINS=https://invsty.vercel.app
 ```
 
 - **لو كنت حطيت `OWNER_EMAIL` قبل كده:** شيله بالأمر ده، لأن الـ `Owner` بقى بيتحدد من الجدول بس.
 
 ```powershell
-npx supabase secrets unset OWNER_EMAIL
+npx.cmd supabase secrets unset OWNER_EMAIL
 ```
 
 ```powershell
-npx supabase functions deploy users-api
+npx.cmd supabase functions deploy users-api
 ```
 
-- غيّر `YOUR-APP-DOMAIN` لدومين التطبيق الحقيقي.
+- الدومين يتكتب من غير `/` في الآخر.
 - لو عندك أكتر من دومين، افصل بينهم بفاصلة من غير مسافات.
+- تحذير `Docker is not running` عادي، والرفع بيتم من غيره.
 
 ### الخطوة 2: تشغيل الطريقة الجديدة
 

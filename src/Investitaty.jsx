@@ -9,7 +9,7 @@ import {
   Menu, Search, Landmark, ListTree, CircleDollarSign, Lock, Unlock, Undo2, RotateCcw, CalendarClock, Info, Download,
 } from "lucide-react";
 import { supabase, hasSupabaseConfig, hasSupabaseClient } from "./lib/supabaseClient";
-import { GOOGLE_CLIENT_ID, GOOGLE_API_KEY } from "./lib/config";
+import { GOOGLE_CLIENT_ID, GOOGLE_API_KEY, EMERGENCY_OWNER_SHA256 } from "./lib/config";
 import { normalizeRole, getRolePermissions, canManageUsers as roleCanManageUsers, isOwnerEntry, isDeletedEntry, LOCKED_STATUSES, canActOnUser } from "./lib/permissions";
 import * as usersApi from "./lib/usersApi";
 import {
@@ -494,6 +494,22 @@ const TRANSLATIONS = {
     blockedMessage: "Your account has been blocked by an administrator. You cannot access investment data until your account is unblocked.",
     accountBlockedLeader: "Access Denied. You do not have permission to use the application at this time. Please contact the administration.",
     permissionsVerifyFailed: "Unable to verify permissions at this time",
+    // CR-24: Supabase down
+    supabaseOutage: "There's a problem right now and we're working on it. Please try again later.",
+    emergencyTitle: "User database unavailable",
+    emergencyBody: "Supabase isn't answering right now, so your permissions can't be checked. As the app owner, you can open the app in emergency mode. Your data stays on your Google Drive and saves as usual. Managing users is off until Supabase is back.",
+    emergencyEnable: "Enable emergency mode",
+    emergencyConfirmTitle: "Enable emergency mode?",
+    emergencyConfirmBody: "On this browser, the app will open without Supabase and with full Owner rights, until you turn it off from the Users page.",
+    emergencyConfirm: "Yes, enable",
+    emergencyBack: "Back",
+    emergencyRetry: "Try again",
+    emergencySignedInAs: "Signed in as {email}",
+    emergencyBanner: "Emergency mode: the app is running without Supabase. Managing users is off.",
+    emergencyUsersUnavailable: "The user list isn't available in emergency mode.",
+    emergencyTurnOff: "Turn off emergency mode",
+    emergencyTurnOffHint: "The app checks Supabase again. If it's still down, you'll see the emergency page again.",
+    emergencyTurnOffFailed: "Your latest changes couldn't be saved, so emergency mode is still on. Try again.",
     accountInactive: "Your account is currently inactive. Please contact administration.",
   },
   ar: {
@@ -876,6 +892,22 @@ const TRANSLATIONS = {
     blockedMessage: "تم حظر حسابك من قبل الإدارة. لا يمكنك الوصول إلى بيانات الاستثمار حتى يتم إلغاء الحظر.",
     accountBlockedLeader: "عذراً، لا تملك صلاحية الوصول حالياً. يرجى التواصل مع إدارة التطبيق للمزيد من المعلومات.",
     permissionsVerifyFailed: "غير قادر على التحقق من الصلاحيات حالياً",
+    // CR-24: تعطل Supabase
+    supabaseOutage: "توجد مشكلة حاليًا ويجري العمل على حلها. يرجى المحاولة لاحقًا.",
+    emergencyTitle: "قاعدة بيانات المستخدمين غير متاحة",
+    emergencyBody: "خدمة Supabase لا تستجيب حاليًا، لذلك لا يمكن التحقق من صلاحياتك. بصفتك مالك التطبيق، يمكنك فتحه في وضع الطوارئ. تبقى بياناتك على Google Drive وتُحفظ كالمعتاد، وتتوقف إدارة المستخدمين حتى تعود Supabase.",
+    emergencyEnable: "تفعيل وضع الطوارئ",
+    emergencyConfirmTitle: "تفعيل وضع الطوارئ؟",
+    emergencyConfirmBody: "على هذا المتصفح، سيفتح التطبيق بدون Supabase وبكامل صلاحيات المالك، حتى توقفه من صفحة المستخدمين.",
+    emergencyConfirm: "نعم، فعّل",
+    emergencyBack: "رجوع",
+    emergencyRetry: "حاول مرة أخرى",
+    emergencySignedInAs: "مسجّل الدخول باسم {email}",
+    emergencyBanner: "وضع الطوارئ: التطبيق يعمل بدون Supabase، وإدارة المستخدمين متوقفة.",
+    emergencyUsersUnavailable: "قائمة المستخدمين غير متاحة في وضع الطوارئ.",
+    emergencyTurnOff: "إيقاف وضع الطوارئ",
+    emergencyTurnOffHint: "سيتحقق التطبيق من Supabase مرة أخرى. وإذا كانت ما زالت متعطلة، ستظهر صفحة الطوارئ من جديد.",
+    emergencyTurnOffFailed: "تعذّر حفظ آخر تعديلاتك، لذلك ما زال وضع الطوارئ مفعّلًا. حاول مرة أخرى.",
     accountInactive: "عذراً، حسابك غير مفعل حالياً. يرجى التواصل مع إدارة التطبيق.",
   },
 };
@@ -888,6 +920,22 @@ const DEFAULT_USERS_CONFIG = {
   remote: false,
   users: [],
 };
+
+// ─── CR-24: emergency mode when Supabase is down ───
+// Saved in this browser only, for the one allowed account (matched by the email hash).
+const EMERGENCY_MODE_KEY = "investaty_emergency_mode_v1";
+function readEmergencyMode() {
+  try {
+    const value = JSON.parse(localStorage.getItem(EMERGENCY_MODE_KEY) || "null");
+    return value && value.emailHash ? value : null;
+  } catch (_) {
+    return null;
+  }
+}
+async function sha256Hex(text) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // DESIGN TOKENS — Professional Wealth Management Theme
@@ -1529,6 +1577,24 @@ function AppProvider({ children }) {
   // survives the sign-out cleanup, so the user actually sees why they were signed out.
   const [lockoutNotice, setLockoutNotice] = useState(null);
   const [userSyncDone, setUserSyncDone] = useState(false);
+  // ─── CR-24: emergency mode (Supabase down, the allowed account only) ───
+  const [emailHash, setEmailHash] = useState({ email: "", hash: "" });
+  const [emergencyStored, setEmergencyStored] = useState(() => readEmergencyMode());
+  const [emergencyOffer, setEmergencyOffer] = useState(false); // show the Emergency page
+  const [gatekeeperRun, setGatekeeperRun] = useState(0); // bumped to run the check again
+  const signedInEmail = String(auth?.user?.email || "").trim().toLowerCase();
+  useEffect(() => {
+    let cancelled = false;
+    setEmergencyOffer(false); // a sign-out or another account never inherits the Emergency page
+    if (!signedInEmail) { setEmailHash({ email: "", hash: "" }); return undefined; }
+    sha256Hex(signedInEmail)
+      .then((hash) => { if (!cancelled) setEmailHash({ email: signedInEmail, hash }); })
+      .catch(() => { if (!cancelled) setEmailHash({ email: signedInEmail, hash: "" }); });
+    return () => { cancelled = true; };
+  }, [signedInEmail]);
+  const emailHashReady = Boolean(signedInEmail) && emailHash.email === signedInEmail;
+  const isEmergencyAccount = Boolean(emailHashReady && EMERGENCY_OWNER_SHA256 && emailHash.hash === EMERGENCY_OWNER_SHA256);
+  const emergencyActive = Boolean(isEmergencyAccount && emergencyStored?.emailHash === emailHash.hash);
   const [rawDb, setRawDb] = useState(null);
   const [selectedCountryName, setSelectedCountryName] = useState(() => localStorage.getItem(SELECTED_COUNTRY_STORAGE_KEY) || null);
   const [fileId, setFileId] = useState(null);
@@ -1801,7 +1867,7 @@ function AppProvider({ children }) {
   }, [usersConfigReady, auth.user, fetchUsersConfig]);*/
 
   useEffect(() => {
-  if (DISABLE_SUPABASE || !usersConfigReady || !auth.user) return;
+  if (DISABLE_SUPABASE || emergencyActive || !usersConfigReady || !auth.user) return;
 
   // CR-16: refresh often enough that a blocked user is signed out within seconds.
   const intervalId = setInterval(() => {
@@ -1809,18 +1875,19 @@ function AppProvider({ children }) {
   }, USERS_POLL_INTERVAL_MS);
 
   return () => clearInterval(intervalId);
-}, [usersConfigReady, auth.user, fetchUsersConfig]);
+}, [usersConfigReady, auth.user, fetchUsersConfig, emergencyActive]);
 
   const currentEmail = String(auth?.user?.email || "").toLowerCase();
   const listedUser = (usersConfig?.users || []).find((u) => String(u.email || "").toLowerCase() === currentEmail) || null;
   // CR-16 part 5: the role comes from the user's row only (the Owner is the row with role Owner).
-  const currentRole = normalizeRole(listedUser?.role || "member");
+  // CR-24: in emergency mode the allowed account has full Owner rights.
+  const currentRole = emergencyActive ? normalizeRole("Owner") : normalizeRole(listedUser?.role || "member");
   // CR-16: a user whose row disappeared from the server list was deleted.
   const userRowMissing = Boolean(currentEmail && usersConfig?.remote && !listedUser);
   const userStatus = userRowMissing
     ? "deleted"
     : String(listedUser?.status || (listedUser?.blocked ? "blocked" : "active")).toLowerCase();
-  const isBlocked = currentEmail && !isOwnerEntry(listedUser) ? LOCKED_STATUSES.includes(userStatus) : false;
+  const isBlocked = !emergencyActive && currentEmail && !isOwnerEntry(listedUser) ? LOCKED_STATUSES.includes(userStatus) : false;
   const rolePermissions = useMemo(() => getRolePermissions(currentRole), [currentRole]);
 
   // CR-02: Sync = upload anything not saved yet, then reload the latest copy from Drive.
@@ -1871,7 +1938,37 @@ function AppProvider({ children }) {
       return;
     }
 
+    // CR-24: wait until the email check is ready; in emergency mode skip Supabase.
+    if (!emailHashReady) return;
+    if (emergencyActive) {
+      setUsersConfig(DEFAULT_USERS_CONFIG);
+      setGatekeeperError(null);
+      setEmergencyOffer(false);
+      setUserSyncDone(true);
+      console.log("[Supabase] Emergency mode: Supabase is skipped.");
+      return;
+    }
+
     let isCancelled = false;
+    // CR-24: when Supabase is down (no answer, timeout, 5xx) the allowed account gets the
+    // Emergency page, and every other account sees the "problem" message and is signed out.
+    // Any other failure keeps the old "permissions couldn't be verified" message.
+    const onGateFailure = (error, reason) => {
+      if (isCancelled) return;
+      setUserSyncDone(false);
+      if (usersApi.isOutageError(error)) {
+        if (isEmergencyAccount) {
+          setGatekeeperError(null);
+          setEmergencyOffer(true);
+          return;
+        }
+        setLockoutNotice(t.supabaseOutage);
+        auth.signOut(`supabase-outage (${reason})`);
+        return;
+      }
+      setGatekeeperError(t.permissionsVerifyFailed);
+      auth.signOut(`gatekeeper-failed (${reason})`);
+    };
     const runGatekeeper = async () => {
       if (!hasSupabaseClient) {
         console.log("[Supabase] Gatekeeper skipped: Supabase client not initialized.");
@@ -1888,9 +1985,7 @@ function AppProvider({ children }) {
           gate = await usersApi.gatekeeper({ googleToken: auth.token, email, fullName: auth.user.name });
         } catch (gateError) {
           console.log("[Supabase] Gatekeeper error:", gateError);
-          setGatekeeperError(t.permissionsVerifyFailed);
-          auth.signOut("gatekeeper-failed (users-api not reachable)");
-          setUserSyncDone(false);
+          onGateFailure(gateError, "users-api not reachable");
           return;
         }
         if (isCancelled) return;
@@ -1908,27 +2003,24 @@ function AppProvider({ children }) {
           freshConfig = await fetchUsersConfig({ requireRemote: true });
         } catch (error) {
           console.log("[Supabase] Gatekeeper refresh config error:", error);
-          setGatekeeperError(t.permissionsVerifyFailed);
-          auth.signOut("gatekeeper-failed (users list not loaded)");
-          setUserSyncDone(false);
+          onGateFailure(error, "users list not loaded");
           return;
         }
         if (isCancelled) return;
 
         setUsersConfig(freshConfig);
         setGatekeeperError(null);
+        setEmergencyOffer(false);
         setUserSyncDone(true);
       } catch (error) {
         console.log("[Supabase] Gatekeeper unexpected error:", error);
-        setGatekeeperError(t.permissionsVerifyFailed);
-        auth.signOut("gatekeeper-failed (unexpected error)");
-        setUserSyncDone(false);
+        onGateFailure(error, "unexpected error");
       }
     };
 
     runGatekeeper();
     return () => { isCancelled = true; };
-  }, [auth.user, auth.token, auth.signOut, fetchUsersConfig, usersConfigReady, lockoutMessageFor, t.permissionsVerifyFailed]);
+  }, [auth.user, auth.token, auth.signOut, fetchUsersConfig, usersConfigReady, lockoutMessageFor, t.permissionsVerifyFailed, t.supabaseOutage, emailHashReady, emergencyActive, isEmergencyAccount, gatekeeperRun]);
 
   // ─── CR-16: instant logout when the current user gets blocked, paused or deleted ───
   // The users list is refreshed every few seconds (see the polling effect above). Once
@@ -2422,7 +2514,8 @@ function AppProvider({ children }) {
   }, [updateDb, selectedCountryName]);
 
   const updateUserEntry = useCallback(async (email, updater) => {
-   if (DISABLE_SUPABASE || !hasSupabaseClient) {
+   // CR-24: user management is off in emergency mode.
+   if (DISABLE_SUPABASE || emergencyActive || !hasSupabaseClient) {
   console.log("[Supabase] updateUserEntry skipped User management disabled. or Supabase client not initialized.");
   return false;
 }
@@ -2454,7 +2547,7 @@ function AppProvider({ children }) {
       console.log("[Supabase] updateUserEntry error:", error);
       return false;
     }
-  }, [usersConfig, fetchUsersConfig, auth.token]);
+  }, [usersConfig, fetchUsersConfig, auth.token, emergencyActive]);
 
   const deleteUserEntry = useCallback(async (email) => {
     /*if (!hasSupabaseClient) {
@@ -2462,7 +2555,7 @@ function AppProvider({ children }) {
       return false;
     }*/
 
-    if (DISABLE_SUPABASE || !hasSupabaseClient) {
+    if (DISABLE_SUPABASE || emergencyActive || !hasSupabaseClient) {
   console.log("[Supabase] deleteUserEntry skipped User management disabled. or Supabase client not initialized.");
   return false;
 }
@@ -2476,11 +2569,11 @@ function AppProvider({ children }) {
       console.log("[Supabase] deleteUserEntry error:", error);
       return false;
     }
-  }, [fetchUsersConfig, auth.token]);
+  }, [fetchUsersConfig, auth.token, emergencyActive]);
 
   // CR-16 part 4: Owner only. Brings a deleted user back as active with the chosen role.
   const restoreUserEntry = useCallback(async (email, role) => {
-    if (DISABLE_SUPABASE || !hasSupabaseClient) return false;
+    if (DISABLE_SUPABASE || emergencyActive || !hasSupabaseClient) return false;
     if (!rolePermissions.restoreUser) return false;
     const normalized = String(email || "").toLowerCase();
     try {
@@ -2491,7 +2584,41 @@ function AppProvider({ children }) {
       console.log("[Supabase] restoreUserEntry error:", error);
       return false;
     }
-  }, [fetchUsersConfig, auth.token, rolePermissions]);
+  }, [fetchUsersConfig, auth.token, rolePermissions, emergencyActive]);
+
+  // ─── CR-24: emergency mode actions ───
+  // Turning it on is saved in this browser only, for the allowed account. A later phase adds
+  // an email code before this call (see EmergencyPage); nothing else here changes for that.
+  const enableEmergencyMode = useCallback(() => {
+    if (!isEmergencyAccount || !emailHash.hash) return false;
+    const record = { emailHash: emailHash.hash, enabledAt: new Date().toISOString() };
+    try { localStorage.setItem(EMERGENCY_MODE_KEY, JSON.stringify(record)); } catch (_) {}
+    setEmergencyStored(record);
+    setEmergencyOffer(false);
+    return true;
+  }, [isEmergencyAccount, emailHash.hash]);
+
+  // "Try again" on the Emergency page: run the Supabase check again.
+  const retryGatekeeper = useCallback(() => {
+    setEmergencyOffer(false);
+    setGatekeeperRun((n) => n + 1);
+  }, []);
+
+  // From the Users page: save any pending edit first (the data reloads from Drive after the
+  // check), then turn it off and check Supabase again. Still down → the Emergency page again.
+  const disableEmergencyMode = useCallback(async () => {
+    try {
+      await flushPendingSave();
+    } catch (error) {
+      console.log("[Emergency] Saving before turning emergency mode off failed:", error);
+      return false;
+    }
+    try { localStorage.removeItem(EMERGENCY_MODE_KEY); } catch (_) {}
+    setEmergencyStored(null);
+    setUserSyncDone(false);
+    setGatekeeperRun((n) => n + 1);
+    return true;
+  }, [flushPendingSave]);
 
   const db = useMemo(() => {
     if (!rawDb) return null;
@@ -2541,6 +2668,7 @@ function AppProvider({ children }) {
     statusMigrationNotice, dismissStatusMigrationNotice,
     backupFiles, lastBackupAt, backupBusy, triggerBackup, restoreBackup, fetchBackups, manualSync,
     previewState, enterBackupPreview, cancelBackupPreview, applyBackupPreview,
+    emergencyActive, emergencyOffer, enableEmergencyMode, disableEmergencyMode, retryGatekeeper,
   }), [
     auth, db, rawDb, fileId, syncing, syncError, dbLoading, hasUnsavedChanges,
     updateDb, tryUpdateDb, softDelete, archiveItem, unarchiveItem, hardDeleteItem, patchItem, addItem,
@@ -2551,6 +2679,7 @@ function AppProvider({ children }) {
     statusMigrationNotice, dismissStatusMigrationNotice,
     backupFiles, lastBackupAt, backupBusy, triggerBackup, restoreBackup, fetchBackups, manualSync,
     previewState, enterBackupPreview, cancelBackupPreview, applyBackupPreview,
+    emergencyActive, emergencyOffer, enableEmergencyMode, disableEmergencyMode, retryGatekeeper,
   ]);
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
@@ -9125,6 +9254,32 @@ function StatisticsTab() {
   );
 }
 
+// CR-24: the Users page while emergency mode is on: no user list, only the switch to turn it off.
+function EmergencyUsersPanel() {
+  const { disableEmergencyMode, t, isRTL, font } = useApp();
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const turnOff = async () => {
+    setBusy(true);
+    setFailed(false);
+    const ok = await disableEmergencyMode();
+    if (!ok) { setFailed(true); setBusy(false); }
+  };
+  return (
+    <div dir={isRTL ? "rtl" : "ltr"} style={{ fontFamily:font, maxWidth:"640px" }}>
+      <h2 style={{ margin:"0 0 16px",fontSize:"1.4rem",fontWeight:700,color:T.textPrimary }}>Users &amp; Permissions</h2>
+      <div style={{ padding:"18px 20px",background:T.bgCard,border:"1px solid rgba(245,158,11,0.45)",borderRadius:"12px",display:"flex",flexDirection:"column",gap:"12px" }}>
+        <div style={{ display:"flex",alignItems:"center",gap:"8px",color:T.warning,fontWeight:700,fontSize:"0.9rem" }}>
+          <AlertCircle size={16}/>{t.emergencyUsersUnavailable}
+        </div>
+        <div style={{ fontSize:"0.8rem",color:T.textSecondary }}>{t.emergencyTurnOffHint}</div>
+        {failed && <div role="alert" style={{ fontSize:"0.8rem",color:T.negative }}>{t.emergencyTurnOffFailed}</div>}
+        <div><Btn variant="danger" onClick={turnOff} disabled={busy}>{t.emergencyTurnOff}</Btn></div>
+      </div>
+    </div>
+  );
+}
+
 function UserManagementTab() {
   const { usersConfig, updateUserEntry, deleteUserEntry, restoreUserEntry, rolePermissions, currentRole, user, isRTL, font, t } = useApp();
   const users = usersConfig?.users || [];
@@ -9392,7 +9547,7 @@ function UserManagementTab() {
 // MAIN APP SHELL
 // ═══════════════════════════════════════════════════════════════════════════════
 function MainApp() {
-  const { syncError, t, isRTL, font, currentRole, previewState, cancelBackupPreview, applyBackupPreview, statusMigrationNotice, dismissStatusMigrationNotice } = useApp();
+  const { syncError, t, isRTL, font, currentRole, previewState, cancelBackupPreview, applyBackupPreview, statusMigrationNotice, dismissStatusMigrationNotice, emergencyActive } = useApp();
   const [sessionNotice, setSessionNotice] = useState(false);
   const [activeTab, setActiveTab] = useState(() => {
     const postLoginTarget = sessionStorage.getItem(POST_LOGIN_REDIRECT_KEY);
@@ -9526,7 +9681,7 @@ function MainApp() {
     transactions: <TransactionsTab showSmartBack={smartBackVisible} onSmartBack={handleSmartBack} onBackToDashboard={() => setActiveTab("dashboard")} navigationFilter={txNavigationFilter} modalPrefill={transactionPrefill} />,
     stockAnalysis: <StockAnalysisTab />,
     statistics:   <StatisticsTab />,
-    users:        canManageUsers ? <UserManagementTab /> : <Dashboard />,
+    users:        canManageUsers ? (emergencyActive ? <EmergencyUsersPanel /> : <UserManagementTab />) : <Dashboard />,
     settings:     <SettingsTab />,
   };
 
@@ -9598,6 +9753,11 @@ function MainApp() {
         display:"flex",
         flexDirection:"column"
       }}>
+        {emergencyActive && (
+          <div role="status" style={{ position:"sticky",top:0,zIndex:50,marginBottom:"16px",padding:"10px 16px",background:"#fef3c7",border:"1px solid rgba(245,158,11,0.6)",borderRadius:"8px",color:"#92400e",fontSize:"0.8rem",fontWeight:600,display:"flex",alignItems:"center",gap:"8px" }}>
+            <AlertCircle size={15} style={{ flexShrink:0 }}/>{t.emergencyBanner}
+          </div>
+        )}
         {isMobile && (
           <button onClick={()=>setMobileSidebarOpen(true)} className="mb-4 inline-flex w-fit items-center gap-2 rounded-md border border-slate-700 bg-white px-3 py-2 text-sm" style={{ color:"#000" }}>
             <Menu size={15}/> Menu
@@ -9730,8 +9890,57 @@ export default function App() {
   );
 }
 
+// CR-24: shown to the allowed account only, when Supabase is down at sign-in.
+// Steps: "offer" → "confirm" → enable. The email-code step (a later phase) goes between
+// "confirm" and enabling: add a "code" step here that calls enableEmergencyMode() once the
+// code is right. Nothing else changes for that.
+function EmergencyPage() {
+  const { user, signOut, enableEmergencyMode, retryGatekeeper, t, isRTL, font, lang, setLang } = useApp();
+  const [step, setStep] = useState("offer");
+  const card = { position:"relative",zIndex:1,maxWidth:"460px",width:"100%",padding:"28px",borderRadius:"16px",background:"rgba(15,23,42,0.85)",border:"1px solid rgba(245,158,11,0.45)",boxShadow:"0 20px 50px rgba(0,0,0,0.35)",color:"#f8fafc" };
+  const darkBtn = { padding:"11px 18px",borderRadius:"10px",border:"1px solid rgba(255,255,255,0.18)",background:"rgba(255,255,255,0.08)",color:"#fff",cursor:"pointer",fontSize:"0.88rem",fontFamily:font };
+  const mainBtn = { ...darkBtn, border:"none", background:"#f59e0b", color:"#1f2937", fontWeight:700 };
+  return (
+    <div dir={isRTL?"rtl":"ltr"} style={{ minHeight:"100vh",display:"flex",alignItems:"center",justifyContent:"center",background:`linear-gradient(135deg, ${T.bgSidebar} 0%, #1e293b 50%, ${T.bgSidebar} 100%)`,fontFamily:font,padding:"20px",position:"relative" }}>
+      <div style={{ position:"absolute",top:"20px",right:"20px",display:"flex",gap:"8px" }}>
+        {["en","ar"].map(l => (
+          <button key={l} onClick={()=>setLang(l)} style={{ padding:"6px 14px",borderRadius:"8px",cursor:"pointer",fontSize:"0.8rem",fontWeight:500,border:"none",background: lang===l ? T.emerald : "rgba(255,255,255,0.1)",color: lang===l ? "#fff" : "rgba(255,255,255,0.6)" }}>{l==="en"?"EN":"عر"}</button>
+        ))}
+      </div>
+      <div style={card} role="alertdialog" aria-labelledby="emergency-title">
+        <div style={{ display:"flex",alignItems:"center",gap:"10px",marginBottom:"12px",color:"#fbbf24" }}>
+          <AlertCircle size={22}/>
+          <h1 id="emergency-title" style={{ margin:0,fontSize:"1.2rem",fontWeight:700 }}>
+            {step === "confirm" ? t.emergencyConfirmTitle : t.emergencyTitle}
+          </h1>
+        </div>
+        <p style={{ margin:"0 0 18px",fontSize:"0.86rem",lineHeight:1.7,color:"rgba(255,255,255,0.8)" }}>
+          {step === "confirm" ? t.emergencyConfirmBody : t.emergencyBody}
+        </p>
+        {step === "confirm" ? (
+          <div style={{ display:"flex",gap:"10px",flexWrap:"wrap" }}>
+            <button style={mainBtn} onClick={() => enableEmergencyMode()}>{t.emergencyConfirm}</button>
+            <button style={darkBtn} onClick={() => setStep("offer")}>{t.emergencyBack}</button>
+          </div>
+        ) : (
+          <div style={{ display:"flex",gap:"10px",flexWrap:"wrap" }}>
+            <button style={mainBtn} onClick={() => setStep("confirm")}>{t.emergencyEnable}</button>
+            <button style={darkBtn} onClick={retryGatekeeper}>{t.emergencyRetry}</button>
+            <button style={{ ...darkBtn, color:"rgba(255,140,140,0.95)", borderColor:"rgba(239,68,68,0.35)" }} onClick={() => signOut("user clicked Sign out on the emergency page")}>{t.signOut}</button>
+          </div>
+        )}
+        {user?.email && (
+          <div style={{ marginTop:"16px",fontSize:"0.74rem",color:"rgba(255,255,255,0.45)" }}>
+            {String(t.emergencySignedInAs || "").split("{email}").join(user.email)}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function AppContent() {
-  const { user, token, dbLoading, db, t, usersConfigReady, userSyncDone, syncError } = useApp();
+  const { user, token, dbLoading, db, t, usersConfigReady, userSyncDone, syncError, emergencyOffer } = useApp();
   const [screen, setScreen] = useState("loading");
   // CR-03: if loading the data failed (e.g. the safety backup before the migration), say why
   // instead of spinning forever.
@@ -9742,14 +9951,19 @@ function AppContent() {
       setScreen("login");
       return;
     }
+    if (emergencyOffer) {
+      setScreen("emergency");
+      return;
+    }
     if (!usersConfigReady || !userSyncDone || dbLoading || !db) {
       setScreen("loading");
       return;
     }
     setScreen("main");
-  }, [user?.id, token, usersConfigReady, userSyncDone, dbLoading, db]);
+  }, [user?.id, token, usersConfigReady, userSyncDone, dbLoading, db, emergencyOffer]);
 
   if (screen === "login") return <LoginPage/>;
+  if (screen === "emergency") return <EmergencyPage/>;
   if (screen === "main") return <MainApp/>;
   return <LoadingScreen message={loadFailedMessage||t?.loading||"LOADING..."}/>;
 }

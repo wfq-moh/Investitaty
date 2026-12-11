@@ -26,3 +26,8 @@ export const SUPABASE_ANON_KEY = readEnv("VITE_SUPABASE_ANON_KEY");
 //           token and the caller's role on the server. Switch to "edge" only after the
 //           function is deployed (see the security report).
 export const USERS_API_MODE = String(env.VITE_USERS_API_MODE || "legacy").trim().toLowerCase() === "edge" ? "edge" : "legacy";
+
+// CR-24: the one account that may turn on emergency mode when Supabase is down. It is the
+// SHA-256 (hex) of the lower-case email, so the address is not written in the code. This is
+// the one exception to "the Owner comes from the users table": that table is down then.
+export const EMERGENCY_OWNER_SHA256 = String(env.VITE_EMERGENCY_OWNER_SHA256 || "").trim().toLowerCase();

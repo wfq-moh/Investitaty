@@ -369,6 +369,11 @@ const TRANSLATIONS = {
     backupPreviewCancel: "Cancel",
     backupPreviewActive: "Previewing",
     sessionExpiredSecurity: "Session expired for your security",
+    statusMigrationTitle: "Transaction statuses were updated",
+    statusMigrationIntro: "Some transactions had no status. Each one got a status from its dates (a backup was taken first):",
+    statusMigrationToCollected: "{count} became Collected (they had a collection date)",
+    statusMigrationToDeposited: "{count} became Deposited (they had a deposit date only)",
+    statusMigrationToScheduled: "{count} became Scheduled (they had no deposit or collection date)",
     syncFailed: "Sync failed. Changes may not be saved.",
     days: "d",
     overdue: "Overdue",
@@ -666,6 +671,11 @@ const TRANSLATIONS = {
     backupPreviewCancel: "إلغاء",
     backupPreviewActive: "تتم المعاينة",
     sessionExpiredSecurity: "انتهت الجلسة حفاظًا على أمانك",
+    statusMigrationTitle: "تم تحديث حالات المعاملات",
+    statusMigrationIntro: "بعض المعاملات لم تكن لها حالة، فأُعطيت كل واحدة حالة حسب تواريخها (بعد أخذ نسخة احتياطية):",
+    statusMigrationToCollected: "{count} أصبحت محصّلة (كان لها تاريخ تحصيل)",
+    statusMigrationToDeposited: "{count} أصبحت مودعة (كان لها تاريخ إيداع فقط)",
+    statusMigrationToScheduled: "{count} أصبحت مجدولة (لم يكن لها تاريخ إيداع ولا تحصيل)",
     syncFailed: "فشلت المزامنة. ربما لم تُحفظ التغييرات.",
     days: "يوم",
     overdue: "متأخر",
@@ -1293,6 +1303,9 @@ function AppProvider({ children }) {
   const [previewState, setPreviewState] = useState({ active: false, backup: null });
   const [syncing, setSyncing] = useState(false);
   const [syncError, setSyncError] = useState(null);
+  // CR-03: counts of no-status transactions the one-time migration moved, shown once.
+  const [statusMigrationNotice, setStatusMigrationNotice] = useState(null);
+  const dismissStatusMigrationNotice = useCallback(() => setStatusMigrationNotice(null), []);
   const [dbLoading, setDbLoading] = useState(false);
   const [supabaseSessionReady, setSupabaseSessionReady] = useState(!hasSupabaseClient);
   const [backupFiles, setBackupFiles] = useState([]);
@@ -1734,9 +1747,12 @@ function AppProvider({ children }) {
       }, 60000);
     };
     findOrCreateDB(auth.token, { signal: controller.signal, onLongTask })
-      .then(({ fileId: fid, data }) => {
+      .then(({ fileId: fid, data, statusMigrationSummary }) => {
         if (controller.signal.aborted) return;
         if (dbLoadingWatchdogRef.current) clearTimeout(dbLoadingWatchdogRef.current);
+        // CR-03: only present on the load that ran the migration, so the message shows once.
+        const s = statusMigrationSummary;
+        if (s && (s.noStatusToCollected + s.noStatusToDeposited + s.noStatusToScheduled) > 0) setStatusMigrationNotice(s);
         setFileId(fid);
         setPrimaryFileId(fid);
         setPreviewState({ active: false, backup: null });
@@ -2127,6 +2143,7 @@ function AppProvider({ children }) {
     lang, setLang, t, isRTL, font,
     usersConfig, usersConfigReady, currentRole, isBlocked, rolePermissions,
     updateUserEntry, deleteUserEntry, gatekeeperError, lockoutNotice, userSyncDone,
+    statusMigrationNotice, dismissStatusMigrationNotice,
     backupFiles, lastBackupAt, backupBusy, triggerBackup, restoreBackup, fetchBackups, manualSync,
     previewState, enterBackupPreview, cancelBackupPreview, applyBackupPreview,
   }), [
@@ -2136,6 +2153,7 @@ function AppProvider({ children }) {
     lang, t, isRTL, font,
     usersConfig, usersConfigReady, currentRole, isBlocked, rolePermissions,
     updateUserEntry, deleteUserEntry, gatekeeperError, lockoutNotice, userSyncDone,
+    statusMigrationNotice, dismissStatusMigrationNotice,
     backupFiles, lastBackupAt, backupBusy, triggerBackup, restoreBackup, fetchBackups, manualSync,
     previewState, enterBackupPreview, cancelBackupPreview, applyBackupPreview,
   ]);
@@ -7838,7 +7856,7 @@ function UserManagementTab() {
 // MAIN APP SHELL
 // ═══════════════════════════════════════════════════════════════════════════════
 function MainApp() {
-  const { syncError, t, isRTL, font, currentRole, previewState, cancelBackupPreview, applyBackupPreview } = useApp();
+  const { syncError, t, isRTL, font, currentRole, previewState, cancelBackupPreview, applyBackupPreview, statusMigrationNotice, dismissStatusMigrationNotice } = useApp();
   const [sessionNotice, setSessionNotice] = useState(false);
   const [activeTab, setActiveTab] = useState(() => {
     const postLoginTarget = sessionStorage.getItem(POST_LOGIN_REDIRECT_KEY);
@@ -8061,6 +8079,25 @@ function MainApp() {
         {syncError && (
           <div style={{ marginBottom:"16px",padding:"10px 16px",background:"rgba(239,68,68,0.08)",border:"1px solid rgba(239,68,68,0.2)",borderRadius:"8px",color:T.negative,fontSize:"0.8rem",display:"flex",alignItems:"center",gap:"8px" }}>
             <AlertCircle size={14}/>{syncError}
+          </div>
+        )}
+        {statusMigrationNotice && (
+          <div role="status" style={{ marginBottom:"16px",padding:"12px 16px",background:"rgba(6,182,212,0.08)",border:"1px solid rgba(6,182,212,0.3)",borderRadius:"8px",color:T.textPrimary,fontSize:"0.8rem",display:"flex",alignItems:"flex-start",gap:"10px" }}>
+            <AlertCircle size={15} style={{ color:T.info,flexShrink:0,marginTop:"2px" }}/>
+            <div style={{ flex:1 }}>
+              <div style={{ fontWeight:700,marginBottom:"4px" }}>{t.statusMigrationTitle}</div>
+              <div style={{ color:T.textSecondary,marginBottom:"6px" }}>{t.statusMigrationIntro}</div>
+              <ul style={{ margin:0,paddingInlineStart:"18px",color:T.textSecondary }}>
+                {[
+                  [statusMigrationNotice.noStatusToCollected, t.statusMigrationToCollected],
+                  [statusMigrationNotice.noStatusToDeposited, t.statusMigrationToDeposited],
+                  [statusMigrationNotice.noStatusToScheduled, t.statusMigrationToScheduled],
+                ].filter(([count]) => count > 0).map(([count, label]) => (
+                  <li key={label}>{fillMessage(label, { count })}</li>
+                ))}
+              </ul>
+            </div>
+            <button type="button" onClick={dismissStatusMigrationNotice} aria-label={t.close || "Close"} style={{ background:"none",border:"none",cursor:"pointer",color:T.textMuted,padding:"2px",display:"inline-flex" }}><X size={15}/></button>
           </div>
         )}
         <div style={{ flex:1 }}>{tabs[activeTab]}</div>

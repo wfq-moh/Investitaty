@@ -35,7 +35,7 @@ select email, role, status from public.users where lower(role) = 'owner';
 | 3، الكود الجديد | اتجرّب على الجهاز بس، والموقع لسه `legacy` |
 | 4، قفل الجدول | لسه، بعد دمج الـ `PR` |
 
-- **التفاصيل وخطوات تغيير الدومين:** في ملف `references/deployment.md` في الـ `skill` بتاعة المشروع.
+- **التفاصيل وخطوات تغيير الدومين:** في ملف `references/deployment.md` في الـ skill بتاعة الـ `Developer` اللي اسمها `investaty-developer`.
 
 ## 1. الوضع قبل التعديل
 

@@ -8370,20 +8370,24 @@ function StatisticsTab() {
     setFundingLegendExpanded((prev) => (prev ? false : prev));
   }, [fundingLegendDataKey]);
 
-  const riskCapitalData = [
-    { name:t.lowLabel, value:capitalByRisk.low, color:T.positive },
-    { name:t.mediumLabel, value:capitalByRisk.medium, color:T.warning },
-    { name:t.highLabel, value:capitalByRisk.high, color:T.negative },
-  ].filter((row) => row.value > 0);
+  // CR-10: the two charts use the same risk columns as the tables under them (the
+  // Settings risk levels, in their order, plus Unspecified). Colours run from green for
+  // the lowest level to red for the highest; Unspecified is grey.
+  const RISK_SCALE = ["#16a34a", "#65a30d", "#ca8a04", "#ea580c", "#dc2626", "#9f1239"];
+  const riskChartColor = (index) => {
+    if (riskColumns[index] === UNSPECIFIED_RISK) return "#94a3b8";
+    const last = Math.max(riskLevels.length - 1, 1);
+    return RISK_SCALE[Math.round((index / last) * (RISK_SCALE.length - 1))];
+  };
+  const riskChartRows = (values) => riskColumns
+    .map((_, index) => ({ name:riskHeaderLabels[index], value:Number(values[index]) || 0, color:riskChartColor(index) }))
+    .filter((row) => row.value > 0);
+
+  const riskCapitalData = riskChartRows(riskValues(capitalByRisk));
   const riskCapitalTotal = riskCapitalData.reduce((s,d)=>s+d.value,0);
   riskCapitalData.forEach((row) => { row.pct = riskCapitalTotal ? (row.value/riskCapitalTotal)*100 : 0; });
 
-  const riskProfitByBucket = riskProfitTotals;
-  const riskProfitChartData = [
-    { name:t.lowLabel, value:riskProfitByBucket[0], color:T.positive },
-    { name:t.mediumLabel, value:riskProfitByBucket[1], color:T.warning },
-    { name:t.highLabel, value:riskProfitByBucket[2], color:T.negative },
-  ].filter((row) => row.value > 0);
+  const riskProfitChartData = riskChartRows(riskProfitTotals);
   const riskProfitTotal = riskProfitChartData.reduce((s,d)=>s+d.value,0);
   riskProfitChartData.forEach((row) => { row.pct = riskProfitTotal ? (row.value/riskProfitTotal)*100 : 0; });
 

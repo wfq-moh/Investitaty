@@ -34,8 +34,8 @@ export function canManageUsers(role) {
   return perms.block || perms.unblock || perms.deleteUser || perms.assignableRoles.length > 0;
 }
 
-export const isOwnerEntry = (entry, ownerEmail) =>
-  normalizeRole(entry?.role) === "Owner" || String(entry?.email || "").toLowerCase() === String(ownerEmail || "").toLowerCase();
+// CR-16 part 5: the Owner is decided by the row's role only (one Owner row in the database).
+export const isOwnerEntry = (entry) => normalizeRole(entry?.role) === "Owner";
 
 // Statuses that lock a user out of the app (the owner is always exempt).
 export const LOCKED_STATUSES = ["blocked", "paused", "deleted"];

@@ -9,7 +9,7 @@ import {
   Menu, Search, Landmark, ListTree, CircleDollarSign, Lock, Unlock, Undo2, RotateCcw, CalendarClock, Info, Download,
 } from "lucide-react";
 import { supabase, hasSupabaseConfig, hasSupabaseClient } from "./lib/supabaseClient";
-import { GOOGLE_CLIENT_ID, GOOGLE_API_KEY, OWNER_EMAIL } from "./lib/config";
+import { GOOGLE_CLIENT_ID, GOOGLE_API_KEY } from "./lib/config";
 import { normalizeRole, getRolePermissions, canManageUsers as roleCanManageUsers, isOwnerEntry, isDeletedEntry, LOCKED_STATUSES } from "./lib/permissions";
 import * as usersApi from "./lib/usersApi";
 import BackupService from "./services/BackupService";
@@ -44,7 +44,6 @@ const SELECTED_COUNTRY_STORAGE_KEY = "investitaty_selected_country_v1";
 const INACTIVITY_TIMEOUT_MS = 20 * 60 * 1000;
 const USERS_POLL_INTERVAL_MS = 5000;
 const AUTH_DEBUG_PREFIX = "[AuthFlow]";
-const OWNER_PROTECTED_EMAIL = OWNER_EMAIL;
 const ARCHIVED_FILTER = "__archived__";
 const RUNTIME_ENV = String(pkg?.environment || "").trim().toLowerCase();
 const DISABLE_SUPABASE = pkg.disableSupabase === true;
@@ -678,12 +677,10 @@ const TRANSLATIONS = {
 // Role permissions are defined once in src/lib/permissions.js (CR-16).
 // `remote` is true only when the list came from the server, so a missing row can be
 // trusted to mean "this user was deleted".
+// CR-16 part 5: no built-in owner here. The Owner is the row whose role is Owner on the server.
 const DEFAULT_USERS_CONFIG = {
-  ownerEmail: OWNER_PROTECTED_EMAIL,
   remote: false,
-  users: [
-    { email: OWNER_PROTECTED_EMAIL, role: "Owner", blocked: false },
-  ],
+  users: [],
 };
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -1506,15 +1503,15 @@ function AppProvider({ children }) {
 }, [usersConfigReady, auth.user, fetchUsersConfig]);
 
   const currentEmail = String(auth?.user?.email || "").toLowerCase();
-  const ownerEmail = String(usersConfig?.ownerEmail || OWNER_PROTECTED_EMAIL).toLowerCase();
   const listedUser = (usersConfig?.users || []).find((u) => String(u.email || "").toLowerCase() === currentEmail) || null;
-  const currentRole = normalizeRole(listedUser?.role || (currentEmail && currentEmail === ownerEmail ? "Owner" : "member"));
+  // CR-16 part 5: the role comes from the user's row only (the Owner is the row with role Owner).
+  const currentRole = normalizeRole(listedUser?.role || "member");
   // CR-16: a user whose row disappeared from the server list was deleted.
   const userRowMissing = Boolean(currentEmail && usersConfig?.remote && !listedUser);
   const userStatus = userRowMissing
     ? "deleted"
     : String(listedUser?.status || (listedUser?.blocked ? "blocked" : "active")).toLowerCase();
-  const isBlocked = currentEmail && currentEmail !== ownerEmail ? LOCKED_STATUSES.includes(userStatus) : false;
+  const isBlocked = currentEmail && !isOwnerEntry(listedUser) ? LOCKED_STATUSES.includes(userStatus) : false;
   const rolePermissions = useMemo(() => getRolePermissions(currentRole), [currentRole]);
 
   const manualSync = useCallback(async () => {
@@ -1563,13 +1560,11 @@ function AppProvider({ children }) {
       }
 
       const email = String(auth.user.email || "").toLowerCase();
-      const protectedOwnerEmail = OWNER_PROTECTED_EMAIL.toLowerCase();
-      const isOwner = email === protectedOwnerEmail;
 
       try {
         let gate;
         try {
-          gate = await usersApi.gatekeeper({ googleToken: auth.token, email, fullName: auth.user.name, isOwner });
+          gate = await usersApi.gatekeeper({ googleToken: auth.token, email, fullName: auth.user.name });
         } catch (gateError) {
           console.log("[Supabase] Gatekeeper error:", gateError);
           setGatekeeperError(t.permissionsVerifyFailed);
@@ -7533,7 +7528,6 @@ function UserManagementTab() {
   const [searchTerm, setSearchTerm] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 50;
-  const ownerEmail = String(usersConfig?.ownerEmail || OWNER_PROTECTED_EMAIL).toLowerCase();
 
   // CR-16: everything below comes from the single permissions table (src/lib/permissions.js).
   const canDelete = rolePermissions.deleteUser;
@@ -7549,7 +7543,7 @@ function UserManagementTab() {
 
   // CR-16 part 4: a deleted user can only be restored (Owner), never blocked or re-roled.
   const handleRestore = async (entry) => {
-    if (!canRestore || !isDeletedEntry(entry) || isOwnerEntry(entry, ownerEmail)) return;
+    if (!canRestore || !isDeletedEntry(entry) || isOwnerEntry(entry)) return;
     const role = restoreRoles[entry.email] || "Member";
     if (!rolePermissions.assignableRoles.includes(role)) return;
     if (!window.confirm(fillMessage(t.restoreUserConfirm, { email: entry.email, role }))) return;
@@ -7565,7 +7559,7 @@ function UserManagementTab() {
 
   const handleToggleBlock = async (entry) => {
     const status = String(entry?.status || (entry?.blocked ? "blocked" : "active")).toLowerCase();
-    const isOwnerRow = isOwnerEntry(entry, ownerEmail);
+    const isOwnerRow = isOwnerEntry(entry);
     if (isOwnerRow || isDeletedEntry(entry)) return;
 
     if (status === "blocked") {
@@ -7586,7 +7580,7 @@ function UserManagementTab() {
   };
 
   const handleRoleChange = async (entry, role) => {
-    const isOwnerRow = isOwnerEntry(entry, ownerEmail);
+    const isOwnerRow = isOwnerEntry(entry);
     if (isOwnerRow || isDeletedEntry(entry) || !getRoleOptions(entry).includes(role)) return;
 
     setUpdatingEmail(entry.email);
@@ -7600,7 +7594,7 @@ function UserManagementTab() {
   };
 
   const handleDelete = async (entry) => {
-    const isOwnerRow = isOwnerEntry(entry, ownerEmail);
+    const isOwnerRow = isOwnerEntry(entry);
     if (!canDelete || isOwnerRow || isDeletedEntry(entry)) return;
 
     setUpdatingEmail(entry.email);
@@ -7674,7 +7668,7 @@ function UserManagementTab() {
           </thead>
           <tbody>
             {paginatedUsers.map((entry, index) => {
-              const isOwner = isOwnerEntry(entry, ownerEmail);
+              const isOwner = isOwnerEntry(entry);
               const status = String(entry.status || (entry.blocked ? "blocked" : "active")).toLowerCase();
               const blocked = status === "blocked";
               const isUpdating = updatingEmail === entry.email;

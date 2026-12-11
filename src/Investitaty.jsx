@@ -9,6 +9,9 @@ import {
   Menu, Search, Landmark, ListTree, CircleDollarSign, Lock, Unlock, Undo2, RotateCcw, CalendarClock, Info, Download,
 } from "lucide-react";
 import { supabase, hasSupabaseConfig, hasSupabaseClient } from "./lib/supabaseClient";
+import { GOOGLE_CLIENT_ID, GOOGLE_API_KEY, OWNER_EMAIL } from "./lib/config";
+import { normalizeRole, getRolePermissions, canManageUsers as roleCanManageUsers, isOwnerEntry, LOCKED_STATUSES } from "./lib/permissions";
+import * as usersApi from "./lib/usersApi";
 import BackupService from "./services/BackupService";
 import { DRIVE_DB_PATH, ensureDriveOk, getDriveAppFolders, setDriveUnauthorizedHandler } from "./services/DrivePaths";
 import pkg from "../package.json";
@@ -16,8 +19,9 @@ import pkg from "../package.json";
 // ═══════════════════════════════════════════════════════════════════════════════
 // CONFIG
 // ═══════════════════════════════════════════════════════════════════════════════
-const CLIENT_ID = "535223974831-1h74evq1hj8o493p66e6090h47ttrael.apps.googleusercontent.com";
-const API_KEY = "AIzaSyDx1Oy9_0OwRa_CMKNL8wzxdfVOl5S3-gQ";
+// CR-16: Google keys and the owner email live in .env (see src/lib/config.js).
+const CLIENT_ID = GOOGLE_CLIENT_ID;
+const API_KEY = GOOGLE_API_KEY;
 const REQUIRED_SCOPES = [
   "https://www.googleapis.com/auth/drive.file",
   "https://www.googleapis.com/auth/userinfo.profile",
@@ -38,17 +42,12 @@ const PORTFOLIOS_UI_STORAGE_KEY = "investitaty_portfolios_ui_v1";
 const INVESTMENTS_COLLAPSE_STORAGE_KEY = "investitaty_investments_collapsed_v1";
 const SELECTED_COUNTRY_STORAGE_KEY = "investitaty_selected_country_v1";
 const INACTIVITY_TIMEOUT_MS = 20 * 60 * 1000;
+const USERS_POLL_INTERVAL_MS = 5000;
 const AUTH_DEBUG_PREFIX = "[AuthFlow]";
-const OWNER_PROTECTED_EMAIL = "wafique22@gmail.com";
+const OWNER_PROTECTED_EMAIL = OWNER_EMAIL;
 const ARCHIVED_FILTER = "__archived__";
 const RUNTIME_ENV = String(pkg?.environment || "").trim().toLowerCase();
 const DISABLE_SUPABASE = pkg.disableSupabase === true;
-
-const normalizeRole = (role) => {
-  const value = String(role || "").trim().toLowerCase();
-  if (!value) return "Member";
-  return value.charAt(0).toUpperCase() + value.slice(1);
-};
 
 // ─── New nested schema ────────────────────────────────────────────────────────
 // portfolios[]  → investments[]  → transactions[]
@@ -369,8 +368,7 @@ const TRANSLATIONS = {
     blockedMessage: "Your account has been blocked by an administrator. You cannot access investment data until your account is unblocked.",
     accountBlockedLeader: "Access Denied. You do not have permission to use the application at this time. Please contact the administration.",
     permissionsVerifyFailed: "Unable to verify permissions at this time",
-    accountInactiveAr: "عذراً، حسابك غير مفعل حالياً. يرجى التواصل مع إدارة التطبيق.",
-    accountInactiveEn: "Your account is currently inactive. Please contact administration.",
+    accountInactive: "Your account is currently inactive. Please contact administration.",
   },
   ar: {
     appName: "Investaty",
@@ -660,19 +658,16 @@ const TRANSLATIONS = {
     blockedMessage: "تم حظر حسابك من قبل الإدارة. لا يمكنك الوصول إلى بيانات الاستثمار حتى يتم إلغاء الحظر.",
     accountBlockedLeader: "عذراً، لا تملك صلاحية الوصول حالياً. يرجى التواصل مع إدارة التطبيق للمزيد من المعلومات.",
     permissionsVerifyFailed: "غير قادر على التحقق من الصلاحيات حالياً",
-    accountInactiveAr: "عذراً، حسابك غير مفعل حالياً. يرجى التواصل مع إدارة التطبيق.",
-    accountInactiveEn: "Your account is currently inactive. Please contact administration.",
+    accountInactive: "عذراً، حسابك غير مفعل حالياً. يرجى التواصل مع إدارة التطبيق.",
   },
 };
 
+// Role permissions are defined once in src/lib/permissions.js (CR-16).
+// `remote` is true only when the list came from the server, so a missing row can be
+// trusted to mean "this user was deleted".
 const DEFAULT_USERS_CONFIG = {
   ownerEmail: OWNER_PROTECTED_EMAIL,
-  roles: {
-    Owner: { permissions: ["block_user", "unblock_user", "assign_role", "manage_everything"] },
-    Supervisor: { permissions: ["block_user", "unblock_user"] },
-    Admin: { permissions: ["block_user"] },
-    Member: { permissions: [] },
-  },
+  remote: false,
   users: [
     { email: OWNER_PROTECTED_EMAIL, role: "Owner", blocked: false },
   ],
@@ -1248,6 +1243,9 @@ function AppProvider({ children }) {
   const [usersConfig, setUsersConfig] = useState(DEFAULT_USERS_CONFIG);
   const [usersConfigReady, setUsersConfigReady] = useState(false);
   const [gatekeeperError, setGatekeeperError] = useState(null);
+  // CR-16/CR-18: message shown on the login page after a lockout. Unlike gatekeeperError it
+  // survives the sign-out cleanup, so the user actually sees why they were signed out.
+  const [lockoutNotice, setLockoutNotice] = useState(null);
   const [userSyncDone, setUserSyncDone] = useState(false);
   const [rawDb, setRawDb] = useState(null);
   const [selectedCountryName, setSelectedCountryName] = useState(() => localStorage.getItem(SELECTED_COUNTRY_STORAGE_KEY) || null);
@@ -1263,11 +1261,15 @@ function AppProvider({ children }) {
   const [backupBusy, setBackupBusy] = useState(false);
   const inactivityTimerRef = useRef(null);
   const saveTimerRef = useRef(null);
+  // CR-16: the edit waiting for the debounced auto-save, so it can be saved right away
+  // before a forced sign-out.
+  const pendingSaveRef = useRef(null);
   const dbFetchAbortRef = useRef(null);
   const dbLoadingWatchdogRef = useRef(null);
 
   const clearLocalSessionState = useCallback((shouldSignOut = false) => {
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+    pendingSaveRef.current = null;
     if (inactivityTimerRef.current) clearTimeout(inactivityTimerRef.current);
     if (dbLoadingWatchdogRef.current) clearTimeout(dbLoadingWatchdogRef.current);
     if (dbFetchAbortRef.current) {
@@ -1290,6 +1292,18 @@ function AppProvider({ children }) {
     }
     if (shouldSignOut) auth.signOut();
   }, [auth.signOut]);
+
+  // CR-16: save the pending auto-save now instead of waiting for its timer.
+  const flushPendingSave = useCallback(async () => {
+    const pending = pendingSaveRef.current;
+    if (!pending) return;
+    if (saveTimerRef.current) {
+      clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+    pendingSaveRef.current = null;
+    await saveDB(pending.token, pending.fileId, pending.data);
+  }, []);
 
   useEffect(() => {
     const onUnauthorized = () => {
@@ -1391,6 +1405,12 @@ function AppProvider({ children }) {
   const isRTL = lang === "ar";
   const font = isRTL ? T.fontAr : T.fontSans;
 
+  // CR-18: paused users get "account inactive"; blocked or deleted users get the block message.
+  const lockoutMessageFor = useCallback(
+    (status) => (String(status || "").toLowerCase() === "paused" ? t.accountInactive : t.accountBlockedLeader),
+    [t],
+  );
+
   const buildUsersConfig = useCallback((rows = []) => {
     const normalizedRows = rows.map((row) => {
       const status = String(row?.status || "active").toLowerCase();
@@ -1403,43 +1423,41 @@ function AppProvider({ children }) {
         lastLogin: row?.lastLogin || row?.last_login || null,
       };
     });
-    return { ...DEFAULT_USERS_CONFIG, users: normalizedRows };
+    return { ...DEFAULT_USERS_CONFIG, remote: true, users: normalizedRows };
+  }, []);
+
+  // CR-16: on a failed background refresh keep the last list we got from the server.
+  // Falling back to the default list would drop everyone's role (and, with the instant
+  // logout below, would look like every user was deleted).
+  const keepLastRemoteConfig = useCallback(() => {
+    setUsersConfig((prev) => (prev?.remote ? prev : DEFAULT_USERS_CONFIG));
   }, []);
 
   const fetchUsersConfig = useCallback(async ({ requireRemote = false } = {}) => {
     if (DISABLE_SUPABASE) {
-  setUsersConfig(DEFAULT_USERS_CONFIG);
-  return DEFAULT_USERS_CONFIG;
-}
+      setUsersConfig(DEFAULT_USERS_CONFIG);
+      return DEFAULT_USERS_CONFIG;
+    }
     if (!hasSupabaseClient) {
       const configError = new Error("Supabase client is not initialized.");
       console.log("[Supabase] fetchUsersConfig skipped:", configError.message);
       if (requireRemote) throw configError;
-      setUsersConfig(DEFAULT_USERS_CONFIG);
-      return DEFAULT_USERS_CONFIG;
+      keepLastRemoteConfig();
+      return null;
     }
 
     try {
-      const { data, error } = await supabase
-        .from("users")
-        .select("email, role, status, full_name, last_login")
-        .order("email", { ascending: true });
-      if (error) {
-        console.log("[Supabase] fetchUsersConfig error:", error);
-        if (requireRemote) throw error;
-        setUsersConfig(DEFAULT_USERS_CONFIG);
-        return DEFAULT_USERS_CONFIG;
-      }
-      const next = buildUsersConfig(data || []);
+      const rows = await usersApi.listUsers({ googleToken: auth.token });
+      const next = buildUsersConfig(rows);
       setUsersConfig(next);
       return next;
     } catch (err) {
-      console.log("[Supabase] fetchUsersConfig catch:", err);
+      console.log("[Supabase] fetchUsersConfig error:", err);
       if (requireRemote) throw err;
-      setUsersConfig(DEFAULT_USERS_CONFIG);
-      return DEFAULT_USERS_CONFIG;
+      keepLastRemoteConfig();
+      return null;
     }
-  }, [buildUsersConfig]);
+  }, [buildUsersConfig, keepLastRemoteConfig, auth.token]);
 
   /*useEffect(() => {
     fetchUsersConfig().finally(() => setUsersConfigReady(true));
@@ -1466,9 +1484,10 @@ function AppProvider({ children }) {
   useEffect(() => {
   if (DISABLE_SUPABASE || !usersConfigReady || !auth.user) return;
 
+  // CR-16: refresh often enough that a blocked user is signed out within seconds.
   const intervalId = setInterval(() => {
     fetchUsersConfig().catch(() => {});
-  }, 10000);
+  }, USERS_POLL_INTERVAL_MS);
 
   return () => clearInterval(intervalId);
 }, [usersConfigReady, auth.user, fetchUsersConfig]);
@@ -1477,12 +1496,13 @@ function AppProvider({ children }) {
   const ownerEmail = String(usersConfig?.ownerEmail || OWNER_PROTECTED_EMAIL).toLowerCase();
   const listedUser = (usersConfig?.users || []).find((u) => String(u.email || "").toLowerCase() === currentEmail) || null;
   const currentRole = normalizeRole(listedUser?.role || (currentEmail && currentEmail === ownerEmail ? "Owner" : "member"));
-  const userStatus = String(listedUser?.status || (listedUser?.blocked ? "blocked" : "active")).toLowerCase();
-  const isBlocked = currentEmail && currentEmail !== ownerEmail ? ["blocked", "paused", "deleted"].includes(userStatus) : false;
-  const hasPermission = useCallback((permission) => {
-    const rolePerms = usersConfig?.roles?.[currentRole]?.permissions || [];
-    return rolePerms.includes("manage_everything") || rolePerms.includes(permission);
-  }, [usersConfig, currentRole]);
+  // CR-16: a user whose row disappeared from the server list was deleted.
+  const userRowMissing = Boolean(currentEmail && usersConfig?.remote && !listedUser);
+  const userStatus = userRowMissing
+    ? "deleted"
+    : String(listedUser?.status || (listedUser?.blocked ? "blocked" : "active")).toLowerCase();
+  const isBlocked = currentEmail && currentEmail !== ownerEmail ? LOCKED_STATUSES.includes(userStatus) : false;
+  const rolePermissions = useMemo(() => getRolePermissions(currentRole), [currentRole]);
 
   const manualSync = useCallback(async () => {
     if (!auth.token || isBlocked || !userSyncDone) return false;
@@ -1532,61 +1552,26 @@ function AppProvider({ children }) {
       const email = String(auth.user.email || "").toLowerCase();
       const protectedOwnerEmail = OWNER_PROTECTED_EMAIL.toLowerCase();
       const isOwner = email === protectedOwnerEmail;
-      const now = new Date().toISOString();
 
       try {
-        let existing = null;
-        const { data: existingUser, error: existingUserError } = await supabase
-          .from("users")
-          .select("email, role, status, full_name, last_login")
-          .eq("email", email)
-          .maybeSingle();
-
-        if (existingUserError) {
-          console.log("[Supabase] Gatekeeper existing user error:", existingUserError);
+        let gate;
+        try {
+          gate = await usersApi.gatekeeper({ googleToken: auth.token, email, fullName: auth.user.name, isOwner });
+        } catch (gateError) {
+          console.log("[Supabase] Gatekeeper error:", gateError);
           setGatekeeperError(t.permissionsVerifyFailed);
           auth.signOut();
           setUserSyncDone(false);
           return;
         }
-        existing = existingUser;
+        if (isCancelled) return;
 
-        if (!existing) {
-          const { error: insertError } = await supabase.from("users").insert({
-            full_name: auth.user.name || String(email).split("@")[0],
-            email,
-            role: isOwner ? "Owner" : "Member",
-            status: "active",
-            last_login: now,
-          });
-          if (insertError) {
-            console.log("[Supabase] Gatekeeper insert error:", insertError);
-            setGatekeeperError(t.permissionsVerifyFailed);
-            auth.signOut();
-            setUserSyncDone(false);
-            return;
-          }
-        } else {
-          const status = String(existing.status || "active").toLowerCase();
-          if (!isOwner && ["blocked", "paused", "deleted"].includes(status)) {
-            setGatekeeperError(t.accountBlockedLeader);
-            auth.signOut();
-            setUserSyncDone(false);
-            return;
-          }
-
-          const { error: updateError } = await supabase.from("users").update({
-            full_name: auth.user.name || existing.full_name || String(email).split("@")[0],
-            last_login: now,
-          }).eq("email", email);
-
-          if (updateError) {
-            console.log("[Supabase] Gatekeeper update error:", updateError);
-            setGatekeeperError(t.permissionsVerifyFailed);
-            auth.signOut();
-            setUserSyncDone(false);
-            return;
-          }
+        if (gate.locked) {
+          // CR-18: a paused user sees "account inactive"; blocked/deleted see the block message.
+          setLockoutNotice(lockoutMessageFor(gate.status));
+          auth.signOut();
+          setUserSyncDone(false);
+          return;
         }
 
         let freshConfig;
@@ -1614,7 +1599,33 @@ function AppProvider({ children }) {
 
     runGatekeeper();
     return () => { isCancelled = true; };
-  }, [auth.user, auth.token, auth.signOut, fetchUsersConfig, usersConfigReady, t.accountBlockedLeader, t.permissionsVerifyFailed]);
+  }, [auth.user, auth.token, auth.signOut, fetchUsersConfig, usersConfigReady, lockoutMessageFor, t.permissionsVerifyFailed]);
+
+  // ─── CR-16: instant logout when the current user gets blocked, paused or deleted ───
+  // The users list is refreshed every few seconds (see the polling effect above). Once
+  // the current user is locked: save any pending edit, sign out, then show the message.
+  const lockoutInProgressRef = useRef(false);
+  useEffect(() => {
+    if (!isBlocked || !userSyncDone || !auth.user || lockoutInProgressRef.current) return;
+    lockoutInProgressRef.current = true;
+    const message = lockoutMessageFor(userStatus);
+    (async () => {
+      try {
+        await flushPendingSave();
+      } catch (error) {
+        console.log("[RBAC] Saving pending edits before lockout failed:", error);
+      } finally {
+        clearLocalSessionState(true);
+        setLockoutNotice(message);
+        lockoutInProgressRef.current = false;
+      }
+    })();
+  }, [isBlocked, userSyncDone, auth.user, userStatus, lockoutMessageFor, flushPendingSave, clearLocalSessionState]);
+
+  // A new sign-in attempt clears the previous lockout message.
+  useEffect(() => {
+    if (auth.authLoading) setLockoutNotice(null);
+  }, [auth.authLoading]);
 
   useEffect(() => {
     let cancelled = false;
@@ -1764,7 +1775,10 @@ function AppProvider({ children }) {
     setRawDb((prev) => {
       const next = typeof updater === "function" ? updater(prev) : updater;
       if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+      pendingSaveRef.current = auth.token && fileId ? { token: auth.token, fileId, data: next } : null;
       saveTimerRef.current = setTimeout(async () => {
+        saveTimerRef.current = null;
+        pendingSaveRef.current = null;
         if (!auth.token || !fileId) return;
         setSyncing(true);
         try { await saveDB(auth.token, fileId, next); }
@@ -1919,19 +1933,21 @@ function AppProvider({ children }) {
       last_login: nextUser?.lastLogin || null,
     };
 
+    // Only the fields the caller asked to change go to the server (edge mode).
+    const requested = typeof updater === "function" ? nextUser : (updater || {});
+    const changes = {};
+    if (Object.prototype.hasOwnProperty.call(requested, "role")) changes.role = payload.role;
+    if (Object.prototype.hasOwnProperty.call(requested, "status")) changes.status = payload.status;
+
     try {
-      const { error } = await supabase.from("users").update(payload).eq("email", normalized);
-      if (error) {
-        console.log("[Supabase] updateUserEntry error:", error);
-        return false;
-      }
+      await usersApi.updateUser({ googleToken: auth.token, email: normalized, changes, legacyPayload: payload });
       await fetchUsersConfig({ requireRemote: true });
       return true;
     } catch (error) {
-      console.log("[Supabase] updateUserEntry catch:", error);
+      console.log("[Supabase] updateUserEntry error:", error);
       return false;
     }
-  }, [usersConfig, fetchUsersConfig]);
+  }, [usersConfig, fetchUsersConfig, auth.token]);
 
   const deleteUserEntry = useCallback(async (email) => {
     /*if (!hasSupabaseClient) {
@@ -1946,18 +1962,14 @@ function AppProvider({ children }) {
 
     const normalized = String(email || "").toLowerCase();
     try {
-      const { error } = await supabase.from("users").delete().eq("email", normalized);
-      if (error) {
-        console.log("[Supabase] deleteUserEntry error:", error);
-        return false;
-      }
+      await usersApi.deleteUser({ googleToken: auth.token, email: normalized });
       await fetchUsersConfig({ requireRemote: true });
       return true;
     } catch (error) {
-      console.log("[Supabase] deleteUserEntry catch:", error);
+      console.log("[Supabase] deleteUserEntry error:", error);
       return false;
     }
-  }, [fetchUsersConfig]);
+  }, [fetchUsersConfig, auth.token]);
 
   const db = useMemo(() => {
     if (!rawDb) return null;
@@ -1999,8 +2011,8 @@ function AppProvider({ children }) {
     updateDb, softDelete, archiveItem, unarchiveItem, hardDeleteItem, patchItem, addItem,
     selectedCountry, setSelectedCountry,
     lang, setLang, t, isRTL, font,
-    usersConfig, usersConfigReady, currentRole, isBlocked, hasPermission,
-    updateUserEntry, deleteUserEntry, gatekeeperError, userSyncDone,
+    usersConfig, usersConfigReady, currentRole, isBlocked, rolePermissions,
+    updateUserEntry, deleteUserEntry, gatekeeperError, lockoutNotice, userSyncDone,
     backupFiles, lastBackupAt, backupBusy, triggerBackup, restoreBackup, fetchBackups, manualSync,
     previewState, enterBackupPreview, cancelBackupPreview, applyBackupPreview,
   }), [
@@ -2008,8 +2020,8 @@ function AppProvider({ children }) {
     updateDb, softDelete, archiveItem, unarchiveItem, hardDeleteItem, patchItem, addItem,
     selectedCountry, setSelectedCountry,
     lang, t, isRTL, font,
-    usersConfig, usersConfigReady, currentRole, isBlocked, hasPermission,
-    updateUserEntry, deleteUserEntry, gatekeeperError, userSyncDone,
+    usersConfig, usersConfigReady, currentRole, isBlocked, rolePermissions,
+    updateUserEntry, deleteUserEntry, gatekeeperError, lockoutNotice, userSyncDone,
     backupFiles, lastBackupAt, backupBusy, triggerBackup, restoreBackup, fetchBackups, manualSync,
     previewState, enterBackupPreview, cancelBackupPreview, applyBackupPreview,
   ]);
@@ -2297,7 +2309,7 @@ function BrandingFooter({ text, isDark = false }) {
 // استيراد الإصدار من ملف package.json
 import { version } from '../package.json'; 
 function LoginPage() {
-  const { signIn, authLoading, gapiReady, authError, gatekeeperError, lang, setLang, t, isRTL, font } = useApp();
+  const { signIn, authLoading, gapiReady, authError, gatekeeperError, lockoutNotice, lang, setLang, t, isRTL, font } = useApp();
   const [sessionExpiredNotice, setSessionExpiredNotice] = useState(false);
   const [sessionExpiredMessage, setSessionExpiredMessage] = useState("");
 
@@ -2397,9 +2409,9 @@ function LoginPage() {
             ⚠ {sessionExpiredMessage || t.sessionExpiredSecurity}
           </div>
         )}
-        {(authError || gatekeeperError || !hasSupabaseConfig || !hasSupabaseClient) && (
+        {(authError || gatekeeperError || lockoutNotice || !hasSupabaseConfig || !hasSupabaseClient) && (
           <div style={{ marginTop:"14px",padding:"10px 14px",background:"rgba(239,68,68,0.1)",border:"1px solid rgba(239,68,68,0.25)",borderRadius:"8px",color:"rgba(255,100,100,0.9)",fontSize:"0.76rem" }}>
-            ⚠ {authError || gatekeeperError || ((!hasSupabaseConfig || !hasSupabaseClient) ? t.permissionsVerifyFailed : "")}
+            ⚠ {authError || gatekeeperError || lockoutNotice || ((!hasSupabaseConfig || !hasSupabaseClient) ? t.permissionsVerifyFailed : "")}
           </div>
         )}
         <p style={{ marginTop:"24px",fontSize:"0.72rem",lineHeight:1.7,color:"rgba(255,255,255,0.3)" }}>{t.privacyNote}</p>
@@ -2442,8 +2454,8 @@ function LoadingScreen({ message }) {
 // SIDEBAR
 // ═══════════════════════════════════════════════════════════════════════════════
 function Sidebar({ activeTab, setActiveTab, isOpen, setIsOpen, isMobile, mobileOpen, setMobileOpen }) {
-  const { user, signOut, syncing, t, font, lang, setLang, isRTL, hasPermission, currentRole, manualSync, selectedCountry, setSelectedCountry, rawDb } = useApp();
-  const canManageUsers = currentRole === "Owner" || hasPermission("assign_role") || hasPermission("block_user") || hasPermission("unblock_user");
+  const { user, signOut, syncing, t, font, lang, setLang, isRTL, currentRole, manualSync, selectedCountry, setSelectedCountry, rawDb } = useApp();
+  const canManageUsers = roleCanManageUsers(currentRole);
   const countries = rawDb?.settings?.countries || [];
 
   const navItems = [
@@ -7376,33 +7388,33 @@ function StatisticsTab() {
 }
 
 function UserManagementTab() {
-  const { usersConfig, updateUserEntry, deleteUserEntry, hasPermission, currentRole, isRTL, font, t } = useApp();
+  const { usersConfig, updateUserEntry, deleteUserEntry, rolePermissions, isRTL, font, t } = useApp();
   const users = usersConfig?.users || [];
   const [updatingEmail, setUpdatingEmail] = useState(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 50;
-  const currentEmail = String(usersConfig?.ownerEmail || OWNER_PROTECTED_EMAIL).toLowerCase();
+  const ownerEmail = String(usersConfig?.ownerEmail || OWNER_PROTECTED_EMAIL).toLowerCase();
 
-  const canDelete = currentRole === "Owner";
-  const canAssignRole = currentRole === "Owner" || currentRole === "Supervisor" || hasPermission("assign_role");
-  const canBlock = currentRole === "Owner" || currentRole === "Supervisor" || currentRole === "Admin" || hasPermission("block_user");
+  // CR-16: everything below comes from the single permissions table (src/lib/permissions.js).
+  const canDelete = rolePermissions.deleteUser;
+  const canAssignRole = rolePermissions.assignableRoles.length > 0;
+  const canBlock = rolePermissions.block;
+  const canUnblock = rolePermissions.unblock;
 
   const getRoleOptions = (entry) => {
     if (entry?.role === "Owner") return ["Owner"];
-    if (currentRole === "Owner") return ["Supervisor", "Admin", "Member"];
-    if (currentRole === "Supervisor") return ["Admin", "Member"];
-    return [];
+    return [...rolePermissions.assignableRoles];
   };
 
   const handleToggleBlock = async (entry) => {
     const status = String(entry?.status || (entry?.blocked ? "blocked" : "active")).toLowerCase();
-    const isOwnerRow = String(entry?.email || "").toLowerCase() === currentEmail || entry?.role === "Owner";
+    const isOwnerRow = isOwnerEntry(entry, ownerEmail);
     if (isOwnerRow) return;
 
     if (status === "blocked") {
-      if (!(currentRole === "Owner" || currentRole === "Supervisor")) return;
+      if (!canUnblock) return;
     } else if (!canBlock) {
       return;
     }
@@ -7419,7 +7431,7 @@ function UserManagementTab() {
   };
 
   const handleRoleChange = async (entry, role) => {
-    const isOwnerRow = String(entry?.email || "").toLowerCase() === currentEmail || entry?.role === "Owner";
+    const isOwnerRow = isOwnerEntry(entry, ownerEmail);
     if (isOwnerRow || !getRoleOptions(entry).includes(role)) return;
 
     setUpdatingEmail(entry.email);
@@ -7433,7 +7445,7 @@ function UserManagementTab() {
   };
 
   const handleDelete = async (entry) => {
-    const isOwnerRow = String(entry?.email || "").toLowerCase() === currentEmail || entry?.role === "Owner";
+    const isOwnerRow = isOwnerEntry(entry, ownerEmail);
     if (!canDelete || isOwnerRow) return;
 
     setUpdatingEmail(entry.email);
@@ -7507,11 +7519,10 @@ function UserManagementTab() {
           </thead>
           <tbody>
             {paginatedUsers.map((entry, index) => {
-              const isOwner = String(entry?.email || "").toLowerCase() === currentEmail || entry.role === "Owner";
+              const isOwner = isOwnerEntry(entry, ownerEmail);
               const status = String(entry.status || (entry.blocked ? "blocked" : "active")).toLowerCase();
               const blocked = status === "blocked";
               const isUpdating = updatingEmail === entry.email;
-              const canUnblock = currentRole === "Owner" || currentRole === "Supervisor";
               const canRowBlock = !isOwner && ((blocked && canUnblock) || (!blocked && canBlock));
               const rowRoleOptions = getRoleOptions(entry);
               const canRowAssignRole = !isOwner && canAssignRole && rowRoleOptions.length > 0;
@@ -7595,7 +7606,7 @@ function UserManagementTab() {
 // MAIN APP SHELL
 // ═══════════════════════════════════════════════════════════════════════════════
 function MainApp() {
-  const { syncError, t, isRTL, font, hasPermission, currentRole, previewState, cancelBackupPreview, applyBackupPreview } = useApp();
+  const { syncError, t, isRTL, font, currentRole, previewState, cancelBackupPreview, applyBackupPreview } = useApp();
   const [sessionNotice, setSessionNotice] = useState(false);
   const [activeTab, setActiveTab] = useState(() => {
     const postLoginTarget = sessionStorage.getItem(POST_LOGIN_REDIRECT_KEY);
@@ -7648,7 +7659,7 @@ function MainApp() {
     }
   }, []);
 
-  const canManageUsers = currentRole === "Owner" || hasPermission("assign_role") || hasPermission("block_user") || hasPermission("unblock_user");
+  const canManageUsers = roleCanManageUsers(currentRole);
 
   useEffect(() => {
     if (!canManageUsers && activeTab === "users") setActiveTab("dashboard");

@@ -3203,12 +3203,51 @@ const convertCurrency = (db, amount, sourceCurrency="USD", targetCurrency="USD")
   return amountInUsd * targetRate;
 };
 const toBaseAmount = (db, amount, sourceCurrency="USD", targetCurrency=baseCurrencyCode(db)) => convertCurrency(db, amount, sourceCurrency, targetCurrency);
-const currencySymbol = (currency="USD") => ({ USD:"$", EUR:"€", GBP:"£", SAR:"﷼", AED:"د.إ" }[currency] || currency);
-const fmtMoney = (v, { compact=false, currency="USD", decimals=3 } = {}) => {
-  const n = Number(v||0);
+// ─── CR-19: currency symbols — every amount goes through fmtMoney ───────────────
+// Same symbol in Arabic and English. SAR and EGP are drawn as SVG icons (most fonts
+// don't have them yet); any other currency shows its code.
+// EGP: Naskh "ج" whose dot is a step pyramid, with two bars on its left. Drawn as fixed
+// shapes (no font) from the approved draft; a designer can refine the final strokes.
+function EgpSymbolIcon() {
+  return (
+    <svg viewBox="0 0 200 200" fill="currentColor" role="img" aria-label="EGP" focusable="false"
+      style={{ display:"inline-block", width:"0.95em", height:"0.95em", verticalAlign:"-0.12em" }}>
+      <path d="M188 42 L184 58 C160 66 132 72 106 72 C86 86 80 114 86 138 C96 168 138 176 186 160 L188 175 C130 196 74 184 62 146 C52 112 60 88 80 70 L66 64 C110 58 150 54 188 42 Z"/>
+      <path d="M110 96 h16 v10 h8 v10 h8 v10 h8 v10 h-64 v-10 h8 v-10 h8 v-10 h8 Z"/>
+      <rect x="8" y="104" width="44" height="10" rx="5"/>
+      <rect x="8" y="126" width="44" height="10" rx="5"/>
+    </svg>
+  );
+}
+// SAR: the official SAMA symbol goes here as an SVG (SarSymbolIcon) once its file is in
+// the project; until then SAR keeps the text symbol below.
+const CURRENCY_ICONS = { EGP: EgpSymbolIcon };
+const CURRENCY_TEXT_SYMBOLS = { USD:"$", EUR:"€", GBP:"£", AED:"د.إ", SAR:"﷼" };
+// Text-only places (tooltips, chart labels, option lists) can't hold an icon: they get
+// the text symbol, or the code for a currency drawn as an icon.
+const currencySymbol = (currency="USD") => CURRENCY_TEXT_SYMBOLS[currency] || currency;
+const formatMoneyNumber = (v, decimals) => Math.abs(Number(v) || 0).toLocaleString("en-US", { minimumFractionDigits:decimals, maximumFractionDigits:decimals });
+const fmtMoneyText = (v, { currency="USD", decimals=3 } = {}) => {
+  const n = Number(v) || 0;
   const symbol = currencySymbol(currency);
-  return symbol + n.toLocaleString("en-US",{minimumFractionDigits:decimals,maximumFractionDigits:decimals});
+  const gap = symbol.length > 1 ? "\u00A0" : "";
+  return `${n < 0 ? "-" : ""}${symbol}${gap}${formatMoneyNumber(n, decimals)}`;
 };
+// The one display function: symbol and number together, never split over two lines,
+// kept left-to-right inside Arabic text, same colour and size as the number.
+// `sign` ("+" / "-") puts an explicit sign inside the amount, so it stays on the right side in Arabic.
+function Money({ value, currency = "USD", decimals = 3, sign }) {
+  const n = Number(value) || 0;
+  const Icon = CURRENCY_ICONS[currency];
+  const symbol = Icon ? <Icon/> : currencySymbol(currency);
+  const gap = Icon || currencySymbol(currency).length > 1 ? "\u2009" : "";
+  return (
+    <span dir="ltr" style={{ unicodeBidi:"isolate", whiteSpace:"nowrap" }}>
+      {sign ?? (n < 0 ? "-" : "")}{symbol}{gap}{formatMoneyNumber(n, decimals)}
+    </span>
+  );
+}
+const fmtMoney = (v, { compact=false, currency="USD", decimals=3, sign } = {}) => <Money value={v} currency={currency} decimals={decimals} sign={sign}/>;
 const toDateOnly = (value) => {
   if (!value) return null;
   const parsed = new Date(value);
@@ -3555,9 +3594,9 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
           value={totalPortfolioValue}
           valueDecimals={2}
           currency={baseCurrency}
-          sub={<span data-icon-tooltip={`${t.totalPortfolioValue}: ${fmtMoney(totalPortfolioValue, { currency:baseCurrency, decimals:2 })} | ${t.totalActivePrincipal}: ${fmtMoney(activePrincipal, { currency:baseCurrency, decimals:2 })}`}>{isRTL ? "ⓘ" : <Info size={12} style={{ verticalAlign:"middle" }} />}</span>}
+          sub={<span data-icon-tooltip={`${t.totalPortfolioValue}: ${fmtMoneyText(totalPortfolioValue, { currency:baseCurrency, decimals:2 })} | ${t.totalActivePrincipal}: ${fmtMoneyText(activePrincipal, { currency:baseCurrency, decimals:2 })}`}>{isRTL ? "ⓘ" : <Info size={12} style={{ verticalAlign:"middle" }} />}</span>}
           badge={{
-            text:`${portfolioDeltaPct>=0?"+":""}${portfolioDeltaPct.toFixed(2)}% (${portfolioDeltaValue>=0?"+":""}${fmtMoney(portfolioDeltaValue,{currency:baseCurrency, decimals:2})})`,
+            text:`${portfolioDeltaPct>=0?"+":""}${portfolioDeltaPct.toFixed(2)}% (${portfolioDeltaValue>=0?"+":""}${fmtMoneyText(portfolioDeltaValue,{currency:baseCurrency, decimals:2})})`,
             color:portfolioDeltaValue>=0?T.positive:T.negative,
           }}
           accent={portfolioDeltaValue>=0?T.positive:T.negative}
@@ -3603,7 +3642,7 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
           value={expectedAnnualIncome}
           valueDecimals={2}
           currency={baseCurrency}
-          sub={`${t.capitalGains}: ${fmtMoney(expectedCapitalGains, { currency:baseCurrency, decimals:2 })}`}
+          sub={<>{t.capitalGains}: {fmtMoney(expectedCapitalGains, { currency:baseCurrency, decimals:2 })}</>}
           accent={T.warning}
           icon={CalendarClock}
           badge={{
@@ -3694,7 +3733,7 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
                         <div style={{ fontSize:"0.7rem",color:T.textMuted }}>{inv?.name||"—"}</div>
                       </div>
                       <div style={{ display:"flex",alignItems:"center",gap:"8px" }}>
-                        <span style={{ fontSize:"0.85rem",fontWeight:600,color:T.positive }}>+{fmtMoney(tx.amount,{currency:portfolioCurrency(db, tx.portfolioId)})}</span>
+                        <span style={{ fontSize:"0.85rem",fontWeight:600,color:T.positive }}>{fmtMoney(tx.amount,{currency:portfolioCurrency(db, tx.portfolioId), sign:"+"})}</span>
                         <Chip color={badgeColor}>{badgeLabel}</Chip>
                       </div>
                     </button>
@@ -3727,7 +3766,7 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
                           >
                             {activeDashboardFundingDistribution.map((entry) => <Cell key={entry.name} fill={entry.color} style={{ cursor:"pointer" }} />)}
                           </Pie>
-                          <Tooltip formatter={(value, _name, props) => [`${fmtMoney(value, { currency:baseCurrency })} · ${props?.payload?.pct?.toFixed(3) || 0}%`, props?.payload?.name || ""]} />
+                          <Tooltip formatter={(value, _name, props) => [`${fmtMoneyText(value, { currency:baseCurrency })} · ${props?.payload?.pct?.toFixed(3) || 0}%`, props?.payload?.name || ""]} />
                         </PieChart>
                       </ResponsiveContainer>
                     ) : <EmptyState text={t.noFunding} />}
@@ -5317,7 +5356,7 @@ function StockAnalysisTab() {
 }
 
 function TradingPlanModal({ investment, onClose, onSave, mode = "edit" }) {
-  const { isRTL, patchItem } = useApp();
+  const { isRTL, patchItem, db } = useApp();
   const isArabic = Boolean(isRTL);
   const initiallyView = mode === "view";
   const [isEditing, setIsEditing] = useState(!initiallyView);
@@ -5446,10 +5485,9 @@ function TradingPlanModal({ investment, onClose, onSave, mode = "edit" }) {
     };
   });
 
-  const fmtSar = (v) => {
-    const n = Number(v || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    return isArabic ? `${n} ﷼` : `SAR ${n}`;
-  };
+  // CR-19: the plan shows amounts in its portfolio currency, through the one money function.
+  const planCurrency = portfolioCurrency(db, investment?.portfolioId);
+  const fmtSar = (v) => fmtMoneyText(v, { currency: planCurrency, decimals: 2 });
 
   const calc = (m, v, direction) => computePlanPrice(purchasePrice, m, v, direction);
   const hasSavedTradingPlan = useMemo(() => {
@@ -5771,7 +5809,7 @@ function InvestmentDetailExpanded({ inv, txs, db }) {
                       <span style={{ color:T.textMuted,marginLeft:"5px",fontSize:"0.66rem" }}>{tx.date}</span>
                     </div>
                     <span style={{ fontWeight:600,color:tx.type==="income"?T.positive:T.negative, whiteSpace:"nowrap" }}>
-                      {tx.type==="income"?"+":"-"}{fmtMoney(tx.amount,{currency:portfolioCurrency(db, tx.portfolioId)})}
+                      {fmtMoney(tx.amount,{currency:portfolioCurrency(db, tx.portfolioId), sign:tx.type==="income"?"+":"-"})}
                     </span>
                   </div>
                 ))}
@@ -5888,7 +5926,7 @@ function TradeModal({ kind, trade = null, presetPortfolioId = "", presetInvestme
   }, [isOutflow, fundingTouched, fundingTarget, JSON.stringify(available)]);
 
   const sourceOptions = isOutflow
-    ? available.map((row) => ({ value: row.source, label: `${row.source || "—"} (${t.fundingAvailable}: ${fmtMoney(num(row.amount), { currency })})` }))
+    ? available.map((row) => ({ value: row.source, label: `${row.source || "—"} (${t.fundingAvailable}: ${fmtMoneyText(num(row.amount), { currency })})` }))
     : (db?.settings?.fundingSources || []).map((s) => ({ value: s, label: s }));
   const fundingRows = form.funding || [];
   const fundingSum = fundingRows.reduce((sum, row) => sum + num(row.amount), 0);
@@ -6515,19 +6553,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
   const sumInHeaderCurrency = (txs) => txs.reduce((sum, tx) => sum + toBaseAmount(db, parseFloat(tx.amount) || 0, portfolioCurrency(db, tx.portfolioId), headerCurrency), 0);
   const totalInc = sumInHeaderCurrency(totalsBase.filter((tx) => tx.type === "income"));
   const totalExp = sumInHeaderCurrency(totalsBase.filter((tx) => tx.type === "expense"));
-  const formatHeaderAmount = useCallback((value) => {
-    const absValue = Math.abs(Number(value) || 0);
-    const locale = isRTL ? "ar-SA" : "en-US";
-    const formattedParts = new Intl.NumberFormat(locale, {
-      style: "currency",
-      currency: headerCurrency || "USD",
-      currencyDisplay: "narrowSymbol",
-    }).formatToParts(absValue);
-    return formattedParts.map((part) => {
-      if (part.type === "currency" && String(headerCurrency || "").toUpperCase() === "SAR") return "﷼";
-      return part.value;
-    }).join("");
-  }, [headerCurrency, isRTL]);
+
 
   const typeOpts = [{value:"income",label:t.income},{value:"expense",label:t.expense}];
   const statusFilterOptions = [
@@ -6765,11 +6791,11 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
       <div style={{ display:"flex",gap:"12px",alignItems:"center",marginBottom:"12px",flexWrap:"wrap" }}>
         <div style={{ padding:"8px 16px",background:T.bgCard,border:`1px solid ${T.border}`,borderRadius:"8px",fontSize:"0.82rem",fontWeight:500 }}>
           <span style={{ color:T.textMuted,marginRight:"6px" }}>{t.totalIncome}:</span>
-          <span style={{ color:T.positive }}>+{formatHeaderAmount(totalInc)}</span>
+          <span style={{ color:T.positive }}>{fmtMoney(totalInc, { currency:headerCurrency, decimals:2, sign:"+" })}</span>
         </div>
         <div style={{ padding:"8px 16px",background:T.bgCard,border:`1px solid ${T.border}`,borderRadius:"8px",fontSize:"0.82rem",fontWeight:500 }}>
           <span style={{ color:T.textMuted,marginRight:"6px" }}>Expenses:</span>
-          <span style={{ color:T.negative }}>-{formatHeaderAmount(totalExp)}</span>
+          <span style={{ color:T.negative }}>{fmtMoney(totalExp, { currency:headerCurrency, decimals:2, sign:"-" })}</span>
         </div>
       </div>
       <div style={{ ...filterBarCss, marginBottom:"20px" }}>
@@ -6883,7 +6909,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
                       <td style={{ padding:"11px 14px",color:T.textSecondary,textAlign:isRTL?"right":"left" }}>{ptf?.name||"—"}</td>
                       <td style={{ padding:"11px 14px",color:T.textSecondary,textAlign:isRTL?"right":"left" }}>{inv?.name||"—"}</td>
                       <td style={{ padding:"11px 14px",fontWeight:600,color:tx.type==="income"?T.positive:T.negative,textAlign:isRTL?"right":"left" }}>
-                        {tx.type==="income"?"+":"-"}{fmtMoney(tx.amount,{currency:portfolioCurrency(db, tx.portfolioId)})}
+                        {fmtMoney(tx.amount,{currency:portfolioCurrency(db, tx.portfolioId), sign:tx.type==="income"?"+":"-"})}
                       </td>
                       <td style={{ padding:"11px 14px",textAlign:isRTL?"right":"left" }}><Chip color={tx.type==="income"?T.positive:T.negative}>{tx.type==="income"?t.income:t.expense}</Chip></td>
                       <td style={{ padding:"11px 14px",textAlign:isRTL?"right":"left" }}>
@@ -8566,7 +8592,7 @@ function StatisticsTab() {
               <div style={{ display:"flex", justifyContent:"space-between", gap:"8px", padding:"10px", border:"1px solid rgba(56,189,248,0.45)", borderRadius:"8px", background:"rgba(15,23,42,0.9)", fontWeight:700 }}>
                 <span style={{ color:"#e2e8f0", fontSize:"0.82rem" }}>{t.totalLabel}</span>
                 <span style={{ color:"#7dd3fc", fontSize:"0.8rem" }}>
-                  {`${new Intl.NumberFormat("en-US", { minimumFractionDigits:3, maximumFractionDigits:3 }).format((fundingInvestmentsModal.breakdown || []).reduce((sum, item) => sum + (Number(item.amount) || 0), 0))} ${primaryCurrency}`}
+                  {fmtMoney((fundingInvestmentsModal.breakdown || []).reduce((sum, item) => sum + (Number(item.amount) || 0), 0), { currency:primaryCurrency })}
                 </span>
               </div>
             </div>

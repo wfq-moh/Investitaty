@@ -12,6 +12,11 @@ import { supabase, hasSupabaseConfig, hasSupabaseClient } from "./lib/supabaseCl
 import { GOOGLE_CLIENT_ID, GOOGLE_API_KEY, OWNER_EMAIL } from "./lib/config";
 import { normalizeRole, getRolePermissions, canManageUsers as roleCanManageUsers, isOwnerEntry, LOCKED_STATUSES } from "./lib/permissions";
 import * as usersApi from "./lib/usersApi";
+import {
+  CORE_TX_STATUSES, sameStatus, statusValueFor, todayIso,
+  migrateTransactionStatuses, needsTransactionStatusMigration,
+  realizedIncomeStatus, isRealizedIncomeTransaction,
+} from "./lib/transactionStatus";
 import BackupService from "./services/BackupService";
 import { DRIVE_DB_PATH, ensureDriveOk, getDriveAppFolders, setDriveUnauthorizedHandler } from "./services/DrivePaths";
 import pkg from "../package.json";
@@ -60,7 +65,7 @@ const INITIAL_SCHEMA = {
     investmentMethods: ["Lump Sum", "DCA", "SIP", "Manual"],
     investmentTargets: ["Growth", "Income", "Balanced"],
     investmentStatuses: ["Active", "Paused", "Closed"],
-    transactionStatuses: ["recorded", "scheduled", "cancelled"],
+    transactionStatuses: ["Scheduled", "Deposited", "Collected", "Cancelled"], // CR-03
     transactionCategories: ["Rental Income", "Dividend", "Capital Gain", "Interest", "Maintenance", "Management Fee", "Tax", "Insurance", "Other"],
     currencies:       ["USD", "SAR", "AED", "EUR", "GBP"],
     countries: ["USA", "Saudi Arabia", "Egypt"],
@@ -71,7 +76,7 @@ const INITIAL_SCHEMA = {
   },
   portfolios:   [],   // { id, name, type, currency, risk, status, color, current_price, notes, created_at, is_hidden }
   investments:  [],   // { id, portfolioId, name, quantity, purchasePrice, currentPrice, purchaseDate, startDate, endDate, investmentMethod, risk, funding:[{source,amount}], notes, status, is_hidden, created_at }
-  transactions: [],   // { id, investmentId, portfolioId, category, amount, date, type:"income"|"expense", notes, status:"recorded"|"scheduled"|"cancelled", is_hidden, created_at }
+  transactions: [],   // { id, investmentId, portfolioId, category, amount, date, dueDate, depositedAt, collectedAt, type:"income"|"expense", notes, status:"Scheduled"|"Deposited"|"Collected"|"Cancelled", is_hidden, created_at }
   priceHistory: [],   // { id, investmentId, investmentName, purchasePrice, currentPrice, timestamp, created_at }
 };
 
@@ -736,7 +741,7 @@ const useApp = () => useContext(AppContext);
 // GOOGLE DRIVE SERVICE (unchanged from Sprint 3)
 // ═══════════════════════════════════════════════════════════════════════════════
 async function findOrCreateDB(token, options = {}) {
-  const { signal } = options;
+  const { signal, onLongTask } = options;
   const { dbFolder } = await getDriveAppFolders(token);
   const q = encodeURIComponent(`name='${DB_FILENAME}' and trashed=false and '${dbFolder.id}' in parents`);
   const searchRes = await fetch(
@@ -754,6 +759,23 @@ async function findOrCreateDB(token, options = {}) {
     );
     await ensureDriveOk(fileRes, "Unable to read database file");
     const data = await fileRes.json();
+
+    // CR-03: before the one-time status migration, take a backup of the data as it is on
+    // Drive, then save the migrated data. If the backup fails nothing is changed on Drive.
+    if (needsTransactionStatusMigration(data)) {
+      onLongTask?.();
+      try {
+        await BackupService.createBackup(token, data);
+      } catch (error) {
+        const failure = new Error(`Safety backup before the data update failed: ${error?.message || "Unknown error"}`);
+        failure.isMigrationBackupFailure = true;
+        throw failure;
+      }
+      const migrated = migrateSchema(data);
+      await saveDB(token, fileId, migrated);
+      return { fileId, data: migrated };
+    }
+
     const migrated = migrateSchema(data);
     return { fileId, data: migrated };
   }
@@ -890,10 +912,11 @@ function migrateSchema(data) {
     status: inv.status || out.settings.investmentStatuses?.[0] || "Active",
     inheritPrice: Boolean(inv.inheritPrice),
   }));
-  out.transactions = (out.transactions || []).map(tx => ({
-    ...tx,
-    status: tx.status || out.settings.transactionStatuses?.[0] || "recorded",
-  }));
+  // CR-03: retire "recorded" (see src/lib/transactionStatus.js). Runs on every load and
+  // changes nothing the second time.
+  const statusMigration = migrateTransactionStatuses(out.settings.transactionStatuses, out.transactions);
+  out.settings.transactionStatuses = statusMigration.list;
+  out.transactions = statusMigration.transactions;
   out.priceHistory = (out.priceHistory || []).map((entry) => ({
     ...entry,
     timestamp: entry.timestamp || entry.created_at || new Date().toISOString(),
@@ -1677,7 +1700,18 @@ function AppProvider({ children }) {
       setSyncError("Session expired or connection failed. Please log in again.");
       clearLocalSessionState(true);
     }, 10000);
-    findOrCreateDB(auth.token, { signal: controller.signal })
+    // CR-03: the one-time migration takes a backup and saves first, so give it more time
+    // before the "connection failed" watchdog signs the user out.
+    const onLongTask = () => {
+      if (dbLoadingWatchdogRef.current) clearTimeout(dbLoadingWatchdogRef.current);
+      dbLoadingWatchdogRef.current = setTimeout(() => {
+        localStorage.setItem(SESSION_EXPIRED_NOTICE_KEY, "1");
+        localStorage.setItem(SESSION_EXPIRED_MESSAGE_KEY, "Session expired or connection failed. Please log in again.");
+        setSyncError("Session expired or connection failed. Please log in again.");
+        clearLocalSessionState(true);
+      }, 60000);
+    };
+    findOrCreateDB(auth.token, { signal: controller.signal, onLongTask })
       .then(({ fileId: fid, data }) => {
         if (controller.signal.aborted) return;
         if (dbLoadingWatchdogRef.current) clearTimeout(dbLoadingWatchdogRef.current);
@@ -1687,10 +1721,10 @@ function AppProvider({ children }) {
         setRawDb(data);
         setDbLoading(false);
       })
-      .catch(() => {
+      .catch((error) => {
         if (controller.signal.aborted) return;
         if (dbLoadingWatchdogRef.current) clearTimeout(dbLoadingWatchdogRef.current);
-        setSyncError("Failed to access Google Drive.");
+        setSyncError(error?.isMigrationBackupFailure ? error.message : "Failed to access Google Drive.");
         setDbLoading(false);
       });
     return () => {
@@ -2792,9 +2826,10 @@ const buildCollectedTransactionPatch = (tx, date) => {
   }
   return patch;
 };
+// CR-03: "recorded" is no longer a status, so the word "record" no longer means collected.
 const isCollectedTransaction = (tx) => {
   const status = String(tx?.status || "").toLowerCase();
-  return status.includes("collect") || status.includes("record") || Boolean(tx?.collectedAt || tx?.collected_at);
+  return status.includes("collect") || Boolean(tx?.collectedAt || tx?.collected_at);
 };
 const isDepositedTransaction = (tx) => {
   const status = String(tx?.status || "").toLowerCase();
@@ -2958,12 +2993,9 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
 
   const currentYear = new Date().getFullYear();
   const currentYearStart = `${currentYear}-01-01`;
-  const getStrictIncomeStatus = (tx) => {
-    const normalized = String(tx?.status || "").trim().toLowerCase();
-    if (normalized === "collected") return "collected";
-    if (normalized === "deposited") return "deposited";
-    return null;
-  };
+  const getStrictIncomeStatus = realizedIncomeStatus;
+  // CR-01: the Total Income card uses the same "realized" rule as the annual realized card.
+  const realizedIncomeTransactions = transactions.filter(isRealizedIncomeTransaction);
   const getAnnualIncomeDate = (tx) => {
     const strictStatus = getStrictIncomeStatus(tx);
     if (strictStatus === "collected") return tx?.collectedAt || tx?.collected_at || null;
@@ -3173,7 +3205,8 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
             icon: <span data-app-tooltip={t.expectedVsPrincipalIncome}><Info size={12} /></span>,
           }}
         />
-        <KPICard label={t.totalIncome} value={transactions.filter(t=>t.type==="income").reduce((sum, tx)=>sum + toBaseAmount(safeDb, parseFloat(tx.amount)||0, portfolioCurrency(safeDb, tx.portfolioId), baseCurrency), 0)} valueDecimals={2} currency={baseCurrency} sub={`${transactions.filter(tx=>tx.type==="income").length} ${t.payments}`} accent={T.info} icon={Landmark} />
+        {/* CR-01: realized income only (deposited or collected), from day one, archived excluded, converted to the country currency. */}
+        <KPICard label={t.totalIncome} value={realizedIncomeTransactions.reduce((sum, tx)=>sum + toBaseAmount(safeDb, parseFloat(tx.amount)||0, portfolioCurrency(safeDb, tx.portfolioId), baseCurrency), 0)} valueDecimals={2} currency={baseCurrency} sub={`${realizedIncomeTransactions.length} ${t.payments}`} accent={T.info} icon={Landmark} />
       </div>
 
       {/* Charts row */}
@@ -5277,7 +5310,8 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
   const [sortConfig, setSortConfig] = useState({ key:"remainingTime", direction:"asc" });
   const [modalActionsOpen, setModalActionsOpen] = useState(false);
 
-  const EMPTY = { portfolioId:"",investmentId:"",category:"",amount:"",date:"",dueDate:"",depositedAt:"",collectedAt:"",type:"income",status:"recorded",notes:"" };
+  // CR-03: a new transaction starts as Scheduled.
+  const EMPTY = { portfolioId:"",investmentId:"",category:"",amount:"",date:"",dueDate:"",depositedAt:"",collectedAt:"",type:"income",status:statusValueFor(db?.settings?.transactionStatuses, "Scheduled"),notes:"" };
   const [form, setForm] = useState(EMPTY);
   const f = k => v => setForm(p=>({...p,[k]:v}));
 
@@ -5471,12 +5505,16 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
   };
 
   const handleSave = () => {
+    const savingStatus = String(form.status || "").toLowerCase();
     const nextInvalid = {
       portfolioId: !form.portfolioId,
       investmentId: !form.investmentId,
       category: !form.category,
       amount: !form.amount,
       date: !form.date,
+      // CR-03: the date of the chosen status is required.
+      depositedAt: savingStatus.includes("deposit") && !form.depositedAt,
+      collectedAt: savingStatus.includes("collect") && !form.collectedAt,
     };
     setInvalidFields(nextInvalid);
     if (Object.values(nextInvalid).some(Boolean)) {
@@ -5505,12 +5543,14 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
         return;
       }
     }
+    // CR-03: a collected transaction with no deposit date takes the collection date.
+    const depositedAt = form.depositedAt || (savingStatus.includes("collect") ? form.collectedAt : "") || "";
     const payload = {
       ...form,
       dueDate: form.dueDate || "",
       due_date: form.dueDate || "",
-      depositedAt: form.depositedAt || "",
-      deposited_at: form.depositedAt || "",
+      depositedAt,
+      deposited_at: depositedAt,
       collectedAt: form.collectedAt || "",
       collected_at: form.collectedAt || "",
     };
@@ -5530,7 +5570,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
 
   const openView = (tx) => {
     setForm({ portfolioId:tx.portfolioId||"",investmentId:tx.investmentId||"",category:tx.category||"",
-      amount:tx.amount||"",date:tx.date||"",dueDate:tx.dueDate||tx.due_date||"",depositedAt:tx.depositedAt||tx.deposited_at||"",collectedAt:tx.collectedAt||tx.collected_at||"",type:tx.type||"income",status:tx.status||"recorded",notes:tx.notes||"" });
+      amount:tx.amount||"",date:tx.date||"",dueDate:tx.dueDate||tx.due_date||"",depositedAt:tx.depositedAt||tx.deposited_at||"",collectedAt:tx.collectedAt||tx.collected_at||"",type:tx.type||"income",status:tx.status||statusValueFor(db?.settings?.transactionStatuses, "Scheduled"),notes:tx.notes||"" });
     setViewOpenedFromDashboard(false);
     setModalActionsOpen(false);
     setEditItem(tx); setModalMode("view"); setFormError(""); setInvalidFields({}); setShowModal(true);
@@ -5569,12 +5609,24 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
     { value:"scheduled", label:t.scheduled },
     { value:ARCHIVED_FILTER, label:t.archivedFilter },
   ];
-  const statusOpts = ((db?.settings?.transactionStatuses&&db.settings.transactionStatuses.length)?db.settings.transactionStatuses:["recorded","scheduled","cancelled"]).map(v=>({ value:v, label:v }));
+  const statusOpts = ((db?.settings?.transactionStatuses&&db.settings.transactionStatuses.length)?db.settings.transactionStatuses:CORE_TX_STATUSES).map(v=>({ value:v, label:v }));
 
   const normalizedStatus = String(form.status || "").toLowerCase();
   const showDueDate = normalizedStatus.includes("schedule");
   const showDepositedAt = normalizedStatus.includes("deposit");
   const showCollectedAt = normalizedStatus.includes("collect");
+
+  // CR-03: picking Deposited / Collected fills its date with today if it's empty.
+  const handleStatusChange = (nextStatus) => {
+    const next = String(nextStatus || "").toLowerCase();
+    setForm((prev) => {
+      const updated = { ...prev, status: nextStatus };
+      if (next.includes("deposit") && !prev.depositedAt) updated.depositedAt = todayIso();
+      if (next.includes("collect") && !prev.collectedAt) updated.collectedAt = todayIso();
+      return updated;
+    });
+    setInvalidFields((prev) => ({ ...prev, depositedAt:false, collectedAt:false }));
+  };
   const formatDateDisplay = (value) => {
     if (!value) return "";
     const raw = String(value);
@@ -6002,12 +6054,12 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
           </div>
           <div style={{ display:"grid",gridTemplateColumns:"1fr 1fr",gap:"12px" }}>
             <FormField label={t.date} required><Input type="date" value={form.date} onChange={e=>{f("date")(e.target.value);setInvalidFields(prev=>({...prev,date:false}));}} invalid={invalidFields.date} isRTL={isRTL}/></FormField>
-            <FormField label={t.status}><Select value={form.status} onChange={e=>f("status")(e.target.value)} options={statusOpts} isRTL={isRTL}/></FormField>
+            <FormField label={t.status}><Select value={form.status} onChange={e=>handleStatusChange(e.target.value)} options={statusOpts} isRTL={isRTL}/></FormField>
           </div>
           <div style={{ display:"grid",gridTemplateColumns:"1fr",gap:"12px" }}>
             {showDueDate && <FormField label={t.dueDate}><Input type="date" value={form.dueDate} onChange={e=>f("dueDate")(e.target.value)} isRTL={isRTL}/></FormField>}
-            {showDepositedAt && <FormField label="Deposited At"><Input type="date" value={form.depositedAt} onChange={e=>f("depositedAt")(e.target.value)} isRTL={isRTL}/></FormField>}
-            {showCollectedAt && <FormField label="Collected At"><Input type="date" value={form.collectedAt} onChange={e=>f("collectedAt")(e.target.value)} isRTL={isRTL}/></FormField>}
+            {showDepositedAt && <FormField label="Deposited At" required><Input type="date" value={form.depositedAt} onChange={e=>{f("depositedAt")(e.target.value);setInvalidFields(prev=>({...prev,depositedAt:false}));}} invalid={invalidFields.depositedAt} isRTL={isRTL}/></FormField>}
+            {showCollectedAt && <FormField label="Collected At" required><Input type="date" value={form.collectedAt} onChange={e=>{f("collectedAt")(e.target.value);setInvalidFields(prev=>({...prev,collectedAt:false}));}} invalid={invalidFields.collectedAt} isRTL={isRTL}/></FormField>}
           </div>
           <FormField label={t.notes}><Input value={form.notes} onChange={e=>f("notes")(e.target.value)} isRTL={isRTL} placeholder={`(${t.optional})`}/></FormField>
             </>
@@ -6085,7 +6137,7 @@ function TxActionMenu({ tx, onClose, anchorEl }) {
     const h = e => { if(ref.current&&!ref.current.contains(e.target)) onClose(); };
     document.addEventListener("mousedown",h); return ()=>document.removeEventListener("mousedown",h);
   }, [onClose]);
-  const statuses = db?.settings?.transactionStatuses || ["recorded","scheduled","cancelled"];
+  const statuses = db?.settings?.transactionStatuses || CORE_TX_STATUSES;
   const queuedStatus = statuses.find(s=>String(s).toLowerCase().includes("schedule")) || statuses[1] || statuses[0];
   const normalizedStatus = String(tx?.status || "").trim().toLowerCase();
   const transactionActions = getTransactionActionAvailability(tx);
@@ -6153,9 +6205,7 @@ function TxActionMenu({ tx, onClose, anchorEl }) {
 const sameSettingValue = (a, b) => String(a ?? "").trim().toLowerCase() === String(b ?? "").trim().toLowerCase();
 
 // The transaction statuses the app logic depends on (see CR-03). They can never be deleted.
-// "recorded" stays protected only until CR-03 retires it, because it is still the default
-// status for new transactions.
-const CORE_TRANSACTION_STATUSES = ["scheduled", "deposited", "collected", "cancelled", "recorded"];
+const CORE_TRANSACTION_STATUSES = CORE_TX_STATUSES;
 
 // For each Settings list: which record fields use its values.
 const SETTING_USAGE_FIELDS = {
@@ -7040,7 +7090,10 @@ function StatisticsTab() {
   const incomeByYearRisk = {};
   const lossByYearRisk = {};
   const incomeByYearStatus = {};
-  const statuses = db?.settings?.transactionStatuses?.length ? db.settings.transactionStatuses : ["recorded", "scheduled", "cancelled"];
+  // CR-03: columns come from the status list (now with Deposited and Collected). A transaction
+  // is matched to its column without case, so "Collected" lands in a "collected" column.
+  const statuses = db?.settings?.transactionStatuses?.length ? db.settings.transactionStatuses : CORE_TX_STATUSES;
+  const statusColumnFor = (status) => statuses.find((s) => sameStatus(s, status)) || status;
   const statusAttributionDate = (tx) => {
     if (isCollectedTransaction(tx)) return tx.collectedAt || tx.collected_at || tx.date || tx.created_at;
     if (isDepositedTransaction(tx)) return tx.depositedAt || tx.deposited_at || tx.date || tx.created_at;
@@ -7056,10 +7109,11 @@ function StatisticsTab() {
     incomeByYearRisk[year] = incomeByYearRisk[year] || { low:0, medium:0, high:0 };
     incomeByYearStatus[statusYear] = incomeByYearStatus[statusYear] || Object.fromEntries(statuses.map((s)=>[s,0]));
 
-    if (tx.type === "income" && tx.status !== "cancelled") {
+    if (tx.type === "income" && !sameStatus(tx.status, "cancelled")) {
       if (risk) incomeByYearRisk[year][risk] += toBaseAmount(db, parseFloat(tx.amount) || 0, portfolioCurrency(db, tx.portfolioId), primaryCurrency);
-      if (incomeByYearStatus[statusYear][tx.status] === undefined) incomeByYearStatus[statusYear][tx.status] = 0;
-      incomeByYearStatus[statusYear][tx.status] += toBaseAmount(db, parseFloat(tx.amount) || 0, portfolioCurrency(db, tx.portfolioId), primaryCurrency);
+      const statusColumn = statusColumnFor(tx.status);
+      if (incomeByYearStatus[statusYear][statusColumn] === undefined) incomeByYearStatus[statusYear][statusColumn] = 0;
+      incomeByYearStatus[statusYear][statusColumn] += toBaseAmount(db, parseFloat(tx.amount) || 0, portfolioCurrency(db, tx.portfolioId), primaryCurrency);
     }
   });
 
@@ -8042,8 +8096,11 @@ export default function App() {
 }
 
 function AppContent() {
-  const { user, token, dbLoading, db, t, usersConfigReady, userSyncDone } = useApp();
+  const { user, token, dbLoading, db, t, usersConfigReady, userSyncDone, syncError } = useApp();
   const [screen, setScreen] = useState("loading");
+  // CR-03: if loading the data failed (e.g. the safety backup before the migration), say why
+  // instead of spinning forever.
+  const loadFailedMessage = !dbLoading && !db && userSyncDone ? syncError : null;
 
   useEffect(() => {
     if (!user?.id || !token) {
@@ -8059,5 +8116,5 @@ function AppContent() {
 
   if (screen === "login") return <LoginPage/>;
   if (screen === "main") return <MainApp/>;
-  return <LoadingScreen message={t?.loading||"LOADING..."}/>;
+  return <LoadingScreen message={loadFailedMessage||t?.loading||"LOADING..."}/>;
 }

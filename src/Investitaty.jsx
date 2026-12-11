@@ -325,7 +325,7 @@ const TRANSLATIONS = {
     markScheduled: "Mark as Scheduled",
     markScheduledConfirm: "Put this transaction back to Scheduled? Its deposit date will be cleared and it will no longer count as realized income.",
     dueDateRequiredForScheduled: "A scheduled transaction needs a due date. Enter it, then save.",
-    collectedBeforeDeposited: "The collected date can't be before the deposited date. Fix one of them, then save.",
+    collectedBeforeDeposited: "The collected date can't be before the deposit date ({date}). Set it on or after that date, then save.",
     cancelItem: "Cancel",
     portfolio: "Portfolio",
     investment: "Investment",
@@ -707,7 +707,7 @@ const TRANSLATIONS = {
     markScheduled: "تحديد كمجدول",
     markScheduledConfirm: "هل تريد إرجاع هذه المعاملة إلى مجدولة؟ سيتم مسح تاريخ الإيداع ولن تُحسب ضمن الأرباح المحققة.",
     dueDateRequiredForScheduled: "المعاملة المجدولة تحتاج إلى تاريخ استحقاق. أدخله ثم احفظ.",
-    collectedBeforeDeposited: "تاريخ التحصيل لا يمكن أن يكون قبل تاريخ الإيداع. صحّح أحدهما ثم احفظ.",
+    collectedBeforeDeposited: "تاريخ التحصيل لا يمكن أن يكون قبل تاريخ الإيداع ({date}). اجعله في اليوم نفسه أو بعده، ثم احفظ.",
     cancelItem: "إلغاء",
     portfolio: "المحفظة",
     investment: "الاستثمار",
@@ -6983,7 +6983,8 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
       return;
     }
     if (collectedBeforeDeposit) {
-      setFormError(t.collectedBeforeDeposited);
+      // The Collected form has no Deposited At field, so the message names the deposit date.
+      setFormError(String(t.collectedBeforeDeposited || "").split("{date}").join(depositedDay));
       return;
     }
     setFormError("");

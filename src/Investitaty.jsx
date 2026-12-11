@@ -3795,7 +3795,7 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
           icon={TrendingUp}
         />
         <KPICard
-          label={t.totalAnnualIncomeYear.replace("{year}", isRTL ? currentYear.toLocaleString("ar-EG") : String(currentYear))}
+          label={t.totalAnnualIncomeYear.replace("{year}", isRTL ? currentYear.toLocaleString("ar-EG", { useGrouping:false }) : String(currentYear))}
           value={totalAnnualIncome}
           valueDecimals={2}
           currency={baseCurrency}
@@ -3830,7 +3830,7 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
           }}
         />
         <KPICard
-          label={t.expectedAnnualIncomeYear.replace("{year}", isRTL ? currentYear.toLocaleString("ar-EG") : String(currentYear))}
+          label={t.expectedAnnualIncomeYear.replace("{year}", isRTL ? currentYear.toLocaleString("ar-EG", { useGrouping:false }) : String(currentYear))}
           value={expectedAnnualIncome}
           valueDecimals={2}
           currency={baseCurrency}
@@ -4245,7 +4245,7 @@ function PortfoliosTab({ onQuickAddInvestment, onViewInvestments }) {
           const pIncome = txIncome(pIncomeTx);
           const currentYear = new Date().getFullYear();
           const pIncomeCurrentYear = txIncome(pIncomeTx.filter((tx) => isTransactionInYear(tx, currentYear)));
-          const yearLabel = t.incomeYearLabel.replace("{year}", isRTL ? currentYear.toLocaleString("ar-EG") : String(currentYear));
+          const yearLabel = t.incomeYearLabel.replace("{year}", isRTL ? currentYear.toLocaleString("ar-EG", { useGrouping:false }) : String(currentYear));
           // CR-08: three returns; the total is the main one.
           const returns = portfolioReturns(db, p.id);
           const pRoi   = returns.totalReturn;

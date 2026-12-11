@@ -6334,17 +6334,11 @@ const formatDateDisplay = (value) => {
 
 // The Buy & Sell rows the tab shows, newest first, after its filters. The Excel export
 // uses the same function, so sheet 2 matches the tab (CR-13, BA decision).
-// CR-22: date sorting on the Transactions page, saved for next time.
+// CR-22: the columns the Transactions page can sort by. The sort is NOT saved (AC8, Prince):
+// every visit opens on the default (Remaining Time / newest trades first).
 const TX_SORT_KEYS = ["date", "dueDate", "depositedAt", "collectedAt", "remainingTime"];
-const TRANSACTIONS_SORT_STORAGE_KEY = "transactions_sort_v1";
-const readTransactionsSort = () => {
-  try { return JSON.parse(localStorage.getItem(TRANSACTIONS_SORT_STORAGE_KEY) || "null") || {}; }
-  catch (_) { return {}; }
-};
-const saveTransactionsSort = (patch) => {
-  try { localStorage.setItem(TRANSACTIONS_SORT_STORAGE_KEY, JSON.stringify({ ...readTransactionsSort(), ...patch })); }
-  catch (_) {}
-};
+// Drop the sort an earlier build of CR-22 had saved.
+try { localStorage.removeItem("transactions_sort_v1"); } catch (_) {}
 const EMPTY_TRADE_FILTERS = { portfolioId:"", investmentId:"", kind:"", startDate:"", endDate:"" };
 // CR-22: dateSort "" keeps the default (newest first); "asc" / "desc" come from the Date
 // header. Rows without a date always go last.
@@ -6534,13 +6528,8 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
   const autoOpenedTxRef = useRef("");
   const appliedNavigationRef = useRef("");
   const [viewOpenedFromDashboard, setViewOpenedFromDashboard] = useState(false);
-  // CR-22: the chosen sort is kept for next time (default: Remaining Time).
-  const [sortConfig, setSortConfig] = useState(() => {
-    const saved = readTransactionsSort().income;
-    return saved && TX_SORT_KEYS.includes(saved.key) && ["asc", "desc"].includes(saved.direction)
-      ? saved : { key:"remainingTime", direction:"asc" };
-  });
-  useEffect(() => { saveTransactionsSort({ income: sortConfig }); }, [sortConfig]);
+  // CR-22 AC8: every visit starts by Remaining Time; header clicks last for the visit only.
+  const [sortConfig, setSortConfig] = useState({ key:"remainingTime", direction:"asc" });
   const [modalActionsOpen, setModalActionsOpen] = useState(false);
 
   // CR-03: a new transaction starts as Scheduled.
@@ -7081,8 +7070,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
   // ─── CR-21: tabs, the "new transaction" type menu and the buy / sell form ───
   const [activeTxTab, setActiveTxTab] = useState("income");
   const [tradeFilters, setTradeFilters] = useState(EMPTY_TRADE_FILTERS);
-  const [tradeDateSort, setTradeDateSort] = useState(() => (["asc", "desc"].includes(readTransactionsSort().trades) ? readTransactionsSort().trades : ""));
-  useEffect(() => { saveTransactionsSort({ trades: tradeDateSort }); }, [tradeDateSort]);
+  const [tradeDateSort, setTradeDateSort] = useState(""); // CR-22 AC8: newest first on every visit
   const [newTypeMenuOpen, setNewTypeMenuOpen] = useState(false);
   const [tradeModal, setTradeModal] = useState(null);
   const newTypeMenuRef = useRef(null);

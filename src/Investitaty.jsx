@@ -354,6 +354,10 @@ const TRANSLATIONS = {
     backupNoItems: "No backups available.",
     backupPreview: "Preview backup",
     backupPreviewBanner: "Preview mode",
+    settingsValueInUse: "\"{value}\" is used by {count} record(s), so it can't be deleted.",
+    settingsCountryInUse: "\"{value}\" has {count} portfolio(s). Move or delete them before removing this country.",
+    settingsCoreStatusLocked: "\"{value}\" is a core transaction status and can't be deleted.",
+    settingsDeleteConfirm: "Delete \"{value}\"?",
     backupPreviewEditWarning: "You are previewing a backup. Any change you make now will be saved inside this backup file, not in your current data. Continue?",
     backupPreviewApply: "Apply",
     backupPreviewCancel: "Cancel",
@@ -645,6 +649,10 @@ const TRANSLATIONS = {
     backupNoItems: "لا توجد نسخ احتياطية متاحة.",
     backupPreview: "معاينة النسخة",
     backupPreviewBanner: "وضع المعاينة",
+    settingsValueInUse: "لا يمكن حذف \"{value}\" لأنه مستخدم في {count} سجل.",
+    settingsCountryInUse: "لا يمكن حذف الدولة \"{value}\" لأن بها {count} محفظة. انقل المحافظ أو احذفها أولاً.",
+    settingsCoreStatusLocked: "\"{value}\" حالة أساسية للمعاملات ولا يمكن حذفها.",
+    settingsDeleteConfirm: "هل تريد حذف \"{value}\"؟",
     backupPreviewEditWarning: "أنت تعاين نسخة احتياطية. أي تعديل تقوم به الآن سيُحفظ داخل ملف النسخة الاحتياطية نفسه، وليس في بياناتك الحالية. هل تريد المتابعة؟",
     backupPreviewApply: "تطبيق",
     backupPreviewCancel: "إلغاء",
@@ -6142,9 +6150,54 @@ function TxActionMenu({ tx, onClose, anchorEl }) {
 // ═══════════════════════════════════════════════════════════════════════════════
 // SETTINGS TAB — Lookup Categories
 // ═══════════════════════════════════════════════════════════════════════════════
+// ─── CR-09: usage checks before deleting a Settings value ───────────────────────
+// Always run on the full data (rawDb): every country, archived records included.
+// Values are compared without case or extra spaces, so "Active" and "active" count as the same.
+const sameSettingValue = (a, b) => String(a ?? "").trim().toLowerCase() === String(b ?? "").trim().toLowerCase();
+
+// The transaction statuses the app logic depends on (see CR-03). They can never be deleted.
+// "recorded" stays protected only until CR-03 retires it, because it is still the default
+// status for new transactions.
+const CORE_TRANSACTION_STATUSES = ["scheduled", "deposited", "collected", "cancelled", "recorded"];
+
+// For each Settings list: which record fields use its values.
+const SETTING_USAGE_FIELDS = {
+  countries:             { portfolios: ["country"] },
+  portfolioTypes:        { portfolios: ["type"], investments: ["investmentType"] },
+  investmentTargets:     { portfolios: ["target"], investments: ["target"] },
+  riskLevels:            { portfolios: ["risk"], investments: ["risk"] },
+  fundingSources:        { investments: ["funding[].source"] },
+  investmentMethods:     { investments: ["investmentMethod"] },
+  investmentStatuses:    { portfolios: ["status"], investments: ["status"] },
+  transactionStatuses:   { transactions: ["status"] },
+  transactionCategories: { transactions: ["category"] },
+  currencies:            { portfolios: ["currency"] },
+};
+
+function countSettingUsage(fullDb, key, value) {
+  const usage = SETTING_USAGE_FIELDS[key];
+  if (!usage || !fullDb) return 0;
+  let count = 0;
+  Object.entries(usage).forEach(([collection, fields]) => {
+    (fullDb[collection] || []).forEach((record) => {
+      const used = fields.some((field) => {
+        if (field === "funding[].source") {
+          return (record?.funding || []).some((row) => sameSettingValue(row?.source, value)) || sameSettingValue(record?.source, value);
+        }
+        return sameSettingValue(record?.[field], value);
+      });
+      if (used) count += 1;
+    });
+  });
+  return count;
+}
+
+const fillMessage = (template, values) =>
+  Object.entries(values).reduce((text, [name, val]) => text.split(`{${name}}`).join(String(val)), String(template || ""));
+
 function SettingsTab() {
   const {
-    db, updateDb, t, isRTL, font, backupFiles, lastBackupAt, backupBusy, triggerBackup, restoreBackup, fetchBackups,
+    db, rawDb, updateDb, t, isRTL, font, backupFiles, lastBackupAt, backupBusy, triggerBackup, restoreBackup, fetchBackups,
     selectedCountry, setSelectedCountry, previewState, enterBackupPreview,
   } = useApp();
   const [newItems, setNewItems] = useState({});
@@ -6188,8 +6241,21 @@ function SettingsTab() {
     setNewItems(p=>({...p,[key]:""}));
   };
 
+  // CR-09: no delete while the value is in use; otherwise delete after a confirmation.
   const removeItem = (key, idx) => {
-    updateDb(prev=>({ ...prev, settings:{ ...prev.settings, [key]:prev.settings[key].filter((_,i)=>i!==idx) } }));
+    const value = (db?.settings?.[key] || [])[idx];
+    if (value === undefined) return;
+    if (key === "transactionStatuses" && CORE_TRANSACTION_STATUSES.some((core) => sameSettingValue(core, value))) {
+      window.alert(fillMessage(t.settingsCoreStatusLocked, { value }));
+      return;
+    }
+    const usedBy = countSettingUsage(rawDb, key, value);
+    if (usedBy > 0) {
+      window.alert(fillMessage(t.settingsValueInUse, { value, count: usedBy }));
+      return;
+    }
+    if (!window.confirm(fillMessage(t.settingsDeleteConfirm, { value }))) return;
+    updateDb(prev=>({ ...prev, settings:{ ...prev.settings, [key]:(prev.settings[key] || []).filter((item)=>item!==value) } }));
   };
 
   const startEditItem = (key, idx, value) => {
@@ -6293,6 +6359,13 @@ function SettingsTab() {
       setCurrencyError(`Please change ${usedByCountry}'s base currency before deleting ${currency}.`);
       return;
     }
+    // CR-09: also blocked while any portfolio (any country, archived included) uses it.
+    const usedByPortfolios = countSettingUsage(rawDb, "currencies", currency);
+    if (usedByPortfolios > 0) {
+      window.alert(fillMessage(t.settingsValueInUse, { value: currency, count: usedByPortfolios }));
+      return;
+    }
+    if (!window.confirm(fillMessage(t.settingsDeleteConfirm, { value: currency }))) return;
     updateDb((prev) => {
       const list = (prev.settings.currencies || []).filter((c) => c !== currency);
       const rates = { ...(prev.settings.currencyRates || {}) };
@@ -6343,11 +6416,13 @@ function SettingsTab() {
   const removeCountry = (idx) => {
     const current = (db?.settings?.countries || [])[idx];
     if (!current) return;
-    const portfoliosInCountry = (db?.portfolios || []).some((p) => p.country === current);
-    if (portfoliosInCountry) {
-      window.alert("Move or delete portfolios in this country before removing it.");
+    // CR-09: count portfolios in every country (archived included), not only the selected one.
+    const portfoliosInCountry = countSettingUsage(rawDb, "countries", current);
+    if (portfoliosInCountry > 0) {
+      window.alert(fillMessage(t.settingsCountryInUse, { value: current, count: portfoliosInCountry }));
       return;
     }
+    if (!window.confirm(fillMessage(t.settingsDeleteConfirm, { value: current }))) return;
     const countries = (db?.settings?.countries || []).filter((_, i) => i !== idx);
     const fallback = countries[0] || "";
     updateDb((prev) => ({

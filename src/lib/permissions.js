@@ -37,5 +37,17 @@ export function canManageUsers(role) {
 // CR-16 part 5: the Owner is decided by the row's role only (one Owner row in the database).
 export const isOwnerEntry = (entry) => normalizeRole(entry?.role) === "Owner";
 
+// CR-16 part 2 (BA decision): a user acts only on users with a strictly lower role, and
+// never on their own row. Order: Owner > Supervisor > Admin > Member. An unknown role
+// ranks as Member. The users-api function applies the same rule on the server.
+export const ROLE_RANK = Object.freeze({ Owner: 4, Supervisor: 3, Admin: 2, Member: 1 });
+export const roleRank = (role) => ROLE_RANK[normalizeRole(role)] ?? ROLE_RANK.Member;
+const sameEmail = (a, b) => String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase();
+export function canActOnUser(actor, target) {
+  if (!actor || !target) return false;
+  if (!String(actor.email || "").trim() || sameEmail(actor.email, target.email)) return false;
+  return roleRank(actor.role) > roleRank(target.role);
+}
+
 // Statuses that lock a user out of the app (the owner is always exempt).
 export const LOCKED_STATUSES = ["blocked", "paused", "deleted"];

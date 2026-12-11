@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import { supabase, hasSupabaseConfig, hasSupabaseClient } from "./lib/supabaseClient";
 import { GOOGLE_CLIENT_ID, GOOGLE_API_KEY } from "./lib/config";
-import { normalizeRole, getRolePermissions, canManageUsers as roleCanManageUsers, isOwnerEntry, isDeletedEntry, LOCKED_STATUSES } from "./lib/permissions";
+import { normalizeRole, getRolePermissions, canManageUsers as roleCanManageUsers, isOwnerEntry, isDeletedEntry, LOCKED_STATUSES, canActOnUser } from "./lib/permissions";
 import * as usersApi from "./lib/usersApi";
 import {
   CORE_TX_STATUSES, sameStatus, statusValueFor, todayIso,
@@ -7652,8 +7652,12 @@ function StatisticsTab() {
 }
 
 function UserManagementTab() {
-  const { usersConfig, updateUserEntry, deleteUserEntry, restoreUserEntry, rolePermissions, isRTL, font, t } = useApp();
+  const { usersConfig, updateUserEntry, deleteUserEntry, restoreUserEntry, rolePermissions, currentRole, user, isRTL, font, t } = useApp();
   const users = usersConfig?.users || [];
+  // CR-16 part 2: the signed-in user acts only on users with a lower role, never on their own row.
+  // The context spreads the auth state, so the signed-in user is `user` (there is no `auth` key).
+  const actor = { email: String(user?.email || "").toLowerCase(), role: currentRole };
+  const canActOn = (entry) => !isOwnerEntry(entry) && canActOnUser(actor, entry);
   const [updatingEmail, setUpdatingEmail] = useState(null);
   // CR-16 part 4: the role the Owner picked for each deleted user before restoring them.
   const [restoreRoles, setRestoreRoles] = useState({});
@@ -7669,14 +7673,17 @@ function UserManagementTab() {
   const canUnblock = rolePermissions.unblock;
   const canRestore = rolePermissions.restoreUser;
 
+  // CR-16 part 2: the picker always shows the current role, even when it can't be given
+  // (then it is listed first, and picking it changes nothing).
   const getRoleOptions = (entry) => {
-    if (entry?.role === "Owner") return ["Owner"];
-    return [...rolePermissions.assignableRoles];
+    const current = normalizeRole(entry?.role);
+    const assignable = canActOn(entry) ? [...rolePermissions.assignableRoles] : [];
+    return assignable.includes(current) ? assignable : [current, ...assignable];
   };
 
   // CR-16 part 4: a deleted user can only be restored (Owner), never blocked or re-roled.
   const handleRestore = async (entry) => {
-    if (!canRestore || !isDeletedEntry(entry) || isOwnerEntry(entry)) return;
+    if (!canRestore || !isDeletedEntry(entry) || !canActOn(entry)) return;
     const role = restoreRoles[entry.email] || "Member";
     if (!rolePermissions.assignableRoles.includes(role)) return;
     if (!window.confirm(fillMessage(t.restoreUserConfirm, { email: entry.email, role }))) return;
@@ -7692,8 +7699,7 @@ function UserManagementTab() {
 
   const handleToggleBlock = async (entry) => {
     const status = String(entry?.status || (entry?.blocked ? "blocked" : "active")).toLowerCase();
-    const isOwnerRow = isOwnerEntry(entry);
-    if (isOwnerRow || isDeletedEntry(entry)) return;
+    if (!canActOn(entry) || isDeletedEntry(entry)) return;
 
     if (status === "blocked") {
       if (!canUnblock) return;
@@ -7713,8 +7719,8 @@ function UserManagementTab() {
   };
 
   const handleRoleChange = async (entry, role) => {
-    const isOwnerRow = isOwnerEntry(entry);
-    if (isOwnerRow || isDeletedEntry(entry) || !getRoleOptions(entry).includes(role)) return;
+    if (!canActOn(entry) || isDeletedEntry(entry)) return;
+    if (!rolePermissions.assignableRoles.includes(role) || role === normalizeRole(entry.role)) return;
 
     setUpdatingEmail(entry.email);
     try {
@@ -7727,8 +7733,7 @@ function UserManagementTab() {
   };
 
   const handleDelete = async (entry) => {
-    const isOwnerRow = isOwnerEntry(entry);
-    if (!canDelete || isOwnerRow || isDeletedEntry(entry)) return;
+    if (!canDelete || !canActOn(entry) || isDeletedEntry(entry)) return;
 
     setUpdatingEmail(entry.email);
     try {
@@ -7801,13 +7806,15 @@ function UserManagementTab() {
           </thead>
           <tbody>
             {paginatedUsers.map((entry, index) => {
-              const isOwner = isOwnerEntry(entry);
+              // CR-16 part 2: the Owner row, your own row and rows with your role or higher are
+              // locked: no actions are shown on them, like the Owner row.
+              const rowLocked = !canActOn(entry);
               const status = String(entry.status || (entry.blocked ? "blocked" : "active")).toLowerCase();
               const blocked = status === "blocked";
               const isUpdating = updatingEmail === entry.email;
-              const canRowBlock = !isOwner && ((blocked && canUnblock) || (!blocked && canBlock));
+              const canRowBlock = !rowLocked && ((blocked && canUnblock) || (!blocked && canBlock));
               const rowRoleOptions = getRoleOptions(entry);
-              const canRowAssignRole = !isOwner && canAssignRole && rowRoleOptions.length > 0;
+              const canRowAssignRole = !rowLocked && canAssignRole && rolePermissions.assignableRoles.length > 0;
               const statusColorMap = { active: T.positive, blocked: T.negative, paused: T.warning, deleted: "#475569" };
 
               return (
@@ -7820,7 +7827,7 @@ function UserManagementTab() {
                     <Chip color={statusColorMap[status] || T.textMuted}>{status[0]?.toUpperCase() + status.slice(1)}</Chip>
                   </td>
                   <td style={{ padding:"12px 14px" }}>
-                    {!isOwner && status === "deleted" && (
+                    {!rowLocked && status === "deleted" && (
                       canRestore ? (
                         <div style={{ display:"flex", gap:"8px", flexWrap:"nowrap", alignItems:"center" }}>
                           <Select
@@ -7843,10 +7850,10 @@ function UserManagementTab() {
                         </div>
                       ) : <span style={{ color:T.textMuted }}>—</span>
                     )}
-                    {!isOwner && status !== "deleted" && (
+                    {!rowLocked && status !== "deleted" && (
                       <div style={{ display:"flex", gap:"8px", flexWrap:"nowrap", alignItems:"center" }}>
                         <Select
-                          value={entry.role || "Member"}
+                          value={normalizeRole(entry.role)}
                           onChange={(e) => handleRoleChange(entry, e.target.value)}
                           options={rowRoleOptions.map((role) => ({ value:role, label:role }))}
                           isRTL={isRTL}

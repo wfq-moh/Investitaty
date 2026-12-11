@@ -59,7 +59,6 @@ const INITIAL_SCHEMA = {
     fundingSources:   ["Personal Savings", "Bank Loan", "Brokerage", "Exchange", "Partner Capital"],
     investmentMethods: ["Lump Sum", "DCA", "SIP", "Manual"],
     investmentTargets: ["Growth", "Income", "Balanced"],
-    investmentTypes: ["Income", "Growth", "Balanced", "Speculative"],
     investmentStatuses: ["Active", "Paused", "Closed"],
     transactionStatuses: ["recorded", "scheduled", "cancelled"],
     transactionCategories: ["Rental Income", "Dividend", "Capital Gain", "Interest", "Maintenance", "Management Fee", "Tax", "Insurance", "Other"],
@@ -3856,7 +3855,6 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
   const [filterEndDate, setFilterEndDate] = useState("");
   const [filterDateField, setFilterDateField] = useState("start");
   const [filterStatus, setFilterStatus] = useState("");
-  const [filterTarget, setFilterTarget] = useState("");
   const [filterPortfolio, setFilterPortfolio] = useState("");
   const [filterInvestmentMethod, setFilterInvestmentMethod] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
@@ -5260,7 +5258,6 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
   const [modalMode, setModalMode] = useState("create");
   const [filterPortfolio, setFilterPortfolio] = useState("");
   const [filterStatus, setFilterStatus] = useState("");
-  const [filterTarget, setFilterTarget] = useState("");
   const [filterInvestment, setFilterInvestment] = useState("");
   const [filterInvestmentMethod, setFilterInvestmentMethod] = useState("");
   const [filterSmartStatus, setFilterSmartStatus] = useState("");
@@ -6995,7 +6992,7 @@ function StatisticsTab() {
     if (selectedInvestmentId && inv.id !== selectedInvestmentId) return false;
     if (selectedInvestmentMethod && (inv.investmentMethod || "") !== selectedInvestmentMethod) return false;
     const portfolioTarget = portfolioByIdForFilters.get(inv.portfolioId)?.target || "";
-    if (filterTarget && portfolioTarget !== filterTarget && (inv.target || "") !== filterTarget) return false;
+    if (filterTarget && portfolioTarget !== filterTarget) return false;
     return true;
   });
   const filteredInvestmentIds = new Set(filteredInvestments.map((inv) => inv.id));

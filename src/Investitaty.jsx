@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import { supabase, hasSupabaseConfig, hasSupabaseClient } from "./lib/supabaseClient";
 import { GOOGLE_CLIENT_ID, GOOGLE_API_KEY, OWNER_EMAIL } from "./lib/config";
-import { normalizeRole, getRolePermissions, canManageUsers as roleCanManageUsers, isOwnerEntry, LOCKED_STATUSES } from "./lib/permissions";
+import { normalizeRole, getRolePermissions, canManageUsers as roleCanManageUsers, isOwnerEntry, isDeletedEntry, LOCKED_STATUSES } from "./lib/permissions";
 import * as usersApi from "./lib/usersApi";
 import {
   CORE_TX_STATUSES, sameStatus, statusValueFor, todayIso,
@@ -340,6 +340,8 @@ const TRANSLATIONS = {
     usersActions: "Actions",
     block: "Block",
     unblock: "Unblock",
+    restoreUser: "Restore",
+    restoreUserConfirm: "Restore {email} as {role}? They will be able to sign in again.",
     delete: "Delete",
     dominantRisk: "Risk",
     noInvestments: "No investments yet.",
@@ -642,6 +644,8 @@ const TRANSLATIONS = {
     usersActions: "الإجراءات",
     block: "حظر",
     unblock: "إلغاء الحظر",
+    restoreUser: "استرجاع",
+    restoreUserConfirm: "هل تريد استرجاع {email} بدور {role}؟ سيتمكن من الدخول إلى التطبيق مرة أخرى.",
     delete: "حذف",
     dominantRisk: "المخاطرة",
     noInvestments: "لا توجد استثمارات بعد.",
@@ -2101,6 +2105,21 @@ function AppProvider({ children }) {
     }
   }, [fetchUsersConfig, auth.token]);
 
+  // CR-16 part 4: Owner only. Brings a deleted user back as active with the chosen role.
+  const restoreUserEntry = useCallback(async (email, role) => {
+    if (DISABLE_SUPABASE || !hasSupabaseClient) return false;
+    if (!rolePermissions.restoreUser) return false;
+    const normalized = String(email || "").toLowerCase();
+    try {
+      await usersApi.restoreUser({ googleToken: auth.token, email: normalized, role: normalizeRole(role) });
+      await fetchUsersConfig({ requireRemote: true });
+      return true;
+    } catch (error) {
+      console.log("[Supabase] restoreUserEntry error:", error);
+      return false;
+    }
+  }, [fetchUsersConfig, auth.token, rolePermissions]);
+
   const db = useMemo(() => {
     if (!rawDb) return null;
     if (!selectedCountryName) return rawDb;
@@ -2142,7 +2161,7 @@ function AppProvider({ children }) {
     selectedCountry, setSelectedCountry,
     lang, setLang, t, isRTL, font,
     usersConfig, usersConfigReady, currentRole, isBlocked, rolePermissions,
-    updateUserEntry, deleteUserEntry, gatekeeperError, lockoutNotice, userSyncDone,
+    updateUserEntry, deleteUserEntry, restoreUserEntry, gatekeeperError, lockoutNotice, userSyncDone,
     statusMigrationNotice, dismissStatusMigrationNotice,
     backupFiles, lastBackupAt, backupBusy, triggerBackup, restoreBackup, fetchBackups, manualSync,
     previewState, enterBackupPreview, cancelBackupPreview, applyBackupPreview,
@@ -2152,7 +2171,7 @@ function AppProvider({ children }) {
     selectedCountry, setSelectedCountry,
     lang, t, isRTL, font,
     usersConfig, usersConfigReady, currentRole, isBlocked, rolePermissions,
-    updateUserEntry, deleteUserEntry, gatekeeperError, lockoutNotice, userSyncDone,
+    updateUserEntry, deleteUserEntry, restoreUserEntry, gatekeeperError, lockoutNotice, userSyncDone,
     statusMigrationNotice, dismissStatusMigrationNotice,
     backupFiles, lastBackupAt, backupBusy, triggerBackup, restoreBackup, fetchBackups, manualSync,
     previewState, enterBackupPreview, cancelBackupPreview, applyBackupPreview,
@@ -7638,9 +7657,11 @@ function StatisticsTab() {
 }
 
 function UserManagementTab() {
-  const { usersConfig, updateUserEntry, deleteUserEntry, rolePermissions, isRTL, font, t } = useApp();
+  const { usersConfig, updateUserEntry, deleteUserEntry, restoreUserEntry, rolePermissions, isRTL, font, t } = useApp();
   const users = usersConfig?.users || [];
   const [updatingEmail, setUpdatingEmail] = useState(null);
+  // CR-16 part 4: the role the Owner picked for each deleted user before restoring them.
+  const [restoreRoles, setRestoreRoles] = useState({});
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
@@ -7652,16 +7673,33 @@ function UserManagementTab() {
   const canAssignRole = rolePermissions.assignableRoles.length > 0;
   const canBlock = rolePermissions.block;
   const canUnblock = rolePermissions.unblock;
+  const canRestore = rolePermissions.restoreUser;
 
   const getRoleOptions = (entry) => {
     if (entry?.role === "Owner") return ["Owner"];
     return [...rolePermissions.assignableRoles];
   };
 
+  // CR-16 part 4: a deleted user can only be restored (Owner), never blocked or re-roled.
+  const handleRestore = async (entry) => {
+    if (!canRestore || !isDeletedEntry(entry) || isOwnerEntry(entry, ownerEmail)) return;
+    const role = restoreRoles[entry.email] || "Member";
+    if (!rolePermissions.assignableRoles.includes(role)) return;
+    if (!window.confirm(fillMessage(t.restoreUserConfirm, { email: entry.email, role }))) return;
+    setUpdatingEmail(entry.email);
+    try {
+      await restoreUserEntry(entry.email, role);
+    } catch (error) {
+      console.log("[RBAC] handleRestore error:", error);
+    } finally {
+      setUpdatingEmail(null);
+    }
+  };
+
   const handleToggleBlock = async (entry) => {
     const status = String(entry?.status || (entry?.blocked ? "blocked" : "active")).toLowerCase();
     const isOwnerRow = isOwnerEntry(entry, ownerEmail);
-    if (isOwnerRow) return;
+    if (isOwnerRow || isDeletedEntry(entry)) return;
 
     if (status === "blocked") {
       if (!canUnblock) return;
@@ -7682,7 +7720,7 @@ function UserManagementTab() {
 
   const handleRoleChange = async (entry, role) => {
     const isOwnerRow = isOwnerEntry(entry, ownerEmail);
-    if (isOwnerRow || !getRoleOptions(entry).includes(role)) return;
+    if (isOwnerRow || isDeletedEntry(entry) || !getRoleOptions(entry).includes(role)) return;
 
     setUpdatingEmail(entry.email);
     try {
@@ -7696,7 +7734,7 @@ function UserManagementTab() {
 
   const handleDelete = async (entry) => {
     const isOwnerRow = isOwnerEntry(entry, ownerEmail);
-    if (!canDelete || isOwnerRow) return;
+    if (!canDelete || isOwnerRow || isDeletedEntry(entry)) return;
 
     setUpdatingEmail(entry.email);
     try {
@@ -7788,7 +7826,30 @@ function UserManagementTab() {
                     <Chip color={statusColorMap[status] || T.textMuted}>{status[0]?.toUpperCase() + status.slice(1)}</Chip>
                   </td>
                   <td style={{ padding:"12px 14px" }}>
-                    {!isOwner && (
+                    {!isOwner && status === "deleted" && (
+                      canRestore ? (
+                        <div style={{ display:"flex", gap:"8px", flexWrap:"nowrap", alignItems:"center" }}>
+                          <Select
+                            value={restoreRoles[entry.email] || "Member"}
+                            onChange={(e) => setRestoreRoles((prev) => ({ ...prev, [entry.email]: e.target.value }))}
+                            options={rolePermissions.assignableRoles.map((role) => ({ value:role, label:role }))}
+                            isRTL={isRTL}
+                            disabled={isUpdating}
+                            style={{ minWidth:"112px" }}
+                          />
+                          <Btn
+                            size="sm"
+                            disabled={isUpdating}
+                            onClick={() => handleRestore(entry)}
+                            icon={<RotateCcw size={13} />}
+                            style={{ padding:"5px 10px", background:"#2563eb", color:"#ffffff", border:"1px solid transparent", whiteSpace:"nowrap" }}
+                          >
+                            {t.restoreUser}
+                          </Btn>
+                        </div>
+                      ) : <span style={{ color:T.textMuted }}>—</span>
+                    )}
+                    {!isOwner && status !== "deleted" && (
                       <div style={{ display:"flex", gap:"8px", flexWrap:"nowrap", alignItems:"center" }}>
                         <Select
                           value={entry.role || "Member"}

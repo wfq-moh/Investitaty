@@ -21,7 +21,7 @@ import {
   INVESTMENT_RETURN_SOURCE, TRADE_KINDS, MONEY_TOLERANCE, num, isCashInvestment, isInvestmentReturnSource,
   cashInvestmentOf, newCashInvestment, parseFundingRows, fundingTotal, replayInvestmentTrades,
   deriveTradeState, tradeErrorKey, migrateTrades, needsTradeMigration, markCashIncome, isCashIncome,
-  cashEntries, replayCash, openingTradeFor,
+  cashEntries, replayCash, openingTradeFor, cleanMoney,
 } from "./lib/trades";
 import { downloadXlsx } from "./lib/xlsxWriter";
 import BackupService from "./services/BackupService";
@@ -426,7 +426,7 @@ const TRANSLATIONS = {
     sessionExpiredSecurity: "Session expired for your security",
     // CR-21
     tradeErrorQuantity: "This change can't be saved: the quantity of \"{name}\" would go below zero.",
-    tradeErrorFunding: "This change can't be saved: the funding source \"{source}\" in \"{name}\" would go below zero.",
+    tradeErrorFunding: "This change can't be saved: the funding source \"{source}\" in \"{name}\" would go below zero at the sale on {date}. Adjust that sale's deduction first.",
     tradeErrorCash: "This change can't be saved: the cash balance of \"{name}\" would go below zero.",
     tradeErrorCashFunding: "This change can't be saved: the source \"{source}\" in \"{name}\" would go below zero.",
     incomeExpensesTab: "Income & Expenses",
@@ -799,7 +799,7 @@ const TRANSLATIONS = {
     sessionExpiredSecurity: "انتهت الجلسة حفاظًا على أمانك",
     // CR-21
     tradeErrorQuantity: "لا يمكن حفظ هذا التغيير: كمية \"{name}\" ستصبح أقل من صفر.",
-    tradeErrorFunding: "لا يمكن حفظ هذا التغيير: مصدر التمويل \"{source}\" في \"{name}\" سيصبح أقل من صفر.",
+    tradeErrorFunding: "لا يمكن حفظ هذا التغيير: مصدر التمويل \"{source}\" في \"{name}\" سيصبح أقل من صفر عند البيع بتاريخ {date}. عدّل الخصم في عملية البيع دي الأول.",
     tradeErrorCash: "لا يمكن حفظ هذا التغيير: رصيد الكاش في \"{name}\" سيصبح أقل من صفر.",
     tradeErrorCashFunding: "لا يمكن حفظ هذا التغيير: المصدر \"{source}\" في \"{name}\" سيصبح أقل من صفر.",
     incomeExpensesTab: "الأرباح والمصروفات",
@@ -2154,7 +2154,7 @@ function AppProvider({ children }) {
   const lastTradeAlertRef = useRef({ key: "", at: 0 });
 
   const tradeErrorMessage = useCallback((error) => {
-    const values = { name: error?.name || "—", source: error?.source || "—" };
+    const values = { name: error?.name || "—", source: error?.source || "—", date: error?.date || "—" };
     const template = {
       quantity: t.tradeErrorQuantity,
       funding: t.tradeErrorFunding,
@@ -3486,6 +3486,19 @@ const transactionStatusLabel = (status, t) => {
 // in the UI language; then each custom status from Settings that doesn't mean a core one,
 // once, as written. Any spelling of a core status merges into it.
 const statusGroupKey = (status) => coreStatusKey(status) || `custom:${String(status || "").trim().toLowerCase()}`;
+// CR-03 (BA): the value stored for a status. Any spelling of a core status ("مودع",
+// "deposited") is stored as that core status as the Settings list spells it.
+const canonicalStatusValue = (status, settingsList) => {
+  const key = coreStatusKey(status);
+  if (!key) return status;
+  const core = CORE_TX_STATUSES.find((name) => coreStatusKey(name) === key) || status;
+  return statusValueFor(settingsList, core);
+};
+// The form's Status list: core statuses (UI-language labels), then custom ones, merged.
+const transactionStatusOptions = (settingsList, t) => transactionStatusGroups(settingsList, t).map((group) => ({
+  value: group.custom ? group.label : canonicalStatusValue(CORE_TX_STATUSES.find((name) => coreStatusKey(name) === group.key), settingsList),
+  label: group.label,
+}));
 const transactionStatusGroups = (settingsList, t) => {
   const groups = CORE_TX_STATUSES.map((core) => ({ key: coreStatusKey(core), label: transactionStatusLabel(core, t), custom: false }));
   (Array.isArray(settingsList) ? settingsList : []).forEach((status) => {
@@ -6095,9 +6108,13 @@ function proportionalFunding(available, target) {
   const rows = (available || []).filter((row) => num(row.amount) > 0);
   const total = rows.reduce((sum, row) => sum + num(row.amount), 0);
   if (!rows.length || total <= 0 || !(target > 0)) return rows.map((row) => ({ source: row.source, amount: "" }));
+  // Taking out everything (within the money tolerance): each source gives exactly what it
+  // holds, so no source is left a fraction below zero by rounding.
+  if (Math.abs(target - total) <= MONEY_TOLERANCE) return rows.map((row) => ({ source: row.source, amount: String(cleanMoney(num(row.amount))) }));
   let used = 0;
   return rows.map((row, idx) => {
-    const amount = idx === rows.length - 1 ? roundMoney(target - used) : roundMoney((num(row.amount) / total) * target);
+    const share = idx === rows.length - 1 ? roundMoney(target - used) : roundMoney((num(row.amount) / total) * target);
+    const amount = Math.min(share, cleanMoney(num(row.amount))); // never more than the source holds
     used += amount;
     return { source: row.source, amount: String(amount) };
   });
@@ -6189,6 +6206,18 @@ function TradeModal({ kind, trade = null, presetPortfolioId = "", presetInvestme
         return;
       }
     }
+    // A deduction a rounding step above what its source holds (within the tolerance) takes
+    // exactly what the source holds; a withdrawal of the whole balance likewise.
+    const heldBy = new Map(available.map((row) => [row.source, num(row.amount)]));
+    const savedRows = rows.map((row) => {
+      const held = heldBy.get(row.source);
+      const value = num(row.amount);
+      const clamped = isOutflow && held !== undefined && value > held && value - held <= MONEY_TOLERANCE ? held : value;
+      return { source: row.source, amount: String(cleanMoney(clamped)) };
+    });
+    const cashBalance = num(cashBefore?.balance);
+    const savedAmount = kind === TRADE_KINDS.WITHDRAW && amount > cashBalance && amount - cashBalance <= MONEY_TOLERANCE ? cashBalance : amount;
+    const savedQuantity = isCashKind ? savedAmount : quantity;
     const record = {
       ...(trade || {}),
       id: trade?.id || newRecordId(),
@@ -6196,10 +6225,10 @@ function TradeModal({ kind, trade = null, presetPortfolioId = "", presetInvestme
       investmentId,
       kind,
       date: form.date,
-      quantity: String(quantity),
+      quantity: String(cleanMoney(savedQuantity)),
       price: String(price),
-      amount: String(amount),
-      funding: needsFunding ? rows.map((row) => ({ source: row.source, amount: String(num(row.amount)) })) : [],
+      amount: String(cleanMoney(savedAmount)),
+      funding: needsFunding ? savedRows : [],
       keepPrice: !isCashKind && Boolean(form.keepPrice),
       notes: form.notes || "",
       created_at: trade?.created_at || new Date().toISOString(),
@@ -6866,6 +6895,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
     const depositedAt = form.depositedAt || (savingStatus.includes("collect") ? form.collectedAt : "") || "";
     const payload = {
       ...form,
+      status: canonicalStatusValue(form.status, db?.settings?.transactionStatuses),
       dueDate: form.dueDate || "",
       due_date: form.dueDate || "",
       depositedAt,
@@ -6892,7 +6922,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
 
   const openView = (tx) => {
     setForm({ portfolioId:tx.portfolioId||"",investmentId:tx.investmentId||"",category:tx.category||"",
-      amount:tx.amount||"",date:tx.date||"",dueDate:tx.dueDate||tx.due_date||"",depositedAt:tx.depositedAt||tx.deposited_at||"",collectedAt:tx.collectedAt||tx.collected_at||"",type:tx.type||"income",status:tx.status||statusValueFor(db?.settings?.transactionStatuses, "Scheduled"),notes:tx.notes||"" });
+      amount:tx.amount||"",date:tx.date||"",dueDate:tx.dueDate||tx.due_date||"",depositedAt:tx.depositedAt||tx.deposited_at||"",collectedAt:tx.collectedAt||tx.collected_at||"",type:tx.type||"income",status:canonicalStatusValue(tx.status||statusValueFor(db?.settings?.transactionStatuses, "Scheduled"), db?.settings?.transactionStatuses),notes:tx.notes||"" });
     setViewOpenedFromDashboard(false);
     setModalActionsOpen(false);
     setEditItem(tx); setModalMode("view"); setFormError(""); setInvalidFields({}); setShowModal(true);
@@ -6926,7 +6956,8 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
     })),
     { value:ARCHIVED_FILTER, label:t.archivedFilter },
   ];
-  const statusOpts = ((db?.settings?.transactionStatuses&&db.settings.transactionStatuses.length)?db.settings.transactionStatuses:CORE_TX_STATUSES).map(v=>({ value:v, label:v }));
+  // CR-03 (BA): same merged list as the filter, labels in the UI language.
+  const statusOpts = transactionStatusOptions(db?.settings?.transactionStatuses, t);
 
   const normalizedStatus = String(form.status || "").toLowerCase();
   const showDueDate = normalizedStatus.includes("schedule");
@@ -7397,7 +7428,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
           {modalMode === "view" ? (
             <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))", gap:"10px" }}>
               <ReadOnlyField label={t.transactionType} value={form.type} />
-              <ReadOnlyField label={t.status} value={form.status} />
+              <ReadOnlyField label={t.status} value={transactionStatusLabel(form.status, t)} />
               <ReadOnlyField
                 label={t.smartStatusLabel}
                 value={(() => {
@@ -7486,7 +7517,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
             </>)}
             {modalMode==="edit" && (<>
               <Btn onClick={handleSave}>{t.save}</Btn>
-              <Btn variant="secondary" onClick={()=>{ setForm({ portfolioId:editItem.portfolioId||"",investmentId:editItem.investmentId||"",category:editItem.category||"",amount:editItem.amount||"",date:editItem.date||"",dueDate:editItem.dueDate||editItem.due_date||"",depositedAt:editItem.depositedAt||editItem.deposited_at||"",collectedAt:editItem.collectedAt||editItem.collected_at||"",type:editItem.type||"income",status:editItem.status||"recorded",notes:editItem.notes||"" }); setFormError(""); setInvalidFields({}); setModalMode("view"); }}>{t.cancel}</Btn>
+              <Btn variant="secondary" onClick={()=>{ setForm({ portfolioId:editItem.portfolioId||"",investmentId:editItem.investmentId||"",category:editItem.category||"",amount:editItem.amount||"",date:editItem.date||"",dueDate:editItem.dueDate||editItem.due_date||"",depositedAt:editItem.depositedAt||editItem.deposited_at||"",collectedAt:editItem.collectedAt||editItem.collected_at||"",type:editItem.type||"income",status:canonicalStatusValue(editItem.status||"recorded", db?.settings?.transactionStatuses),notes:editItem.notes||"" }); setFormError(""); setInvalidFields({}); setModalMode("view"); }}>{t.cancel}</Btn>
             </>)}
             {modalMode==="create" && (<>
               <Btn variant="secondary" onClick={closeTransactionModal}>{t.cancel}</Btn>

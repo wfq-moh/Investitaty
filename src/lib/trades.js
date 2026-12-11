@@ -25,6 +25,22 @@ export const TRADE_KINDS = Object.freeze({ BUY: "buy", SELL: "sell", DEPOSIT: "d
 // Totals may differ by this much (same rule as split funding today).
 export const MONEY_TOLERANCE = 0.01;
 const TINY = 1e-9;
+// Money keeps its full precision (BA rule), but binary float noise such as
+// 346.65999999999997 is removed, and a leftover within TINY of zero becomes 0.
+export const cleanMoney = (value) => {
+  const n = Number(value) || 0;
+  const clean = Number(n.toFixed(9));
+  return Math.abs(clean) < TINY ? 0 : clean;
+};
+const pad2 = (n) => String(n).padStart(2, "0");
+// The local calendar date of a timestamp (not the UTC date), like todayIso().
+export const localDateOf = (value) => {
+  const text = String(value || "");
+  if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return text;
+  const date = value ? new Date(value) : new Date();
+  if (Number.isNaN(date.getTime())) return text.slice(0, 10);
+  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
+};
 
 export const num = (value) => {
   const n = parseFloat(value);
@@ -65,10 +81,38 @@ function addFunding(map, rows, sign) {
   });
 }
 
+// A source left within the money tolerance below zero (e.g. -0.0033 after taking out a
+// rounded full amount) is stored as empty, never as a negative amount.
 const fundingRowsFromMap = (map) =>
   [...map.entries()]
+    .map(([source, amount]) => [source, amount < 0 && amount >= -MONEY_TOLERANCE ? 0 : cleanMoney(amount)])
     .filter(([, amount]) => Math.abs(amount) > TINY)
     .map(([source, amount]) => ({ source, amount: String(amount) }));
+
+/**
+ * CR-21 (BA): a sale deducts exactly its cost from the split funding. When the cost
+ * changes (an earlier buy was edited or deleted, or the typed split was rounded), the
+ * deduction is rescaled to the new cost keeping the user's source shares; the remainder
+ * goes on the largest source, so split funding always equals the capital.
+ */
+export function rescaleFunding(rows, target) {
+  const parsed = parseFundingRows(rows);
+  const list = parsed.map((row) => ({ source: row.source, amount: num(row.amount) }));
+  const total = list.reduce((sum, row) => sum + row.amount, 0);
+  if (!list.length || total <= TINY || Math.abs(total - target) <= TINY) return parsed;
+  let largest = 0;
+  list.forEach((row, idx) => { if (row.amount > list[largest].amount) largest = idx; });
+  const factor = target / total;
+  let used = 0;
+  const scaled = list.map((row, idx) => {
+    if (idx === largest) return row;
+    const amount = cleanMoney(row.amount * factor);
+    used += amount;
+    return { source: row.source, amount };
+  });
+  scaled[largest] = { source: list[largest].source, amount: cleanMoney(target - used) };
+  return scaled.map((row) => ({ source: row.source, amount: String(row.amount) }));
+}
 
 function negativeFundingSource(map) {
   for (const [source, amount] of map.entries()) if (amount < -MONEY_TOLERANCE) return source;
@@ -101,8 +145,9 @@ export function replayInvestmentTrades(trades) {
       const avgAtSale = avg ?? 0;
       const costOfSold = q * avgAtSale;
       quantity = Math.max(0, quantity - q);
-      addFunding(funding, trade.funding, -1);
-      sells[trade.id] = { costOfSold, realized: num(trade.amount) - costOfSold };
+      const deducted = rescaleFunding(trade.funding, costOfSold);
+      addFunding(funding, deducted, -1);
+      sells[trade.id] = { costOfSold, realized: num(trade.amount) - costOfSold, funding: deducted, date: trade.date };
     }
     const badSource = negativeFundingSource(funding);
     if (badSource !== null && !error) error = { code: "funding", source: badSource, tradeId: trade.id };
@@ -164,7 +209,7 @@ export function replayCash(entries) {
     const badSource = negativeFundingSource(funding);
     if (badSource !== null && !error) error = { code: "cashFunding", source: badSource, entryId: entry.id };
   }
-  return { balance: Math.max(0, balance), funding: fundingRowsFromMap(funding), error };
+  return { balance: cleanMoney(Math.max(0, balance)), funding: fundingRowsFromMap(funding), error };
 }
 
 const sameValue = (a, b) => String(a ?? "") === String(b ?? "");
@@ -206,7 +251,8 @@ export function deriveTradeState(db) {
     const list = byInvestment.get(inv.id);
     if (!list?.length) return inv;
     const result = replayInvestmentTrades(list);
-    if (result.error) errors.push({ ...result.error, investmentId: inv.id, name: inv.name });
+    // The sale where a source goes below zero is named in the message (BA rule).
+    if (result.error) errors.push({ ...result.error, investmentId: inv.id, name: inv.name, date: list.find((x) => x.id === result.error.tradeId)?.date || "" });
     Object.assign(sellInfo, result.sells);
     const patch = { quantity: String(result.quantity), purchasePrice: String(result.avgPrice), funding: result.funding };
     if (num(inv.quantity) === result.quantity && num(inv.purchasePrice) === result.avgPrice && sameFunding(inv.funding, result.funding)) return inv;
@@ -214,14 +260,15 @@ export function deriveTradeState(db) {
     return { ...inv, ...patch };
   });
 
-  // Sales: keep their cost and realized result up to date.
+  // Sales: keep their cost, realized result and (rescaled) funding deduction up to date.
   let tradesChanged = false;
   const nextTrades = trades.map((trade) => {
     const info = sellInfo[trade.id];
     if (!info) return trade;
-    if (num(trade.costOfSold) === info.costOfSold && num(trade.realized) === info.realized && trade.costOfSold !== undefined) return trade;
+    const fundingSame = sameFunding(trade.funding, info.funding);
+    if (num(trade.costOfSold) === info.costOfSold && num(trade.realized) === info.realized && trade.costOfSold !== undefined && fundingSame) return trade;
     tradesChanged = true;
-    return { ...trade, costOfSold: info.costOfSold, realized: info.realized };
+    return { ...trade, costOfSold: info.costOfSold, realized: info.realized, ...(fundingSame ? {} : { funding: info.funding }) };
   });
 
   // The profit transaction made automatically for a sale with a gain (CR-21).
@@ -333,8 +380,9 @@ export function newCashInvestment(portfolio) {
     purchasePrice: "1",
     currentPrice: "1",
     inheritPrice: false,
-    purchaseDate: String(portfolio.created_at || now).slice(0, 10),
-    startDate: String(portfolio.created_at || now).slice(0, 10),
+    // The local date the portfolio was made (not the UTC date).
+    purchaseDate: localDateOf(portfolio.created_at || now),
+    startDate: localDateOf(portfolio.created_at || now),
     endDate: "",
     investmentMethod: "",
     investmentType: portfolio.investmentType || portfolio.type || "",

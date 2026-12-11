@@ -233,6 +233,7 @@ const TRANSLATIONS = {
     activateSelected: "Activate selected",
     skip: "Skip",
     currencyColumn: "Currency", // CR-13
+    sellNeedsQuantity: "Nothing to sell: the quantity is zero.",
     totalExpenses: "Total Expenses",
     // CR-12
     endDateBeforeStart: "The end date can't be before the start date.",
@@ -606,6 +607,7 @@ const TRANSLATIONS = {
     activateSelected: "تفعيل المختار",
     skip: "تخطي",
     currencyColumn: "العملة",
+    sellNeedsQuantity: "لا يوجد ما يُباع: الكمية صفر.",
     totalExpenses: "إجمالي المصروفات",
     endDateBeforeStart: "تاريخ النهاية لا يمكن أن يكون قبل تاريخ البداية.",
     quantityMustBePositive: "الكمية لازم تكون أكبر من صفر.",
@@ -4315,7 +4317,55 @@ function SplitFundingTags({ funding = [], currency = "USD" }) {
 function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefill, navigationFilter, onModalPrefillConsumed, showPortfolioBack = false, onPortfolioBack }) {
 
   const { db, updateDb, addItem, archiveItem, unarchiveItem, hardDeleteItem, patchItem, t, isRTL, font } = useApp();
-  const [cashAction, setCashAction] = useState(null); // CR-21: { kind, portfolioId }
+  const [cashAction, setCashAction] = useState(null); // CR-21: { kind, portfolioId, investmentId? }
+  // CR-21 (Prince decision): the row's add icon opens a type picker, like "New transaction"
+  // on the Transactions page. { inv, top, left, alignRight } — fixed position under the icon.
+  const [rowTypeMenu, setRowTypeMenu] = useState(null);
+  const rowTypeMenuRef = useRef(null);
+  useEffect(() => {
+    if (!rowTypeMenu) return undefined;
+    const close = (e) => { if (rowTypeMenuRef.current && !rowTypeMenuRef.current.contains(e.target)) setRowTypeMenu(null); };
+    const closeNow = () => setRowTypeMenu(null);
+    const onKey = (e) => { if (e.key === "Escape") setRowTypeMenu(null); };
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", onKey);
+    window.addEventListener("scroll", closeNow, true);
+    window.addEventListener("resize", closeNow);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", onKey);
+      window.removeEventListener("scroll", closeNow, true);
+      window.removeEventListener("resize", closeNow);
+    };
+  }, [rowTypeMenu]);
+  const openRowTypeMenu = (event, inv) => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    setRowTypeMenu((current) => current?.inv?.id === inv.id ? null : {
+      inv, top: rect.bottom + 6, left: isRTL ? rect.left : rect.right,
+    });
+  };
+  const rowTypeOptions = (inv) => (isCashInvestment(inv)
+    ? [
+        { key:TRADE_KINDS.DEPOSIT, label:t.deposit, color:T.positive },
+        { key:TRADE_KINDS.WITHDRAW, label:t.withdraw, color:T.warning },
+      ]
+    : [
+        { key:"income", label:t.income, color:T.positive },
+        { key:"expense", label:t.expense, color:T.negative },
+        { key:TRADE_KINDS.BUY, label:t.buy, color:T.info },
+        // Nothing to sell while the quantity is zero.
+        { key:TRADE_KINDS.SELL, label:t.sell, color:T.warning, disabled: !(num(inv.quantity) > 0), hint: t.sellNeedsQuantity },
+      ]);
+  const chooseRowType = (inv, kind) => {
+    setRowTypeMenu(null);
+    if (kind === "income" || kind === "expense") {
+      onQuickAddTransaction?.(inv, kind);
+      return;
+    }
+    // Buy / Sell / Deposit / Withdraw open the trade form here, with the portfolio and
+    // investment already chosen.
+    setCashAction({ kind, portfolioId: inv.portfolioId, investmentId: isCashInvestment(inv) ? undefined : inv.id });
+  };
   const [showModal, setShowModal] = useState(false);
   const [editItem, setEditItem] = useState(null);
   const [expandedRow, setExpandedRow] = useState(null);
@@ -4818,7 +4868,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
                                   onMouseEnter={e=>{e.currentTarget.style.background=T.bgApp; e.currentTarget.style.color=T.info;}} onMouseLeave={e=>{e.currentTarget.style.background="none"; e.currentTarget.style.color=T.textMuted;}}>
                                   <Eye size={13}/>
                                 </button>
-                                <button data-icon-tooltip={t.addTransactionAction} onClick={()=>onQuickAddTransaction?.(inv)} style={{ background:"none",border:"none",cursor:"pointer",color:T.emerald,padding:"4px",borderRadius:"6px",display:"flex" }} onMouseEnter={e=>e.currentTarget.style.color="#059669"} onMouseLeave={e=>e.currentTarget.style.color=T.emerald}><Plus size={13}/></button>
+                                <button data-icon-tooltip={t.addTransactionAction} onClick={(e)=>openRowTypeMenu(e, inv)} aria-haspopup="menu" aria-expanded={rowTypeMenu?.inv?.id === inv.id} style={{ background:"none",border:"none",cursor:"pointer",color:T.emerald,padding:"4px",borderRadius:"6px",display:"flex" }} onMouseEnter={e=>e.currentTarget.style.color="#059669"} onMouseLeave={e=>e.currentTarget.style.color=T.emerald}><Plus size={13}/></button>
                                 <button data-icon-tooltip={t.viewTransactions} onClick={()=>onViewTransactions?.(inv)} style={{ background:"none",border:"none",cursor:"pointer",color:T.textMuted,padding:"4px",borderRadius:"6px",display:"flex" }} onMouseEnter={e=>e.currentTarget.style.color=T.warning} onMouseLeave={e=>e.currentTarget.style.color=T.textMuted}><ListTree size={13}/></button>
                                 {!isCashInvestment(inv) && <button data-icon-tooltip={inv.is_hidden ? t.unarchive : t.archiveInvestment} onClick={()=>inv.is_hidden?unarchiveItem("investments",inv.id):archiveItem("investments",inv.id)} style={{ background:"none",border:"none",cursor:"pointer",color:T.textMuted,padding:"4px",borderRadius:"6px",display:"flex" }} onMouseEnter={e=>e.currentTarget.style.color=T.warning} onMouseLeave={e=>e.currentTarget.style.color=T.textMuted}>{inv.is_hidden?<Eye size={13}/>:<EyeOff size={13}/>}</button>}
                                 {!isCashInvestment(inv) && <button data-icon-tooltip={t.deleteItem} onClick={()=>{ if(window.confirm(deleteConfirmMessage(db, t, "investments", inv))) hardDeleteItem("investments",inv.id); }} style={{ background:"none",border:"none",cursor:"pointer",color:T.textMuted,padding:"4px",borderRadius:"6px",display:"flex" }}
@@ -4992,8 +5042,22 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
           </div>
         </Modal>
       )}
+      {rowTypeMenu && (
+        <div ref={rowTypeMenuRef} role="menu" dir={isRTL ? "rtl" : "ltr"}
+          style={{ position:"fixed", top:rowTypeMenu.top, left:rowTypeMenu.left, transform:isRTL ? "none" : "translateX(-100%)", zIndex:13000, background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"10px", minWidth:"170px", boxShadow:"0 8px 28px rgba(0,0,0,0.15)", overflow:"hidden" }}>
+          {rowTypeOptions(rowTypeMenu.inv).map((option) => (
+            <button key={option.key} type="button" role="menuitem" disabled={option.disabled}
+              title={option.disabled ? option.hint : undefined}
+              onClick={() => !option.disabled && chooseRowType(rowTypeMenu.inv, option.key)}
+              onMouseEnter={(e)=>{ if (!option.disabled) e.currentTarget.style.background=T.bgApp; }} onMouseLeave={(e)=>{e.currentTarget.style.background="transparent";}}
+              style={{ display:"block", width:"100%", padding:"9px 14px", background:"transparent", border:"none", color:option.disabled ? T.textMuted : option.color, opacity:option.disabled ? 0.55 : 1, fontSize:"0.8rem", fontWeight:600, cursor:option.disabled ? "not-allowed" : "pointer", textAlign:isRTL?"right":"left" }}>
+              {option.label}
+            </button>
+          ))}
+        </div>
+      )}
       {cashAction && (
-        <TradeModal kind={cashAction.kind} presetPortfolioId={cashAction.portfolioId} onClose={() => setCashAction(null)}/>
+        <TradeModal kind={cashAction.kind} presetPortfolioId={cashAction.portfolioId} presetInvestmentId={cashAction.investmentId} onClose={() => setCashAction(null)}/>
       )}
       {showHistoryModal && editItem && (
         <Modal
@@ -9118,9 +9182,10 @@ function MainApp() {
     setActiveTab("investments");
   };
 
-  const quickAddTransaction = (inv) => {
+  // CR-21: Income or Expense chosen from an investment row opens that form, pre-filled.
+  const quickAddTransaction = (inv, type = "income") => {
     setActiveTab("transactions");
-    setTransactionPrefill({ portfolioId: inv.portfolioId, investmentId: inv.id });
+    setTransactionPrefill({ portfolioId: inv.portfolioId, investmentId: inv.id, type });
   };
 
   const goToTransactionsForInvestment = (inv) => {

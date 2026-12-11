@@ -3960,7 +3960,8 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
           sub={<span data-icon-tooltip={`${t.totalPortfolioValue}: ${fmtMoneyText(totalPortfolioValue, { currency:baseCurrency, decimals:2 })} | ${t.totalActivePrincipal}: ${fmtMoneyText(activePrincipal, { currency:baseCurrency, decimals:2 })}`}>{isRTL ? "ⓘ" : <Info size={12} style={{ verticalAlign:"middle" }} />}</span>}
           badge={{
             // CR-19: visible text, so the amount goes through <Money> (icon, not the code).
-            text:<>{`${portfolioDeltaPct>=0?"+":""}${portfolioDeltaPct.toFixed(2)}% (`}{fmtMoney(portfolioDeltaValue,{currency:baseCurrency, decimals:2, sign:portfolioDeltaValue>=0?"+":"-"})}{")"}</>,
+            // One span: the badge is a flex box with a gap, so separate pieces would get spaces.
+            text:<span>{`${portfolioDeltaPct>=0?"+":""}${portfolioDeltaPct.toFixed(2)}% (`}{fmtMoney(portfolioDeltaValue,{currency:baseCurrency, decimals:2, sign:portfolioDeltaValue>=0?"+":"-"})}{")"}</span>,
             color:portfolioDeltaValue>=0?T.positive:T.negative,
           }}
           accent={portfolioDeltaValue>=0?T.positive:T.negative}

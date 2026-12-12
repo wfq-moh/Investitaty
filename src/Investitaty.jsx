@@ -621,6 +621,7 @@ const TRANSLATIONS = {
     txCancelledNote: "Cancelled",
     txNotCollectedYet: "Not collected yet",
     txNotPaidYet: "Not paid yet",
+    txNotDepositedYet: "Not deposited yet",
     txExecuted: "Executed",
     txExecutedOn: "Executed on {d}",
     puTracking: "Tracking {n} trading plan|Tracking {n} trading plans",
@@ -1325,6 +1326,7 @@ const TRANSLATIONS = {
     txCancelledNote: "أُلغيت",
     txNotCollectedYet: "لم تُحصّل بعد",
     txNotPaidYet: "لم تُدفع بعد",
+    txNotDepositedYet: "لم تُودع بعد",
     txExecuted: "منفّذ",
     txExecutedOn: "نُفّذت في {d}",
     puTracking: "متابعة خطة تداول واحدة|متابعة خطتي تداول|متابعة {n} خطط تداول|متابعة {n} خطة تداول",
@@ -4487,8 +4489,9 @@ const transactionUnifiedStatus = (tx, t) => {
   const color = statusColor(tx?.status);
   return { label:transactionStatusLabel(tx?.status, t) || "—", color, bg:tint(color, 12) };
 };
-// CR-26 item 6.4 (Prince approved): the dates behind a status, only from the stored due /
-// collected / deposited dates; an empty one is left out. Steps run oldest first.
+// CR-26 item 6.4 (Prince approved; BA final list): the dates behind a status, only from the
+// stored due / deposited / collected dates; an empty one is left out. Steps follow the fixed
+// lifecycle order Due → Deposited → Collected into cash (or Cancelled), whatever the dates.
 const transactionDateSteps = (tx, t) => {
   if (isCancelledTransaction(tx)) {
     const due = tx?.dueDate || tx?.due_date;
@@ -4503,15 +4506,14 @@ const transactionDateSteps = (tx, t) => {
     const collected = tx?.collectedAt || tx?.collected_at;
     if (deposited) steps.push({ key:"deposited", raw:deposited, text:fillTemplate(t.txDepositedOn, { d: formatDateDisplay(deposited) }) });
     if (collected && isCollectedTransaction(tx)) steps.push({ key:"collected", raw:collected, text:fillTemplate(tx?.type === "expense" ? t.txPaidOn : t.txCollectedOn, { d: formatDateDisplay(collected) }) });
-    steps.sort((a, b) => new Date(a.raw) - new Date(b.raw));
     // BA: a Deposited row that can still be marked Collected shows that step as not reached.
     // A CR-21 sale-profit row ends at Deposited (no Mark as Collected), so nothing follows.
     if (!isCollectedTransaction(tx) && getTransactionActionAvailability(tx).canMarkCollected) {
       steps.push({ key:"next", raw:null, pending:true, text:tx?.type === "expense" ? t.txNotPaidYet : t.txNotCollectedYet });
     }
   } else if (isScheduledTransaction(tx)) {
-    // A scheduled (also overdue / defaulted) row: the next step is not reached yet.
-    steps.push({ key:"next", raw:null, pending:true, text:tx?.type === "expense" ? t.txNotPaidYet : t.txNotCollectedYet });
+    // A scheduled (also overdue / defaulted) row: deposit is the next step (BA final list).
+    steps.push({ key:"next", raw:null, pending:true, text:t.txNotDepositedYet });
   }
   return steps;
 };

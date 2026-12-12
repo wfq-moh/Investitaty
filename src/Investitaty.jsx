@@ -5535,7 +5535,7 @@ function SplitFundingTags({ funding = [], currency = "USD" }) {
   return (
     <div style={{ display:"flex", flexWrap:"wrap", gap:"6px" }}>
       {rows.map((item, idx) => (
-        <span key={`${item.source || "split"}-${idx}`} style={{ display:"inline-flex", alignItems:"center", gap:"6px", padding:"5px 9px", borderRadius:"999px", background:"rgba(16,185,129,0.12)", border:"1px solid rgba(16,185,129,0.22)", color:"#047857", fontSize:"0.76rem", fontWeight:700 }}>
+        <span key={`${item.source || "split"}-${idx}`} style={{ display:"inline-flex", alignItems:"center", gap:"6px", padding:"5px 9px", borderRadius:"999px", background:"color-mix(in srgb, var(--pos) 12%, transparent)", border:"1px solid color-mix(in srgb, var(--pos) 22%, transparent)", color:T.positive, fontSize:"0.76rem", fontWeight:700 }}>
           <span>{item.source || "—"}</span>
           <span style={{ color:T.textSecondary, fontWeight:600 }}>{item.amount ? fmtMoney(item.amount, { currency }) : "—"}</span>
         </span>
@@ -6172,7 +6172,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
                                   onMouseEnter={e=>{e.currentTarget.style.background=T.bgApp; e.currentTarget.style.color=T.info;}} onMouseLeave={e=>{e.currentTarget.style.background="none"; e.currentTarget.style.color=T.textMuted;}}>
                                   <Eye size={13}/>
                                 </button>
-                                <button data-icon-tooltip={t.addTransactionAction} onClick={(e)=>openRowTypeMenu(e, inv)} aria-haspopup="menu" aria-expanded={rowTypeMenu?.inv?.id === inv.id} style={{ background:"none",border:"none",cursor:"pointer",color:T.emerald,padding:"4px",borderRadius:"6px",display:"flex" }} onMouseEnter={e=>e.currentTarget.style.color="#059669"} onMouseLeave={e=>e.currentTarget.style.color=T.emerald}><Plus size={13}/></button>
+                                <button data-icon-tooltip={t.addTransactionAction} onClick={(e)=>openRowTypeMenu(e, inv)} aria-haspopup="menu" aria-expanded={rowTypeMenu?.inv?.id === inv.id} style={{ background:"none",border:"none",cursor:"pointer",color:T.emerald,padding:"4px",borderRadius:"6px",display:"flex" }} onMouseEnter={e=>e.currentTarget.style.color=T.positive} onMouseLeave={e=>e.currentTarget.style.color=T.emerald}><Plus size={13}/></button>
                                 <button data-icon-tooltip={t.viewTransactions} onClick={()=>onViewTransactions?.(inv)} style={{ background:"none",border:"none",cursor:"pointer",color:T.textMuted,padding:"4px",borderRadius:"6px",display:"flex" }} onMouseEnter={e=>e.currentTarget.style.color=T.warning} onMouseLeave={e=>e.currentTarget.style.color=T.textMuted}><ListTree size={13}/></button>
                                 {!isCashInvestment(inv) && <button data-icon-tooltip={inv.is_hidden ? t.unarchive : t.archiveInvestment} onClick={()=>inv.is_hidden?unarchiveItem("investments",inv.id):archiveItem("investments",inv.id)} style={{ background:"none",border:"none",cursor:"pointer",color:T.textMuted,padding:"4px",borderRadius:"6px",display:"flex" }} onMouseEnter={e=>e.currentTarget.style.color=T.warning} onMouseLeave={e=>e.currentTarget.style.color=T.textMuted}>{inv.is_hidden?<Eye size={13}/>:<EyeOff size={13}/>}</button>}
                                 {!isCashInvestment(inv) && <button data-icon-tooltip={t.deleteItem} onClick={()=>{ if(window.confirm(deleteConfirmMessage(db, t, "investments", inv))) hardDeleteItem("investments",inv.id); }} style={{ background:"none",border:"none",cursor:"pointer",color:T.textMuted,padding:"4px",borderRadius:"6px",display:"flex" }}
@@ -6428,7 +6428,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
           onClose={() => { setShowHistoryModal(false); setHistoryEditingRowId(null); setHistoryDraft({}); setHistoryNotice(""); }}
         >
           {historyNotice && (
-            <div style={{ marginBottom:"10px", padding:"10px 12px", borderRadius:"8px", border:"1px solid rgba(245,158,11,0.4)", background:"rgba(245,158,11,0.12)", color:"#f59e0b", fontSize:"0.8rem" }}>
+            <div style={{ marginBottom:"10px", padding:"10px 12px", borderRadius:"8px", border:"1px solid color-mix(in srgb, var(--warn) 40%, transparent)", background:"color-mix(in srgb, var(--warn) 12%, transparent)", color:T.warning, fontSize:"0.8rem" }}>
               {historyNotice}
             </div>
           )}
@@ -7260,7 +7260,7 @@ function InvestmentDetailExpanded({ inv, txs, db }) {
   const ledger = isCashInvestment(inv) ? buildCashStatement(db, inv) : buildInvestmentLedger(db, inv);
   const ledgerLabels = { income:t.income, expense:t.expense, buy:t.buy, sell:t.sell, deposit:t.deposit, withdraw:t.withdraw, sale:t.saleProceeds, profit:t.collectedProfits };
   return (
-    <div style={{ padding:"16px 20px", background:"rgba(248,250,252,0.75)", borderTop:"1px solid rgba(148,163,184,0.22)" }}>
+    <div style={{ padding:"16px 20px", background:"rgba(248,250,252,0.75)", borderTop:"1px solid color-mix(in srgb, var(--muted) 22%, transparent)" }}>
       <div className="invest-exp-grid" style={{ width:"100%", display:"grid", gridTemplateColumns:"repeat(3, minmax(0, 1fr))", gap:"14px", alignItems:"start" }}>
         {/* Metrics */}
         <div>
@@ -8237,31 +8237,6 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
   const smartStatusOptions = smartStatusOptionsFor(t);
   const smartStatusLabel = (status) => smartStatusText(status, t);
   const getTransactionsSmartStatus = transactionSmartStatus;
-  const transactionStatusPalette = (tx) => {
-    const status = String(tx?.status || "").toLowerCase().trim();
-
-    if (status.includes("archiv") || status.includes("مؤرشف") || status.includes("مؤرش") || status.includes("archive")) {
-      return { color:"#64748b", bg:"rgba(100,116,139,0.16)", border:"rgba(100,116,139,0.35)" }; // Archived / مؤرشفة
-    }
-    if (status.includes("cancel") || status.includes("fail") || status.includes("ملغ") || status.includes("فشل")) {
-      return { color:"#ef4444", bg:"rgba(239,68,68,0.14)", border:"rgba(239,68,68,0.32)" }; // Cancelled / Failed
-    }
-    if (status.includes("collect") || status.includes("محصل") || status.includes("محصلة")) {
-      return { color:"#10b981", bg:"rgba(16,185,129,0.14)", border:"rgba(16,185,129,0.3)" }; // Collected
-    }
-    if (status.includes("deposit") || status.includes("مودع") || status.includes("مودعة")) {
-      return { color:"#06b6d4", bg:"rgba(6,182,212,0.14)", border:"rgba(6,182,212,0.3)" }; // Deposited
-    }
-    if (status.includes("schedule") || status.includes("مجدول") || status.includes("مجدولة")) {
-      return { color:"#f59e0b", bg:"rgba(245,158,11,0.15)", border:"rgba(245,158,11,0.34)" }; // Scheduled
-    }
-    if (status.includes("record") || status.includes("مسجل") || status.includes("مسجلة")) {
-      return { color:"#4f46e5", bg:"rgba(79,70,229,0.14)", border:"rgba(79,70,229,0.32)" }; // Recorded
-    }
-
-    const fallback = statusColor(tx?.status);
-    return { color:fallback, bg:`${tint(fallback, 8)}`, border:`${tint(fallback, 21)}` };
-  };
   const allTx = db?.transactions||[];
   const filteredIdSet = filterIds ? new Set(filterIds) : null;
   const filtered = allTx.filter((tx) => {
@@ -9352,7 +9327,7 @@ function SettingsTab() {
                     const isEditing = Object.prototype.hasOwnProperty.call(editingItems, editKey);
                     const isDefault = country === (db?.settings?.defaultCountry || "");
                     return (
-                      <div key={`${country}-${i}`} style={{ display:"flex", alignItems:"center", justifyContent:"space-between", gap:"8px", padding:"8px 10px", border:`1px solid ${isDefault ? T.emerald : T.border}`, borderRadius:"9px", background:isDefault ? "rgba(16,185,129,0.12)" : "#f8fafc", color:T.textPrimary }}>
+                      <div key={`${country}-${i}`} style={{ display:"flex", alignItems:"center", justifyContent:"space-between", gap:"8px", padding:"8px 10px", border:`1px solid ${isDefault ? T.emerald : T.border}`, borderRadius:"9px", background:isDefault ? "color-mix(in srgb, var(--pos) 12%, transparent)" : "#f8fafc", color:T.textPrimary }}>
                         <div style={{ display:"grid", gap:"6px", minWidth:0, flex:1 }}>
                           <div style={{ display:"flex",alignItems:"center",gap:"6px" }}>
                             {isEditing ? (
@@ -9411,7 +9386,7 @@ function SettingsTab() {
                     const isBase = currency === baseCurrency;
                     const isEditing = editingCurrency?.index === i;
                     return (
-                      <div key={`${currency}-${i}`} style={{ display:"flex", alignItems:"center", justifyContent:"space-between", gap:"8px", padding:"8px 10px", border:`1px solid ${isBase ? T.emerald : T.border}`, borderRadius:"9px", background:isBase ? "rgba(16,185,129,0.12)" : "#f8fafc", color:T.textPrimary }}>
+                      <div key={`${currency}-${i}`} style={{ display:"flex", alignItems:"center", justifyContent:"space-between", gap:"8px", padding:"8px 10px", border:`1px solid ${isBase ? T.emerald : T.border}`, borderRadius:"9px", background:isBase ? "color-mix(in srgb, var(--pos) 12%, transparent)" : "#f8fafc", color:T.textPrimary }}>
                         <div style={{ display:"flex", alignItems:"center", gap:"6px", minWidth:0 }}>
                           {isEditing ? (
                             <input value={editingCurrency.value} onChange={(e)=>setEditingCurrency({ index:i, value:e.target.value })} style={{ width:"90px", padding:"4px 6px", background:T.bgInput, border:`1px solid ${T.border}`, borderRadius:"6px", color:T.textPrimary, fontSize:"0.75rem" }} />
@@ -9554,7 +9529,7 @@ function SettingsTab() {
 function AccordionSection({ title, icon, children }) {
   const [open, setOpen] = useState(false);
   return (
-    <Card style={{ padding:"0", overflow:"hidden", marginBottom:"14px", background:"#111c33", border:"1px solid rgba(148,163,184,0.24)" }}>
+    <Card style={{ padding:"0", overflow:"hidden", marginBottom:"14px", background:"#111c33", border:"1px solid color-mix(in srgb, var(--muted) 24%, transparent)" }}>
       <button onClick={()=>setOpen((v)=>!v)} style={{ width:"100%", display:"flex", alignItems:"center", justifyContent:"space-between", background:"rgba(15,23,42,0.92)", border:"none", color:"#e2e8f0", padding:"13px 16px", cursor:"pointer", fontWeight:600, fontSize:"0.84rem" }}>
         <span style={{ display:"flex", alignItems:"center", gap:"8px" }}>{icon}{title}</span>
         <ChevronDown size={16} style={{ transform:open?"rotate(180deg)":"rotate(0deg)", transition:"transform 0.2s" }}/>
@@ -9585,30 +9560,30 @@ function SearchableSingleSelect({ options, value, onChange, placeholder, searchP
     ? {
       buttonBg: "#ffffff",
       buttonColor: T.textPrimary,
-      buttonBorder: "1px solid rgba(148,163,184,0.46)",
+      buttonBorder: "1px solid color-mix(in srgb, var(--muted) 46%, transparent)",
       panelBg: "#ffffff",
-      panelBorder: "1px solid rgba(148,163,184,0.3)",
+      panelBorder: "1px solid color-mix(in srgb, var(--muted) 30%, transparent)",
       inputColor: T.textPrimary,
       muted: T.textSecondary,
       optionColor: T.textSecondary,
       selectedOptionColor: T.textPrimary,
       shadow: "0 8px 24px rgba(15,23,42,0.12)",
-      divider: "1px solid rgba(148,163,184,0.18)",
+      divider: "1px solid color-mix(in srgb, var(--muted) 18%, transparent)",
       optionHoverBg: "rgba(15,23,42,0.05)",
     }
     : {
       buttonBg: "#111c33",
       buttonColor: "#e2e8f0",
-      buttonBorder: "1px solid rgba(148,163,184,0.32)",
+      buttonBorder: "1px solid color-mix(in srgb, var(--muted) 32%, transparent)",
       panelBg: "#0b1220",
-      panelBorder: "1px solid rgba(148,163,184,0.3)",
+      panelBorder: "1px solid color-mix(in srgb, var(--muted) 30%, transparent)",
       inputColor: "#e2e8f0",
       muted: "#94a3b8",
       optionColor: "#cbd5e1",
       selectedOptionColor: "#f8fafc",
       shadow: "0 8px 30px rgba(2,6,23,0.6)",
-      divider: "1px solid rgba(148,163,184,0.18)",
-      optionHoverBg: "rgba(148,163,184,0.14)",
+      divider: "1px solid color-mix(in srgb, var(--muted) 18%, transparent)",
+      optionHoverBg: "color-mix(in srgb, var(--muted) 14%, transparent)",
     };
 
   return (
@@ -9619,7 +9594,7 @@ function SearchableSingleSelect({ options, value, onChange, placeholder, searchP
       </button>
       {open && (
         <div style={{ position:"absolute", top:"calc(100% + 6px)", left:0, right:0, border:palette.panelBorder, borderRadius:"10px", background:palette.panelBg, zIndex:30, padding:"10px", boxShadow:palette.shadow }}>
-          <div style={{ display:"flex", alignItems:"center", gap:"6px", border:"1px solid rgba(148,163,184,0.25)", borderRadius:"8px", padding:"6px 8px", marginBottom:"8px", color:palette.muted }}>
+          <div style={{ display:"flex", alignItems:"center", gap:"6px", border:"1px solid color-mix(in srgb, var(--muted) 25%, transparent)", borderRadius:"8px", padding:"6px 8px", marginBottom:"8px", color:palette.muted }}>
             <Search size={14} />
             <input value={query} onChange={(e)=>setQuery(e.target.value)} placeholder={searchPlaceholder} style={{ flex:1, border:"none", outline:"none", background:"transparent", color:palette.inputColor, fontSize:"0.78rem", fontFamily:font, textAlign:isRTL?"right":"left" }} />
           </div>
@@ -9666,15 +9641,15 @@ function SearchableMultiYearSelect({ options, selectedYears, onChange, t, font, 
 
   return (
     <div ref={ref} style={{ position:"relative", minWidth:"260px" }}>
-      <button onClick={()=>setOpen((v)=>!v)} style={{ width:"100%", display:"flex", alignItems:"center", justifyContent:"space-between", gap:"8px", padding:"9px 10px", border:"1px solid rgba(148,163,184,0.32)", borderRadius:"8px", background:"#111c33", color:"#e2e8f0", fontFamily:font, fontSize:"0.8rem", cursor:"pointer" }}>
+      <button onClick={()=>setOpen((v)=>!v)} style={{ width:"100%", display:"flex", alignItems:"center", justifyContent:"space-between", gap:"8px", padding:"9px 10px", border:"1px solid color-mix(in srgb, var(--muted) 32%, transparent)", borderRadius:"8px", background:"#111c33", color:"#e2e8f0", fontFamily:font, fontSize:"0.8rem", cursor:"pointer" }}>
         <span style={{ whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis" }}>
           {allSelected ? t.allYears : selectedYears.join(", ")}
         </span>
         <ChevronDown size={14} style={{ transform:open?"rotate(180deg)":"rotate(0deg)", transition:"transform 0.2s" }} />
       </button>
       {open && (
-        <div style={{ position:"absolute", top:"calc(100% + 6px)", left:0, right:0, border:"1px solid rgba(148,163,184,0.3)", borderRadius:"10px", background:"#0b1220", zIndex:30, padding:"10px", boxShadow:"0 8px 30px rgba(2,6,23,0.6)" }}>
-          <div style={{ display:"flex", alignItems:"center", gap:"6px", border:"1px solid rgba(148,163,184,0.25)", borderRadius:"8px", padding:"6px 8px", marginBottom:"8px", color:"#94a3b8" }}>
+        <div style={{ position:"absolute", top:"calc(100% + 6px)", left:0, right:0, border:"1px solid color-mix(in srgb, var(--muted) 30%, transparent)", borderRadius:"10px", background:"#0b1220", zIndex:30, padding:"10px", boxShadow:"0 8px 30px rgba(2,6,23,0.6)" }}>
+          <div style={{ display:"flex", alignItems:"center", gap:"6px", border:"1px solid color-mix(in srgb, var(--muted) 25%, transparent)", borderRadius:"8px", padding:"6px 8px", marginBottom:"8px", color:"#94a3b8" }}>
             <Search size={14} />
             <input value={query} onChange={(e)=>setQuery(e.target.value)} placeholder={t.yearFilter} style={{ flex:1, border:"none", outline:"none", background:"transparent", color:"#e2e8f0", fontSize:"0.78rem", fontFamily:font, textAlign:isRTL?"right":"left" }} />
           </div>
@@ -9682,7 +9657,7 @@ function SearchableMultiYearSelect({ options, selectedYears, onChange, t, font, 
             <input type="checkbox" checked={allSelected} onChange={()=>onChange([])} />
             {t.allYears}
           </label>
-          <div style={{ maxHeight:"180px", overflowY:"auto", borderTop:"1px solid rgba(148,163,184,0.18)", marginTop:"6px", paddingTop:"6px" }}>
+          <div style={{ maxHeight:"180px", overflowY:"auto", borderTop:"1px solid color-mix(in srgb, var(--muted) 18%, transparent)", marginTop:"6px", paddingTop:"6px" }}>
             {filtered.map((year) => {
               const key = String(year);
               const checked = selectedYears.includes(key);
@@ -9783,7 +9758,7 @@ function StatisticsMatrixTable({ title, headers, rows, currency = "USD", coloriz
         <thead>
           <tr style={{ background:"rgba(15,23,42,0.85)" }}>
             {headers.map((h) => (
-              <th key={h} style={{ padding:"10px 12px", borderBottom:"1px solid rgba(148,163,184,0.24)", color:"#94a3b8", fontWeight:700, textAlign:isRTL?"right":"left", whiteSpace:"nowrap" }}>{h}</th>
+              <th key={h} style={{ padding:"10px 12px", borderBottom:"1px solid color-mix(in srgb, var(--muted) 24%, transparent)", color:"#94a3b8", fontWeight:700, textAlign:isRTL?"right":"left", whiteSpace:"nowrap" }}>{h}</th>
             ))}
           </tr>
         </thead>
@@ -9791,14 +9766,14 @@ function StatisticsMatrixTable({ title, headers, rows, currency = "USD", coloriz
           {rows.map((row, idx) => {
             const isTotal = row.isTotal;
             return (
-              <tr key={row.key || idx} style={{ background:isTotal?"rgba(16,185,129,0.16)":(idx % 2 ? "rgba(148,163,184,0.07)" : "transparent") }}>
+              <tr key={row.key || idx} style={{ background:isTotal?"color-mix(in srgb, var(--pos) 16%, transparent)":(idx % 2 ? "color-mix(in srgb, var(--muted) 7%, transparent)" : "transparent") }}>
                 {row.values.map((cell, ci) => {
                   const isValueColumn = ci > 0;
                   const tone = colorizeNumeric && isValueColumn && typeof cell === "number"
                     ? (cell > 0 ? "#22c55e" : cell < 0 ? "#ef4444" : "#f8fafc")
                     : (isTotal ? "#f8fafc" : "#cbd5e1");
                   return (
-                  <td key={`${row.key||idx}-${ci}`} style={{ padding:"10px 12px", borderTop:"1px solid rgba(148,163,184,0.16)", color:tone, fontWeight:isTotal?700:500, whiteSpace:"nowrap", textAlign:isRTL?"right":"left" }}>
+                  <td key={`${row.key||idx}-${ci}`} style={{ padding:"10px 12px", borderTop:"1px solid color-mix(in srgb, var(--muted) 16%, transparent)", color:tone, fontWeight:isTotal?700:500, whiteSpace:"nowrap", textAlign:isRTL?"right":"left" }}>
                     {typeof cell === "number" ? fmtMoney(cell, { currency }) : cell}
                   </td>
                 );})}
@@ -9818,17 +9793,17 @@ function FundingSourceBreakdownTable({ rows, currency, onOpenInvestments }) {
       <table style={{ width:"100%", borderCollapse:"collapse", fontSize:"0.8rem" }}>
         <thead>
           <tr style={{ background:"rgba(15,23,42,0.85)" }}>
-            <th style={{ padding:"10px 12px", borderBottom:"1px solid rgba(148,163,184,0.24)", color:"#94a3b8", textAlign:isRTL?"right":"left" }}><span style={{ display:"inline-flex", alignItems:"center", gap:"6px" }}><Landmark size={14}/>{t.sourceName}</span></th>
-            <th style={{ padding:"10px 12px", borderBottom:"1px solid rgba(148,163,184,0.24)", color:"#94a3b8", textAlign:isRTL?"right":"left" }}><span style={{ display:"inline-flex", alignItems:"center", gap:"6px" }}><CircleDollarSign size={14}/>{t.totalAllocatedAmount}</span></th>
-            <th style={{ padding:"10px 12px", borderBottom:"1px solid rgba(148,163,184,0.24)", color:"#94a3b8", textAlign:isRTL?"right":"left" }}><span style={{ display:"inline-flex", alignItems:"center", gap:"6px" }}><ListTree size={14}/>{t.investmentsList}</span></th>
+            <th style={{ padding:"10px 12px", borderBottom:"1px solid color-mix(in srgb, var(--muted) 24%, transparent)", color:"#94a3b8", textAlign:isRTL?"right":"left" }}><span style={{ display:"inline-flex", alignItems:"center", gap:"6px" }}><Landmark size={14}/>{t.sourceName}</span></th>
+            <th style={{ padding:"10px 12px", borderBottom:"1px solid color-mix(in srgb, var(--muted) 24%, transparent)", color:"#94a3b8", textAlign:isRTL?"right":"left" }}><span style={{ display:"inline-flex", alignItems:"center", gap:"6px" }}><CircleDollarSign size={14}/>{t.totalAllocatedAmount}</span></th>
+            <th style={{ padding:"10px 12px", borderBottom:"1px solid color-mix(in srgb, var(--muted) 24%, transparent)", color:"#94a3b8", textAlign:isRTL?"right":"left" }}><span style={{ display:"inline-flex", alignItems:"center", gap:"6px" }}><ListTree size={14}/>{t.investmentsList}</span></th>
           </tr>
         </thead>
         <tbody>
           {rows.map((row, idx) => (
-            <tr key={row.source} style={{ background:idx % 2 ? "rgba(148,163,184,0.07)" : "transparent" }}>
-              <td style={{ padding:"10px 12px", borderTop:"1px solid rgba(148,163,184,0.16)", color:"#f8fafc", fontWeight:600, textAlign:isRTL?"right":"left" }}>{row.source}</td>
-              <td style={{ padding:"10px 12px", borderTop:"1px solid rgba(148,163,184,0.16)", color:"#cbd5e1", textAlign:isRTL?"right":"left" }}>{fmtMoney(row.total, { currency })}</td>
-              <td style={{ padding:"10px 12px", borderTop:"1px solid rgba(148,163,184,0.16)", color:"#cbd5e1", textAlign:isRTL?"right":"left" }}>
+            <tr key={row.source} style={{ background:idx % 2 ? "color-mix(in srgb, var(--muted) 7%, transparent)" : "transparent" }}>
+              <td style={{ padding:"10px 12px", borderTop:"1px solid color-mix(in srgb, var(--muted) 16%, transparent)", color:"#f8fafc", fontWeight:600, textAlign:isRTL?"right":"left" }}>{row.source}</td>
+              <td style={{ padding:"10px 12px", borderTop:"1px solid color-mix(in srgb, var(--muted) 16%, transparent)", color:"#cbd5e1", textAlign:isRTL?"right":"left" }}>{fmtMoney(row.total, { currency })}</td>
+              <td style={{ padding:"10px 12px", borderTop:"1px solid color-mix(in srgb, var(--muted) 16%, transparent)", color:"#cbd5e1", textAlign:isRTL?"right":"left" }}>
                 <button
                   type="button"
                   onClick={() => onOpenInvestments?.(row)}
@@ -10212,7 +10187,7 @@ function StatisticsTab() {
       </div>
 
       <div style={{ display:"grid", gap:"14px", gridTemplateColumns:"repeat(auto-fit, minmax(300px, 1fr))", marginBottom:"16px" }}>
-        <Card style={{ padding:"14px", background:"#111c33", border:"1px solid rgba(148,163,184,0.24)" }}>
+        <Card style={{ padding:"14px", background:"#111c33", border:"1px solid color-mix(in srgb, var(--muted) 24%, transparent)" }}>
           <h3 style={{ margin:"0 0 10px", color:"#f8fafc", fontSize:"0.88rem" }}>{t.assetAllocation}</h3>
           <div style={{ display:"flex", gap:"10px", alignItems:"center", flexWrap:"wrap" }}>
             <div style={{ flex:"1 1 180px", height:"220px" }}>
@@ -10231,7 +10206,7 @@ function StatisticsTab() {
           </div>
         </Card>
 
-        <Card style={{ padding:"14px", background:"#111c33", border:"1px solid rgba(148,163,184,0.24)" }}>
+        <Card style={{ padding:"14px", background:"#111c33", border:"1px solid color-mix(in srgb, var(--muted) 24%, transparent)" }}>
           <h3 style={{ margin:"0 0 10px", color:"#f8fafc", fontSize:"0.88rem" }}>{t.investmentVolumeRiskMatrix}</h3>
           <div style={{ display:"flex", gap:"10px", alignItems:"center", flexWrap:"wrap" }}>
             <div style={{ flex:"1 1 180px", height:"220px" }}>
@@ -10250,14 +10225,14 @@ function StatisticsTab() {
           </div>
         </Card>
 
-        <Card style={{ padding:"14px", background:"#111c33", border:"1px solid rgba(148,163,184,0.24)" }}>
+        <Card style={{ padding:"14px", background:"#111c33", border:"1px solid color-mix(in srgb, var(--muted) 24%, transparent)" }}>
           <h3 style={{ margin:"0 0 10px", color:"#f8fafc", fontSize:"0.88rem" }}>{t.annualProfitsByRiskLevel}</h3>
           <div style={{ display:"flex", gap:"10px", alignItems:"center", flexWrap:"wrap" }}>
             <div style={{ flex:"1 1 180px", height:"220px" }}>
               {riskProfitChartData.length ? (
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={riskProfitChartData}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.2)" />
+                    <CartesianGrid strokeDasharray="3 3" stroke="color-mix(in srgb, var(--muted) 20%, transparent)" />
                     <XAxis dataKey="name" stroke="#94a3b8" tick={{ fill:"#94a3b8", fontSize:11 }} />
                     <YAxis stroke="#94a3b8" tick={{ fill:"#94a3b8", fontSize:11 }} />
                     <Tooltip formatter={(value) => fmtMoney(value, { currency:primaryCurrency })} />
@@ -10272,13 +10247,13 @@ function StatisticsTab() {
           </div>
         </Card>
 
-        <Card style={{ padding:"14px", background:"#111c33", border:"1px solid rgba(148,163,184,0.24)" }}>
+        <Card style={{ padding:"14px", background:"#111c33", border:"1px solid color-mix(in srgb, var(--muted) 24%, transparent)" }}>
           <h3 style={{ margin:"0 0 10px", color:"#f8fafc", fontSize:"0.88rem" }}>{t.totalProfitsPerMonth} · {selectedMonthlyPeriodLabel}</h3>
           <div style={{ height:"240px" }}>
             {hasMonthlyProfitData ? (
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={monthlyProfitData}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.2)" />
+                  <CartesianGrid strokeDasharray="3 3" stroke="color-mix(in srgb, var(--muted) 20%, transparent)" />
                   <XAxis dataKey="month" stroke="#94a3b8" tick={{ fill:"#94a3b8", fontSize:11 }} />
                   <YAxis stroke="#94a3b8" tick={{ fill:"#94a3b8", fontSize:11 }} />
                   <Tooltip formatter={(value) => fmtMoney(value, { currency:primaryCurrency })} />
@@ -10289,7 +10264,7 @@ function StatisticsTab() {
           </div>
         </Card>
 
-        <Card style={{ padding:"14px", background:"#111c33", border:"1px solid rgba(148,163,184,0.24)" }}>
+        <Card style={{ padding:"14px", background:"#111c33", border:"1px solid color-mix(in srgb, var(--muted) 24%, transparent)" }}>
           <h3 style={{ margin:"0 0 10px", color:"#f8fafc", fontSize:"0.88rem" }}>{t.fundingSourcesDistribution}</h3>
           <div style={{ display:"grid", gap:"10px", gridTemplateColumns:"minmax(210px, 1fr)", alignItems:"start" }}>
             <div style={{ display:"flex", gap:"10px", alignItems:"stretch", flexWrap:"wrap" }}>
@@ -10380,7 +10355,7 @@ function StatisticsTab() {
           {(fundingInvestmentsModal.breakdown || []).length ? (
             <div style={{ display:"grid", gap:"8px" }}>
               {fundingInvestmentsModal.breakdown.map((item, idx) => (
-                <div key={`${fundingInvestmentsModal.source}-${item.investment}-${idx}`} style={{ display:"flex", justifyContent:"space-between", gap:"8px", padding:"10px", border:"1px solid rgba(148,163,184,0.25)", borderRadius:"8px", background:"rgba(15,23,42,0.6)" }}>
+                <div key={`${fundingInvestmentsModal.source}-${item.investment}-${idx}`} style={{ display:"flex", justifyContent:"space-between", gap:"8px", padding:"10px", border:"1px solid color-mix(in srgb, var(--muted) 25%, transparent)", borderRadius:"8px", background:"rgba(15,23,42,0.6)" }}>
                   <span style={{ color:"#e2e8f0", fontSize:"0.8rem", fontWeight:600 }}>{item.investment}</span>
                   <span style={{ color:"#bfdbfe", fontSize:"0.78rem" }}>{fmtMoney(item.amount, { currency:primaryCurrency })}</span>
                 </div>
@@ -10415,7 +10390,7 @@ function EmergencyUsersPanel() {
   return (
     <div dir={isRTL ? "rtl" : "ltr"} style={{ fontFamily:font, maxWidth:"640px" }}>
       <h2 style={{ margin:"0 0 16px",fontSize:"1.4rem",fontWeight:700,color:T.textPrimary }}>{t.usersPermissions}</h2>
-      <div style={{ padding:"18px 20px",background:T.bgCard,border:"1px solid rgba(245,158,11,0.45)",borderRadius:"12px",display:"flex",flexDirection:"column",gap:"12px" }}>
+      <div style={{ padding:"18px 20px",background:T.bgCard,border:"1px solid color-mix(in srgb, var(--warn) 45%, transparent)",borderRadius:"12px",display:"flex",flexDirection:"column",gap:"12px" }}>
         <div style={{ display:"flex",alignItems:"center",gap:"8px",color:T.warning,fontWeight:700,fontSize:"0.9rem" }}>
           <AlertCircle size={16}/>{t.emergencyUsersUnavailable}
         </div>
@@ -10900,7 +10875,7 @@ function MainApp() {
         flexDirection:"column"
       }}>
         {emergencyActive && (
-          <div role="status" style={{ position:"sticky",top:0,zIndex:50,marginBottom:"16px",padding:"10px 16px",background:"#fef3c7",border:"1px solid rgba(245,158,11,0.6)",borderRadius:"8px",color:"#92400e",fontSize:"0.8rem",fontWeight:600,display:"flex",alignItems:"center",gap:"8px" }}>
+          <div role="status" style={{ position:"sticky",top:0,zIndex:50,marginBottom:"16px",padding:"10px 16px",background:"#fef3c7",border:"1px solid color-mix(in srgb, var(--warn) 60%, transparent)",borderRadius:"8px",color:"#92400e",fontSize:"0.8rem",fontWeight:600,display:"flex",alignItems:"center",gap:"8px" }}>
             <AlertCircle size={15} style={{ flexShrink:0 }}/>{t.emergencyBanner}
           </div>
         )}
@@ -10913,17 +10888,17 @@ function MainApp() {
           </div>
         )}
         {sessionNotice && (
-          <div style={{ marginBottom:"16px",padding:"10px 16px",background:"rgba(245,158,11,0.12)",border:"1px solid rgba(245,158,11,0.35)",borderRadius:"8px",color:T.warning,fontSize:"0.8rem",display:"flex",alignItems:"center",gap:"8px" }}>
+          <div style={{ marginBottom:"16px",padding:"10px 16px",background:"color-mix(in srgb, var(--warn) 12%, transparent)",border:"1px solid color-mix(in srgb, var(--warn) 35%, transparent)",borderRadius:"8px",color:T.warning,fontSize:"0.8rem",display:"flex",alignItems:"center",gap:"8px" }}>
             <AlertCircle size={14}/>{t.sessionExpiredSecurity}
           </div>
         )}
         {syncError && (
-          <div style={{ marginBottom:"16px",padding:"10px 16px",background:"rgba(239,68,68,0.08)",border:"1px solid rgba(239,68,68,0.2)",borderRadius:"8px",color:T.negative,fontSize:"0.8rem",display:"flex",alignItems:"center",gap:"8px" }}>
+          <div style={{ marginBottom:"16px",padding:"10px 16px",background:"color-mix(in srgb, var(--neg) 8%, transparent)",border:"1px solid color-mix(in srgb, var(--neg) 20%, transparent)",borderRadius:"8px",color:T.negative,fontSize:"0.8rem",display:"flex",alignItems:"center",gap:"8px" }}>
             <AlertCircle size={14}/>{translateSyncError(syncError, t)}
           </div>
         )}
         {statusMigrationNotice && (
-          <div role="status" style={{ marginBottom:"16px",padding:"12px 16px",background:"rgba(6,182,212,0.08)",border:"1px solid rgba(6,182,212,0.3)",borderRadius:"8px",color:T.textPrimary,fontSize:"0.8rem",display:"flex",alignItems:"flex-start",gap:"10px" }}>
+          <div role="status" style={{ marginBottom:"16px",padding:"12px 16px",background:"color-mix(in srgb, var(--info) 8%, transparent)",border:"1px solid color-mix(in srgb, var(--info) 30%, transparent)",borderRadius:"8px",color:T.textPrimary,fontSize:"0.8rem",display:"flex",alignItems:"flex-start",gap:"10px" }}>
             <AlertCircle size={15} style={{ color:T.info,flexShrink:0,marginTop:"2px" }}/>
             <div style={{ flex:1 }}>
               <div style={{ fontWeight:700,marginBottom:"4px" }}>{t.statusMigrationTitle}</div>
@@ -11032,7 +11007,7 @@ function GlobalTooltipHost() {
       maxWidth:"320px",
       background:"rgba(15,23,42,0.96)",
       color:"#f8fafc",
-      border:"1px solid rgba(148,163,184,0.35)",
+      border:"1px solid color-mix(in srgb, var(--muted) 35%, transparent)",
       borderRadius:"8px",
       padding:"6px 8px",
       fontSize:"0.72rem",

@@ -20,7 +20,7 @@ import {
 import {
   INVESTMENT_RETURN_SOURCE, TRADE_KINDS, MONEY_TOLERANCE, num, isCashInvestment, isInvestmentReturnSource,
   cashInvestmentOf, newCashInvestment, parseFundingRows, fundingTotal, replayInvestmentTrades,
-  deriveTradeState, tradeErrorKey, cashFirstInPortfolio, migrateTrades, needsTradeMigration, markCashIncome, isCashIncome,
+  deriveTradeState, tradeErrorKey, cashFirstInPortfolio, migrateTrades, needsTradeMigration,
   cashEntries, replayCash, openingTradeFor, cleanMoney,
 } from "./lib/trades";
 import { downloadXlsx } from "./lib/xlsxWriter";
@@ -83,6 +83,9 @@ const DISABLE_SUPABASE = pkg.disableSupabase === true;
 // ─── New nested schema ────────────────────────────────────────────────────────
 // portfolios[]  → investments[]  → transactions[]
 // lookup categories stored in settings for dropdown menus
+// CR-27: version of the rule that turns income into cash movements (2 = Deposited goes
+// into the cash, Collected goes out of it). Data saved under an older rule is migrated once.
+const CASH_RULE_VERSION = 2;
 const INITIAL_SCHEMA = {
   settings: {
     portfolioTypes:   ["Real Estate", "Stocks", "Crypto", "Bonds", "Commodities", "ETF", "Private Equity"],
@@ -98,6 +101,7 @@ const INITIAL_SCHEMA = {
     countryBaseCurrencies: { USA: "USD", "Saudi Arabia": "USD", Egypt: "USD" },
     defaultCountry: "USA",
     baseCurrency: "USD",
+    cashRuleVersion: CASH_RULE_VERSION, // CR-27: new data starts on the new cash rule
     currencyRates: { USD: 1, SAR: 3.75, AED: 3.67, EUR: 0.92, GBP: 0.79 },
   },
   portfolios:   [],   // { id, name, type, currency, risk, status, color, current_price, notes, created_at, is_hidden }
@@ -575,7 +579,9 @@ const TRANSLATIONS = {
     detailsTab: "Details",
     statementTab: "Statement",
     saleProceeds: "Sale proceeds",
-    collectedProfits: "Collected profits",
+    depositedProfits: "Deposited profits",
+    profitsWithdrawn: "Withdrawn to your account",
+    cashNegativeWarning: "The cash balance is below zero: profits were withdrawn to your account after this cash was used. Add a deposit to fix it.",
     totalBuy: "Total buy",
     totalSell: "Total sell",
     netIncomeExpense: "Net income − expenses",
@@ -617,11 +623,13 @@ const TRANSLATIONS = {
     pendingDate: "Pending",
     transactionTimeline: "Transaction Timeline",
     txDueOn: "Due on {d}",
-    txCollectedOn: "Collected on {d} and went into cash",
+    txCollectedOn: "Withdrawn to your personal account on {d}",
+    txDepositedCashOn: "Deposited into cash on {d}",
     txPaidOn: "Paid on {d}",
     txDepositedOn: "Deposited on {d}",
     txCancelledNote: "Cancelled",
-    txNotCollectedYet: "Not collected yet",
+    txNotCollectedYet: "Not withdrawn to your account yet",
+    txNotDepositedCashYet: "Not deposited into cash yet",
     txNotPaidYet: "Not paid yet",
     txNotDepositedYet: "Not deposited yet",
     txExecuted: "Executed",
@@ -761,6 +769,7 @@ const TRANSLATIONS = {
     tradeErrorQuantity: "This change can't be saved: the quantity of \"{name}\" would go below zero.",
     tradeErrorFunding: "This change can't be saved: the funding source \"{source}\" in \"{name}\" would go below zero at the sale on {date}. Adjust that sale's deduction first.",
     tradeErrorCash: "This change can't be saved: the cash balance of \"{name}\" would go below zero.",
+    tradeErrorCashCollect: "This can't be marked Collected: collecting withdraws the deposited amount from the cash of \"{name}\" to your account, and the cash balance would go below zero.",
     tradeErrorCashFunding: "This change can't be saved: the source \"{source}\" in \"{name}\" would go below zero.",
     incomeExpensesTab: "Income & Expenses",
     buySellTab: "Buy & Sell",
@@ -1298,7 +1307,9 @@ const TRANSLATIONS = {
     detailsTab: "التفاصيل",
     statementTab: "كشف الحساب",
     saleProceeds: "عائد البيع",
-    collectedProfits: "الأرباح المحصّلة",
+    depositedProfits: "الأرباح المودعة",
+    profitsWithdrawn: "مسحوب إلى حسابك",
+    cashNegativeWarning: "رصيد الكاش أقل من صفر: سُحبت أرباح إلى حسابك بعد استخدام هذا الكاش. أضف إيداعًا لتصحيحه.",
     totalBuy: "إجمالي الشراء",
     totalSell: "إجمالي البيع",
     netIncomeExpense: "صافي الأرباح والمصروفات",
@@ -1340,11 +1351,13 @@ const TRANSLATIONS = {
     pendingDate: "لم يحدد بعد",
     transactionTimeline: "مراحل المعاملة",
     txDueOn: "مستحقة في {d}",
-    txCollectedOn: "حُصّلت في {d} ودخلت النقد",
+    txCollectedOn: "سُحبت إلى حسابك الشخصي في {d}",
+    txDepositedCashOn: "أُودعت في الكاش في {d}",
     txPaidOn: "دُفعت في {d}",
     txDepositedOn: "أُودعت في {d}",
     txCancelledNote: "أُلغيت",
-    txNotCollectedYet: "لم تُحصّل بعد",
+    txNotCollectedYet: "لم تُسحب إلى حسابك بعد",
+    txNotDepositedCashYet: "لم تُودع في الكاش بعد",
     txNotPaidYet: "لم تُدفع بعد",
     txNotDepositedYet: "لم تُودع بعد",
     txExecuted: "منفّذ",
@@ -1484,6 +1497,7 @@ const TRANSLATIONS = {
     tradeErrorQuantity: "لا يمكن حفظ هذا التغيير: كمية \"{name}\" ستصبح أقل من صفر.",
     tradeErrorFunding: "لا يمكن حفظ هذا التغيير: مصدر التمويل \"{source}\" في \"{name}\" سيصبح أقل من صفر عند البيع بتاريخ {date}. عدّل الخصم في عملية البيع هذه أولًا.",
     tradeErrorCash: "لا يمكن حفظ هذا التغيير: رصيد الكاش في \"{name}\" سيصبح أقل من صفر.",
+    tradeErrorCashCollect: "لا يمكن تحصيل هذه المعاملة: التحصيل يسحب المبلغ المودع من كاش \"{name}\" إلى حسابك، فسيصبح الرصيد أقل من صفر.",
     tradeErrorCashFunding: "لا يمكن حفظ هذا التغيير: المصدر \"{source}\" في \"{name}\" سيصبح أقل من صفر.",
     incomeExpensesTab: "الأرباح والمصروفات",
     buySellTab: "الشراء والبيع",
@@ -1880,6 +1894,17 @@ function migrateSchema(data) {
   // from before CR-21 (no "trades" list), so a normal load writes nothing. Then every
   // number that follows from the trades is recomputed.
   const withTrades = needsTradeMigration(data) ? migrateTrades(out) : out;
+  // CR-27: the cash balances are rebuilt from all movements under the new rule (that
+  // happens in deriveTradeState below on every load). The old CR-21 "cashIn" flag is
+  // removed. A balance that ends below zero is kept as it is: no transaction is changed.
+  if (needsCashRuleMigration(data)) {
+    withTrades.transactions = (withTrades.transactions || []).map((tx) => {
+      if (!tx || !Object.prototype.hasOwnProperty.call(tx, "cashIn")) return tx;
+      const { cashIn, ...rest } = tx;
+      return rest;
+    });
+  }
+  withTrades.settings = { ...withTrades.settings, cashRuleVersion: CASH_RULE_VERSION };
   return deriveTradeState(withTrades).db;
 }
 
@@ -1893,10 +1918,18 @@ function removeOrphanPriceHistory(priceHistory, investments) {
 const hasOrphanPriceHistory = (data) =>
   removeOrphanPriceHistory(data?.priceHistory || [], data?.investments || []) !== (data?.priceHistory || []);
 
+// CR-27: data saved under the old cash rule that has income whose cash movements change
+// (any Deposited or Collected income that is not a sale profit, or an old cashIn flag).
+function needsCashRuleMigration(data) {
+  if (Number(data?.settings?.cashRuleVersion || 0) >= CASH_RULE_VERSION) return false;
+  return (data?.transactions || []).some((tx) => tx && (Object.prototype.hasOwnProperty.call(tx, "cashIn")
+    || (tx.type === "income" && !tx.tradeId && Boolean(realizedIncomeStatus(tx)))));
+}
+
 // True when the stored data needs a one-time change that must be backed up first
-// (CR-03 statuses, CR-21 opening buys and cash, CR-14 orphan price history).
+// (CR-03 statuses, CR-21 opening buys and cash, CR-14 orphan price history, CR-27 cash rule).
 const needsDataMigration = (data) =>
-  needsTransactionStatusMigration(data) || needsTradeMigration(data) || hasOrphanPriceHistory(data);
+  needsTransactionStatusMigration(data) || needsTradeMigration(data) || hasOrphanPriceHistory(data) || needsCashRuleMigration(data);
 
 async function saveDB(token, fileId, data) {
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
@@ -3021,12 +3054,14 @@ function AppProvider({ children }) {
       cash: t.tradeErrorCash,
       cashFunding: t.tradeErrorCashFunding,
     }[error?.code] || t.tradeErrorCash;
-    return Object.entries(values).reduce((text, [k, v]) => text.split(`{${k}}`).join(String(v)), String(template || ""));
+    // CR-27: a collection takes the deposited amount out of the cash; say so.
+    const finalTemplate = error?.code === "cash" && error?.kind === "collection" ? t.tradeErrorCashCollect : template;
+    return Object.entries(values).reduce((text, [k, v]) => text.split(`{${k}}`).join(String(v)), String(finalTemplate || ""));
   }, [t]);
 
   const checkTradeRules = useCallback((prev, candidate) => {
     if (!candidate || candidate === prev) return { next: candidate };
-    const { db: next, errors } = deriveTradeState(markCashIncome(prev, candidate));
+    const { db: next, errors } = deriveTradeState(candidate);
     if (!errors.length) return { next };
     const before = new Set(deriveTradeState(prev).errors.map(tradeErrorKey));
     const fresh = errors.filter((error) => !before.has(tradeErrorKey(error)));
@@ -4708,7 +4743,7 @@ const transactionDateSteps = (tx, t) => {
   if (done) {
     const deposited = tx?.depositedAt || tx?.deposited_at;
     const collected = tx?.collectedAt || tx?.collected_at;
-    if (deposited) steps.push({ key:"deposited", raw:deposited, text:fillTemplate(t.txDepositedOn, { d: formatDateDisplay(deposited) }) });
+    if (deposited) steps.push({ key:"deposited", raw:deposited, text:fillTemplate(tx?.type === "expense" ? t.txDepositedOn : t.txDepositedCashOn, { d: formatDateDisplay(deposited) }) });
     if (collected && isCollectedTransaction(tx)) steps.push({ key:"collected", raw:collected, text:fillTemplate(tx?.type === "expense" ? t.txPaidOn : t.txCollectedOn, { d: formatDateDisplay(collected) }) });
     // BA: a Deposited row that can still be marked Collected shows that step as not reached.
     // A CR-21 sale-profit row ends at Deposited (no Mark as Collected), so nothing follows.
@@ -4717,7 +4752,7 @@ const transactionDateSteps = (tx, t) => {
     }
   } else if (isScheduledTransaction(tx)) {
     // A scheduled (also overdue / defaulted) row: deposit is the next step (BA final list).
-    steps.push({ key:"next", raw:null, pending:true, text:t.txNotDepositedYet });
+    steps.push({ key:"next", raw:null, pending:true, text:tx?.type === "expense" ? t.txNotDepositedYet : t.txNotDepositedCashYet });
   }
   return steps;
 };
@@ -5775,7 +5810,7 @@ function ReadOnlyField({ label, value, children, previous }) {
 }
 
 // ─── CR-25: the investment window's Transactions tab and the cash statement ───
-const LEDGER_COLORS = { all:T.textSecondary, income:T.positive, expense:T.negative, buy:T.info, sell:T.warning, deposit:T.positive, withdraw:T.warning, sale:T.info, profit:T.emerald };
+const LEDGER_COLORS = { all:T.textSecondary, income:T.positive, expense:T.negative, buy:T.info, sell:T.warning, deposit:T.positive, withdraw:T.warning, sale:T.info, profit:T.emerald, collection:T.negative };
 // Newest first; the same date: the one added last first.
 const newestFirst = (a, b) => String(b.date || "").localeCompare(String(a.date || ""))
   || String(b.created || "").localeCompare(String(a.created || ""))
@@ -5830,9 +5865,10 @@ function buildCashStatement(db, inv) {
   return cashEntries(db, inv.portfolioId, inv.id).map((entry) => {
     balance += entry.delta;
     const trade = tradesById.get(entry.id);
-    const record = trade || txById.get(entry.id) || null;
-    const kind = trade ? (trade.kind === TRADE_KINDS.SELL ? "sale" : trade.kind) : "profit";
-    const fromName = kind === "sale" || kind === "profit" ? (investmentsById.get(record?.investmentId)?.name || "") : "";
+    const record = trade || txById.get(entry.txId ?? entry.id) || null;
+    // CR-27: profit = deposited income (+), collection = income withdrawn to the user's account (−).
+    const kind = entry.kind || (trade ? (trade.kind === TRADE_KINDS.SELL ? "sale" : trade.kind) : "profit");
+    const fromName = kind === "sale" || kind === "profit" || kind === "collection" ? (investmentsById.get(record?.investmentId)?.name || "") : "";
     return { key:entry.id, id:entry.id, kind, record, date:String(entry.date || "").slice(0, 10), created:entry.created_at || "",
       amount:Math.abs(entry.delta), delta:entry.delta, balance:cleanMoney(balance), fromName };
   }).reverse();
@@ -5974,12 +6010,19 @@ function CashBalanceSummary({ rows, balance, currency, previous }) {
     const list = rows.filter((row) => row.kind === kind);
     return { kind, label, total:list.reduce((sum, row) => sum + row.amount, 0), count:list.length };
   };
-  const tiles = [tile("deposit", t.deposit), tile("sale", t.saleProceeds), tile("profit", t.collectedProfits), tile("withdraw", t.withdraw)];
+  const tiles = [tile("deposit", t.deposit), tile("sale", t.saleProceeds), tile("profit", t.depositedProfits), tile("withdraw", t.withdraw), tile("collection", t.profitsWithdrawn)];
   return (
     <div style={{ padding:"14px", border:`1px solid ${previous ? T.emerald : T.border}`, borderRadius:"12px", background:previous ? `${T.emerald}10` : T.bgApp, transition:"background 0.4s ease" }}>
       <div style={{ fontSize:"0.74rem", color:T.textMuted, fontWeight:700 }}>{t.cashBalance}</div>
       <div style={{ fontSize:"1.7rem", fontWeight:700, color:T.textPrimary, margin:"4px 0 2px" }}>{fmtMoney(balance, { currency, decimals:2 })}</div>
       {previous && <div style={{ fontSize:"0.72rem", color:T.textMuted, marginBottom:"6px" }}>{previous}</div>}
+      {balance < -MONEY_TOLERANCE && (
+        // CR-27: old data rebuilt under the new rule may end below zero. Shown as it is.
+        <div role="alert" style={{ display:"flex", alignItems:"flex-start", gap:"8px", marginTop:"8px", padding:"8px 10px", borderRadius:"9px", border:`1px solid ${tint(T.negative, 40)}`, background:T.negativeBg, color:T.negative, fontSize:"0.76rem", fontWeight:600 }}>
+          <AlertCircle size={15} style={{ flexShrink:0, marginTop:"1px" }}/>
+          <span>{t.cashNegativeWarning}</span>
+        </div>
+      )}
       <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(130px, 1fr))", gap:"8px", marginTop:"10px" }}>
         {tiles.map((item) => (
           <div key={item.kind} style={{ padding:"8px 10px", borderRadius:"9px", background:T.bgCard, border:`1px solid ${T.border}` }}>
@@ -5999,8 +6042,8 @@ function CashBalanceSummary({ rows, balance, currency, previous }) {
 // money and collected profit belong to their investments (tooltip names the investment).
 function CashStatementPanel({ rows, currency, filter, onFilterChange, highlightIds = [], onOpenRow, onOpenPage }) {
   const { t } = useApp();
-  const labelOf = { deposit:t.deposit, withdraw:t.withdraw, sale:t.saleProceeds, profit:t.collectedProfits };
-  const kinds = ["deposit", "withdraw", "sale", "profit"];
+  const labelOf = { deposit:t.deposit, withdraw:t.withdraw, sale:t.saleProceeds, profit:t.depositedProfits, collection:t.profitsWithdrawn };
+  const kinds = ["deposit", "withdraw", "sale", "profit", "collection"];
   const shown = filter === "all" ? rows : rows.filter((row) => row.kind === filter);
   const cell = { padding:"7px 8px", borderBottom:`1px solid ${T.border}`, fontSize:"0.78rem", whiteSpace:"nowrap" };
   return (
@@ -8118,7 +8161,7 @@ function InvestmentDetailExpanded({ inv, txs, db }) {
   const expense = txExpense(txs);
   const currency = portfolioCurrency(db, inv.portfolioId);
   const ledger = isCashInvestment(inv) ? buildCashStatement(db, inv) : buildInvestmentLedger(db, inv);
-  const ledgerLabels = { income:t.income, expense:t.expense, buy:t.buy, sell:t.sell, deposit:t.deposit, withdraw:t.withdraw, sale:t.saleProceeds, profit:t.collectedProfits };
+  const ledgerLabels = { income:t.income, expense:t.expense, buy:t.buy, sell:t.sell, deposit:t.deposit, withdraw:t.withdraw, sale:t.saleProceeds, profit:t.depositedProfits, collection:t.profitsWithdrawn };
   return (
     <div style={{ padding:"16px 20px", background:"rgba(248,250,252,0.75)", borderTop:"1px solid color-mix(in srgb, var(--muted) 22%, transparent)" }}>
       <div className="invest-exp-grid" style={{ width:"100%", display:"grid", gridTemplateColumns:"repeat(3, minmax(0, 1fr))", gap:"14px", alignItems:"start" }}>

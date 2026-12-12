@@ -14,10 +14,10 @@
 //
 // Every portfolio has one cash investment ({ isCash:true }) whose quantity is the cash
 // balance (unit price 1). Cash goes up with deposits, the full amount of every sale in
-// the portfolio, and income marked Collected (only transactions with cashIn:true, i.e.
-// collected after cash existed). It goes down only with withdrawals.
+// the portfolio, and income marked Deposited (CR-27). It goes down with withdrawals and
+// with income marked Collected (the money was withdrawn to the user's own account).
 // ═══════════════════════════════════════════════════════════════════════════════
-import { statusValueFor, sameStatus } from "./transactionStatus.js";
+import { statusValueFor, sameStatus, realizedIncomeStatus } from "./transactionStatus.js";
 
 export const INVESTMENT_RETURN_SOURCE = "Investment Return";
 export const CAPITAL_GAIN_CATEGORY = "Capital Gain";
@@ -181,48 +181,63 @@ export function replayInvestmentTrades(trades) {
   return { quantity, avgPrice: avg ?? 0, cost: quantity * (avg ?? 0), funding: fundingRowsFromMap(funding), sells, error };
 }
 
-// Collected income that entered cash (CR-21: only transactions marked cashIn).
-export const isCashIncome = (tx) =>
-  tx?.type === "income" && Boolean(tx?.cashIn) && !tx?.tradeId && sameStatus(tx?.status, "Collected");
+// CR-27 (the Prince): "Deposited" income was put INTO the portfolio cash on its deposit
+// date. "Collected" income was then withdrawn to the user's own account, so the same amount
+// leaves the cash on its collection date (net 0, also when collected straight from
+// Scheduled). Sale profit (tradeId) never enters a second time: the sale money already did.
+// Archived or deleted income has no cash effect. The old CR-21 "cashIn" flag is not used.
+export function cashIncomeMoves(tx) {
+  if (tx?.type !== "income" || tx?.tradeId || tx?.is_hidden) return [];
+  const status = realizedIncomeStatus(tx);
+  if (!status) return [];
+  const amount = num(tx.amount);
+  if (!amount) return [];
+  const collectedRaw = tx.collectedAt || tx.collected_at || "";
+  const depositRaw = tx.depositedAt || tx.deposited_at || (status === "collected" ? collectedRaw : "") || tx.date || "";
+  const depositDate = localDateOf(depositRaw);
+  const moves = [{ kind: "profit", date: depositDate, delta: amount }];
+  if (status === "collected") {
+    let outDate = localDateOf(collectedRaw || depositRaw);
+    // A collection can't happen before the deposit it takes out.
+    if (String(outDate) < String(depositDate)) outDate = depositDate;
+    moves.push({ kind: "collection", date: outDate, delta: -amount });
+  }
+  return moves;
+}
 
 /** Every cash movement of a portfolio, with the funding source of each. */
 export function cashEntries(db, portfolioId, cashInvestmentId) {
   const entries = [];
   (db?.trades || []).forEach((trade) => {
     if (cashInvestmentId && trade.investmentId === cashInvestmentId) {
-      if (trade.kind === TRADE_KINDS.DEPOSIT) entries.push({ date: trade.date, created_at: trade.created_at, id: trade.id, delta: num(trade.amount), funding: trade.funding, sign: +1 });
-      if (trade.kind === TRADE_KINDS.WITHDRAW) entries.push({ date: trade.date, created_at: trade.created_at, id: trade.id, delta: -num(trade.amount), funding: trade.funding, sign: -1 });
+      if (trade.kind === TRADE_KINDS.DEPOSIT) entries.push({ kind: "deposit", date: trade.date, created_at: trade.created_at, id: trade.id, delta: num(trade.amount), funding: trade.funding, sign: +1 });
+      if (trade.kind === TRADE_KINDS.WITHDRAW) entries.push({ kind: "withdraw", date: trade.date, created_at: trade.created_at, id: trade.id, delta: -num(trade.amount), funding: trade.funding, sign: -1 });
     } else if (trade.kind === TRADE_KINDS.SELL && trade.portfolioId === portfolioId) {
-      entries.push({ date: trade.date, created_at: trade.created_at, id: trade.id, delta: num(trade.amount), funding: [{ source: INVESTMENT_RETURN_SOURCE, amount: trade.amount }], sign: +1 });
+      entries.push({ kind: "sale", date: trade.date, created_at: trade.created_at, id: trade.id, delta: num(trade.amount), funding: [{ source: INVESTMENT_RETURN_SOURCE, amount: trade.amount }], sign: +1 });
     }
   });
   (db?.transactions || []).forEach((tx) => {
-    if (tx.portfolioId !== portfolioId || !isCashIncome(tx)) return;
-    const date = tx.collectedAt || tx.collected_at || tx.date;
-    entries.push({ date, created_at: tx.created_at, id: tx.id, delta: num(tx.amount), funding: [{ source: INVESTMENT_RETURN_SOURCE, amount: tx.amount }], sign: +1 });
+    if (tx.portfolioId !== portfolioId) return;
+    cashIncomeMoves(tx).forEach((move) => {
+      const sign = move.delta > 0 ? +1 : -1;
+      // The deposit and the collection of one income share created_at; the ids keep the
+      // deposit first on the same day ("x" < "x:out").
+      entries.push({
+        kind: move.kind, date: move.date, created_at: tx.created_at, txId: tx.id,
+        id: move.kind === "collection" ? `${tx.id}:out` : String(tx.id),
+        delta: move.delta, funding: [{ source: INVESTMENT_RETURN_SOURCE, amount: Math.abs(move.delta) }], sign,
+      });
+    });
   });
   return entries.sort(tradeOrder);
 }
 
 /**
- * Marks income that becomes Collected now (cash exists) as cashIn, so its amount enters
- * the portfolio cash. Income that was already Collected before cash existed is left as
- * it is and never touches the cash (BA decision).
+ * Running cash balance; refuses a balance or a source that goes below zero.
+ * CR-27: the balance is returned as it is, also below zero (old data rebuilt under the new
+ * rule may be negative; the cash window warns about it). New changes that would make it
+ * negative are refused by the error.
  */
-export function markCashIncome(prevDb, nextDb) {
-  const before = new Map((prevDb?.transactions || []).map((tx) => [tx.id, tx]));
-  let changed = false;
-  const transactions = (nextDb?.transactions || []).map((tx) => {
-    if (tx.type !== "income" || tx.tradeId || tx.cashIn || !sameStatus(tx.status, "Collected")) return tx;
-    const old = before.get(tx.id);
-    if (old && sameStatus(old.status, "Collected")) return tx;
-    changed = true;
-    return { ...tx, cashIn: true };
-  });
-  return changed ? { ...nextDb, transactions } : nextDb;
-}
-
-/** Running cash balance; refuses a balance or a source that goes below zero. */
 export function replayCash(entries) {
   let balance = 0;
   let error = null;
@@ -230,11 +245,11 @@ export function replayCash(entries) {
   for (const entry of entries) {
     balance += entry.delta;
     addFunding(funding, entry.funding, entry.sign);
-    if (balance < -MONEY_TOLERANCE && !error) error = { code: "cash", entryId: entry.id };
+    if (balance < -MONEY_TOLERANCE && !error) error = { code: "cash", entryId: entry.id, kind: entry.kind };
     const badSource = negativeFundingSource(funding);
     if (badSource !== null && !error) error = { code: "cashFunding", source: badSource, entryId: entry.id };
   }
-  return { balance: cleanMoney(Math.max(0, balance)), funding: fundingRowsFromMap(funding), error };
+  return { balance: cleanMoney(balance), funding: fundingRowsFromMap(funding), error };
 }
 
 const sameValue = (a, b) => String(a ?? "") === String(b ?? "");

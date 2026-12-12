@@ -5,7 +5,7 @@ import {
   RefreshCw, ChevronDown, ChevronRight, Plus, Settings,
   TrendingUp, Wallet, DollarSign, BarChart2, Globe, LogOut,
   Cloud, Shield, Layers, Tag, FolderOpen, ArrowUpRight, PieChart as PieChartIcon,
-  ArrowDownRight, Eye, EyeOff, AlertCircle, CheckCircle2,
+  ArrowDownRight, Eye, EyeOff, AlertCircle, CheckCircle2, ChevronUp,
   Menu, Search, Landmark, ListTree, CircleDollarSign, Lock, Unlock, Undo2, RotateCcw, CalendarClock, Info, Download,
 } from "lucide-react";
 import { supabase, hasSupabaseConfig, hasSupabaseClient } from "./lib/supabaseClient";
@@ -422,6 +422,13 @@ const TRANSLATIONS = {
     backupNow: "Backup Now",
     backupRestoreConfirm: "Restore this backup and replace your current data?",
     restoreBackupAction: "Restore",
+    // CR-25: the Dashboard eye icon.
+    hideAmounts: "Hide amounts",
+    showAmounts: "Show amounts",
+    // CR-25: reorder a Settings list.
+    moveUp: "Move up",
+    moveDown: "Move down",
+    baseCurrencyOption: "Base · {code}",
     // CR-25: texts that were written in English in the code.
     color: "Color",
     balance: "Balance",
@@ -874,6 +881,13 @@ const TRANSLATIONS = {
     backupNow: "نسخ احتياطي الآن",
     backupRestoreConfirm: "هل تريد استعادة هذه النسخة واستبدال البيانات الحالية؟",
     restoreBackupAction: "استرجاع",
+    // CR-25: the Dashboard eye icon.
+    hideAmounts: "إخفاء المبالغ",
+    showAmounts: "إظهار المبالغ",
+    // CR-25: reorder a Settings list.
+    moveUp: "تحريك لأعلى",
+    moveDown: "تحريك لأسفل",
+    baseCurrencyOption: "الأساسية · {code}",
     // CR-25: texts that were written in English in the code.
     color: "اللون",
     balance: "الرصيد",
@@ -3641,7 +3655,29 @@ const fmtMoneyText = (v, { currency="USD", decimals=3 } = {}) => {
 // The one display function: symbol and number together, never split over two lines,
 // kept left-to-right inside Arabic text, same colour and size as the number.
 // `sign` ("+" / "-") puts an explicit sign inside the amount, so it stays on the right side in Arabic.
+// CR-25: the Dashboard eye icon. Inside this provider every <Money> shows the same fixed
+// "****" (no currency mark), so the length never hints at the size of the amount.
+const MONEY_MASK = "****";
+const MoneyMaskContext = createContext(false);
+const HIDE_AMOUNTS_KEY = "investaty_dashboard_hide_amounts_v1";
+// Saved on this browser per account: { [accountKey]: true } while amounts are hidden.
+const readHiddenAmounts = (accountKey) => {
+  if (!accountKey) return false;
+  try { return Boolean(JSON.parse(localStorage.getItem(HIDE_AMOUNTS_KEY) || "{}")?.[accountKey]); } catch { return false; }
+};
+const saveHiddenAmounts = (accountKey, hidden) => {
+  if (!accountKey) return;
+  try {
+    const map = JSON.parse(localStorage.getItem(HIDE_AMOUNTS_KEY) || "{}") || {};
+    if (hidden) map[accountKey] = true;
+    else delete map[accountKey];
+    localStorage.setItem(HIDE_AMOUNTS_KEY, JSON.stringify(map));
+  } catch { /* storage unavailable: the choice lasts until the page closes */ }
+};
+
 function Money({ value, currency = "USD", decimals = 3, sign }) {
+  const masked = useContext(MoneyMaskContext);
+  if (masked) return <span dir="ltr" style={{ unicodeBidi:"isolate", whiteSpace:"nowrap" }}>{MONEY_MASK}</span>;
   const n = Number(value) || 0;
   const Icon = CURRENCY_ICONS[currency];
   const symbol = Icon ? <Icon/> : currencySymbol(currency);
@@ -3891,7 +3927,16 @@ function useIsMobile(breakpoint = 1024) {
 // DASHBOARD — KPI + Charts + Portfolio cards
 // ═══════════════════════════════════════════════════════════════════════════════
 function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInvestment }) {
-  const { db, t, isRTL, font, selectedCountry } = useApp();
+  const { db, t, isRTL, font, selectedCountry, user } = useApp();
+  // CR-25: hide money amounts (display only), remembered per account on this browser.
+  const amountsAccountKey = user?.id || user?.email || "";
+  const [hideAmounts, setHideAmounts] = useState(() => readHiddenAmounts(amountsAccountKey));
+  useEffect(() => { setHideAmounts(readHiddenAmounts(amountsAccountKey)); }, [amountsAccountKey]);
+  const toggleHideAmounts = () => setHideAmounts((prev) => {
+    saveHiddenAmounts(amountsAccountKey, !prev);
+    return !prev;
+  });
+  const moneyText = (value, options) => (hideAmounts ? MONEY_MASK : fmtMoneyText(value, options));
   const [sourceModal, setSourceModal] = useState(null);
   const [dashboardFundingLegendExpanded, setDashboardFundingLegendExpanded] = useState(false);
   const [hiddenDashboardFundingSources, setHiddenDashboardFundingSources] = useState(() => new Set());
@@ -4060,11 +4105,27 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
   }, [dashboardFundingLegendDataKey]);
 
   return (
+    <MoneyMaskContext.Provider value={hideAmounts}>
     <div dir={isRTL?"rtl":"ltr"} style={{ fontFamily:font }}>
       {/* Page title */}
       <div style={{ marginBottom:"24px" }}>
         <div style={{ fontSize:"0.75rem",color:T.textMuted,marginBottom:"4px" }}>{greeting}</div>
-        <h2 style={{ margin:0,fontSize:"1.5rem",fontWeight:700,color:T.textPrimary }}>{t.dashboard}</h2>
+        <div style={{ display:"flex", alignItems:"center", gap:"8px" }}>
+          <h2 style={{ margin:0,fontSize:"1.5rem",fontWeight:700,color:T.textPrimary }}>{t.dashboard}</h2>
+          {/* CR-25: the eye icon; an eye with a slash while amounts are hidden. */}
+          <button
+            type="button"
+            onClick={toggleHideAmounts}
+            data-icon-tooltip={hideAmounts ? t.showAmounts : t.hideAmounts}
+            aria-label={hideAmounts ? t.showAmounts : t.hideAmounts}
+            aria-pressed={hideAmounts}
+            style={{ background:"none", border:"none", cursor:"pointer", color:T.textMuted, padding:"4px", borderRadius:"6px", display:"flex" }}
+            onMouseEnter={(e) => { e.currentTarget.style.color = T.textPrimary; }}
+            onMouseLeave={(e) => { e.currentTarget.style.color = T.textMuted; }}
+          >
+            {hideAmounts ? <EyeOff size={18}/> : <Eye size={18}/>}
+          </button>
+        </div>
       </div>
 
       {/* KPI Row */}
@@ -4076,7 +4137,7 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
           value={totalPortfolioValue}
           valueDecimals={2}
           currency={baseCurrency}
-          sub={<span data-icon-tooltip={`${t.totalPortfolioValue}: ${fmtMoneyText(totalPortfolioValue, { currency:baseCurrency, decimals:2 })} | ${t.totalActivePrincipal}: ${fmtMoneyText(activePrincipal, { currency:baseCurrency, decimals:2 })}`}>{isRTL ? "ⓘ" : <Info size={12} style={{ verticalAlign:"middle" }} />}</span>}
+          sub={<span data-icon-tooltip={`${t.totalPortfolioValue}: ${moneyText(totalPortfolioValue, { currency:baseCurrency, decimals:2 })} | ${t.totalActivePrincipal}: ${moneyText(activePrincipal, { currency:baseCurrency, decimals:2 })}`}>{isRTL ? "ⓘ" : <Info size={12} style={{ verticalAlign:"middle" }} />}</span>}
           badge={{
             // CR-19: visible text, so the amount goes through <Money> (icon, not the code).
             // One span: the badge is a flex box with a gap, so separate pieces would get spaces.
@@ -4154,7 +4215,7 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
                     <Pie data={pieData} cx="50%" cy="50%" innerRadius={48} outerRadius={72} paddingAngle={3} dataKey="value" strokeWidth={0}>
                       {pieData.map((_,i)=><Cell key={i} fill={T.chart[i%T.chart.length]}/>)}
                     </Pie>
-                    <Tooltip formatter={(v)=>[fmtMoney(v, { currency:baseCurrency }),"Value"]} contentStyle={{ background:T.bgCard,border:`1px solid ${T.border}`,borderRadius:"8px",fontSize:"0.78rem" }}/>
+                    <Tooltip formatter={(v)=>[fmtMoney(v, { currency:baseCurrency }), t.amount]} contentStyle={{ background:T.bgCard,border:`1px solid ${T.border}`,borderRadius:"8px",fontSize:"0.78rem" }}/>
                   </PieChart>
                 </ResponsiveContainer>
                 <div style={{ flex:1,display:"flex",flexDirection:"column",gap:"6px" }}>
@@ -4250,7 +4311,7 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
                           >
                             {activeDashboardFundingDistribution.map((entry) => <Cell key={entry.name} fill={entry.color} style={{ cursor:"pointer" }} />)}
                           </Pie>
-                          <Tooltip formatter={(value, _name, props) => [`${fmtMoneyText(value, { currency:baseCurrency })} · ${props?.payload?.pct?.toFixed(3) || 0}%`, props?.payload?.name || ""]} />
+                          <Tooltip formatter={(value, _name, props) => [`${moneyText(value, { currency:baseCurrency })} · ${props?.payload?.pct?.toFixed(3) || 0}%`, props?.payload?.name || ""]} />
                         </PieChart>
                       </ResponsiveContainer>
                     ) : <EmptyState text={t.noFunding} />}
@@ -4316,7 +4377,7 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
                     <Chip color={color}>{pvInvs.filter((inv)=>!isCashInvestment(inv)).length}</Chip>
                   </div>
                   <div style={{ fontSize:"1.3rem",fontWeight:700,color:T.textPrimary,marginBottom:"2px" }}>{fmtMoney(pValue,{compact:true,currency:p.currency||"USD"})}</div>
-                  <div style={{ fontSize:"0.75rem",color:T.textMuted,marginBottom:"12px" }}>{p.name}</div>
+                  <TruncatedName text={p.name} style={{ fontSize:"0.75rem",color:T.textMuted,marginBottom:"12px",textAlign:isRTL?"right":"left" }}/>
                   <div style={{ height:"4px",background:T.bgApp,borderRadius:"100px",overflow:"hidden",marginBottom:"10px" }}>
                     <div style={{ height:"100%",width:`${totalAlloc>0?Math.min(100,(pValueInBase/totalAlloc)*100):0}%`,background:color,borderRadius:"100px",transition:"width 0.8s ease" }}/>
                   </div>
@@ -4331,6 +4392,7 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
         )
       }
     </div>
+    </MoneyMaskContext.Provider>
   );
 }
 
@@ -4553,10 +4615,11 @@ function PortfoliosTab({ onQuickAddInvestment, onViewInvestments }) {
                   <div style={{ display:"flex",justifyContent:"space-between",alignItems:"center",gap:"10px",marginBottom:"8px" }}>
                     <button
                                             onClick={()=>setCollapsedPortfolios((prev)=>({ ...prev, [p.id]: !Boolean(prev[p.id]) }))}
-                      style={{ display:"flex",alignItems:"center",gap:"7px",minWidth:0,background:"none",border:"none",padding:0,cursor:"pointer" }}
+                      style={{ display:"flex",alignItems:"center",gap:"7px",flex:"1 1 auto",minWidth:0,background:"none",border:"none",padding:0,cursor:"pointer" }}
                     >
-                      <FolderOpen size={14} color={T.textMuted}/>
-                      <div style={{ fontSize:"1rem",fontWeight:600,color:T.textPrimary,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis" }}>{p.name}</div>
+                      <FolderOpen size={14} color={T.textMuted} style={{ flexShrink:0 }}/>
+                      {/* CR-25: a long name is cut before the icons, with the full name in a tooltip. */}
+                      <TruncatedName text={p.name} style={{ fontSize:"1rem",fontWeight:600,color:T.textPrimary,textAlign:isRTL?"right":"left" }}/>
                     </button>
                     <div style={{ display:"flex",gap:"4px",flexShrink:0 }}>
                       <button data-icon-tooltip={t.viewDetails} onClick={()=>openView(p)} style={{ background:"none",border:"none",cursor:"pointer",color:T.textMuted,padding:"4px",borderRadius:"6px",display:"flex" }}
@@ -8077,6 +8140,9 @@ function translateSyncError(message, t) {
   return message;
 }
 
+// CR-25: Settings lists that get up/down arrows.
+const REORDERABLE_SETTINGS = new Set(["portfolioTypes", "investmentTargets", "riskLevels", "fundingSources", "investmentMethods", "transactionCategories"]);
+
 const fillMessage = (template, values) =>
   Object.entries(values).reduce((text, [name, val]) => text.split(`{${name}}`).join(String(val)), String(template || ""));
 
@@ -8146,6 +8212,19 @@ function SettingsTab() {
     }
     if (!window.confirm(fillMessage(t.settingsDeleteConfirm, { value }))) return;
     updateDb(prev=>({ ...prev, settings:{ ...prev.settings, [key]:(prev.settings[key] || []).filter((item)=>item!==value) } }));
+  };
+
+  // CR-25: up/down arrows reorder a Settings list (reports follow the new order). Only the
+  // order changes: no record and no name. The two status lists keep their order (the first
+  // investment status is the default for records without one).
+  const moveItem = (key, idx, step) => {
+    updateDb((prev) => {
+      const list = [...(prev.settings?.[key] || [])];
+      const to = idx + step;
+      if (idx < 0 || to < 0 || idx >= list.length || to >= list.length) return prev;
+      [list[idx], list[to]] = [list[to], list[idx]];
+      return { ...prev, settings: { ...prev.settings, [key]: list } };
+    });
   };
 
   const startEditItem = (key, idx, value) => {
@@ -8432,7 +8511,7 @@ function SettingsTab() {
             ) : key === "currencies" ? (
               <>
                 <div style={{ marginBottom:"10px" }}>
-                  <Select value={baseCurrency} onChange={(e)=>setBaseCurrency(e.target.value)} options={(db?.settings?.currencies||[]).map((c)=>({ value:c, label:`Base · ${c}` }))} isRTL={isRTL} />
+                  <Select value={baseCurrency} onChange={(e)=>setBaseCurrency(e.target.value)} options={(db?.settings?.currencies||[]).map((c)=>({ value:c, label:fillMessage(t.baseCurrencyOption, { code:c }) }))} isRTL={isRTL} />
                 </div>
                 {currencyError && <div style={{ marginBottom:"8px", fontSize:"0.75rem", color:T.negative }}>{currencyError}</div>}
                 <div style={{ display:"grid",gap:"8px",marginBottom:"12px" }}>
@@ -8489,7 +8568,16 @@ function SettingsTab() {
                             <button onClick={()=>setEditingItems((prev)=>{ const out={...prev}; delete out[editKey]; return out; })} style={{ background:"none",border:"none",cursor:"pointer",color:T.textMuted,padding:"0",lineHeight:1,display:"flex" }}><X size={11}/></button>
                           </>
                         ) : (
-                          <button onClick={()=>startEditItem(key,i,item)} style={{ background:"none",border:"none",cursor:"pointer",color:T.textMuted,padding:"0",lineHeight:1,display:"flex" }}><Edit3 size={11}/></button>
+                          <>
+                            {REORDERABLE_SETTINGS.has(key) && [[-1, t.moveUp, <ChevronUp size={12}/>], [1, t.moveDown, <ChevronDown size={12}/>]].map(([step, label, icon]) => {
+                              const blocked = step < 0 ? i === 0 : i === (db?.settings?.[key] || []).length - 1;
+                              return (
+                                <button key={step} type="button" onClick={()=>!blocked && moveItem(key,i,step)} disabled={blocked} aria-label={label} data-icon-tooltip={blocked ? undefined : label}
+                                  style={{ background:"none",border:"none",cursor:blocked?"default":"pointer",color:T.textMuted,opacity:blocked?0.3:1,padding:"0",lineHeight:1,display:"flex" }}>{icon}</button>
+                              );
+                            })}
+                            <button onClick={()=>startEditItem(key,i,item)} style={{ background:"none",border:"none",cursor:"pointer",color:T.textMuted,padding:"0",lineHeight:1,display:"flex" }}><Edit3 size={11}/></button>
+                          </>
                         )}
                         <button onClick={()=>removeItem(key,i)} style={{ background:"none",border:"none",cursor:"pointer",color:T.negative,padding:"0",lineHeight:1,display:"flex" }}><Trash2 size={11}/></button>
                       </span>
@@ -9967,6 +10055,30 @@ function MainApp() {
         <BrandingFooter text={t.footerBranding} />
       </main>
     </div>
+  );
+}
+
+// CR-25: a one-line name cut with "…" at its own end (dir="auto", so an English name in
+// the Arabic UI is cut at its end too). The full name shows in the app tooltip only while
+// the name is cut.
+function TruncatedName({ text, style }) {
+  const ref = useRef(null);
+  const [cut, setCut] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return undefined;
+    const check = () => setCut(el.scrollWidth > el.clientWidth + 1);
+    check();
+    if (typeof ResizeObserver === "undefined") return undefined;
+    const observer = new ResizeObserver(check);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [text]);
+  return (
+    <span ref={ref} dir="auto" data-app-tooltip={cut ? text : undefined}
+      style={{ display:"block", minWidth:0, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap", ...style }}>
+      {text}
+    </span>
   );
 }
 

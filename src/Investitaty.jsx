@@ -1801,9 +1801,11 @@ function AppProvider({ children }) {
   const font = isRTL ? T.fontAr : T.fontSans;
 
   // CR-18: paused users get "account inactive"; blocked or deleted users get the block message.
+  // The login-page notices are stored as translation keys (not text), so they follow the
+  // language toggle on the login page. The context hands out the translated text.
   const lockoutMessageFor = useCallback(
-    (status) => (String(status || "").toLowerCase() === "paused" ? t.accountInactive : t.accountBlockedLeader),
-    [t],
+    (status) => (String(status || "").toLowerCase() === "paused" ? "accountInactive" : "accountBlockedLeader"),
+    [],
   );
 
   const buildUsersConfig = useCallback((rows = []) => {
@@ -1981,17 +1983,17 @@ function AppProvider({ children }) {
           setEmergencyOffer(true);
           return;
         }
-        setLockoutNotice(t.supabaseOutage);
+        setLockoutNotice("supabaseOutage");
         auth.signOut(`supabase-outage (${reason})`);
         return;
       }
-      setGatekeeperError(t.permissionsVerifyFailed);
+      setGatekeeperError("permissionsVerifyFailed");
       auth.signOut(`gatekeeper-failed (${reason})`);
     };
     const runGatekeeper = async () => {
       if (!hasSupabaseClient) {
         console.log("[Supabase] Gatekeeper skipped: Supabase client not initialized.");
-        setGatekeeperError(t.permissionsVerifyFailed);
+        setGatekeeperError("permissionsVerifyFailed");
         setUserSyncDone(false);
         return;
       }
@@ -2683,7 +2685,9 @@ function AppProvider({ children }) {
     selectedCountry, setSelectedCountry,
     lang, setLang, t, isRTL, font,
     usersConfig, usersConfigReady, currentRole, isBlocked, rolePermissions,
-    updateUserEntry, deleteUserEntry, restoreUserEntry, gatekeeperError, lockoutNotice, userSyncDone,
+    updateUserEntry, deleteUserEntry, restoreUserEntry, userSyncDone,
+    gatekeeperError: gatekeeperError ? (t[gatekeeperError] || gatekeeperError) : null,
+    lockoutNotice: lockoutNotice ? (t[lockoutNotice] || lockoutNotice) : null,
     statusMigrationNotice, dismissStatusMigrationNotice,
     backupFiles, lastBackupAt, backupBusy, triggerBackup, restoreBackup, fetchBackups, manualSync,
     previewState, enterBackupPreview, cancelBackupPreview, applyBackupPreview,

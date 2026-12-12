@@ -1,7 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
-const SUPABASE_URL = 'https://sucuonebmfhemebscmlo.supabase.co'; // الرابط بتاعك من سوبابيز
-const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InN1Y3VvbmVibWZoZW1lYnNjbWxvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzI0NzEwMjEsImV4cCI6MjA4ODA0NzAyMX0.xMLP110xEWRZ0C5Wt69EhXox8i7CynnS5JMvRAYIPtg'; // المفتاح الطويل بتاعك
-
+// CR-16: the URL and anon key now come from the .env file (see src/lib/config.js).
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config';
 
 
 // التحقق من وجود البيانات

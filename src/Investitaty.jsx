@@ -4154,7 +4154,7 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
                       </ResponsiveContainer>
                     ) : <EmptyState text={t.noFunding} />}
                   </div>
-                  <div style={{ flex:"1 1 320px", minWidth:"250px" }}>
+                  <div style={{ flex:"1 1 320px", minWidth:"min(250px, 100%)" }}>
                     <FundingLegendGrid
                       rows={fundingDistribution}
                       currency={baseCurrency}
@@ -8619,7 +8619,7 @@ function FundingLegendGrid({ rows, currency = "USD", textColor = "#dbeafe", valu
 
   return (
     <div style={{ width:"100%", minWidth:0 }}>
-      <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(220px, 1fr))", gap:"8px 12px", alignItems:"start" }}>
+      <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(min(220px, 100%), 1fr))", gap:"8px 12px", alignItems:"start" }}>
         {visibleRows.map((row) => {
           const isHidden = hiddenNames.has(row.name);
           return (
@@ -8629,7 +8629,7 @@ function FundingLegendGrid({ rows, currency = "USD", textColor = "#dbeafe", valu
               onClick={() => onToggle(row.name)}
               style={{
                 display:"grid",
-                gridTemplateColumns:"14px 1fr auto",
+                gridTemplateColumns:"14px minmax(0, 1fr) auto",
                 gap:"8px",
                 alignItems:"center",
                 width:"100%",
@@ -9197,7 +9197,7 @@ function StatisticsTab() {
                   ) : <div style={{ display:"grid", placeItems:"center", height:"100%", color:"#64748b" }}>{t.noFunding}</div>
                 ) : <div style={{ display:"grid", placeItems:"center", height:"100%", color:"#64748b" }}>{t.noFunding}</div>}
               </div>
-              <div style={{ flex:"1 1 320px", minWidth:"250px" }}>
+              <div style={{ flex:"1 1 320px", minWidth:"min(250px, 100%)" }}>
                 <FundingLegendGrid
                   rows={fundingChartData}
                   currency={primaryCurrency}

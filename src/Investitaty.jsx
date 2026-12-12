@@ -275,6 +275,7 @@ const TRANSLATIONS = {
     smartStatusEarly: "Early Payment",
     smartStatusOnTime: "On Time",
     smartStatusOverdue: "Overdue",
+    daysCount: "{n} days",
     smartStatusSearchPlaceholder: "Filter by smart status",
     transactionDateRange: "Transaction Date Range",
     investmentDateRange: "Investment Date Range",
@@ -824,6 +825,7 @@ const TRANSLATIONS = {
     smartStatusEarly: "سداد مبكر",
     smartStatusOnTime: "في الموعد",
     smartStatusOverdue: "متأخرة",
+    daysCount: "{n} يوم",
     smartStatusSearchPlaceholder: "تصفية حسب الحالة الذكية",
     transactionDateRange: "نطاق تاريخ المعاملة",
     investmentDateRange: "نطاق تاريخ الاستثمار",
@@ -4148,6 +4150,29 @@ const smartStatusColor = (status) => {
   if (status === "defaulted") return T.negative;
   return T.textMuted;
 };
+// CR-26: the one Status column of the Transactions table. It joins the stored status, the
+// smart status (CR-07) and the remaining time: Scheduled · N days, Overdue · N days (1–90),
+// Defaulted · N days (91+), Collected, Deposited, Cancelled. Same rules, one cell.
+const transactionUnifiedStatus = (tx, t) => {
+  const muted = { color:T.textSecondary, bg:T.bgApp };
+  if (isCancelledTransaction(tx)) return { label:t.cancelled, ...muted, strike:true };
+  const smart = transactionSmartStatus(tx);
+  const smartNote = smart ? smartStatusText(smart, t) : "";
+  if (isCollectedTransaction(tx)) return { label:t.collected, color:T.positive, bg:T.positiveBg, title:smartNote };
+  if (isDepositedTransaction(tx)) return { label:t.deposited, color:"var(--teal)", bg:"var(--teal-bg)", title:smartNote };
+  if (isScheduledTransaction(tx)) {
+    const due = toDateOnly(tx?.dueDate || tx?.due_date);
+    if (!due) return { label:t.scheduled, color:T.info, bg:T.infoBg };
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const diff = Math.round((due - today) / 86400000);
+    if (smart === "defaulted") return { label:`${t.smartStatusDefaulted} · ${fillTemplate(t.daysCount, { n: -diff })}`, color:T.negative, bg:T.negativeBg, bold:true };
+    if (smart === "overdue") return { label:`${t.smartStatusOverdue} · ${fillTemplate(t.daysCount, { n: -diff })}`, color:T.negative, bg:T.negativeBg };
+    return { label:`${t.scheduled} · ${fillTemplate(t.daysCount, { n: Math.max(diff, 0) })}`, color:diff <= 7 ? T.warning : T.info, bg:diff <= 7 ? T.warningBg : T.infoBg };
+  }
+  const color = statusColor(tx?.status);
+  return { label:transactionStatusLabel(tx?.status, t) || "—", color, bg:tint(color, 12) };
+};
 const portfolioCurrency = (db, portfolioId) => (visible(db?.portfolios||[]).find(p=>p.id===portfolioId)?.currency || "USD");
 const portfolioCurrentPrice = (db, portfolioId) => parseFloat(visible(db?.portfolios||[]).find(p=>p.id===portfolioId)?.current_price) || 0;
 const effectiveCurrentPrice = (db, inv) => {
@@ -4511,6 +4536,7 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
 
   // CR-26: a funding source opens its investments in place (one at a time).
   const [openFundingSource, setOpenFundingSource] = useState("");
+  const isMobileView = useIsMobile();
   const cashInPortfolios = totalPortfolioValue - holdingsValue;
   const totalIncomeValue = realizedIncomeTransactions.reduce((sum, tx)=>sum + toBaseAmount(safeDb, parseFloat(tx.amount)||0, portfolioCurrency(safeDb, tx.portfolioId), baseCurrency), 0);
   const yearText = String(currentYear);
@@ -4543,7 +4569,7 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
         <div>
           <div style={{ fontSize:"13px", color:T.textSecondary }}>{greeting}</div>
           <div style={{ display:"flex", alignItems:"center", gap:"8px" }}>
-            <h1 style={{ margin:0, fontSize:"24px", fontWeight:700, color:T.textPrimary }}>{t.dashboard}</h1>
+            {!isMobileView && <h1 style={{ margin:0, fontSize:"24px", fontWeight:700, color:T.textPrimary }}>{t.dashboard}</h1>}
             {/* CR-25: the eye icon; an eye with a slash while amounts are hidden. */}
             <button
               type="button"
@@ -4643,7 +4669,7 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
             ? <EmptyState text={t.noAllocation} />
             : pieData.map((d) => (
               <div key={d.name} style={barRow} data-app-tooltip={`${d.name} · ${moneyText(d.value, { currency:baseCurrency })} · ${fmtPct(d.pct)}`}>
-                <span dir="auto" style={{ fontWeight:600, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap", textAlign:"start" }}>{d.name}</span>
+                <span dir="auto" style={{ fontWeight:600, minWidth:0, overflowWrap:"anywhere", textAlign:"start" }}>{d.name}</span>
                 <Bar_ pct={maxAlloc > 0 ? (d.value / maxAlloc) * 100 : 0}/>
                 <span className="n" style={{ fontWeight:700, textAlign:"end" }}>{fmtPct(d.pct)}</span>
                 <span style={{ fontSize:"12px", color:T.textSecondary, textAlign:"end" }}>{fmtMoney(d.value, { currency:baseCurrency })}</span>
@@ -4663,7 +4689,7 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
                   <button type="button" className="dash-row" onClick={() => setOpenFundingSource(open ? "" : row.name)} aria-expanded={open}
                     data-app-tooltip={`${row.name} · ${moneyText(row.value, { currency:baseCurrency })} · ${fmtPct(row.pct)}`}
                     style={{ ...barRow, borderTop:"none", width:"100%", border:"none", background:"transparent", cursor:"pointer", textAlign:"start", fontFamily:"inherit", borderRadius:"6px" }}>
-                    <span style={{ fontWeight:600, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap", display:"flex", gap:"4px", minWidth:0 }}><span dir="auto" style={{ overflow:"hidden", textOverflow:"ellipsis", minWidth:0 }}>{row.name}</span> <span style={{ color:T.textSecondary, fontWeight:400 }}>{open ? "▴" : "▾"}</span></span>
+                    <span style={{ fontWeight:600, display:"flex", gap:"4px", minWidth:0, alignItems:"baseline" }}><span dir="auto" style={{ minWidth:0, overflowWrap:"anywhere", textAlign:"start" }}>{row.name}</span> <span style={{ color:T.textSecondary, fontWeight:400 }}>{open ? "▴" : "▾"}</span></span>
                     <Bar_ pct={maxFunding > 0 ? (row.value / maxFunding) * 100 : 0}/>
                     <span className="n" style={{ fontWeight:700, textAlign:"end" }}>{fmtPct(row.pct)}</span>
                     <span style={{ fontSize:"12px", color:T.textSecondary, textAlign:"end" }}>{fmtMoney(row.value, { currency:baseCurrency })}</span>
@@ -8714,9 +8740,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
                     { label:t.investment },
                     { label:t.amount },
                     { label:t.transactionType },
-                    { label:t.status },
-                    { label:t.smartStatusLabel },
-                    { label:t.remainingTime || "Remaining Time", sortKey:"remainingTime" },
+                    { label:t.status, sortKey:"remainingTime" },
                     { label:t.depositedDate, sortKey:"depositedAt" },
                     { label:t.collectedDate, sortKey:"collectedAt" },
                     { label:"" },
@@ -8755,30 +8779,12 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
                       <td style={{ padding:"11px 14px",textAlign:isRTL?"right":"left" }}><Chip color={tx.type==="income"?T.positive:T.negative}>{tx.type==="income"?t.income:t.expense}</Chip></td>
                       <td style={{ padding:"11px 14px",textAlign:isRTL?"right":"left" }}>
                         {(() => {
-                          const palette = transactionStatusPalette(tx);
+                          const st = transactionUnifiedStatus(tx, t);
                           return (
-                            <span style={{
-                              display:"inline-flex",
-                              alignItems:"center",
-                              justifyContent:"center",
-                              textAlign:"center",
-                              minHeight:"24px",
-                              padding:"3px 12px",
-                              borderRadius:"999px",
-                              fontSize:"0.72rem",
-                              fontWeight:600,
-                              whiteSpace:"nowrap",
-                              color:palette.color,
-                              background:palette.bg,
-                              border:`1px solid ${palette.border}`,
-                            }}>
-                              {transactionStatusLabel(tx.status, t)}
-                            </span>
+                            <span title={st.title || undefined} style={{ display:"inline-flex", alignItems:"center", minHeight:"24px", padding:"2px 10px", borderRadius:"6px", fontSize:"12px", fontWeight:st.bold ? 800 : 600, whiteSpace:"nowrap", color:st.color, background:st.bg, textDecoration:st.strike ? "line-through" : "none" }}>{st.label}</span>
                           );
                         })()}
                       </td>
-                      <td style={{ padding:"11px 14px",textAlign:isRTL?"right":"left" }}>{txSmartStatus ? <Chip color={smartStatusColor(txSmartStatus)}>{smartStatusLabel(txSmartStatus)}</Chip> : "—"}</td>
-                      <td style={{ padding:"11px 14px",textAlign:isRTL?"right":"left" }}><Chip color={remainingTimeBadgeColor(tx)}>{formatTransactionRemainingTime(tx, t)}</Chip></td>
                       <td style={{ padding:"11px 14px",color:T.textSecondary,textAlign:isRTL?"right":"left" }}>{formatDateDisplay(tx.depositedAt || tx.deposited_at) || "—"}</td>
                       <td style={{ padding:"11px 14px",color:T.textSecondary,textAlign:isRTL?"right":"left" }}>{formatDateDisplay(tx.collectedAt || tx.collected_at) || "—"}</td>
                       <td style={{ padding:"11px 10px",position:"relative" }} onClick={e=>e.stopPropagation()}>

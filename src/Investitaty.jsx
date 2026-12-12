@@ -677,6 +677,8 @@ const TRANSLATIONS = {
     tpHintInvestment: "The plan will apply to {name} only.",
     tpHintPortfolio: "The plan applies to every investment in \"{name}\" without its own plan.",
     tpDeleteTitle: "Delete the {name} plan?",
+    tpDeletePortfolioTitle: "Delete the {name} portfolio plan?",
+    tpDeletedPortfolio: "The {name} portfolio plan was deleted",
     tpDeletePortfolioBody: "This is the plan of the whole \"{name}\" portfolio. It is removed from every investment without its own plan. The investments stay.",
     tpDeleteInvestmentBody: "Only the plan is deleted. The investment stays as it is.",
     tpDismiss: "Dismiss",
@@ -1382,6 +1384,8 @@ const TRANSLATIONS = {
     tpHintInvestment: "ستكون الخطة خاصة بـ {name} فقط.",
     tpHintPortfolio: "ستنطبق الخطة على كل استثمار في \"{name}\" ليس له خطة خاصة.",
     tpDeleteTitle: "حذف خطة {name}؟",
+    tpDeletePortfolioTitle: "حذف خطة محفظة {name}؟",
+    tpDeletedPortfolio: "حُذفت خطة محفظة {name}",
     tpDeletePortfolioBody: "هذه خطة محفظة \"{name}\" كلها، وستُزال من كل استثمار فيها ليس له خطة خاصة. الاستثمارات نفسها لن تُحذف.",
     tpDeleteInvestmentBody: "ستُحذف الخطة فقط، ويبقى الاستثمار كما هو.",
     tpDismiss: "إغلاق الرسالة",
@@ -6881,7 +6885,8 @@ function PlanningUnitDashboard({ onOpenPlan } = {}) {
   ), [portfolios]);
 
   const planRows = useMemo(() => investments
-    .filter((inv) => stockPortfolioIds.has(inv.portfolioId) && inv.tradingPlan)
+    // CR-26 (BA): a cash account is never part of the plan numbers.
+    .filter((inv) => stockPortfolioIds.has(inv.portfolioId) && inv.tradingPlan && !isCashInvestment(inv))
     .map((inv) => {
       const purchase = Number(inv.purchasePrice) || 0;
       const current = Number(inv.currentPrice) || purchase;
@@ -7077,6 +7082,8 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
   const portfolioById = useMemo(() => new Map(portfolios.map((p) => [p.id, p])), [portfolios]);
   const planInvestments = useMemo(
     () => investments
+      // CR-26 (BA): a cash account never has or inherits a trading plan.
+      .filter((inv) => !isCashInvestment(inv))
       .filter((inv) => hasActiveTradingPlan(inv.tradingPlan) || hasActiveTradingPlan(portfolioById.get(inv.portfolioId)?.tradingPlan))
       .map((inv) => {
         const portfolioPlan = portfolioById.get(inv.portfolioId)?.tradingPlan;
@@ -7170,7 +7177,9 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
     }
     if (expandedPlanRow === inv.id) setExpandedPlanRow(null);
     setConfirmDelete(null);
-    setToast(fillMessage(t.tpDeleted, { name: inv.name || "—" }));
+    setToast(inv.__planScope === "portfolio"
+      ? fillMessage(t.tpDeletedPortfolio, { name: portfolioById.get(inv.portfolioId)?.name || "—" })
+      : fillMessage(t.tpDeleted, { name: inv.name || "—" }));
   };
 
   // A Planning unit row opens its plan here; "new" opens the new-plan flow.
@@ -7455,7 +7464,7 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
         </Modal>
       )}
       {confirmDelete && (
-        <Modal title={fillMessage(t.tpDeleteTitle, { name: confirmDelete.name || "—" })} onClose={() => setConfirmDelete(null)} maxWidth="460px" closeOnEsc>
+        <Modal title={confirmDelete.__planScope === "portfolio" ? fillMessage(t.tpDeletePortfolioTitle, { name: portfolioById.get(confirmDelete.portfolioId)?.name || "—" }) : fillMessage(t.tpDeleteTitle, { name: confirmDelete.name || "—" })} onClose={() => setConfirmDelete(null)} maxWidth="460px" closeOnEsc>
           <div style={{ fontSize:"13px", color:T.textSecondary, lineHeight:1.7 }}>
             {confirmDelete.__planScope === "portfolio" ? fillMessage(t.tpDeletePortfolioBody, { name: portfolioById.get(confirmDelete.portfolioId)?.name || "—" }) : t.tpDeleteInvestmentBody}
           </div>
@@ -7742,7 +7751,7 @@ function TradingPlanModal({ investment, onClose, onSave, mode = "edit" }) {
   );
 
   return (
-    <div className="fixed inset-0 z-[90] bg-gray-900/60 flex items-center justify-center p-6">
+    <div className="fixed inset-0 z-[300] bg-gray-900/60 flex items-center justify-center p-6">
       <div dir={isArabic ? "rtl" : "ltr"} className="w-full max-w-[1160px] max-h-[92vh] overflow-y-auto rounded-2xl bg-white border border-gray-200 p-6 md:p-8 shadow-2xl">
         <header className="flex items-center justify-between gap-4 mb-5">
           <h2 className="text-[20px] font-semibold text-gray-900">{`${labels.title} - ${namePart}${codePart ? ` - ${codePart}` : ""}`}</h2>
@@ -10256,10 +10265,10 @@ function SearchableSingleSelect({ options, value, onChange, placeholder, searchP
 
   const palette = (variant === "light" || variant === "lightFilter")
     ? {
-      buttonBg: "#ffffff",
+      buttonBg: T.bgCard,
       buttonColor: T.textPrimary,
       buttonBorder: "1px solid color-mix(in srgb, var(--muted) 46%, transparent)",
-      panelBg: "#ffffff",
+      panelBg: T.bgCard,
       panelBorder: "1px solid color-mix(in srgb, var(--muted) 30%, transparent)",
       inputColor: T.textPrimary,
       muted: T.textSecondary,
@@ -10267,7 +10276,7 @@ function SearchableSingleSelect({ options, value, onChange, placeholder, searchP
       selectedOptionColor: T.textPrimary,
       shadow: "0 8px 24px rgba(15,23,42,0.12)",
       divider: "1px solid color-mix(in srgb, var(--muted) 18%, transparent)",
-      optionHoverBg: "rgba(15,23,42,0.05)",
+      optionHoverBg: "color-mix(in srgb, var(--muted) 12%, transparent)",
     }
     : {
       buttonBg: "#111c33",

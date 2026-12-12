@@ -177,6 +177,23 @@ const TRANSLATIONS = {
     noPortfolioData: "No portfolios yet. Create your first portfolio below.",
     assetAllocation: "Asset Allocation",
     upcomingCashFlow: "Upcoming Cash Flow",
+    // CR-26: Dashboard
+    incomeOfYear: "{year} income",
+    ofExpected: "of expected",
+    achievedWord: "achieved",
+    collectedCountLink: "{n} collected",
+    depositedCountLink: "{n} deposited",
+    expectedEquals: "Expected =",
+    ofPrincipalShort: "of principal",
+    inclCash: "incl. cash",
+    allScheduledLink: "All scheduled transactions →",
+    allocBySub: "By portfolio type · current value",
+    typesCount: "{n} types",
+    sourcesCount: "{n} sources",
+    fundingClickSub: "click a source to see its investments",
+    allPortfoliosLink: "All portfolios →",
+    investmentsCountShort: "{n} investments",
+    inDays: "in {n} days",
     fundingSourcesDistribution: "Funding Sources Distribution",
     activeInvestments: "Active Investments",
     statisticsCenter: "Statistics Center",
@@ -697,6 +714,23 @@ const TRANSLATIONS = {
     noPortfolioData: "لا توجد محافظ بعد. أنشئ محفظتك الأولى أدناه.",
     assetAllocation: "توزيع الأصول",
     upcomingCashFlow: "التدفق النقدي القادم",
+    // CR-26: Dashboard
+    incomeOfYear: "دخل {year}",
+    ofExpected: "من المتوقع",
+    achievedWord: "تحقق",
+    collectedCountLink: "{n} محصّلة",
+    depositedCountLink: "{n} مودعة",
+    expectedEquals: "المتوقع =",
+    ofPrincipalShort: "من رأس المال",
+    inclCash: "منها نقد",
+    allScheduledLink: "كل المعاملات المجدولة ←",
+    allocBySub: "حسب نوع المحفظة · القيمة الحالية",
+    typesCount: "{n} أنواع",
+    sourcesCount: "{n} مصادر",
+    fundingClickSub: "اضغط على المصدر لعرض استثماراته",
+    allPortfoliosLink: "كل المحافظ ←",
+    investmentsCountShort: "{n} استثمارات",
+    inDays: "بعد {n} يوم",
     fundingSourcesDistribution: "توزيع مصادر التمويل",
     activeInvestments: "الاستثمارات النشطة",
     statisticsCenter: "مركز الإحصائيات",
@@ -4255,7 +4289,7 @@ function useIsMobile(breakpoint = 1024) {
 // ═══════════════════════════════════════════════════════════════════════════════
 // DASHBOARD — KPI + Charts + Portfolio cards
 // ═══════════════════════════════════════════════════════════════════════════════
-function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInvestment }) {
+function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInvestment, onOpenPortfolios, onViewPortfolioInvestments }) {
   const { db, t, isRTL, font, selectedCountry, user } = useApp();
   // CR-25: hide money amounts (display only), remembered per account on this browser.
   const amountsAccountKey = user?.id || user?.email || "";
@@ -4433,263 +4467,190 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
     setDashboardFundingLegendExpanded(false);
   }, [dashboardFundingLegendDataKey]);
 
+  // CR-26: a funding source opens its investments in place (one at a time).
+  const [openFundingSource, setOpenFundingSource] = useState("");
+  const cashInPortfolios = totalPortfolioValue - holdingsValue;
+  const totalIncomeValue = realizedIncomeTransactions.reduce((sum, tx)=>sum + toBaseAmount(safeDb, parseFloat(tx.amount)||0, portfolioCurrency(safeDb, tx.portfolioId), baseCurrency), 0);
+  const yearText = String(currentYear);
+  const card = { background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"16px", padding:"16px", minWidth:0 };
+  const kpiLabel = { fontSize:"12px", color:T.textSecondary };
+  const kpiValue = { fontSize:"24px", fontWeight:700, color:T.textPrimary, marginTop:"2px" };
+  const kpiSub = { fontSize:"12px", color:T.textSecondary, marginTop:"4px" };
+  const h2 = { margin:0, fontSize:"16px", fontWeight:600, color:T.textPrimary };
+  const sub = { fontSize:"12px", color:T.textSecondary, margin:"2px 0 8px" };
+  const linkBtn = (color) => ({ background:"none", border:"none", padding:0, cursor:"pointer", color, fontWeight:600, fontSize:"12px", fontFamily:"inherit" });
+  const barRow = { display:"grid", gridTemplateColumns:"minmax(0,1.5fr) minmax(32px,0.8fr) 54px auto", gap:"8px", alignItems:"center", padding:"7px 6px", borderTop:`1px solid ${T.border}`, fontSize:"13px", color:T.textPrimary };
+  const Bar_ = ({ pct }) => <span style={{ height:"8px", borderRadius:"4px", background:T.track, overflow:"hidden", display:"block" }}><span style={{ display:"block", height:"100%", width:`${Math.max(0, Math.min(100, pct))}%`, borderRadius:"4px", background:T.bar }}/></span>;
+  const maxAlloc = Math.max(0, ...pieData.map((d) => d.value));
+  const fundingSorted = [...fundingDistribution].sort((a, b) => b.value - a.value);
+  const maxFunding = Math.max(0, ...fundingSorted.map((d) => d.value));
+  const flowChip = (tx) => {
+    if (isLateRemainingTransaction(tx)) return { bg:T.negativeBg, color:T.negative };
+    return transactionRemainingDays(tx) <= 7 ? { bg:T.warningBg, color:T.warning } : { bg:T.infoBg, color:T.info };
+  };
+  const openTransaction = (tx, investmentName) => {
+    if (!investmentName) return;
+    onNavigateTransactionsByInvestment?.({ transactionId: tx.id || "", investmentId: tx.investmentId || "", investmentName, portfolioId: tx.portfolioId || "", stamp: Date.now() });
+  };
+
   return (
     <MoneyMaskContext.Provider value={hideAmounts}>
-    <div dir={isRTL?"rtl":"ltr"} style={{ fontFamily:font }}>
+    <div dir={isRTL?"rtl":"ltr"} style={{ fontFamily:font, color:T.textPrimary }}>
       {/* Page title */}
-      <div style={{ marginBottom:"24px" }}>
-        <div style={{ fontSize:"0.75rem",color:T.textMuted,marginBottom:"4px" }}>{greeting}</div>
-        <div style={{ display:"flex", alignItems:"center", gap:"8px" }}>
-          <h2 style={{ margin:0,fontSize:"1.5rem",fontWeight:700,color:T.textPrimary }}>{t.dashboard}</h2>
-          {/* CR-25: the eye icon; an eye with a slash while amounts are hidden. */}
-          <button
-            type="button"
-            onClick={toggleHideAmounts}
-            data-icon-tooltip={hideAmounts ? t.showAmounts : t.hideAmounts}
-            aria-label={hideAmounts ? t.showAmounts : t.hideAmounts}
-            aria-pressed={hideAmounts}
-            style={{ background:"none", border:"none", cursor:"pointer", color:T.textMuted, padding:"4px", borderRadius:"6px", display:"flex" }}
-            onMouseEnter={(e) => { e.currentTarget.style.color = T.textPrimary; }}
-            onMouseLeave={(e) => { e.currentTarget.style.color = T.textMuted; }}
-          >
-            {hideAmounts ? <EyeOff size={18}/> : <Eye size={18}/>}
-          </button>
+      <div style={{ display:"flex", flexWrap:"wrap", justifyContent:"space-between", alignItems:"flex-end", gap:"12px" }}>
+        <div>
+          <div style={{ fontSize:"13px", color:T.textSecondary }}>{greeting}</div>
+          <div style={{ display:"flex", alignItems:"center", gap:"8px" }}>
+            <h1 style={{ margin:0, fontSize:"24px", fontWeight:700, color:T.textPrimary }}>{t.dashboard}</h1>
+            {/* CR-25: the eye icon; an eye with a slash while amounts are hidden. */}
+            <button
+              type="button"
+              onClick={toggleHideAmounts}
+              data-icon-tooltip={hideAmounts ? t.showAmounts : t.hideAmounts}
+              aria-label={hideAmounts ? t.showAmounts : t.hideAmounts}
+              aria-pressed={hideAmounts}
+              style={{ width:"36px", height:"36px", border:`1px solid ${T.border}`, borderRadius:"10px", background:T.bgCard, color:T.textInk2, display:"flex", alignItems:"center", justifyContent:"center", cursor:"pointer" }}
+            >
+              {hideAmounts ? <EyeOff size={17}/> : <Eye size={17}/>}
+            </button>
+          </div>
         </div>
       </div>
 
-      {/* KPI Row */}
-      <SectionHeader title={t.portfolioOverview} />
-      <div style={{ display:"flex",gap:"14px",flexWrap:"wrap",marginBottom:"28px" }}>
-        <KPICard label={t.totalActivePrincipal} value={activePrincipal} valueDecimals={2} currency={baseCurrency} sub={`${activeInvestments.filter((inv)=>!isCashInvestment(inv)).length} ${t.activePositions}`} accent={T.info} icon={Wallet} />
-        <KPICard
-          label={t.totalPortfolioValue}
-          value={totalPortfolioValue}
-          valueDecimals={2}
-          currency={baseCurrency}
-          sub={<span data-icon-tooltip={`${t.totalPortfolioValue}: ${moneyText(totalPortfolioValue, { currency:baseCurrency, decimals:2 })} | ${t.totalActivePrincipal}: ${moneyText(activePrincipal, { currency:baseCurrency, decimals:2 })}`}>{isRTL ? "ⓘ" : <Info size={12} style={{ verticalAlign:"middle" }} />}</span>}
-          badge={{
-            // CR-19: visible text, so the amount goes through <Money> (icon, not the code).
-            // One span: the badge is a flex box with a gap, so separate pieces would get spaces.
-            text:<span>{`${fmtPct(portfolioDeltaPct, { signed:true })} (`}{fmtMoney(portfolioDeltaValue,{currency:baseCurrency, decimals:2, sign:portfolioDeltaValue>=0?"+":"-"})}{")"}</span>,
-            color:portfolioDeltaValue>=0?T.positive:T.negative,
-          }}
-          accent={portfolioDeltaValue>=0?T.positive:T.negative}
-          icon={TrendingUp}
-        />
-        <KPICard
-          label={t.totalAnnualIncomeYear.replace("{year}", isRTL ? currentYear.toLocaleString("ar-EG", { useGrouping:false }) : String(currentYear))}
-          value={totalAnnualIncome}
-          valueDecimals={2}
-          currency={baseCurrency}
-          sub={(
-            <div style={{ display:"flex", flexDirection:"column", gap:"2px", alignItems:isRTL?"flex-end":"flex-start" }}>
-              <button
-                type="button"
-                onClick={() => goToTransactionsByStatus("collected")}
-                style={{ background:"none", border:"none", padding:0, margin:0, cursor:"pointer", color:T.textMuted, fontSize:"0.72rem", textDecoration:"none", textAlign:isRTL?"right":"left" }}
-                onMouseEnter={(e) => { e.currentTarget.style.textDecoration = "underline"; }}
-                onMouseLeave={(e) => { e.currentTarget.style.textDecoration = "none"; }}
-              >
-                {totalCollectedCount} {t.collectedTransactions}
-              </button>
-              <button
-                type="button"
-                onClick={() => goToTransactionsByStatus("deposited")}
-                style={{ background:"none", border:"none", padding:0, margin:0, cursor:"pointer", color:T.textMuted, fontSize:"0.72rem", textDecoration:"none", textAlign:isRTL?"right":"left" }}
-                onMouseEnter={(e) => { e.currentTarget.style.textDecoration = "underline"; }}
-                onMouseLeave={(e) => { e.currentTarget.style.textDecoration = "none"; }}
-              >
-                {totalDepositedCount} {t.depositedTransactions}
-              </button>
-            </div>
-          )}
-          accent={T.positive}
-          icon={ArrowUpRight}
-          badge={{
-            text: fmtPct(achievedIncomePct),
-            color: T.info,
-            icon: <span data-app-tooltip={t.achievedVsExpectedIncome}><Info size={12} /></span>,
-          }}
-        />
-        <KPICard
-          label={t.expectedAnnualIncomeYear.replace("{year}", isRTL ? currentYear.toLocaleString("ar-EG", { useGrouping:false }) : String(currentYear))}
-          value={expectedAnnualIncome}
-          valueDecimals={2}
-          currency={baseCurrency}
-          sub={<>{t.capitalGains}: {fmtMoney(expectedCapitalGains, { currency:baseCurrency, decimals:2 })}</>}
-          accent={T.warning}
-          icon={CalendarClock}
-          badge={{
-            text: fmtPct(expectedVsPrincipalPct),
-            color: T.warning,
-            icon: <span data-app-tooltip={t.expectedVsPrincipalIncome}><Info size={12} /></span>,
-          }}
-        />
+      {/* KPI row: principal, value, year income, total income */}
+      <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(220px, 1fr))", gap:"12px", marginTop:"16px" }}>
+        <div style={card}>
+          <div style={kpiLabel}>{t.totalActivePrincipal}</div>
+          <div style={kpiValue}>{fmtMoney(activePrincipal, { currency:baseCurrency })}</div>
+          <div style={kpiSub}>{activeHoldings.length} {t.activePositions}</div>
+        </div>
+        <div style={card}>
+          <div style={kpiLabel}>{t.totalPortfolioValue}</div>
+          <div style={kpiValue}>{fmtMoney(totalPortfolioValue, { currency:baseCurrency })}</div>
+          <div style={{ display:"flex", flexWrap:"wrap", gap:"6px", alignItems:"center", marginTop:"4px", fontSize:"12px", color:T.textSecondary }}>
+            <span className="n" style={{ fontWeight:700, padding:"1px 6px", borderRadius:"6px", background:portfolioDeltaValue>=0?T.positiveBg:T.negativeBg, color:portfolioDeltaValue>=0?T.positive:T.negative }}>
+              {hideAmounts ? MONEY_MASK : <>{fmtMoney(portfolioDeltaValue, { currency:baseCurrency, sign:portfolioDeltaValue>=0?"+":"-" })} ({fmtPct(portfolioDeltaPct, { signed:true })})</>}
+            </span>
+            <span>{t.inclCash} {fmtMoney(cashInPortfolios, { currency:baseCurrency })}</span>
+          </div>
+        </div>
+        <div style={card}>
+          <div style={kpiLabel}>{fillTemplate(t.incomeOfYear, { year: yearText })}</div>
+          <div style={{ display:"flex", alignItems:"baseline", gap:"6px", flexWrap:"wrap", marginTop:"2px" }}>
+            <span style={{ fontSize:"24px", fontWeight:700 }}>{fmtMoney(totalAnnualIncome, { currency:baseCurrency })}</span>
+            <span style={{ fontSize:"12px", color:T.textSecondary }}>{t.ofExpected} {fmtMoney(expectedAnnualIncome, { currency:baseCurrency })}</span>
+          </div>
+          <div role="meter" aria-label={t.achievedWord} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(achievedIncomePct)} style={{ height:"8px", borderRadius:"4px", background:T.track, marginTop:"8px", overflow:"hidden" }}>
+            <div style={{ height:"100%", width:`${Math.min(100, achievedIncomePct)}%`, borderRadius:"4px", background:T.bar }}/>
+          </div>
+          <div style={{ display:"flex", flexWrap:"wrap", gap:"4px 10px", marginTop:"6px", fontSize:"12px", color:T.textSecondary }}>
+            <span data-app-tooltip={t.achievedVsExpectedIncome}><b className="n" style={{ color:T.textPrimary }}>{fmtPct(achievedIncomePct)}</b> {t.achievedWord}</span>
+            <button type="button" onClick={() => goToTransactionsByStatus("collected")} style={linkBtn(T.positive)}>{fillTemplate(t.collectedCountLink, { n: totalCollectedCount })}</button>
+            <button type="button" onClick={() => goToTransactionsByStatus("deposited")} style={linkBtn(T.info)}>{fillTemplate(t.depositedCountLink, { n: totalDepositedCount })}</button>
+          </div>
+          <div style={{ marginTop:"4px", fontSize:"12px", color:T.textSecondary }} data-app-tooltip={t.expectedVsPrincipalIncome}>
+            {t.expectedEquals} <span className="n">{fmtPct(expectedVsPrincipalPct)}</span> {t.ofPrincipalShort} · {t.capitalGains} {fmtMoney(expectedCapitalGains, { currency:baseCurrency })}
+          </div>
+        </div>
         {/* CR-01: realized income only (deposited or collected), from day one, archived excluded, converted to the country currency. */}
-        <KPICard label={t.totalIncome} value={realizedIncomeTransactions.reduce((sum, tx)=>sum + toBaseAmount(safeDb, parseFloat(tx.amount)||0, portfolioCurrency(safeDb, tx.portfolioId), baseCurrency), 0)} valueDecimals={2} currency={baseCurrency} sub={`${realizedIncomeTransactions.length} ${t.payments}`} accent={T.info} icon={Landmark} />
+        <div style={card}>
+          <div style={kpiLabel}>{t.totalIncome}</div>
+          <div style={kpiValue}>{fmtMoney(totalIncomeValue, { currency:baseCurrency })}</div>
+          <div style={kpiSub}>{realizedIncomeTransactions.length} {t.payments}</div>
+        </div>
       </div>
 
-      {/* Charts row */}
-      <div style={{ display:"grid",gridTemplateColumns:"1fr 0.9fr 1.15fr",gap:"16px",marginBottom:"28px" }}>
-
-        {/* Donut allocation */}
-        <Card style={{ padding:"18px", maxHeight:"450px", overflowY:"auto", scrollbarWidth:"thin", scrollbarColor:`${T.border} transparent` }}>
-          <SectionHeader title={t.assetAllocation} />
-          {pieData.length === 0
-            ? <EmptyState text={t.noAllocation} />
-            : (
-              <div style={{ display:"flex",alignItems:"center",height:"180px" }}>
-                <ResponsiveContainer width="55%" height="100%">
-                  <PieChart>
-                    <Pie data={pieData} cx="50%" cy="50%" innerRadius={48} outerRadius={72} paddingAngle={3} dataKey="value" strokeWidth={0}>
-                      {pieData.map((_,i)=><Cell key={i} fill={T.chart[i%T.chart.length]}/>)}
-                    </Pie>
-                    <Tooltip formatter={(v)=>[fmtMoney(v, { currency:baseCurrency }), t.amount]} contentStyle={{ background:T.bgCard,border:`1px solid ${T.border}`,borderRadius:"8px",fontSize:"0.78rem" }}/>
-                  </PieChart>
-                </ResponsiveContainer>
-                <div style={{ flex:1,display:"flex",flexDirection:"column",gap:"6px" }}>
-                  {pieData.map((d,i)=>(
-                    <div key={d.name} style={{ display:"flex",alignItems:"center",gap:"7px" }}>
-                      <div style={{ width:"8px",height:"8px",borderRadius:"2px",background:T.chart[i%T.chart.length],flexShrink:0 }}/>
-                      <span data-app-tooltip={d.name} style={{ fontSize:"0.7rem",color:T.textSecondary,flex:1,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap" }}>{d.name}</span>
-                      <span style={{ fontSize:"0.68rem",color:T.textMuted }}>{fmtPct(d.pct)}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )
-          }
-        </Card>
-
-        {/* Upcoming cash flow */}
-        <Card style={{ padding:"18px", height:"450px", overflow:"hidden" }}>
-          <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", gap:"10px", marginBottom:"12px" }}>
-            <button type="button" onClick={() => onNavigateTransactionsByInvestment?.({ sortBy:"remainingTime", sortDirection:"asc", stamp: Date.now() })} style={{ background:"none", border:"none", padding:0, margin:0, cursor:"pointer", color:T.textPrimary, fontSize:"0.9rem", fontWeight:700, fontFamily:"inherit", textAlign:isRTL?"right":"left" }}>{t.upcomingCashFlow}</button>
-            <label style={{ display:"inline-flex", alignItems:"center", gap:"6px", color:T.textMuted, fontSize:"0.72rem", fontWeight:600, whiteSpace:"nowrap" }}>
-              <input type="checkbox" checked={hideLateCashFlow} onChange={(e)=>setHideLateCashFlow(e.target.checked)} />
-              {t.hideLate || "Hide Late"}
-            </label>
+      {/* Cash flow, asset allocation, funding sources */}
+      <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(280px, 1fr))", gap:"12px", marginTop:"12px", alignItems:"start" }}>
+        <section aria-labelledby="dash-cf" style={card}>
+          <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", gap:"8px", marginBottom:"8px" }}>
+            <h2 id="dash-cf" style={h2}>{t.upcomingCashFlow}</h2>
+            <button type="button" onClick={() => setHideLateCashFlow((v) => !v)} aria-pressed={hideLateCashFlow}
+              style={{ height:"30px", padding:"0 10px", borderRadius:"999px", border:`1px solid ${hideLateCashFlow ? T.textPrimary : T.borderStrong}`, background:hideLateCashFlow ? T.textPrimary : T.bgCard, color:hideLateCashFlow ? T.bgCard : T.textInk2, fontSize:"12px", fontWeight:600, cursor:"pointer", fontFamily:"inherit", whiteSpace:"nowrap" }}>
+              {t.hideLate}
+            </button>
           </div>
           {upcoming.length === 0
             ? <EmptyState text={t.noScheduled} />
-            : (
-              <div style={{ display:"flex",flexDirection:"column",gap:"0" }}>
-                {upcoming.map((tx,i)=>{
-                  const today = new Date();
-                  const dueDateOnly = toDateOnly(tx?.dueDate || tx?.due_date);
-                  const depositedDateOnly = toDateOnly(tx?.depositedAt || tx?.deposited_at);
-                  const collectedDateOnly = toDateOnly(tx?.collectedAt || tx?.collected_at);
-                  const completionDateOnly = depositedDateOnly || collectedDateOnly;
-                  const duePassed = dueDateOnly ? dueDateOnly < new Date(today.getFullYear(), today.getMonth(), today.getDate()) : false;
-                  const isLate = duePassed && (!completionDateOnly || completionDateOnly > dueDateOnly);
-                  const badgeColor = remainingTimeBadgeColor(tx);
-                  const badgeLabel = formatTransactionRemainingTime(tx, t);
-                  const inv = (db.investments||[]).find(i=>i.id===tx.investmentId);
-                  const investmentName = inv?.name || tx.investmentName || "";
-                  return (
-                    <button
-                      key={tx.id||i}
-                      type="button"
-                      onClick={() => {
-                        if (!investmentName) return;
-                        onNavigateTransactionsByInvestment?.({
-                          transactionId: tx.id || "",
-                          investmentId: tx.investmentId || "",
-                          investmentName,
-                          portfolioId: tx.portfolioId || "",
-                          stamp: Date.now(),
-                        });
-                      }}
-                      style={{ display:"flex",alignItems:"center",justifyContent:"space-between",padding:"8px 0",borderBottom:i<upcoming.length-1?`1px solid ${T.border}`:"none", width:"100%", border:"none", background:"transparent", cursor:investmentName ? "pointer" : "default", textAlign:isRTL ? "right" : "left", fontFamily:"inherit" }}
-                    >
-                      <div style={{ minWidth:0 }}>
-                        <div style={{ fontSize:"0.8rem",fontWeight:500,color:T.textPrimary,marginBottom:"1px" }}>{tx.category}</div>
-                        <div style={{ fontSize:"0.7rem",color:T.textMuted }}>{inv?.name||"—"}</div>
-                      </div>
-                      <div style={{ display:"flex",alignItems:"center",gap:"8px" }}>
-                        <span style={{ fontSize:"0.85rem",fontWeight:600,color:T.positive }}>{fmtMoney(tx.amount,{currency:portfolioCurrency(db, tx.portfolioId), sign:"+"})}</span>
-                        <Chip color={badgeColor}>{badgeLabel}</Chip>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            )
-          }
-        </Card>
+            : upcoming.map((tx, i) => {
+              const inv = (db.investments||[]).find((x) => x.id === tx.investmentId);
+              const investmentName = inv?.name || tx.investmentName || "";
+              const chip = flowChip(tx);
+              return (
+                <button key={tx.id || i} type="button" className="dash-row" onClick={() => openTransaction(tx, investmentName)}
+                  style={{ display:"flex", justifyContent:"space-between", alignItems:"center", gap:"10px", width:"100%", padding:"9px 6px", border:"none", borderTop:`1px solid ${T.border}`, background:"transparent", color:"inherit", textAlign:"start", cursor:investmentName ? "pointer" : "default", borderRadius:"6px", fontFamily:"inherit" }}>
+                  <span style={{ minWidth:0 }}>
+                    <span style={{ display:"block", fontSize:"13px", fontWeight:600, color:T.textPrimary, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{investmentName || "—"}</span>
+                    <span style={{ display:"block", fontSize:"12px", color:T.textSecondary }}>{tx.category}</span>
+                  </span>
+                  <span style={{ display:"flex", alignItems:"center", gap:"8px", flex:"none" }}>
+                    <span style={{ fontSize:"13px", fontWeight:700, color:T.positive }}>{fmtMoney(tx.amount, { currency:portfolioCurrency(db, tx.portfolioId), sign:"+" })}</span>
+                    <span style={{ fontSize:"12px", fontWeight:600, padding:"2px 8px", borderRadius:"6px", whiteSpace:"nowrap", background:chip.bg, color:chip.color }}>{formatTransactionRemainingTime(tx, t)}</span>
+                  </span>
+                </button>
+              );
+            })}
+          <button type="button" onClick={() => onNavigateTransactionsByInvestment?.({ sortBy:"remainingTime", sortDirection:"asc", stamp: Date.now() })}
+            style={{ ...linkBtn(T.positive), display:"block", marginTop:"8px", fontSize:"13px" }}>{t.allScheduledLink}</button>
+        </section>
 
-        {/* Funding source distribution */}
-        <Card style={{ padding:"18px", maxHeight:"450px", overflowY:"auto", scrollbarWidth:"thin", scrollbarColor:`${T.border} transparent` }}>
-          <SectionHeader title={t.fundingSourcesDistribution} />
-          {fundingDistribution.length === 0
-            ? <EmptyState text={t.noFunding} />
-            : (
-              <div style={{ display:"grid", gap:"12px", gridTemplateColumns:"minmax(170px, 1fr)", alignItems:"start" }}>
-                <div style={{ display:"flex", gap:"12px", alignItems:"stretch", flexWrap:"wrap" }}>
-                  <div style={{ flex:"0 1 280px", minWidth:0, height:"190px" }}>
-                    {activeDashboardFundingDistribution.length ? (
-                      <ResponsiveContainer width="100%" height="100%">
-                        <PieChart>
-                          <Pie
-                            data={activeDashboardFundingDistribution}
-                            dataKey="value"
-                            nameKey="name"
-                            innerRadius={45}
-                            outerRadius={72}
-                            onClick={(_, idx) => setSourceModal(activeDashboardFundingDistribution[idx] || null)}
-                          >
-                            {activeDashboardFundingDistribution.map((entry) => <Cell key={entry.name} fill={entry.color} style={{ cursor:"pointer" }} />)}
-                          </Pie>
-                          <Tooltip formatter={(value, _name, props) => [`${moneyText(value, { currency:baseCurrency })} · ${fmtPct(props?.payload?.pct)}`, props?.payload?.name || ""]} />
-                        </PieChart>
-                      </ResponsiveContainer>
-                    ) : <EmptyState text={t.noFunding} />}
-                  </div>
-                  <div style={{ flex:"1 1 320px", minWidth:"min(250px, 100%)" }}>
-                    <FundingLegendGrid
-                      rows={fundingDistribution}
-                      currency={baseCurrency}
-                      textColor="#0f172a"
-                      valueColor="#020617"
-                      hiddenNames={hiddenDashboardFundingSources}
-                      onToggle={toggleDashboardFundingLegendItem}
-                      isExpanded={dashboardFundingLegendExpanded}
-                      onToggleExpand={() => setDashboardFundingLegendExpanded((prev) => !prev)}
-                      showAllLabel={t.showAll}
-                      showLessLabel={t.showLess}
-                      maxVisibleCount={7}
-                    />
-                  </div>
-                </div>
+        <section aria-labelledby="dash-al" style={card}>
+          <h2 id="dash-al" style={h2}>{t.assetAllocation}</h2>
+          <div style={sub}>{t.allocBySub} · {fillTemplate(t.typesCount, { n: pieData.length })}</div>
+          {pieData.length === 0
+            ? <EmptyState text={t.noAllocation} />
+            : pieData.map((d) => (
+              <div key={d.name} style={barRow} data-app-tooltip={`${d.name} · ${moneyText(d.value, { currency:baseCurrency })} · ${fmtPct(d.pct)}`}>
+                <span dir="auto" style={{ fontWeight:600, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap", textAlign:"start" }}>{d.name}</span>
+                <Bar_ pct={maxAlloc > 0 ? (d.value / maxAlloc) * 100 : 0}/>
+                <span className="n" style={{ fontWeight:700, textAlign:"end" }}>{fmtPct(d.pct)}</span>
+                <span style={{ fontSize:"12px", color:T.textSecondary, textAlign:"end" }}>{fmtMoney(d.value, { currency:baseCurrency })}</span>
               </div>
-            )
-          }
-        </Card>
+            ))}
+        </section>
+
+        <section aria-labelledby="dash-fs" style={card}>
+          <h2 id="dash-fs" style={h2}>{t.fundingSourcesDistribution}</h2>
+          <div style={sub}>{fillTemplate(t.sourcesCount, { n: fundingSorted.length })} · {t.fundingClickSub}</div>
+          {fundingSorted.length === 0
+            ? <EmptyState text={t.noFunding} />
+            : fundingSorted.map((row) => {
+              const open = openFundingSource === row.name;
+              return (
+                <div key={row.name} style={{ borderTop:`1px solid ${T.border}` }}>
+                  <button type="button" className="dash-row" onClick={() => setOpenFundingSource(open ? "" : row.name)} aria-expanded={open}
+                    data-app-tooltip={`${row.name} · ${moneyText(row.value, { currency:baseCurrency })} · ${fmtPct(row.pct)}`}
+                    style={{ ...barRow, borderTop:"none", width:"100%", border:"none", background:"transparent", cursor:"pointer", textAlign:"start", fontFamily:"inherit", borderRadius:"6px" }}>
+                    <span style={{ fontWeight:600, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap", display:"flex", gap:"4px", minWidth:0 }}><span dir="auto" style={{ overflow:"hidden", textOverflow:"ellipsis", minWidth:0 }}>{row.name}</span> <span style={{ color:T.textSecondary, fontWeight:400 }}>{open ? "▴" : "▾"}</span></span>
+                    <Bar_ pct={maxFunding > 0 ? (row.value / maxFunding) * 100 : 0}/>
+                    <span className="n" style={{ fontWeight:700, textAlign:"end" }}>{fmtPct(row.pct)}</span>
+                    <span style={{ fontSize:"12px", color:T.textSecondary, textAlign:"end" }}>{fmtMoney(row.value, { currency:baseCurrency })}</span>
+                  </button>
+                  {open && (
+                    <div style={{ margin:"0 6px 8px", padding:"6px 10px", borderRadius:"8px", background:T.surface2, display:"flex", flexDirection:"column", gap:"4px" }}>
+                      {row.investments.map((inv) => (
+                        <div key={inv.id} style={{ display:"flex", justifyContent:"space-between", gap:"8px", fontSize:"12px", color:T.textInk2 }}>
+                          <span style={{ minWidth:0, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{inv.name}</span>
+                          <span>{fmtMoney(inv.amount, { currency:inv.currency || baseCurrency })}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+        </section>
       </div>
 
-      {sourceModal && (
-        <Modal title={`${sourceModal.name} · ${t.activeInvestments}`} onClose={() => setSourceModal(null)} maxWidth="560px">
-          {sourceModal.investments.length ? (
-            <div style={{ display:"grid", gap:"10px" }}>
-              {sourceModal.investments.map((inv) => (
-                <div key={inv.id} style={{ padding:"10px 12px", border:`1px solid ${T.border}`, borderRadius:"10px", background:T.bgCard }}>
-                  <div style={{ fontSize:"0.86rem", fontWeight:600, color:T.textPrimary }}>{inv.name}</div>
-                  <div style={{ fontSize:"0.78rem", color:T.textSecondary }}>{fmtMoney(inv.amount, { currency:inv.currency || baseCurrency })}</div>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <EmptyState text={t.noInvestments} />
-          )}
-        </Modal>
-      )}
-
       {/* Portfolio cards */}
-      <SectionHeader title={t.portfolioList} />
+      <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", margin:"24px 0 10px", gap:"8px" }}>
+        <h2 style={h2}>{t.portfolioList}</h2>
+        {onOpenPortfolios && <button type="button" onClick={onOpenPortfolios} style={{ ...linkBtn(T.positive), fontSize:"13px" }}>{t.allPortfoliosLink}</button>}
+      </div>
       {portfolios.length === 0
         ? <EmptyState text={t.noPortfolioData} />
         : (
-          <div style={{ display:"flex",gap:"14px",overflowX:"auto",paddingBottom:"8px",scrollbarWidth:"thin",scrollbarColor:`${T.border} transparent` }}>
+          <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fill, minmax(260px, 1fr))", gap:"12px" }}>
             {portfolios.map((p,i)=>{
               const pvInvs = inv_of_portfolio(db,p.id);
               const pActiveInvs = pvInvs.filter(isActiveInvestment);
@@ -4698,23 +4659,29 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
               const pRoi   = portfolioReturns(db, p.id).totalReturn;
               // CR-14: the share bar compares amounts in the same (country) currency.
               const pValueInBase = pActiveInvs.reduce((s,inv)=>s+toBaseAmount(safeDb, curVal(inv, db), p.currency || "USD", baseCurrency),0);
+              const share = totalAlloc>0 ? Math.min(100,(pValueInBase/totalAlloc)*100) : 0;
               const color  = p.color || T.chart[i%T.chart.length];
               return (
-                <Card key={p.id} hover style={{ minWidth:"195px",maxWidth:"220px",flexShrink:0,padding:"18px",borderTop:`3px solid ${color}` }}>
-                  <div style={{ display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:"12px" }}>
-                    <span style={{ fontSize:"0.7rem",fontWeight:600,color,textTransform:"uppercase",letterSpacing:"0.06em" }}>{p.type}</span>
-                    <Chip color={color}>{pvInvs.filter((inv)=>!isCashInvestment(inv)).length}</Chip>
+                <button key={p.id} type="button" onClick={() => onViewPortfolioInvestments?.(p)}
+                  style={{ ...card, display:"block", width:"100%", textAlign:"start", cursor:onViewPortfolioInvestments ? "pointer" : "default", color:"inherit", fontFamily:"inherit" }}>
+                  <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", gap:"8px" }}>
+                    <div style={{ display:"flex", alignItems:"center", gap:"8px", minWidth:0 }}>
+                      <span style={{ width:"10px", height:"10px", borderRadius:"3px", background:color, flex:"none" }}/>
+                      <TruncatedName text={p.name} style={{ fontSize:"16px", fontWeight:700, color:T.textPrimary }}/>
+                    </div>
+                    {p.type && <span style={{ fontSize:"12px", fontWeight:600, padding:"2px 8px", borderRadius:"6px", background:T.bgApp, color:T.textInk2, whiteSpace:"nowrap" }}>{p.type}</span>}
                   </div>
-                  <div style={{ fontSize:"1.3rem",fontWeight:700,color:T.textPrimary,marginBottom:"2px" }}>{fmtMoney(pValue,{compact:true,currency:p.currency||"USD"})}</div>
-                  <TruncatedName text={p.name} style={{ fontSize:"0.75rem",color:T.textMuted,marginBottom:"12px",textAlign:isRTL?"right":"left" }}/>
-                  <div style={{ height:"4px",background:T.bgApp,borderRadius:"100px",overflow:"hidden",marginBottom:"10px" }}>
-                    <div style={{ height:"100%",width:`${totalAlloc>0?Math.min(100,(pValueInBase/totalAlloc)*100):0}%`,background:color,borderRadius:"100px",transition:"width 0.8s ease" }}/>
+                  <div style={{ fontSize:"22px", fontWeight:700, marginTop:"10px", color:T.textPrimary }}>{fmtMoney(pValue,{currency:p.currency||"USD"})}</div>
+                  <div style={{ fontSize:"12px", color:T.textSecondary }}>{fillTemplate(t.investmentsCountShort, { n: pvInvs.filter((inv)=>!isCashInvestment(inv)).length })}</div>
+                  <div style={{ display:"flex", alignItems:"center", gap:"8px", marginTop:"10px" }}>
+                    <div style={{ flex:1, height:"6px", borderRadius:"4px", background:T.track, overflow:"hidden" }}><div style={{ height:"100%", width:`${share}%`, borderRadius:"4px", background:color }}/></div>
+                    <span className="n" style={{ fontSize:"12px", color:T.textSecondary }}>{fmtPct(share)}</span>
                   </div>
-                  <div style={{ display:"flex",justifyContent:"space-between",alignItems:"center" }}>
-                    <span style={{ fontSize:"0.72rem",color:T.textMuted }}>{t.dominantRisk}: {p.risk}</span>
-                    <span style={{ fontSize:"0.72rem",fontWeight:600,color:pRoi>=0?T.positive:T.negative }}>{fmtPct(pRoi, { signed:true })}</span>
+                  <div style={{ display:"flex", justifyContent:"space-between", gap:"8px", marginTop:"10px", paddingTop:"10px", borderTop:`1px solid ${T.border}`, fontSize:"12px", color:T.textSecondary }}>
+                    <span>{t.dominantRisk} <b style={{ color:T.textInk2 }}>{p.risk || "—"}</b></span>
+                    <span>{t.totalReturn} <b className="n" style={{ color:pRoi>=0?T.positive:T.negative }}>{fmtPct(pRoi, { signed:true })}</b></span>
                   </div>
-                </Card>
+                </button>
               );
             })}
           </div>
@@ -10719,7 +10686,7 @@ function MainApp() {
   };
 
   const tabs = {
-    dashboard:    <Dashboard onNavigateTransactionsByStatus={(filter) => { setTxNavigationFilter(filter); setActiveTab("transactions"); }} onNavigateTransactionsByInvestment={goToTransactionsFromDashboardCashFlow} />,
+    dashboard:    <Dashboard onNavigateTransactionsByStatus={(filter) => { setTxNavigationFilter(filter); setActiveTab("transactions"); }} onNavigateTransactionsByInvestment={goToTransactionsFromDashboardCashFlow} onOpenPortfolios={() => setActiveTab("portfolios")} onViewPortfolioInvestments={goToInvestmentsForPortfolio} />,
     planningDashboard: <PlanningUnitDashboard />,
     portfolios:   <PortfoliosTab onQuickAddInvestment={quickAddInvestment} onViewInvestments={goToInvestmentsForPortfolio} />,
     investments:  <InvestmentsTab onQuickAddTransaction={quickAddTransaction} onViewTransactions={goToTransactionsForInvestment} modalPrefill={investmentPrefill} navigationFilter={investmentNavigationFilter} onModalPrefillConsumed={() => setInvestmentPrefill(null)} showPortfolioBack={showPortfolioBackInInvestments || sessionStorage.getItem("investments_from_portfolio_link_v1") === "1"} onPortfolioBack={handlePortfolioBackFromInvestments} />,

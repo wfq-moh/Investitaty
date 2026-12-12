@@ -5846,7 +5846,7 @@ function TradingPlanModal({ investment, onClose, onSave, mode = "edit" }) {
       to: "إلى",
       value: "القيمة",
       qty: "الكمية",
-      noPlan: "لا يوجد خطة تداول لهذا السهم",
+      noPlan: "لا توجد خطة تداول لهذا السهم",
       addPlan: "إضافة خطة",
     }
     : {

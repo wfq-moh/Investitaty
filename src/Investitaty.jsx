@@ -455,7 +455,6 @@ const TRANSLATIONS = {
     changeFromTo: "{field} from {from} to {to}",
     savedNoDetailChange: "Transaction saved.",
     previousValue: "Was: {value}",
-    cancelledLabel: "Cancelled",
     investmentFilterChip: "Investment: {name}",
     clearInvestmentFilter: "Remove the investment filter",
     moveUp: "Move up",
@@ -947,7 +946,6 @@ const TRANSLATIONS = {
     changeFromTo: "{field} من {from} إلى {to}",
     savedNoDetailChange: "تم حفظ المعاملة.",
     previousValue: "كانت: {value}",
-    cancelledLabel: "ملغاة",
     investmentFilterChip: "الاستثمار: {name}",
     clearInvestmentFilter: "إزالة فلتر الاستثمار",
     moveUp: "تحريك لأعلى",
@@ -5073,7 +5071,6 @@ function InvestmentLedgerPanel({ rows, currency, filter, onFilterChange, highlig
                 <span style={{ flex:"1 1 140px", minWidth:0, fontSize:"0.78rem", color:T.textPrimary, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>
                   {detail}
                   {row.auto && <span style={{ marginInlineStart:"6px", fontSize:"0.68rem", color:T.textMuted }}>({t.autoFromSale})</span>}
-                  {row.cancelled && <span style={{ marginInlineStart:"6px", fontSize:"0.68rem", color:T.textMuted }}>({t.cancelledLabel})</span>}
                 </span>
                 <span style={{ fontSize:"0.82rem", fontWeight:700, color, textDecoration:row.cancelled ? "line-through" : "none" }}>{fmtMoney(row.amount, { currency, decimals:2 })}</span>
               </button>
@@ -6939,6 +6936,8 @@ function InvestmentDetailExpanded({ inv, txs, db }) {
   const income  = txIncome(txs);
   const expense = txExpense(txs);
   const currency = portfolioCurrency(db, inv.portfolioId);
+  const ledger = isCashInvestment(inv) ? buildCashStatement(db, inv) : buildInvestmentLedger(db, inv);
+  const ledgerLabels = { income:t.income, expense:t.expense, buy:t.buy, sell:t.sell, deposit:t.deposit, withdraw:t.withdraw, sale:t.saleProceeds, profit:t.collectedProfits };
   return (
     <div style={{ padding:"16px 20px", background:"rgba(248,250,252,0.75)", borderTop:"1px solid rgba(148,163,184,0.22)" }}>
       <div className="invest-exp-grid" style={{ width:"100%", display:"grid", gridTemplateColumns:"repeat(3, minmax(0, 1fr))", gap:"14px", alignItems:"start" }}>
@@ -6967,18 +6966,20 @@ function InvestmentDetailExpanded({ inv, txs, db }) {
           <div style={{ fontSize:"0.68rem",fontWeight:600,color:T.textMuted,textTransform:"uppercase",letterSpacing:"0.08em",marginBottom:"8px",display:"flex",alignItems:"center",gap:"5px" }}>
             <DollarSign size={11}/>{t.transactionLedger}
           </div>
-          {txs.length===0
+          {/* CR-25: every type (income, expense, buy, sell; the cash movements for cash), newest first. */}
+          {ledger.length===0
             ? <EmptyState text={t.noRecords}/>
             : (
               <div style={{ maxHeight:"160px",overflowY:"auto",borderRadius:"8px",border:`1px solid ${T.border}` }}>
-                {txs.slice(0,6).map((tx,i)=>(
-                  <div key={tx.id||i} style={{ display:"flex",justifyContent:"space-between",alignItems:"center",padding:"7px 10px",borderBottom:i<txs.length-1?`1px solid ${T.border}`:"none",fontSize:"0.74rem" }}>
-                    <div>
-                      <span style={{ fontWeight:500,color:T.textPrimary }}>{tx.category}</span>
-                      <span style={{ color:T.textMuted,marginLeft:"5px",fontSize:"0.66rem" }}>{tx.date}</span>
+                {ledger.slice(0,6).map((row,i)=>(
+                  <div key={row.key} style={{ display:"flex",justifyContent:"space-between",alignItems:"center",gap:"8px",padding:"7px 10px",borderBottom:i<Math.min(ledger.length,6)-1?`1px solid ${T.border}`:"none",fontSize:"0.74rem",opacity:row.cancelled?0.6:1 }}>
+                    <div style={{ display:"flex",alignItems:"center",gap:"6px",minWidth:0 }}>
+                      <span style={{ fontSize:"0.64rem",fontWeight:700,color:LEDGER_COLORS[row.kind],padding:"1px 7px",borderRadius:"100px",background:`${LEDGER_COLORS[row.kind]}18`,whiteSpace:"nowrap" }}>{ledgerLabels[row.kind]}</span>
+                      {row.record?.category && row.source === "tx" && <span style={{ fontWeight:500,color:T.textPrimary,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap" }}>{row.record.category}</span>}
+                      <span style={{ color:T.textMuted,fontSize:"0.66rem",whiteSpace:"nowrap" }} dir="ltr">{row.date}</span>
                     </div>
-                    <span style={{ fontWeight:600,color:tx.type==="income"?T.positive:T.negative, whiteSpace:"nowrap" }}>
-                      {fmtMoney(tx.amount,{currency:portfolioCurrency(db, tx.portfolioId), sign:tx.type==="income"?"+":"-"})}
+                    <span style={{ fontWeight:600,color:LEDGER_COLORS[row.kind], whiteSpace:"nowrap", textDecoration:row.cancelled?"line-through":"none" }}>
+                      {fmtMoney(row.amount,{currency})}
                     </span>
                   </div>
                 ))}
@@ -8146,6 +8147,15 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
     } else {
       setFilterInvestment("");
     }
+    // CR-25: an investment link (not one transaction) filters the Buy & Sell tab too, and
+    // opens the tab that has records (Income & Expenses when both or none have).
+    if (navigationFilter.investmentId && !navigationFilter.transactionId) {
+      const linkedId = String(navigationFilter.investmentId);
+      setTradeFilters({ ...EMPTY_TRADE_FILTERS, portfolioId: navigationFilter.portfolioId ? String(navigationFilter.portfolioId) : "", investmentId: linkedId });
+      const hasIncome = allTx.some((tx) => String(tx.investmentId) === linkedId && !tx.is_hidden);
+      const hasTrades = (db?.trades || []).some((x) => String(x.investmentId) === linkedId);
+      setActiveTxTab(!hasIncome && hasTrades ? "trades" : "income");
+    }
     setFilterStatus(normalizedStatus);
     setFilterStartDate(navigationFilter.startDate ? String(navigationFilter.startDate) : "");
     setFilterEndDate(navigationFilter.endDate ? String(navigationFilter.endDate) : "");
@@ -8209,6 +8219,17 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
     document.addEventListener("mousedown", close);
     return () => document.removeEventListener("mousedown", close);
   }, [newTypeMenuOpen]);
+  // CR-25: the investment filter set on both tabs (from "View transactions") shows as one
+  // chip; its ✕ removes it from both tabs.
+  const tradeTabCount = filterTradesForPanel(db, portfolios, tradeFilters, tradeDateSort).length;
+  const linkedInvestmentName = filterInvestment && String(tradeFilters.investmentId) === String(filterInvestment)
+    ? (allInvestments.find((inv) => inv.id === filterInvestment)?.name || (db?.investments || []).find((inv) => inv.id === filterInvestment)?.name || "—")
+    : "";
+  const clearLinkedInvestment = () => {
+    setFilterInvestment("");
+    setFilterPortfolio("");
+    setTradeFilters((prev) => ({ ...prev, investmentId:"", portfolioId:"" }));
+  };
   const openNewTransaction = (kind) => {
     setNewTypeMenuOpen(false);
     const selectedInvestment = allInvestments.find((inv) => inv.id === filterInvestment);
@@ -8258,15 +8279,25 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
         </div>
       </div>
 
-      {/* CR-21: two tabs */}
+      {/* CR-21: two tabs. CR-25: each with its count after the filters. */}
       <div style={{ display:"flex", gap:"6px", marginBottom:"14px", borderBottom:`1px solid ${T.border}` }}>
-        {[{ key:"income", label:t.incomeExpensesTab }, { key:"trades", label:t.buySellTab }].map((tab) => (
+        {[{ key:"income", label:t.incomeExpensesTab, count:totalRecords }, { key:"trades", label:t.buySellTab, count:tradeTabCount }].map((tab) => (
           <button key={tab.key} type="button" onClick={() => setActiveTxTab(tab.key)}
             style={{ background:"none", border:"none", borderBottom:`2px solid ${activeTxTab === tab.key ? T.emerald : "transparent"}`, color:activeTxTab === tab.key ? T.textPrimary : T.textMuted, fontWeight:600, fontSize:"0.85rem", padding:"8px 12px", cursor:"pointer", marginBottom:"-1px" }}>
             {tab.label}
+            <span style={{ marginInlineStart:"6px", fontSize:"0.7rem", padding:"1px 7px", borderRadius:"100px", background:T.bgApp, border:`1px solid ${T.border}`, color:T.textSecondary }}>{tab.count}</span>
           </button>
         ))}
       </div>
+      {linkedInvestmentName && (
+        <div style={{ marginBottom:"12px" }}>
+          <span style={{ display:"inline-flex", alignItems:"center", gap:"8px", padding:"4px 6px 4px 12px", borderRadius:"100px", border:`1px solid ${T.info}55`, background:`${T.info}12`, color:T.textPrimary, fontSize:"0.78rem", fontWeight:600 }}>
+            {fillMessage(t.investmentFilterChip, { name: linkedInvestmentName })}
+            <button type="button" onClick={clearLinkedInvestment} aria-label={t.clearInvestmentFilter} data-icon-tooltip={t.clearInvestmentFilter}
+              style={{ display:"flex", background:"none", border:"none", cursor:"pointer", color:T.textMuted, padding:"2px" }}><X size={13}/></button>
+          </span>
+        </div>
+      )}
       {tradeModal && (
         <TradeModal key={tradeModal.trade?.id || tradeModal.kind} kind={tradeModal.kind} trade={tradeModal.trade}
           presetPortfolioId={tradeModal.portfolioId} presetInvestmentId={tradeModal.investmentId} onClose={() => setTradeModal(null)}/>

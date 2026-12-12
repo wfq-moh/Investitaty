@@ -623,6 +623,62 @@ const TRANSLATIONS = {
     txNotPaidYet: "Not paid yet",
     txExecuted: "Executed",
     txExecutedOn: "Executed on {d}",
+    puTracking: "Tracking {n} trading plan|Tracking {n} trading plans",
+    puNoPlansYet: "No plans yet",
+    puEmptyTitle: "No active trading plans",
+    puEmptyBody: "Add a plan for a stock or a stock portfolio, and this page will flag prices near support, targets or stop loss.",
+    puNewPlan: "+ New plan",
+    puNewPlanShort: "New plan",
+    puLiquidity: "Planned liquidity",
+    puLiquidityNote: "Sum of DCA amounts the price has reached but not yet executed.",
+    puAvgReturn: "Average potential return",
+    puAvgReturnNote: "From the purchase price to the first target, averaged over the plans.",
+    puHealth: "Plan health",
+    puHealthNote: "{n} of {total} above the lower support.",
+    puNow: "now",
+    puDistance: "distance",
+    puRuleSupport: "Price within 2% of support.",
+    puRuleTargets: "Price under a target by less than 2%.",
+    puRuleDanger: "Price less than 2% above stop loss or support.",
+    puTarget: "Target",
+    puStopLoss: "Stop loss",
+    puLevelsOf: "{n} of {total}",
+    puDcaTitle: "DCA levels the price has reached",
+    puDcaSub: "Levels not yet executed where the current price is at or below the level.",
+    puLevels: "Levels",
+    puLevel: "Level",
+    puPlannedAmount: "Planned amount",
+    puDcaNone: "No DCA level has been reached.",
+    tpDeleted: "The {name} plan was deleted",
+    tpStopLoss: "Stop loss",
+    tpPurchase: "Purchase price",
+    tpTargets: "Targets",
+    tpTarget: "Target",
+    tpSupportZone: "Support zone",
+    tpDcaLevels: "DCA levels",
+    tpDone: "Done ✓",
+    tpReached: "Reached",
+    tpResistanceFrom: "Resistance from",
+    tpTargetsTitle: "Take-profit targets",
+    tpTargetN: "T{n}",
+    tpScopePortfolio: "Portfolio-level plan for \"{name}\" · applies to its investments without their own plan",
+    tpScopeInvestment: "Plan for this investment",
+    tpRulerAria: "{name} plan on a price ruler, current price {current}",
+    tpEditPlan: "Edit plan",
+    tpPortfolioPlan: "Portfolio plan",
+    tpSearch: "Search by stock name or symbol",
+    tpNoRows: "No plans match these filters.",
+    tpCollapse: "Collapse plan for",
+    tpExpand: "Expand plan for",
+    tpNewTitle: "New trading plan",
+    tpStep1: "Step 1 of 2 · Scope",
+    tpHintPick: "Pick the portfolio, then a specific investment if you want.",
+    tpHintInvestment: "The plan will apply to {name} only.",
+    tpHintPortfolio: "The plan applies to every investment in \"{name}\" without its own plan.",
+    tpDeleteTitle: "Delete the {name} plan?",
+    tpDeletePortfolioBody: "This is the plan of the whole \"{name}\" portfolio. It is removed from every investment without its own plan. The investments stay.",
+    tpDeleteInvestmentBody: "Only the plan is deleted. The investment stays as it is.",
+    tpDismiss: "Dismiss",
     txDetails: "Details",
     defaultBadge: "DEFAULT",
     baseBadge: "BASE",
@@ -1271,6 +1327,62 @@ const TRANSLATIONS = {
     txNotPaidYet: "لم تُدفع بعد",
     txExecuted: "منفّذ",
     txExecutedOn: "نُفّذت في {d}",
+    puTracking: "متابعة خطة تداول واحدة|متابعة خطتي تداول|متابعة {n} خطط تداول|متابعة {n} خطة تداول",
+    puNoPlansYet: "لا توجد خطط بعد",
+    puEmptyTitle: "لا توجد خطط تداول نشطة",
+    puEmptyBody: "أضف خطة لسهم أو لمحفظة أسهم، وستنبهك هذه الصفحة عندما يقترب السعر من الدعم أو الأهداف أو وقف الخسارة.",
+    puNewPlan: "+ خطة جديدة",
+    puNewPlanShort: "خطة جديدة",
+    puLiquidity: "السيولة المخططة",
+    puLiquidityNote: "مجموع مبالغ الشراء المتدرج التي وصلها السعر ولم تُنفّذ بعد.",
+    puAvgReturn: "متوسط العائد المحتمل",
+    puAvgReturnNote: "من سعر الشراء إلى أول هدف، متوسط كل الخطط.",
+    puHealth: "صحة الخطط",
+    puHealthNote: "{n} من {total} فوق أدنى الدعم.",
+    puNow: "الحالي",
+    puDistance: "المسافة",
+    puRuleSupport: "السعر في حدود 2% من الدعم.",
+    puRuleTargets: "السعر تحت الهدف بأقل من 2%.",
+    puRuleDanger: "السعر فوق وقف الخسارة أو الدعم بأقل من 2%.",
+    puTarget: "الهدف",
+    puStopLoss: "وقف الخسارة",
+    puLevelsOf: "{n} من {total}",
+    puDcaTitle: "مستويات الشراء المتدرج التي وصلها السعر",
+    puDcaSub: "مستويات لم تُنفّذ بعد والسعر الحالي عندها أو تحتها.",
+    puLevels: "المستويات",
+    puLevel: "المستوى",
+    puPlannedAmount: "المبلغ المخطط",
+    puDcaNone: "لم يصل السعر إلى أي مستوى شراء متدرج.",
+    tpDeleted: "حُذفت خطة {name}",
+    tpStopLoss: "وقف الخسارة",
+    tpPurchase: "سعر الشراء",
+    tpTargets: "أهداف البيع",
+    tpTarget: "هدف",
+    tpSupportZone: "منطقة الدعم",
+    tpDcaLevels: "الشراء المتدرج",
+    tpDone: "نُفّذ ✓",
+    tpReached: "وصلها السعر",
+    tpResistanceFrom: "المقاومة من",
+    tpTargetsTitle: "أهداف البيع",
+    tpTargetN: "هدف {n}",
+    tpScopePortfolio: "خطة على مستوى محفظة \"{name}\" · تنطبق على كل استثمار فيها ليس له خطة خاصة",
+    tpScopeInvestment: "خطة خاصة بهذا الاستثمار",
+    tpRulerAria: "خطة {name} على مسطرة الأسعار، السعر الحالي {current}",
+    tpEditPlan: "تعديل الخطة",
+    tpPortfolioPlan: "خطة المحفظة",
+    tpSearch: "ابحث باسم السهم أو الرمز",
+    tpNoRows: "لا توجد خطط بهذه الفلاتر.",
+    tpCollapse: "إغلاق خطة",
+    tpExpand: "فتح خطة",
+    tpNewTitle: "خطة تداول جديدة",
+    tpStep1: "الخطوة 1 من 2 · النطاق",
+    tpHintPick: "اختر المحفظة، ثم استثمارًا معينًا إن أردت.",
+    tpHintInvestment: "ستكون الخطة خاصة بـ {name} فقط.",
+    tpHintPortfolio: "ستنطبق الخطة على كل استثمار في \"{name}\" ليس له خطة خاصة.",
+    tpDeleteTitle: "حذف خطة {name}؟",
+    tpDeletePortfolioBody: "هذه خطة محفظة \"{name}\" كلها، وستُزال من كل استثمار فيها ليس له خطة خاصة. الاستثمارات نفسها لن تُحذف.",
+    tpDeleteInvestmentBody: "ستُحذف الخطة فقط، ويبقى الاستثمار كما هو.",
+    tpDismiss: "إغلاق الرسالة",
     txDetails: "التفاصيل",
     defaultBadge: "افتراضية",
     baseBadge: "الأساسية",
@@ -6750,7 +6862,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
 }
 
 
-function PlanningUnitDashboard() {
+function PlanningUnitDashboard({ onOpenPlan } = {}) {
   const { db, isRTL, font, t } = useApp();
   const investments = visible(db?.investments || []);
   const portfolios = visible(db?.portfolios || []);
@@ -6803,10 +6915,32 @@ function PlanningUnitDashboard() {
     return { liquidity, potentialRoi, health };
   }, [planRows]);
 
-  if (!planRows.length) return <Card><div style={{ padding:"28px", textAlign:"center", color:"#4B5563" }}><div style={{ fontSize:"1.4rem", marginBottom:"6px" }}>◌</div>{t.noActivePlans}</div></Card>;
+  // ── CR-26 view. The numbers above are the old calculation, unchanged (BA item 10.1). ──
+  const isMobileHeader = useIsMobile();
+  const num2 = (v) => `${(Number(v) || 0) < 0 ? MINUS : ""}${formatMoneyNumber(v, 2)}`;
+  const price = (v) => formatMoneyNumber(v, priceDecimals(v));
+  const header = (
+    <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-end", gap:"12px", flexWrap:"wrap" }}>
+      <div>
+        {!isMobileHeader && <h1 style={{ margin:0, fontSize:"24px", fontWeight:700, color:T.textPrimary }}>{t.planningUnit}</h1>}
+        <div style={{ fontSize:"13px", color:T.textSecondary }}>{planRows.length ? countPhrase(t.puTracking, planRows.length) : t.puNoPlansYet}</div>
+      </div>
+      <Btn variant="secondary" onClick={() => onOpenPlan?.("")}>{t.stockAnalysis} {isRTL ? "←" : "→"}</Btn>
+    </div>
+  );
 
-  const EmptyPanel = ({ message, tone }) => <div style={{ border:`1px dashed ${tone}`, borderRadius:"12px", padding:"16px", color:"#4B5563", textAlign:"center", background:"#F8FAFC" }}>✓ {message}</div>;
-  const ZoneRow = ({ name, current, anchor, distance }) => <div style={{ padding:"12px 0", borderBottom:`1px solid ${T.border}`, display:"flex", flexDirection:"column", alignItems:isRTL ? "flex-end" : "flex-start", gap:"6px" }}><div style={{ color:"#111827", fontWeight:700, whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis", maxWidth:"100%" }}>{name}</div><div style={{ display:"flex", gap:"10px", fontSize:"0.84rem", flexWrap:"wrap" }}><span style={{ color:"#111827", fontWeight:700 }}>{fillMessage(t.zoneCurrent, { value: current.toFixed(2) })}</span><span style={{ color:"#4B5563" }}>{fillMessage(t.zoneLevel, { value: anchor.toFixed(2) })}</span><span style={{ color:"#4B5563" }}>{fillMessage(t.zoneAway, { value: Math.abs(distance).toFixed(2) })}</span></div></div>;
+  if (!planRows.length) {
+    return (
+      <div dir={isRTL?"rtl":"ltr"} style={{ fontFamily:font, color:T.textPrimary, minWidth:0 }}>
+        {header}
+        <div style={{ marginTop:"16px", background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"16px", padding:"40px 20px", textAlign:"center" }}>
+          <div style={{ fontSize:"16px", fontWeight:700 }}>{t.puEmptyTitle}</div>
+          <div style={{ fontSize:"13px", color:T.textSecondary, margin:"6px auto 16px", maxWidth:"460px" }}>{t.puEmptyBody}</div>
+          <Btn icon={<Plus size={14}/>} onClick={() => onOpenPlan?.("new")}>{t.puNewPlan}</Btn>
+        </div>
+      </div>
+    );
+  }
 
   const watchRows = planRows.filter((r) => r.nearSupport && r.supportAnchor > 0);
   const tpRows = planRows.filter((r) => r.nearTarget && r.targetAnchor?.price > 0);
@@ -6815,22 +6949,107 @@ function PlanningUnitDashboard() {
     const nearSupport = r.supportAnchor > 0 && r.current >= r.supportAnchor && ((r.current - r.supportAnchor) / r.supportAnchor) <= 0.02;
     return nearStopLoss || nearSupport;
   });
+  const healthyCount = planRows.filter((r) => r.current >= r.supportLow && r.supportLow > 0).length;
 
-  return <div dir={isRTL?"rtl":"ltr"} style={{fontFamily:font}}>
-    <h1 style={{ margin:"0 0 16px", fontSize:"1.9rem", fontWeight:800, color:"#111827" }}>{t.planningUnit}</h1>
-    <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))",gap:"12px",marginBottom:"18px"}}>
-      {[{k:t.plannedLiquidity,v:totals.liquidity.toFixed(2)},{k:t.potentialRoi,v:`${totals.potentialRoi.toFixed(2)}%`},{k:t.portfolioHealth,v:`${totals.health.toFixed(1)}%`}].map((m)=><div key={m.k} style={{background:"rgb(255, 255, 255)",color:"#1e3a8a",borderRadius:"14px",padding:"16px",border:"1px solid #CBD5E1",boxShadow:"0 1px 2px rgba(15,23,42,0.08)"}}><div style={{fontSize:"0.77rem",opacity:.95,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{m.k}</div><div style={{fontWeight:800,fontSize:"1.22rem",marginTop:"2px"}}>{m.v}</div></div>)}
+  const kpis = [
+    { key:"liq", label:t.puLiquidity, value:num2(totals.liquidity), color:T.textPrimary, note:t.puLiquidityNote },
+    { key:"roi", label:t.puAvgReturn, value:fmtPct(totals.potentialRoi, { signed:true }), color:totals.potentialRoi >= 0 ? T.positive : T.negative, note:t.puAvgReturnNote },
+    { key:"health", label:t.puHealth, value:fmtPct(totals.health), color:T.textPrimary, bar:totals.health, note:fillMessage(t.puHealthNote, { n: healthyCount, total: planRows.length }) },
+  ];
+
+  // Each line: the level, the current price and the distance, as the old ZoneRow showed them.
+  const zoneLine = (r, levelLabel, level, distance) => (
+    <button key={r.inv.id} type="button" className="dash-row" onClick={() => onOpenPlan?.(r.inv.id)}
+      aria-label={`${r.inv.name} · ${levelLabel} ${price(level)} · ${t.puNow} ${price(r.current)}`}
+      style={{ display:"grid", gridTemplateColumns:"minmax(0, 1fr) auto", gap:"4px 10px", width:"100%", padding:"10px 6px", border:"none", borderTop:`1px solid ${T.border}`, background:"transparent", color:"inherit", textAlign:"start", cursor:"pointer", fontFamily:"inherit", borderRadius:"6px" }}>
+      <span dir="auto" style={{ fontWeight:600, minWidth:0, overflowWrap:"anywhere", textAlign:"start" }}>{r.inv.name}</span>
+      <span className="n" style={{ fontWeight:700 }}>{fmtPct(Math.abs(distance))}</span>
+      <span style={{ fontSize:"12px", color:T.textSecondary }}>{levelLabel} <span className="n">{price(level)}</span> · {t.puNow} <span className="n">{price(r.current)}</span></span>
+      <span style={{ fontSize:"12px", color:T.textSecondary }}>{t.puDistance}</span>
+    </button>
+  );
+  const zones = [
+    { key:"support", title:t.watchlistNearSupport, rule:t.puRuleSupport, tone:T.info, toneBg:T.infoBg, empty:t.allClearSupport,
+      lines:watchRows.map((r) => zoneLine(r, t.planSupport, r.supportAnchor, ((r.current - r.supportAnchor) / r.supportAnchor) * 100)) },
+    { key:"targets", title:t.takeProfitNearTargets, rule:t.puRuleTargets, tone:T.positive, toneBg:T.positiveBg, empty:t.allClearTargets,
+      lines:tpRows.map((r) => zoneLine(r, t.puTarget, r.targetAnchor.price, ((r.targetAnchor.price - r.current) / r.targetAnchor.price) * 100)) },
+    { key:"danger", title:t.dangerZone, rule:t.puRuleDanger, tone:T.negative, toneBg:T.negativeBg, empty:t.allClearDanger,
+      lines:dangerRows.map((r) => (r.stopLoss > 0
+        ? zoneLine(r, t.puStopLoss, r.stopLoss, ((r.current - r.stopLoss) / r.stopLoss) * 100)
+        : zoneLine(r, t.planSupport, r.supportAnchor, ((r.current - r.supportAnchor) / r.supportAnchor) * 100))) },
+  ];
+
+  const dcaRows = planRows.filter((r) => r.pendingDca.length).map((r) => {
+    const allLevels = (r.plan.dcaLevels || []).filter((d) => String(d?.value ?? "").trim() !== "");
+    return {
+      r,
+      levels:fillMessage(t.puLevelsOf, { n: r.pendingDca.length, total: allLevels.length }),
+      prices:r.pendingDca.map((d) => price(computePlanPrice(r.purchase, d.mode || "percentage", d.value, "down"))).join(" · "),
+      amount:r.pendingDca.reduce((acc, d) => acc + (Number(d.allocation) || 0), 0),
+    };
+  });
+  const th = { textAlign:"start", padding:"8px 10px", fontSize:"12px", fontWeight:600, color:T.textSecondary, borderBottom:`1px solid ${T.borderStrong}`, whiteSpace:"nowrap" };
+  const td = { padding:"8px 10px", borderBottom:`1px solid ${T.border}`, fontSize:"13px" };
+
+  return (
+    <div dir={isRTL?"rtl":"ltr"} style={{ fontFamily:font, color:T.textPrimary, minWidth:0 }}>
+      {header}
+      <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(min(240px, 100%), 1fr))", gap:"12px", marginTop:"16px" }}>
+        {kpis.map((k) => (
+          <div key={k.key} style={{ background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"16px", padding:"16px", minWidth:0 }}>
+            <div style={{ fontSize:"13px", color:T.textSecondary }}>{k.label}</div>
+            <div className="n" style={{ fontSize:"24px", fontWeight:700, color:k.color, textAlign:"start" }}>{k.value}</div>
+            {k.bar !== undefined && <div style={{ height:"6px", borderRadius:"999px", background:"var(--track)", overflow:"hidden", margin:"6px 0" }}><div style={{ height:"100%", width:`${Math.max(0, Math.min(100, k.bar))}%`, background:"var(--bar)" }}/></div>}
+            <div style={{ fontSize:"12px", color:T.textSecondary }}>{k.note}</div>
+          </div>
+        ))}
+      </div>
+
+      <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(min(300px, 100%), 1fr))", gap:"12px", marginTop:"12px", alignItems:"start" }}>
+        {zones.map((z) => (
+          <section key={z.key} aria-label={z.title} style={{ background:T.bgCard, border:`1px solid ${T.border}`, borderTop:`3px solid ${z.tone}`, borderRadius:"16px", padding:"14px", minWidth:0 }}>
+            <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", gap:"8px" }}>
+              <div style={{ minWidth:0 }}>
+                <h2 style={{ margin:0, fontSize:"15px", fontWeight:700, color:T.textPrimary }}>{z.title}</h2>
+                <div style={{ fontSize:"12px", color:T.textSecondary }}>{z.rule}</div>
+              </div>
+              <span className="n" style={{ minWidth:"26px", height:"26px", padding:"0 8px", boxSizing:"border-box", borderRadius:"999px", background:z.toneBg, color:z.tone, fontWeight:700, fontSize:"13px", display:"inline-flex", alignItems:"center", justifyContent:"center" }}>{z.lines.length}</span>
+            </div>
+            <div style={{ marginTop:"8px" }}>
+              {z.lines.length ? z.lines : <div style={{ padding:"14px 6px", fontSize:"13px", color:T.textSecondary, borderTop:`1px solid ${T.border}` }}>✓ {z.empty}</div>}
+            </div>
+          </section>
+        ))}
+      </div>
+
+      <section aria-label={t.dcaActionTracker} style={{ marginTop:"12px", background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"16px", padding:"16px", minWidth:0 }}>
+        <h2 style={{ margin:0, fontSize:"16px", fontWeight:700, color:T.textPrimary }}>{t.puDcaTitle}</h2>
+        <div style={{ fontSize:"12px", color:T.textSecondary }}>{t.puDcaSub}</div>
+        {dcaRows.length ? (
+          <div style={{ overflowX:"auto", marginTop:"10px" }}>
+            <table style={{ width:"100%", borderCollapse:"collapse" }}>
+              <thead><tr><th style={th}>{t.stockColumn}</th><th style={th}>{t.puLevels}</th><th style={th}>{t.puLevel}</th><th style={th}>{t.currentPriceShort}</th><th style={{ ...th, textAlign:"end" }}>{t.puPlannedAmount}</th></tr></thead>
+              <tbody>
+                {dcaRows.map(({ r, levels, prices, amount }) => (
+                  <tr key={r.inv.id} className="dash-row" onClick={() => onOpenPlan?.(r.inv.id)} style={{ cursor:"pointer" }}>
+                    <td style={td}><button type="button" onClick={(e) => { e.stopPropagation(); onOpenPlan?.(r.inv.id); }} style={{ border:"none", background:"none", padding:0, color:T.textPrimary, fontWeight:600, cursor:"pointer", fontFamily:"inherit", textAlign:"start" }} dir="auto">{r.inv.name}</button></td>
+                    <td style={td}>{levels}</td>
+                    <td style={td} className="n">{prices}</td>
+                    <td style={td} className="n">{price(r.current)}</td>
+                    <td style={{ ...td, textAlign:"end", fontWeight:600 }} className="n">{num2(amount)}</td>
+                  </tr>
+                ))}
+                <tr style={{ background:T.surface2, fontWeight:700 }}>
+                  <td style={td} colSpan={4}>{t.totalLabel}</td>
+                  <td style={{ ...td, textAlign:"end" }} className="n">{num2(totals.liquidity)}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        ) : <div style={{ padding:"14px 4px", fontSize:"13px", color:T.textSecondary }}>✓ {t.puDcaNone}</div>}
+      </section>
     </div>
-    <div style={{display:"grid",gridTemplateColumns:"repeat(3,minmax(0,1fr))",gap:"14px"}}>
-      <section style={{ background:"#fff", border:"1px solid #E5E7EB", boxShadow:"0 1px 3px rgba(15,23,42,0.08)", borderRadius:"12px", padding:"14px" }}><h3 style={{ margin:"0 0 8px", color:"#312E81" }}>{t.watchlistNearSupport}</h3>{watchRows.length?watchRows.map((r)=><ZoneRow key={r.inv.id} name={r.inv.name} current={r.current} anchor={r.supportAnchor} distance={((r.current-r.supportAnchor)/r.supportAnchor)*100} />):<EmptyPanel tone="#C7D2FE" message={t.allClearSupport}/>}</section>
-      <section style={{ background:"#fff", border:"1px solid #E5E7EB", boxShadow:"0 1px 3px rgba(15,23,42,0.08)", borderRadius:"12px", padding:"14px" }}><h3 style={{ margin:"0 0 8px", color:"#166534" }}>{t.takeProfitNearTargets}</h3>{tpRows.length?tpRows.map((r)=><ZoneRow key={r.inv.id} name={r.inv.name} current={r.current} anchor={r.targetAnchor.price} distance={((r.targetAnchor.price-r.current)/r.targetAnchor.price)*100} />):<EmptyPanel tone="#BBF7D0" message={t.allClearTargets}/>}</section>
-      <section style={{ background:"#fff", border:"1px solid #E5E7EB", boxShadow:"0 1px 3px rgba(15,23,42,0.08)", borderRadius:"12px", padding:"14px" }}><h3 style={{ margin:"0 0 8px", color:"#9F1239" }}>{t.dangerZone}</h3>{dangerRows.length?dangerRows.map((r)=><ZoneRow key={r.inv.id} name={r.inv.name} current={r.current} anchor={r.stopLoss > 0 ? r.stopLoss : r.supportAnchor} distance={r.stopLoss > 0 ? ((r.current-r.stopLoss)/r.stopLoss)*100 : ((r.current-r.supportAnchor)/r.supportAnchor)*100} />):<EmptyPanel tone="#FECDD3" message={t.allClearDanger}/>}</section>
-    </div>
-    <section style={{marginTop:"14px", background:"#fff", border:"1px solid #E5E7EB", boxShadow:"0 1px 3px rgba(15,23,42,0.08)", borderRadius:"12px", padding:"14px"}}>
-      <h3 style={{marginTop:0,color:"#111827"}}>{t.dcaActionTracker}</h3>
-      <table style={{width:"100%",borderCollapse:"collapse",fontSize:"0.86rem"}}><thead><tr style={{ borderBottom:"1px solid #E5E7EB" }}><th style={{textAlign:isRTL?"right":"left",padding:"10px 8px",color:"#4B5563"}}>{t.stockColumn}</th><th style={{textAlign:isRTL?"right":"left",padding:"10px 8px",color:"#4B5563"}}>{t.triggeredLevels}</th><th style={{textAlign:isRTL?"right":"left",padding:"10px 8px",color:"#4B5563"}}>{t.currentPriceShort}</th></tr></thead><tbody>{planRows.filter((r)=>r.pendingDca.length).map((r)=><tr key={r.inv.id} style={{ borderBottom:"1px solid #F1F5F9" }}><td style={{padding:"11px 8px",color:"#111827",fontWeight:600}}>{r.inv.name}</td><td style={{padding:"11px 8px",color:"#4B5563"}}>{r.pendingDca.length}</td><td style={{padding:"11px 8px",color:"#111827",fontWeight:700}}>{r.current.toFixed(2)}</td></tr>)}</tbody></table>
-    </section>
-  </div>;
+  );
 }
 
 function hasActiveTradingPlan(plan) {
@@ -6844,7 +7063,7 @@ function hasActiveTradingPlan(plan) {
   return hasZones || hasDca || hasTp;
 }
 
-function StockAnalysisTab() {
+function StockAnalysisTab({ focusId, onFocusDone } = {}) {
   const { db, patchItem, t, isRTL, font } = useApp();
   const investments = visible(db?.investments || []);
   const portfolios = visible(db?.portfolios || []);
@@ -6868,6 +7087,7 @@ function StockAnalysisTab() {
   const [filterStatus, setFilterStatus] = useState("");
   const [filterPortfolio, setFilterPortfolio] = useState("");
   const [filterMethod, setFilterMethod] = useState("");
+  const [searchText, setSearchText] = useState("");
   const [editingInv, setEditingInv] = useState(null);
   const [expandedPlanRow, setExpandedPlanRow] = useState(null);
   const [creationStep, setCreationStep] = useState(0);
@@ -6880,12 +7100,20 @@ function StockAnalysisTab() {
     [investments, selectedPortfolioId]
   );
 
-  const filteredInvestments = useMemo(() => planInvestments.filter((inv) => {
-    const statusMatch = !filterStatus || inv.status === filterStatus;
-    const portfolioMatch = !filterPortfolio || inv.portfolioId === filterPortfolio;
-    const methodMatch = !filterMethod || (inv.investmentMethod || "") === filterMethod;
-    return statusMatch && portfolioMatch && methodMatch;
-  }), [planInvestments, filterStatus, filterPortfolio, filterMethod]);
+  // CR-26 item 11: search, portfolio and method narrow the list; the status chips count
+  // within that list. Statuses compare without case, like the Dashboard.
+  const baseInvestments = useMemo(() => {
+    const q = searchText.trim().toLowerCase();
+    return planInvestments.filter((inv) => {
+      const searchMatch = !q || `${inv.name || ""} ${inv.symbol || ""}`.toLowerCase().includes(q);
+      const portfolioMatch = !filterPortfolio || inv.portfolioId === filterPortfolio;
+      const methodMatch = !filterMethod || (inv.investmentMethod || "") === filterMethod;
+      return searchMatch && portfolioMatch && methodMatch;
+    });
+  }, [planInvestments, searchText, filterPortfolio, filterMethod]);
+  const filteredInvestments = useMemo(() => baseInvestments.filter((inv) => (
+    !filterStatus || String(inv.status || "Active").trim().toLowerCase() === String(filterStatus).trim().toLowerCase()
+  )), [baseInvestments, filterStatus]);
 
   const closeCreationFlow = () => {
     setCreationStep(0);
@@ -6918,109 +7146,276 @@ function StockAnalysisTab() {
     setCreationStep(2);
   };
 
-  const handleDeletePlan = (inv) => {
-    if (!window.confirm(t.deletePlan || (isRTL ? "حذف الخطة" : "Delete Plan"))) return;
+  // CR-26 item 11: a designed confirm instead of window.confirm. A portfolio plan delete
+  // clears the portfolio's plan only; an investment plan delete clears that plan only.
+  const [confirmDelete, setConfirmDelete] = useState(null);
+  const [toast, setToast] = useState(null);
+  useEffect(() => {
+    if (!toast) return undefined;
+    const timer = setTimeout(() => setToast(null), 6000);
+    return () => clearTimeout(timer);
+  }, [toast]);
+  const runDeletePlan = (inv) => {
     if (inv.__planScope === "portfolio") {
       patchItem("portfolios", inv.portfolioId, { tradingPlan:null });
     } else {
       patchItem("investments", inv.id, { tradingPlan:null });
     }
     if (expandedPlanRow === inv.id) setExpandedPlanRow(null);
+    setConfirmDelete(null);
+    setToast(fillMessage(t.tpDeleted, { name: inv.name || "—" }));
   };
 
+  // A Planning unit row opens its plan here; "new" opens the new-plan flow.
+  useEffect(() => {
+    if (!focusId) return;
+    if (focusId === "new") setCreationStep(1);
+    else if (planInvestments.some((inv) => inv.id === focusId)) {
+      setExpandedPlanRow(focusId);
+      setTimeout(() => document.getElementById(`tp-row-${focusId}`)?.scrollIntoView({ block:"center", behavior:"smooth" }), 80);
+    }
+    onFocusDone?.();
+  }, [focusId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const isMobileHeader = useIsMobile();
+  const isPhone = useIsMobile(760);
+  // An open plan stays the width of the visible table area, even when the table scrolls sideways.
+  const listRef = useRef(null);
+  const [listWidth, setListWidth] = useState(0);
+  useEffect(() => {
+    const el = listRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return undefined;
+    const ro = new ResizeObserver(() => setListWidth(el.clientWidth));
+    ro.observe(el);
+    setListWidth(el.clientWidth);
+    return () => ro.disconnect();
+  }, [isPhone, filteredInvestments.length > 0]);
+  const statusKey = (v) => String(v || "Active").trim().toLowerCase();
+  const chipList = [{ value:"", label:t.allLabel }, ...statusOpts];
+  const chipCount = (value) => (value ? baseInvestments.filter((inv) => statusKey(inv.status) === statusKey(value)).length : baseInvestments.length);
+  const hasFilters = Boolean(searchText.trim() || filterStatus || filterPortfolio || filterMethod);
+  const clearAll = () => { setSearchText(""); setFilterStatus(""); setFilterPortfolio(""); setFilterMethod(""); };
+  const pctFrom = (v, base) => (base ? ((v - base) / base) * 100 : 0);
+
+  // The plan's levels in prices, from the stored plan (the same helpers as the plan editor).
+  const planLevels = (inv) => {
+    const purchase = Number(inv.purchasePrice) || 0;
+    const plan = normalizeTradingPlan(inv.__effectiveTradingPlan || {}, purchase);
+    const has = (e) => String(e?.value ?? "").trim() !== "";
+    const at = (e, dir) => (has(e) ? computePlanPrice(purchase, e.mode || "fixed", e.value, dir) : null);
+    const supA = at(plan.supportFrom, "down"), supB = at(plan.supportTo, "down");
+    const sup = [supA, supB].filter((v) => v > 0);
+    return {
+      purchase,
+      current: Number(effectiveCurrentPrice(db, inv)) || 0,
+      stop: at(plan.stopLoss, "down"),
+      supLo: sup.length ? Math.min(...sup) : null,
+      supHi: sup.length ? Math.max(...sup) : null,
+      resFrom: at(plan.resistanceFrom, "up"),
+      dca: (plan.dcaLevels || []).filter(has).map((d) => ({ price:computePlanPrice(purchase, d.mode || "fixed", d.value, "down"), amount:Number(d.allocation) || 0, done:Boolean(d.executed) })),
+      targets: (plan.takeProfitTargets || []).filter(has).map((x) => ({ price:computePlanPrice(purchase, x.mode || "fixed", x.value, "up"), done:Boolean(x.executed) })),
+    };
+  };
+
+  const legend = [
+    { label:t.tpStopLoss, color:T.negative, round:false },
+    { label:t.planSupport, color:T.warning, round:false },
+    { label:t.planDca, color:T.info, round:false },
+    { label:t.tpPurchase, color:T.textMuted, round:false },
+    { label:t.currentPriceShort, color:T.textPrimary, round:true },
+    { label:t.tpTargets, color:T.positive, round:false },
+  ];
+
+  const PlanDetail = ({ inv }) => {
+    const L = planLevels(inv);
+    const currency = portfolioCurrency(db, inv.portfolioId);
+    // Shown prices keep the currency symbol / icon (CR-19); tooltips and labels use the plain number.
+    const m = (v) => fmtMoney(v, { currency, decimals:priceDecimals(v) });
+    const mt = (v) => formatMoneyNumber(v, priceDecimals(v));
+    const pts = [L.stop, L.supLo, L.supHi, L.purchase, L.current, L.resFrom, ...L.dca.map((d) => d.price), ...L.targets.map((x) => x.price)].filter((v) => Number(v) > 0);
+    const lo = pts.length ? Math.min(...pts) * 0.97 : 0;
+    const hi = pts.length ? Math.max(...pts) * 1.03 : 1;
+    const pos = (v) => `${(((v - lo) / ((hi - lo) || 1)) * 100).toFixed(2)}%`;
+    const ticks = [
+      ...(L.stop > 0 ? [{ v:L.stop, color:T.negative, tip:t.tpStopLoss }] : []),
+      ...(L.purchase > 0 ? [{ v:L.purchase, color:T.textMuted, tip:t.tpPurchase }] : []),
+      ...L.dca.map((d) => ({ v:d.price, color:T.info, tip:t.planDca })),
+      ...L.targets.map((x) => ({ v:x.price, color:T.positive, tip:t.tpTarget })),
+    ];
+    const signed = (v) => fmtPct(pctFrom(v, L.purchase), { signed:true });
+    const groups = [
+      { title:t.tpStopLoss, color:T.negative, items:L.stop > 0 ? [{ price:m(L.stop), note:signed(L.stop) }] : [] },
+      { title:t.tpSupportZone, color:T.warning, items:L.supLo > 0 ? [{ price:L.supLo === L.supHi ? m(L.supLo) : <>{m(L.supLo)} – {m(L.supHi)}</>, note:"" }] : [] },
+      { title:t.tpDcaLevels, color:T.info, items:L.dca.map((d) => ({ price:m(d.price), note:d.done ? t.tpDone : <>{L.current <= d.price ? `${t.tpReached} · ` : ""}{d.amount ? m(d.amount) : ""}</> })) },
+      { title:t.tpResistanceFrom, color:T.textInk2, items:L.resFrom > 0 ? [{ price:m(L.resFrom), note:signed(L.resFrom) }] : [] },
+      { title:t.tpTargetsTitle, color:T.positive, items:L.targets.map((x, i) => ({ price:m(x.price), note:x.done ? t.tpDone : `${fillMessage(t.tpTargetN, { n: i + 1 })} · ${signed(x.price)}` })) },
+    ];
+    const portfolioName = portfolioById.get(inv.portfolioId)?.name || "—";
+    return (
+      <div style={{ padding:"14px 16px", background:T.surface2, display:"flex", flexDirection:"column", gap:"12px" }}>
+        <div style={{ fontSize:"12px", color:T.textSecondary }}>
+          {inv.__planScope === "portfolio" ? fillMessage(t.tpScopePortfolio, { name: portfolioName }) : t.tpScopeInvestment}
+        </div>
+        {pts.length > 1 && (
+          // The price ruler reads low → high from left to right in both languages.
+          <div dir="ltr" role="img" aria-label={fillMessage(t.tpRulerAria, { name: inv.name || "—", current: mt(L.current) })}>
+            <div style={{ position:"relative", height:"44px" }}>
+              <div style={{ position:"absolute", left:0, right:0, top:"20px", height:"4px", borderRadius:"999px", background:"var(--track)" }}/>
+              {L.supLo > 0 && <div style={{ position:"absolute", top:"16px", height:"12px", left:pos(L.supLo), width:`max(4px, calc(${pos(L.supHi)} - ${pos(L.supLo)}))`, background:tint(T.warning, 35), borderRadius:"4px" }}/>}
+              {ticks.map((k, i) => (
+                <span key={i} data-app-tooltip={`${k.tip} ${mt(k.v)}`} style={{ position:"absolute", top:"12px", left:pos(k.v), width:"3px", height:"20px", marginLeft:"-1.5px", background:k.color, borderRadius:"2px" }}/>
+              ))}
+              {L.current > 0 && <span data-app-tooltip={`${t.currentPriceShort} ${mt(L.current)}`} style={{ position:"absolute", top:"14px", left:pos(L.current), width:"16px", height:"16px", marginLeft:"-8px", background:T.textPrimary, border:`2px solid ${T.bgCard}`, borderRadius:"50%", boxSizing:"border-box" }}/>}
+            </div>
+            <div style={{ display:"flex", justifyContent:"space-between", fontSize:"11px", color:T.textSecondary }} className="n"><span>{m(lo)}</span><span>{m(hi)}</span></div>
+          </div>
+        )}
+        <div style={{ display:"flex", flexWrap:"wrap", gap:"10px 14px", fontSize:"12px", color:T.textSecondary }}>
+          {legend.map((g) => <span key={g.label} style={{ display:"inline-flex", alignItems:"center", gap:"6px" }}><span style={{ width:"10px", height:"10px", background:g.color, borderRadius:g.round ? "50%" : "2px" }}/>{g.label}</span>)}
+        </div>
+        <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(min(170px, 100%), 1fr))", gap:"10px" }}>
+          {groups.map((g) => (
+            <div key={g.title} style={{ background:T.bgCard, border:`1px solid ${T.border}`, borderTop:`3px solid ${g.color}`, borderRadius:"10px", padding:"10px" }}>
+              <div style={{ fontSize:"12px", fontWeight:700, color:T.textPrimary, marginBottom:"4px" }}>{g.title}</div>
+              {g.items.length ? g.items.map((it, i) => (
+                <div key={i} style={{ display:"flex", justifyContent:"space-between", gap:"8px", fontSize:"12px", padding:"2px 0" }}>
+                  <span className="n" style={{ fontWeight:600 }}>{it.price}</span>
+                  <span style={{ color:T.textSecondary }}>{it.note}</span>
+                </div>
+              )) : <div style={{ fontSize:"12px", color:T.textSecondary }}>—</div>}
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  };
+
+  const openEdit = (inv) => setEditingInv({ ...inv, tradingPlan: inv.__effectiveTradingPlan, __portfolioPlan: inv.__planScope === "portfolio", __portfolioId: inv.portfolioId });
+  const iconBtn = { width:"32px", height:"32px", border:`1px solid ${T.borderStrong}`, borderRadius:"8px", background:T.bgCard, color:T.textSecondary, display:"inline-flex", alignItems:"center", justifyContent:"center", cursor:"pointer" };
+  const rowActions = (inv) => (
+    <div style={{ display:"flex", gap:"6px" }}>
+      <button type="button" aria-label={`${t.tpEditPlan} ${inv.name || ""}`} data-icon-tooltip={t.tpEditPlan} onClick={(e) => { e.stopPropagation(); openEdit(inv); }} style={iconBtn}><Edit3 size={14}/></button>
+      <button type="button" aria-label={`${t.deletePlan} ${inv.name || ""}`} data-icon-tooltip={t.deletePlan} onClick={(e) => { e.stopPropagation(); setConfirmDelete(inv); }} style={{ ...iconBtn, color:T.negative }}><Trash2 size={14}/></button>
+    </div>
+  );
+  const scopeBadge = (inv) => inv.__planScope === "portfolio" && (
+    <span style={{ fontSize:"11px", fontWeight:600, padding:"1px 8px", borderRadius:"999px", background:T.infoBg, color:T.info, whiteSpace:"nowrap" }}>{t.tpPortfolioPlan}</span>
+  );
+  const th = { textAlign:"start", padding:"10px 12px", fontSize:"12px", fontWeight:600, color:T.textSecondary, borderBottom:`1px solid ${T.borderStrong}`, whiteSpace:"nowrap" };
+  const td = { padding:"10px 12px", fontSize:"13px", borderBottom:`1px solid ${T.border}`, whiteSpace:"nowrap" };
+
   return (
-    <div dir={isRTL ? "rtl" : "ltr"} style={{ fontFamily:font }}>
-      <div style={{ display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:"24px",gap:"12px",flexWrap:"wrap" }}>
+    <div dir={isRTL ? "rtl" : "ltr"} style={{ fontFamily:font, color:T.textPrimary, minWidth:0 }}>
+      <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-end", gap:"12px", flexWrap:"wrap" }}>
         <div>
-          <h2 style={{ margin:0,fontSize:"1.4rem",fontWeight:700,color:T.textPrimary }}>{t.stockAnalysis}</h2>
-          <div style={{ fontSize:"0.8rem",color:T.textMuted,marginTop:"2px" }}>{countPhrase(t.countInvestments, filteredInvestments.length)}</div>
+          {!isMobileHeader && <h1 style={{ margin:0, fontSize:"24px", fontWeight:700 }}>{t.stockAnalysis}</h1>}
+          <div style={{ fontSize:"13px", color:T.textSecondary }}>{countPhrase(t.countInvestments, filteredInvestments.length)}</div>
         </div>
-        <Btn icon={<Plus size={15}/>} onClick={() => setCreationStep(1)}>{t.addPlan}</Btn>
+        <Btn icon={<Plus size={15}/>} onClick={() => setCreationStep(1)}>{t.puNewPlanShort}</Btn>
       </div>
-      <div style={{ ...filterBarCss, justifyContent:"flex-start" }}>
-        <Select value={filterStatus} onChange={e=>setFilterStatus(e.target.value)} options={[{ value:"", label:t.investmentStatuses }, ...statusOpts]} isRTL={isRTL} style={{ ...filterInputCss(isRTL), flex:"0 0 auto", width:"fit-content", minWidth:"120px", maxWidth:"150px" }} />
-        <SearchableSingleSelect
-          options={portfolios.map((p)=>({ value:p.id, label:p.name }))}
-          value={filterPortfolio}
-          onChange={setFilterPortfolio}
-          placeholder={t.allPortfolios}
-          searchPlaceholder={t.allPortfolios}
-          font={font}
-          minWidth="220px"
-          variant="lightFilter"
-          isRTL={isRTL}
-        />
-        <Select value={filterMethod} onChange={e=>setFilterMethod(e.target.value)} options={[{ value:"", label:t.investmentMethod }, ...methodOpts]} isRTL={isRTL} style={{ ...filterInputCss(isRTL), flex:"0 0 auto", width:"fit-content", minWidth:"165px", maxWidth:"210px" }} />
+
+      <div style={{ display:"flex", flexWrap:"wrap", gap:"8px", alignItems:"center", marginTop:"14px" }}>
+        <div style={{ position:"relative", flex:"1 1 240px", maxWidth:"360px" }}>
+          <Search size={14} style={{ position:"absolute", insetInlineStart:"10px", top:"50%", transform:"translateY(-50%)", color:T.textMuted }}/>
+          <input type="search" value={searchText} onChange={(e) => setSearchText(e.target.value)} placeholder={t.tpSearch} aria-label={t.tpSearch}
+            style={{ width:"100%", boxSizing:"border-box", height:"36px", paddingInlineStart:"32px", paddingInlineEnd:"10px", border:`1px solid ${T.borderStrong}`, borderRadius:"8px", background:T.bgCard, color:T.textPrimary, fontFamily:"inherit", fontSize:"13px" }}/>
+        </div>
+        <SearchableSingleSelect options={portfolios.map((p)=>({ value:p.id, label:p.name }))} value={filterPortfolio} onChange={setFilterPortfolio}
+          placeholder={t.allPortfolios} searchPlaceholder={t.allPortfolios} font={font} minWidth="200px" variant="lightFilter" isRTL={isRTL}/>
+        <div style={{ flex:"0 1 200px", minWidth:"170px" }}><Select value={filterMethod} onChange={e=>setFilterMethod(e.target.value)} options={[{ value:"", label:t.investmentMethod }, ...methodOpts]} isRTL={isRTL}/></div>
+        {hasFilters && <button type="button" onClick={clearAll} style={{ border:"none", background:"none", color:T.primary, fontWeight:600, cursor:"pointer", fontFamily:"inherit", fontSize:"13px" }}>{t.clearFilters}</button>}
       </div>
-      <Card style={{ overflow:"hidden" }}>
-        <div className="overflow-x-auto">
-          <table style={{ width:"100%",minWidth:"1080px",borderCollapse:"collapse",fontSize:"0.85rem" }}>
-            <thead>
-              <tr style={{ background:T.bgApp }}>
-                {[
-                  { key:t.name, tip:t.name },
-                  { key:t.startDate, tip:t.startDate },
-                  { key:t.endDate, tip:t.endDate },
-                  { key:t.investmentMethod, tip:t.investmentMethod },
-                  { key:t.principal, tip:t.principal },
-                  { key:t.currentValue, tip:t.currentValue },
-                  { key:t.priceRoi, tip:t.priceRoi },
-                  { key:t.currentPrice, tip:t.currentPrice },
-                  { key:t.status, tip:t.status },
-                  { key:t.settings, tip:t.settings },
-                ].map((h,i)=><th key={i} data-app-tooltip={h.tip} style={{ padding:"10px 14px",textAlign:isRTL?"right":"left",fontSize:"0.7rem",fontWeight:600,color:T.textMuted,whiteSpace:"nowrap",borderBottom:`1px solid ${T.border}` }}>{h.key}</th>)}
-              </tr>
-            </thead>
-            <tbody>
-              {filteredInvestments.length === 0 && (
-                <tr><td colSpan={10} style={{ padding:"18px", textAlign:"center", color:T.textMuted }}>{t.noRecords}</td></tr>
-              )}
-              {filteredInvestments.map((inv) => {
-                const roiVal = roi(inv, db);
-                const planForView = inv.__effectiveTradingPlan;
-                const isExpanded = expandedPlanRow === inv.id;
-                return (
-                  <React.Fragment key={inv.id}>
-                  <tr style={{ borderBottom:`1px solid ${T.border}`, cursor:"pointer" }} onClick={() => setExpandedPlanRow(isExpanded ? null : inv.id)}>
-                    <td style={{ padding:"12px 14px",color:T.textPrimary,fontWeight:500 }}>{inv.name || "—"}</td>
-                    <td style={{ padding:"12px 14px",color:T.textSecondary }}>{inv.startDate || inv.purchaseDate || "—"}</td>
-                    <td style={{ padding:"12px 14px",color:T.textSecondary }}>{inv.endDate || "—"}</td>
-                    <td style={{ padding:"12px 14px",color:T.textSecondary }}>{inv.investmentMethod || "—"}</td>
-                    <td style={{ padding:"12px 14px",color:T.textSecondary }}>{fmtMoney(costBasis(inv), { currency:portfolioCurrency(db, inv.portfolioId) })}</td>
-                    <td style={{ padding:"12px 14px",color:T.textPrimary,fontWeight:600 }}>{fmtMoney(curVal(inv, db), { currency:portfolioCurrency(db, inv.portfolioId) })}</td>
-                    <td style={{ padding:"12px 14px" }}><span style={{ fontWeight:600,color:roiVal>=0?T.positive:T.negative }}>{fmtPct(roiVal, { signed:true })}</span></td>
-                    <td style={{ padding:"12px 14px",color:T.textSecondary }}>{fmtMoney(effectiveCurrentPrice(db, inv), { currency:portfolioCurrency(db, inv.portfolioId), decimals:priceDecimals(effectiveCurrentPrice(db, inv)) })}</td>
-                    <td style={{ padding:"12px 14px" }}><Chip color={statusColor(inv.status)}>{inv.status}</Chip></td>
-                    <td style={{ padding:"12px 10px",textAlign:"right" }}>
-                      <div style={{ display:"flex",gap:"4px",justifyContent:"flex-end" }}>
-                        <button data-icon-tooltip={t.viewPlan} onClick={(e) => { e.stopPropagation(); setEditingInv({ ...inv, tradingPlan: planForView, __fromView:true, __portfolioPlan: inv.__planScope === "portfolio", __portfolioId: inv.portfolioId }); }} style={{ background:"none",border:"none",cursor:"pointer",color:T.info,padding:"4px",borderRadius:"6px",display:"flex" }}><Eye size={14}/></button>
-                        <button data-icon-tooltip={t.deletePlan} onClick={(e) => { e.stopPropagation(); handleDeletePlan(inv); }} style={{ background:"none",border:"none",cursor:"pointer",color:T.textMuted,padding:"4px",borderRadius:"6px",display:"flex" }} onMouseEnter={e=>e.currentTarget.style.color=T.negative} onMouseLeave={e=>e.currentTarget.style.color=T.textMuted}><Trash2 size={14}/></button>
-                      </div>
-                    </td>
-                  </tr>
-                  {isExpanded && (
-                    <tr>
-                      <td colSpan={10} style={{ padding:"0", background:T.bgApp }}>
-                        <div style={{ padding:"14px 16px" }}>
-                          <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))", gap:"10px" }}>
-                            <div style={{ background:"#f8fafc", border:"1px solid #e2e8f0", borderRadius:"10px", padding:"10px" }}>
-                              <TradingPlanInlineView investment={{ ...inv, tradingPlan: planForView }} />
-                            </div>
+      <div role="group" aria-label={t.status} style={{ display:"flex", flexWrap:"wrap", gap:"6px", marginTop:"10px" }}>
+        {chipList.map((c) => {
+          const on = statusKey(filterStatus || "") === statusKey(c.value || "") && Boolean(filterStatus) === Boolean(c.value);
+          return (
+            <button key={c.value || "all"} type="button" aria-pressed={on} onClick={() => setFilterStatus(c.value)}
+              style={{ display:"inline-flex", alignItems:"center", gap:"6px", height:"30px", padding:"0 12px", borderRadius:"999px", border:`1px solid ${on ? T.positive : T.borderStrong}`, background:on ? T.positiveBg : T.bgCard, color:on ? T.positive : T.textPrimary, fontWeight:600, fontSize:"12px", cursor:"pointer", fontFamily:"inherit" }}>
+              {c.label}<span className="n" style={{ color:on ? T.positive : T.textSecondary }}>{chipCount(c.value)}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      <div style={{ marginTop:"12px", background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"16px", overflow:"hidden" }}>
+        {filteredInvestments.length === 0 ? (
+          <div style={{ padding:"32px 16px", textAlign:"center", color:T.textSecondary, fontSize:"13px" }}>
+            {planInvestments.length ? t.tpNoRows : t.puEmptyTitle}
+            {hasFilters && <div style={{ marginTop:"8px" }}><Btn size="sm" variant="secondary" onClick={clearAll}>{t.clearFilters}</Btn></div>}
+          </div>
+        ) : isPhone ? (
+          <div>
+            {filteredInvestments.map((inv, i) => {
+              const open = expandedPlanRow === inv.id;
+              const currency = portfolioCurrency(db, inv.portfolioId);
+              const roiVal = roi(inv, db);
+              return (
+                <div key={inv.id} id={`tp-row-${inv.id}`} style={{ borderBottom:i < filteredInvestments.length - 1 ? `1px solid ${T.border}` : "none" }}>
+                  <div style={{ padding:"12px 14px", display:"flex", flexDirection:"column", gap:"6px" }}>
+                    <div style={{ display:"flex", justifyContent:"space-between", gap:"8px", alignItems:"flex-start" }}>
+                      <button type="button" aria-expanded={open} onClick={() => setExpandedPlanRow(open ? null : inv.id)} style={{ border:"none", background:"none", padding:0, color:T.textPrimary, cursor:"pointer", fontFamily:"inherit", textAlign:"start", minWidth:0 }}>
+                        <span dir="auto" style={{ fontWeight:700, overflowWrap:"anywhere" }}>{open ? "▾" : (isRTL ? "◂" : "▸")} {inv.name || "—"}</span>
+                      </button>
+                      {rowActions(inv)}
+                    </div>
+                    <div style={{ display:"flex", flexWrap:"wrap", gap:"6px", alignItems:"center", fontSize:"12px", color:T.textSecondary }}>
+                      <Chip color={statusColor(inv.status)}>{inv.status || "—"}</Chip>{scopeBadge(inv)}
+                      <span>{portfolioById.get(inv.portfolioId)?.name || "—"}</span>
+                    </div>
+                    <div style={{ display:"flex", justifyContent:"space-between", fontSize:"13px" }}>
+                      <span>{fmtMoney(effectiveCurrentPrice(db, inv), { currency, decimals:priceDecimals(effectiveCurrentPrice(db, inv)) })}</span>
+                      <span style={{ color:roiVal >= 0 ? T.positive : T.negative, fontWeight:600 }}>{fmtPct(roiVal, { signed:true })}</span>
+                    </div>
+                  </div>
+                  {open && <PlanDetail inv={inv}/>}
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="overflow-x-auto" ref={listRef}>
+            <table style={{ width:"100%", minWidth:"860px", borderCollapse:"collapse" }}>
+              <thead><tr>
+                {[t.stockColumn, t.portfolio, t.investmentMethod, t.principal, t.currentValue, t.priceRoi, t.currentPriceShort, t.status, ""].map((h, i) => <th key={i} style={th}>{h}</th>)}
+              </tr></thead>
+              <tbody>
+                {filteredInvestments.map((inv) => {
+                  const roiVal = roi(inv, db);
+                  const open = expandedPlanRow === inv.id;
+                  const currency = portfolioCurrency(db, inv.portfolioId);
+                  return (
+                    <React.Fragment key={inv.id}>
+                      <tr id={`tp-row-${inv.id}`} className="dash-row" style={{ cursor:"pointer", background:open ? T.surface2 : "transparent" }} onClick={() => setExpandedPlanRow(open ? null : inv.id)}>
+                        <td style={{ ...td, whiteSpace:"normal", minWidth:"170px" }}>
+                          <div style={{ display:"flex", alignItems:"center", gap:"8px", flexWrap:"wrap" }}>
+                            <button type="button" aria-expanded={open} aria-label={`${open ? t.tpCollapse : t.tpExpand} ${inv.name || ""}`} onClick={(e) => { e.stopPropagation(); setExpandedPlanRow(open ? null : inv.id); }}
+                              style={{ border:"none", background:"none", padding:0, color:T.textSecondary, cursor:"pointer", width:"16px" }}>{open ? "▾" : (isRTL ? "◂" : "▸")}</button>
+                            <span dir="auto" style={{ fontWeight:600 }}>{inv.name || "—"}</span>{scopeBadge(inv)}
                           </div>
-                        </div>
-                      </td>
-                    </tr>
-                  )}
-                  </React.Fragment>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </Card>
+                        </td>
+                        <td style={td}>{portfolioById.get(inv.portfolioId)?.name || "—"}</td>
+                        <td style={td}>{inv.investmentMethod || "—"}</td>
+                        <td style={td}>{fmtMoney(costBasis(inv), { currency })}</td>
+                        <td style={td}>{fmtMoney(curVal(inv, db), { currency })}</td>
+                        <td style={{ ...td, color:roiVal >= 0 ? T.positive : T.negative, fontWeight:600 }} className="n">{fmtPct(roiVal, { signed:true })}</td>
+                        <td style={td}>{fmtMoney(effectiveCurrentPrice(db, inv), { currency, decimals:priceDecimals(effectiveCurrentPrice(db, inv)) })}</td>
+                        <td style={td}><Chip color={statusColor(inv.status)}>{inv.status || "—"}</Chip></td>
+                        <td style={td}>{rowActions(inv)}</td>
+                      </tr>
+                      {open && <tr><td colSpan={9} style={{ padding:0, borderBottom:`1px solid ${T.border}` }}><div style={{ position:"sticky", insetInlineStart:0, width:listWidth ? `${listWidth}px` : "100%" }}><PlanDetail inv={inv}/></div></td></tr>}
+                    </React.Fragment>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
       {creationStep === 1 && (
-        <Modal title={isRTL ? "اختيار نطاق خطة التداول" : "Select Trading Plan Scope"} onClose={closeCreationFlow} maxWidth="560px">
-          <div style={{ display:"grid", gap:"16px" }}>
+        <Modal title={t.tpNewTitle} onClose={closeCreationFlow} maxWidth="560px">
+          <div style={{ display:"flex", flexDirection:"column", gap:"14px" }}>
+            <div style={{ fontSize:"12px", color:T.textSecondary }}>{t.tpStep1}</div>
             <FormField label={t.portfolios} required>
               <Select
                 value={selectedPortfolioId}
@@ -7039,13 +7434,35 @@ function StockAnalysisTab() {
                 isRTL={isRTL}
               />
             </FormField>
-            {selectionError && <div style={{ color:T.negative, fontSize:"0.82rem" }}>{selectionError}</div>}
-            <div style={{ display:"flex", justifyContent:"flex-end", gap:"8px", marginTop:"4px" }}>
-              <button type="button" onClick={closeCreationFlow} style={{ height:"36px", padding:"0 14px", borderRadius:"9px", border:`1px solid ${T.border}`, background:"#fff", color:T.textSecondary, cursor:"pointer" }}>{isRTL ? "إلغاء" : "Cancel"}</button>
-              <button type="button" onClick={startPlanDetails} style={{ height:"36px", padding:"0 16px", borderRadius:"9px", border:"none", background:T.textPrimary, color:"#fff", fontWeight:600, cursor:"pointer" }}>{isRTL ? "التالي" : "Next"}</button>
+            <div style={{ fontSize:"12px", color:T.textSecondary }}>
+              {!selectedPortfolioId ? t.tpHintPick : selectedInvestmentId
+                ? fillMessage(t.tpHintInvestment, { name: investments.find((inv) => inv.id === selectedInvestmentId)?.name || "—" })
+                : fillMessage(t.tpHintPortfolio, { name: portfolioById.get(selectedPortfolioId)?.name || "—" })}
+            </div>
+            {selectionError && <div role="alert" style={{ fontSize:"12px", color:T.negative }}>{selectionError}</div>}
+            <div style={{ display:"flex", justifyContent:"flex-end", gap:"8px" }}>
+              <Btn variant="secondary" onClick={closeCreationFlow}>{t.cancel}</Btn>
+              <Btn onClick={startPlanDetails}>{isRTL ? "التالي" : "Next"}</Btn>
             </div>
           </div>
         </Modal>
+      )}
+      {confirmDelete && (
+        <Modal title={fillMessage(t.tpDeleteTitle, { name: confirmDelete.name || "—" })} onClose={() => setConfirmDelete(null)} maxWidth="460px" closeOnEsc>
+          <div style={{ fontSize:"13px", color:T.textSecondary, lineHeight:1.7 }}>
+            {confirmDelete.__planScope === "portfolio" ? fillMessage(t.tpDeletePortfolioBody, { name: portfolioById.get(confirmDelete.portfolioId)?.name || "—" }) : t.tpDeleteInvestmentBody}
+          </div>
+          <div style={{ display:"flex", justifyContent:"flex-end", gap:"8px", marginTop:"16px" }}>
+            <Btn variant="secondary" onClick={() => setConfirmDelete(null)}>{t.cancel}</Btn>
+            <Btn variant="danger" onClick={() => runDeletePlan(confirmDelete)}>{t.delete}</Btn>
+          </div>
+        </Modal>
+      )}
+      {toast && (
+        <div role="status" style={{ position:"fixed", bottom:"20px", insetInlineStart:"50%", transform:"translateX(-50%)", zIndex:2000, display:"flex", alignItems:"center", gap:"12px", background:T.textPrimary, color:T.bgCard, padding:"10px 16px", borderRadius:"10px", fontSize:"13px", boxShadow:"0 8px 24px rgba(0,0,0,.18)" }}>
+          <span>{toast}</span>
+          <button type="button" aria-label={t.tpDismiss} onClick={() => setToast(null)} style={{ border:"none", background:"none", color:"inherit", cursor:"pointer" }}><X size={14}/></button>
+        </div>
       )}
       {editingInv && (
         <TradingPlanModal
@@ -10896,6 +11313,7 @@ function MainApp() {
   const [txNavigationFilter, setTxNavigationFilter] = useState(null);
   const [smartBackVisible, setSmartBackVisible] = useState(false);
   const [investmentNavigationFilter, setInvestmentNavigationFilter] = useState(null);
+  const [planFocusId, setPlanFocusId] = useState("");
   const [showPortfolioBackInInvestments, setShowPortfolioBackInInvestments] = useState(false);
   const mainRef = useRef(null);
   const isMobile = useIsMobile();
@@ -11007,11 +11425,11 @@ function MainApp() {
 
   const tabs = {
     dashboard:    <Dashboard onNavigateTransactionsByStatus={(filter) => { setTxNavigationFilter(filter); setActiveTab("transactions"); }} onNavigateTransactionsByInvestment={goToTransactionsFromDashboardCashFlow} onOpenPortfolios={() => setActiveTab("portfolios")} onViewPortfolioInvestments={goToInvestmentsForPortfolio} />,
-    planningDashboard: <PlanningUnitDashboard />,
+    planningDashboard: <PlanningUnitDashboard onOpenPlan={(id) => { setPlanFocusId(id || ""); setActiveTab("stockAnalysis"); }} />,
     portfolios:   <PortfoliosTab onQuickAddInvestment={quickAddInvestment} onViewInvestments={goToInvestmentsForPortfolio} onOpenTradingPlans={() => setActiveTab("stockAnalysis")} />,
     investments:  <InvestmentsTab onQuickAddTransaction={quickAddTransaction} onViewTransactions={goToTransactionsForInvestment} modalPrefill={investmentPrefill} navigationFilter={investmentNavigationFilter} onModalPrefillConsumed={() => setInvestmentPrefill(null)} showPortfolioBack={showPortfolioBackInInvestments || sessionStorage.getItem("investments_from_portfolio_link_v1") === "1"} onPortfolioBack={handlePortfolioBackFromInvestments} />,
     transactions: <TransactionsTab showSmartBack={smartBackVisible} onSmartBack={handleSmartBack} onBackToDashboard={() => setActiveTab("dashboard")} navigationFilter={txNavigationFilter} modalPrefill={transactionPrefill} />,
-    stockAnalysis: <StockAnalysisTab />,
+    stockAnalysis: <StockAnalysisTab focusId={planFocusId} onFocusDone={() => setPlanFocusId("")} />,
     statistics:   <StatisticsTab />,
     users:        canManageUsers ? (emergencyActive ? <EmergencyUsersPanel /> : <UserManagementTab />) : <Dashboard />,
     settings:     <SettingsTab />,

@@ -3037,7 +3037,7 @@ function LoginPage() {
             padding:"6px 14px",borderRadius:"8px",cursor:"pointer",fontSize:"0.8rem",fontWeight:500,border:"none",
             background: lang===l ? T.emerald : "rgba(255,255,255,0.1)",
             color: lang===l ? "#fff" : "rgba(255,255,255,0.6)",
-          }}>{l==="en"?"EN":"عر"}</button>
+          }}>{l==="en"?"EN":"ع"}</button>
         ))}
       </div>
 
@@ -9938,7 +9938,7 @@ function EmergencyPage() {
     <div dir={isRTL?"rtl":"ltr"} style={{ minHeight:"100vh",display:"flex",alignItems:"center",justifyContent:"center",background:`linear-gradient(135deg, ${T.bgSidebar} 0%, #1e293b 50%, ${T.bgSidebar} 100%)`,fontFamily:font,padding:"20px",position:"relative" }}>
       <div style={{ position:"absolute",top:"20px",right:"20px",display:"flex",gap:"8px" }}>
         {["en","ar"].map(l => (
-          <button key={l} onClick={()=>setLang(l)} style={{ padding:"6px 14px",borderRadius:"8px",cursor:"pointer",fontSize:"0.8rem",fontWeight:500,border:"none",background: lang===l ? T.emerald : "rgba(255,255,255,0.1)",color: lang===l ? "#fff" : "rgba(255,255,255,0.6)" }}>{l==="en"?"EN":"عر"}</button>
+          <button key={l} onClick={()=>setLang(l)} style={{ padding:"6px 14px",borderRadius:"8px",cursor:"pointer",fontSize:"0.8rem",fontWeight:500,border:"none",background: lang===l ? T.emerald : "rgba(255,255,255,0.1)",color: lang===l ? "#fff" : "rgba(255,255,255,0.6)" }}>{l==="en"?"EN":"ع"}</button>
         ))}
       </div>
       <div style={card} role="alertdialog" aria-labelledby="emergency-title">

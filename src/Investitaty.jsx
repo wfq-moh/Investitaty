@@ -1658,6 +1658,17 @@ const useApp = () => useContext(AppContext);
 // ═══════════════════════════════════════════════════════════════════════════════
 // GOOGLE DRIVE SERVICE (unchanged from Sprint 3)
 // ═══════════════════════════════════════════════════════════════════════════════
+// CR-26 (QA R1): while the page reloads or closes, the browser cuts the running requests.
+// Such a cut is not a Supabase outage, so it must never sign the user out.
+let pageIsUnloading = false;
+if (typeof window !== "undefined") {
+  // If the page is still here a few seconds later, the leave was cancelled: count again.
+  window.addEventListener("beforeunload", () => { pageIsUnloading = true; setTimeout(() => { pageIsUnloading = false; }, 3000); });
+  window.addEventListener("pagehide", () => { pageIsUnloading = true; });
+  // Back / forward cache: the same page comes back alive.
+  window.addEventListener("pageshow", (event) => { if (event.persisted) pageIsUnloading = false; });
+}
+
 async function findOrCreateDB(token, options = {}) {
   const { signal, onLongTask, onStage } = options;
   const searchDbFile = async (fresh) => {
@@ -2689,7 +2700,7 @@ function AppProvider({ children }) {
     // Emergency page, and every other account sees the "problem" message and is signed out.
     // Any other failure keeps the old "permissions couldn't be verified" message.
     const onGateFailure = (error, reason) => {
-      if (isCancelled) return;
+      if (isCancelled || pageIsUnloading) return;
       setUserSyncDone(false);
       if (usersApi.isOutageError(error)) {
         if (isEmergencyAccount) {

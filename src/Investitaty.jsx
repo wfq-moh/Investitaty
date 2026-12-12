@@ -457,6 +457,10 @@ const TRANSLATIONS = {
     previousValue: "Was: {value}",
     investmentFilterChip: "Investment: {name}",
     clearInvestmentFilter: "Remove the investment filter",
+    // CR-25 QA fixes.
+    addItemPlaceholder: "Add {label}...",
+    onYourGoogleDrive: "on your Google Drive",
+    safetyBackupFailed: "Safety backup before the data update failed",
     moveUp: "Move up",
     discardChangesConfirm: "You have unsaved changes. Close without saving?",
     moveDown: "Move down",
@@ -948,6 +952,10 @@ const TRANSLATIONS = {
     previousValue: "كانت: {value}",
     investmentFilterChip: "الاستثمار: {name}",
     clearInvestmentFilter: "إزالة فلتر الاستثمار",
+    // CR-25 QA fixes.
+    addItemPlaceholder: "إضافة {label}...",
+    onYourGoogleDrive: "على Google Drive الخاص بك",
+    safetyBackupFailed: "فشل النسخ الاحتياطي قبل تحديث البيانات",
     moveUp: "تحريك لأعلى",
     discardChangesConfirm: "لديك تغييرات غير محفوظة. هل تريد الإغلاق دون حفظ؟",
     moveDown: "تحريك لأسفل",
@@ -5306,6 +5314,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
   const [viewFilter, setViewFilter] = useState("all");
   const [layer2, setLayer2] = useState(null); // the second window: { type:"tx", request } | { type:"trade", ... }
   const [saveNotice, setSaveNotice] = useState(null); // { before, ids } after a save from this window
+  const [saveNoteClosed, setSaveNoteClosed] = useState(false); // ✕ hides the note only
   const viewInv = editItem ? (investments.find((inv) => inv.id === editItem.id) || editItem) : null;
   const viewIsCash = isCashInvestment(viewInv);
   const viewCurrency = portfolioCurrency(db, viewInv?.portfolioId);
@@ -5317,7 +5326,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
     if (viewInvKey) setForm(investmentToForm(viewInv));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [viewInvKey]);
-  const resetViewState = () => { setViewTab("details"); setViewFilter("all"); setLayer2(null); setSaveNotice(null); };
+  const resetViewState = () => { setViewTab("details"); setViewFilter("all"); setLayer2(null); setSaveNotice(null); setSaveNoteClosed(false); };
   const openLayer2 = (entry) => setLayer2({ key: Date.now() + Math.random(), ...entry });
   const viewTypeOptions = (() => {
     if (!viewInv) return [];
@@ -5351,6 +5360,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
   // the quick filter would hide them. "before" is read now, from the data before the save.
   const onLayer2Saved = (info) => {
     const kind = info.type || info.kind;
+    setSaveNoteClosed(false);
     setSaveNotice({ before: investmentDetailsSnapshot(db, viewInv), ids: kind === TRADE_KINDS.SELL ? [info.id, `gain_${info.id}`] : [info.id] });
     setViewFilter((prev) => (prev === "all" || prev === kind ? prev : "all"));
   };
@@ -5906,11 +5916,11 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
                   </button>
                 ))}
               </div>
-              {saveNotice && (
+              {saveNotice && !saveNoteClosed && (
                 <div role="status" style={{ display:"flex", alignItems:"flex-start", gap:"8px", marginBottom:"12px", padding:"9px 12px", borderRadius:"10px", border:`1px solid ${T.emerald}55`, background:`${T.emerald}12`, color:T.textPrimary, fontSize:"0.8rem" }}>
                   <CheckCircle2 size={15} color={T.emerald} style={{ flexShrink:0, marginTop:"1px" }}/>
                   <span style={{ flex:1 }}>{saveNoticeText}</span>
-                  <button type="button" onClick={() => setSaveNotice(null)} aria-label={t.close} style={{ background:"none", border:"none", cursor:"pointer", color:T.textMuted, display:"flex", padding:0 }}><X size={14}/></button>
+                  <button type="button" onClick={() => setSaveNoteClosed(true)} aria-label={t.close} style={{ background:"none", border:"none", cursor:"pointer", color:T.textMuted, display:"flex", padding:0 }}><X size={14}/></button>
                 </div>
               )}
               {viewTab === "transactions" ? (
@@ -5928,7 +5938,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
                     <ReadOnlyField label={t.splitFunding} previous={changedPrevious.funding}>
                       <SplitFundingTags funding={form.funding || []} currency={viewCurrency} />
                     </ReadOnlyField>
-                    <ReadOnlyField label={t.createdAt} value={editItem?.created_at} />
+                    <ReadOnlyField label={t.createdAt} value={formatDateTimeDisplay(editItem?.created_at)} />
                   </div>
                   <div style={{ fontSize:"0.78rem", color:T.textMuted }}>{t.cashLockedNote}</div>
                 </div>
@@ -5950,7 +5960,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
                     <SplitFundingTags funding={form.funding || []} currency={portfolioCurrency(db, form.portfolioId)} />
                   </ReadOnlyField>
                   <ReadOnlyField label={t.notes} value={form.notes} />
-                  <ReadOnlyField label={t.createdAt} value={editItem?.created_at} />
+                  <ReadOnlyField label={t.createdAt} value={formatDateTimeDisplay(editItem?.created_at)} />
                 </div>
               )}
             </>
@@ -6104,6 +6114,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
             </span>
           )}
           maxWidth="760px"
+          closeOnEsc
           onClose={() => { setShowHistoryModal(false); setHistoryEditingRowId(null); setHistoryDraft({}); setHistoryNotice(""); }}
         >
           {historyNotice && (
@@ -6153,7 +6164,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
                           {isEditing ? (
                             <Input type="datetime-local" value={rowDraft.timestamp} onChange={(e)=>setHistoryDraft((prev)=>({ ...prev, [entry.id]: { ...rowDraft, timestamp:e.target.value } }))} isRTL={isRTL} />
                           ) : (
-                            <span style={{ color:T.textSecondary, whiteSpace:"nowrap" }}>{ts ? new Date(ts).toLocaleString() : "—"}</span>
+                            <span style={{ color:T.textSecondary, whiteSpace:"nowrap" }}>{ts ? <span dir="ltr">{formatDateTimeDisplay(ts)}</span> : "—"}</span>
                           )}
                         </td>
                         <td style={{ padding:"8px 10px", borderTop:`1px solid ${T.border}`, textAlign:"right" }}>
@@ -7290,6 +7301,17 @@ function TradeModal({ kind, trade = null, presetPortfolioId = "", presetInvestme
 
 // A stored date shown as YYYY-MM-DD (a date-time is cut to its date; anything else as is).
 // Top level so both the Transactions table and the Buy & Sell tab can use it.
+// CR-25 (QA): a stored date-time shown the same in both languages, YYYY-MM-DD HH:mm
+// (local time). A plain date stays a date; anything unreadable is shown as it is.
+const formatDateTimeDisplay = (value) => {
+  if (!value) return "";
+  const raw = String(value);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+  const date = new Date(raw);
+  if (Number.isNaN(date.getTime())) return raw;
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+};
 const formatDateDisplay = (value) => {
   if (!value) return "";
   const raw = String(value);
@@ -7754,7 +7776,7 @@ function TransactionFormModal({ request, onClose, onReturn, onSaved, fallbackInv
       >
         {modalMode === "view" ? (
           <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))", gap:"10px" }}>
-            <ReadOnlyField label={t.transactionType} value={form.type} />
+            <ReadOnlyField label={t.transactionType} value={form.type === "expense" ? t.expense : form.type === "income" ? t.income : form.type} />
             <ReadOnlyField label={t.status} value={transactionStatusLabel(form.status, t)} />
             <ReadOnlyField
               label={t.smartStatusLabel}
@@ -8692,11 +8714,12 @@ function translateSyncError(message, t) {
   if (!message || typeof message !== "string") return message;
   const detail = (text) => (text === "Unknown error" ? t.unknownError : text);
   if (message === "Session expired or connection failed. Please log in again.") return t.sessionExpired;
+  if (message === "Failed to access Google Drive.") return t.failedDrive;
   let match = message.match(/^Sync failed: your latest changes could not be saved \(([\s\S]*)\)\. Nothing was reloaded\.$/);
   if (match) return fillMessage(t.syncNotSavedReload, { detail: detail(match[1]) });
   match = message.match(/^Sync failed: your latest changes are not saved yet \(([\s\S]*)\)\. They will be uploaded on the next Sync\.$/);
   if (match) return fillMessage(t.syncNotSavedYet, { detail: detail(match[1]) });
-  const prefixes = [["Auto backup failed", "autoBackupFailed"], ["Backup failed", "backupFailed"], ["Restore failed", "restoreFailed"],
+  const prefixes = [["Safety backup before the data update failed", "safetyBackupFailed"], ["Auto backup failed", "autoBackupFailed"], ["Backup failed", "backupFailed"], ["Restore failed", "restoreFailed"],
     ["Preview cancel failed", "previewCancelFailed"], ["Preview failed", "previewFailed"], ["Backup list failed", "backupListFailed"], ["Sync failed", "syncFailed"]];
   for (const [prefix, key] of prefixes) {
     if (message.startsWith(`${prefix}: `)) return `${t[key]}: ${detail(message.slice(prefix.length + 2))}`;
@@ -8993,7 +9016,7 @@ function SettingsTab() {
     }
   };
 
-  const shownDate = lastBackupAt ? new Date(lastBackupAt).toLocaleString() : t.backupNoDate;
+  const shownDate = lastBackupAt ? formatDateTimeDisplay(lastBackupAt) : t.backupNoDate;
   const settingsGridStyle = {
     display: "grid",
     gridTemplateColumns: "repeat(auto-fit,minmax(280px,1fr))",
@@ -9155,7 +9178,7 @@ function SettingsTab() {
             <div style={{ display:"flex",gap:"6px" }}>
               <input value={newItems[key]||""} onChange={e=>setNewItems(p=>({...p,[key]:e.target.value}))}
                 onKeyDown={e=>e.key==="Enter"&&addItem(key)}
-                placeholder={`Add ${label}...`} dir={isRTL?"rtl":"ltr"}
+                placeholder={fillMessage(t.addItemPlaceholder, { label })} dir={isRTL?"rtl":"ltr"}
                 style={{ flex:1,padding:"7px 10px",background:T.bgInput,border:`1px solid ${T.border}`,borderRadius:"7px",color:T.textPrimary,fontSize:"0.82rem",outline:"none",fontFamily:font }}
               />
               <button onClick={()=>addItem(key)} style={{ padding:"7px 12px",background:T.emerald,border:"none",borderRadius:"7px",color:"#fff",cursor:"pointer",display:"flex",alignItems:"center" }}>
@@ -9183,7 +9206,7 @@ function SettingsTab() {
               <div key={backup.id} style={{ display:"flex",alignItems:"center",justifyContent:"space-between",gap:"8px",padding:"8px 10px",border:`1px solid ${T.border}`,borderRadius:"9px",background:T.bgApp }}>
                 <div style={{ display:"flex",flexDirection:"column",gap:"2px",minWidth:0 }}>
                   <span style={{ fontSize:"0.78rem",color:T.textPrimary,fontWeight:500,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap" }}>{backup.name}</span>
-                  <span style={{ fontSize:"0.72rem",color:T.textMuted }}>{new Date(backup.createdTime).toLocaleString()}</span>
+                  <span style={{ fontSize:"0.72rem",color:T.textMuted }}><span dir="ltr">{formatDateTimeDisplay(backup.createdTime)}</span></span>
                 </div>
                 <div style={{ display:"flex", alignItems:"center", gap:"4px" }}>
                   <button data-icon-tooltip={t.backupPreview} onClick={() => enterBackupPreview(backup)} style={{ border:"none",background:"none",cursor:"pointer",color:T.info,display:"flex",padding:"3px",borderRadius:"6px" }}>
@@ -9204,7 +9227,7 @@ function SettingsTab() {
         <div style={{ display:"flex",alignItems:"center",gap:"10px" }}>
           <CheckCircle2 size={16} color={T.positive}/>
           <span style={{ fontSize:"0.82rem",color:T.textSecondary }}>
-            {t.dataStorage}: <strong style={{ color:T.textPrimary }}>{DB_RELATIVE_PATH}</strong> on your Google Drive
+            {t.dataStorage}: <strong style={{ color:T.textPrimary }} dir="ltr">{DB_RELATIVE_PATH}</strong> {t.onYourGoogleDrive}
           </span>
         </div>
       </Card>

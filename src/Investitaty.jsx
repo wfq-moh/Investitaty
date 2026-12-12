@@ -427,6 +427,7 @@ const TRANSLATIONS = {
     showAmounts: "Show amounts",
     // CR-25: reorder a Settings list.
     moveUp: "Move up",
+    discardChangesConfirm: "You have unsaved changes. Close without saving?",
     moveDown: "Move down",
     baseCurrencyOption: "Base · {code}",
     // CR-25: texts that were written in English in the code.
@@ -886,6 +887,7 @@ const TRANSLATIONS = {
     showAmounts: "إظهار المبالغ",
     // CR-25: reorder a Settings list.
     moveUp: "تحريك لأعلى",
+    discardChangesConfirm: "لديك تغييرات غير محفوظة. هل تريد الإغلاق دون حفظ؟",
     moveDown: "تحريك لأسفل",
     baseCurrencyOption: "الأساسية · {code}",
     // CR-25: texts that were written in English in the code.
@@ -3019,12 +3021,32 @@ function Select({ value, onChange, options, placeholder, isRTL, style, disabled 
 
 // Large modal overlay
 // zIndex: a modal opened from inside another modal passes a higher value so it shows on top.
-function Modal({ title, children, onClose, maxWidth = "520px", badge, zIndex = 300 }) {
+// CR-25: open windows, newest last, so Esc closes only the window on top.
+const openModalStack = [];
+function Modal({ title, children, onClose, maxWidth = "520px", badge, zIndex = 300, closeOnEsc = false }) {
   useEffect(() => {
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => { document.body.style.overflow = prev; };
   }, []);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  useEffect(() => {
+    const id = {};
+    openModalStack.push(id);
+    const onKey = (e) => {
+      if (e.key !== "Escape" || !closeOnEsc || e.defaultPrevented) return;
+      if (openModalStack[openModalStack.length - 1] !== id) return;
+      e.preventDefault();
+      closeRef.current?.();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      const idx = openModalStack.indexOf(id);
+      if (idx >= 0) openModalStack.splice(idx, 1);
+    };
+  }, [closeOnEsc]);
   return (
     <div style={{
       position:"fixed",inset:0,zIndex,
@@ -3736,6 +3758,40 @@ const isSamePriceValue = (left, right) => {
 };
 // CR-07: a scheduled transaction more than this many days past its due date is Defaulted.
 const DEFAULTED_AFTER_DAYS = 90;
+// The smart status of an income/expense transaction (CR-07). Top level so the
+// Transactions page and the transaction window (CR-25) use the same rule.
+const transactionSmartStatus = (tx) => {
+  // A cancelled transaction has no smart status (not early/late/overdue), whatever its dates.
+  if (isCancelledTransaction(tx)) return null;
+  const due = toDateOnly(tx?.dueDate || tx?.due_date);
+  if (!due) return null;
+  const isCompleted = isDepositedTransaction(tx) || isCollectedTransaction(tx);
+  const depositedDate = toDateOnly(tx?.depositedAt || tx?.deposited_at);
+  if (isCompleted) {
+    const completionDate = depositedDate || toDateOnly(tx?.collectedAt || tx?.collected_at);
+    if (!completionDate) return null;
+    if (completionDate < due) return "early";
+    if (completionDate > due) return "late";
+    return "onTime";
+  }
+  if (!isScheduledTransaction(tx)) return null;
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  if (today <= due) return "upcoming";
+  // CR-07: 1–90 days past due = Overdue, from day 91 = Defaulted.
+  // Math.round keeps the day count right across daylight-saving changes.
+  const daysPastDue = Math.round((today - due) / 86400000);
+  return daysPastDue > DEFAULTED_AFTER_DAYS ? "defaulted" : "overdue";
+};
+const smartStatusOptionsFor = (t) => [
+  { value:"upcoming", label:t.smartStatusUpcoming },
+  { value:"overdue", label:t.smartStatusOverdue },
+  { value:"defaulted", label:t.smartStatusDefaulted },
+  { value:"late", label:t.smartStatusLate },
+  { value:"early", label:t.smartStatusEarly },
+  { value:"onTime", label:t.smartStatusOnTime },
+];
+const smartStatusText = (status, t) => smartStatusOptionsFor(t).find((item) => item.value === status)?.label || "—";
 const smartStatusColor = (status) => {
   if (status === "early") return T.positive;
   if (status === "onTime") return T.info;
@@ -6980,12 +7036,311 @@ function TradesPanel({ onEditTrade, filters = EMPTY_TRADE_FILTERS, onFiltersChan
   );
 }
 
+// CR-25: the Income / Expense window on its own, so the same form and rules open from the
+// Transactions page and from inside the investment window (as a second window), without
+// leaving the page. It reads the transaction live from the data, so a change made anywhere
+// (an action, a Sync) shows at once.
+// request: { mode: "view" | "edit" | "create", txId?, prefill?, formPatch?, needDueDate?,
+//            lockScope?, closeAfterSave?, guardUnsaved? }
+function TransactionFormModal({ request, onClose, onReturn, onSaved, fallbackInvestmentName = "", zIndex = 300, closeOnEsc = false }) {
+  const { db, addItem, patchItem, tryUpdateDb, t, isRTL } = useApp();
+  const statuses = db?.settings?.transactionStatuses;
+  const EMPTY = { portfolioId:"",investmentId:"",category:"",amount:"",date:"",dueDate:"",depositedAt:"",collectedAt:"",type:"income",status:statusValueFor(statuses, "Scheduled"),notes:"" };
+  const txToForm = (tx) => ({ portfolioId:tx.portfolioId||"",investmentId:tx.investmentId||"",category:tx.category||"",
+    amount:tx.amount||"",date:tx.date||"",dueDate:tx.dueDate||tx.due_date||"",depositedAt:tx.depositedAt||tx.deposited_at||"",collectedAt:tx.collectedAt||tx.collected_at||"",type:tx.type||"income",status:canonicalStatusValue(tx.status||statusValueFor(statuses, "Scheduled"), statuses),notes:tx.notes||"" });
+  const editItem = request.txId ? ((db?.transactions || []).find((tx) => String(tx.id) === String(request.txId)) || null) : null;
+  const [modalMode, setModalMode] = useState(request.mode || (request.txId ? "view" : "create"));
+  const [form, setForm] = useState(() => (editItem ? { ...txToForm(editItem), ...(request.formPatch || {}) } : { ...EMPTY, ...(request.prefill || {}) }));
+  const [formError, setFormError] = useState(request.needDueDate ? t.dueDateRequiredForScheduled : "");
+  const [invalidFields, setInvalidFields] = useState(request.needDueDate ? { dueDate:true } : {});
+  const [requireDueDate, setRequireDueDate] = useState(Boolean(request.needDueDate));
+  const [modalActionsOpen, setModalActionsOpen] = useState(false);
+  const baselineRef = useRef(JSON.stringify(form));
+  const f = k => v => setForm(p=>({...p,[k]:v}));
+  const scopeLocked = Boolean(request.lockScope);
+  const portfolios = visible(db?.portfolios||[]);
+  const allInvestments = visible(db?.investments||[]);
+  const investmentsForPortfolio = form.portfolioId ? allInvestments.filter(i=>i.portfolioId===form.portfolioId) : [];
+  const typeOpts = [{value:"income",label:t.income},{value:"expense",label:t.expense}];
+  const statusOpts = transactionStatusOptions(statuses, t);
+  const normalizedStatus = String(form.status || "").toLowerCase();
+  const showDueDate = normalizedStatus.includes("schedule");
+  const showDepositedAt = normalizedStatus.includes("deposit");
+  const showCollectedAt = normalizedStatus.includes("collect");
+  const modalTransactionActions = getTransactionActionAvailability(editItem);
+
+  // The view shows the stored transaction as it is now.
+  const liveKey = editItem ? JSON.stringify(editItem) : "";
+  useEffect(() => {
+    if (modalMode === "view" && editItem) setForm(txToForm(editItem));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [liveKey, modalMode]);
+  // A transaction deleted elsewhere closes its window.
+  useEffect(() => {
+    if (request.txId && !editItem) onClose?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [Boolean(editItem)]);
+
+  const isDirty = modalMode !== "view" && JSON.stringify(form) !== baselineRef.current;
+  const requestClose = () => {
+    if (request.guardUnsaved && isDirty && !window.confirm(t.discardChangesConfirm)) return;
+    onClose?.();
+  };
+  const cancelEdit = () => {
+    if (request.mode === "edit" || !editItem) { requestClose(); return; }
+    if (request.guardUnsaved && isDirty && !window.confirm(t.discardChangesConfirm)) return;
+    setForm(txToForm(editItem)); setFormError(""); setInvalidFields({}); setRequireDueDate(false); setModalMode("view");
+  };
+
+  // CR-03: picking Deposited / Collected fills its date with today if it's empty.
+  const handleStatusChange = (nextStatus) => {
+    const next = String(nextStatus || "").toLowerCase();
+    setForm((prev) => {
+      const updated = { ...prev, status: nextStatus };
+      if (next.includes("deposit") && !prev.depositedAt) updated.depositedAt = todayIso();
+      if (next.includes("collect") && !prev.collectedAt) updated.collectedAt = collectedDateAfterDeposit(todayIso(), updated.depositedAt);
+      return updated;
+    });
+    setInvalidFields((prev) => ({ ...prev, depositedAt:false, collectedAt:false }));
+  };
+
+  const markTransactionDeposited = (tx = editItem) => {
+    if (!tx?.id || !getTransactionActionAvailability(tx).canMarkDeposited) return;
+    const todayDate = todayIso();
+    patchItem("transactions", tx.id, { status:"Deposited", deposited_at:todayDate, depositedAt:todayDate });
+    setModalActionsOpen(false);
+    onSaved?.({ id: tx.id, isNew: false, type: tx.type });
+  };
+  const markTransactionCollected = (tx = editItem) => {
+    if (!tx?.id || !getTransactionActionAvailability(tx).canMarkCollected) return;
+    patchItem("transactions", tx.id, buildCollectedTransactionPatch(tx, todayIso()));
+    setModalActionsOpen(false);
+    onSaved?.({ id: tx.id, isNew: false, type: tx.type });
+  };
+
+  const handleSave = () => {
+    const savingStatus = String(form.status || "").toLowerCase();
+    // CR-12: the amount must be greater than zero (income or expense comes from the type).
+    const amountNotPositive = String(form.amount ?? "").trim() !== "" && !(parseFloat(form.amount) > 0);
+    const missing = {
+      portfolioId: !form.portfolioId,
+      investmentId: !form.investmentId,
+      category: !form.category,
+      amount: !String(form.amount ?? "").trim(),
+      date: !form.date,
+      // CR-03: the date of the chosen status is required.
+      depositedAt: savingStatus.includes("deposit") && !form.depositedAt,
+      collectedAt: savingStatus.includes("collect") && !form.collectedAt,
+    };
+    // CR-04 + CR-12: every Scheduled transaction (new or put back) needs a due date.
+    const dueDateMissing = savingStatus.includes("schedule") && !form.dueDate;
+    // CR-12 (with CR-03 AC3): an entered collected date can't be before the deposited
+    // date; the same day is fine. Old records show as they are but must be fixed to save.
+    const collectedDay = String(form.collectedAt || "").slice(0, 10);
+    const depositedDay = String(form.depositedAt || "").slice(0, 10);
+    const collectedBeforeDeposit = Boolean(collectedDay && depositedDay && collectedDay < depositedDay);
+    const nextInvalid = {
+      ...missing,
+      amount: missing.amount || amountNotPositive,
+      dueDate: dueDateMissing,
+      collectedAt: missing.collectedAt || collectedBeforeDeposit,
+    };
+    setInvalidFields(nextInvalid);
+    if (Object.values(missing).some(Boolean)) {
+      setFormError(t.requiredFieldsError);
+      return;
+    }
+    if (dueDateMissing) {
+      setFormError(t.dueDateRequiredForScheduled || t.requiredFieldsError);
+      return;
+    }
+    if (amountNotPositive) {
+      setFormError(t.amountMustBePositive);
+      return;
+    }
+    if (collectedBeforeDeposit) {
+      // The Collected form has no Deposited At field, so the message names the deposit date.
+      setFormError(String(t.collectedBeforeDeposited || "").split("{date}").join(depositedDay));
+      return;
+    }
+    setFormError("");
+    if (!form.investmentId) {
+      setFormError(t.investmentRequiredForTransaction);
+      return;
+    }
+    const selectedInvestment = allInvestments.find((inv) => inv.id === form.investmentId);
+    if (selectedInvestment && form.date) {
+      const start = selectedInvestment.startDate || selectedInvestment.purchaseDate || "";
+      const end = selectedInvestment.endDate || "";
+      if ((start && form.date < start) || (end && form.date > end)) {
+        setFormError(t.transactionDateOutOfRange);
+        return;
+      }
+    }
+    if (selectedInvestment && form.dueDate) {
+      const start = selectedInvestment.startDate || selectedInvestment.purchaseDate || "";
+      const end = selectedInvestment.endDate || "";
+      if ((start && form.dueDate < start) || (end && form.dueDate > end)) {
+        setFormError(t.dueDateOutOfRange);
+        return;
+      }
+    }
+    // CR-03: a collected transaction with no deposit date takes the collection date.
+    const depositedAt = form.depositedAt || (savingStatus.includes("collect") ? form.collectedAt : "") || "";
+    const payload = {
+      ...form,
+      status: canonicalStatusValue(form.status, statuses),
+      dueDate: form.dueDate || "",
+      due_date: form.dueDate || "",
+      depositedAt,
+      deposited_at: depositedAt,
+      collectedAt: form.collectedAt || "",
+      collected_at: form.collectedAt || "",
+    };
+
+    if (editItem) {
+      const updatedTransaction = { ...editItem, ...payload };
+      // CR-21: a change that would take the cash below zero is refused here, with the reason.
+      const result = tryUpdateDb((prev) => ({ ...prev, transactions:(prev.transactions || []).map((item) => item.id === editItem.id ? { ...item, ...payload } : item) }));
+      if (!result.ok) { if (result.message) setFormError(result.message); return; }
+      setInvalidFields({});
+      setRequireDueDate(false);
+      onSaved?.({ id: updatedTransaction.id, isNew: false, type: updatedTransaction.type });
+      if (request.closeAfterSave) { onClose?.(); return; }
+      setModalMode("view");
+      return;
+    }
+    const created = addItem("transactions",payload);
+    setInvalidFields({});
+    onSaved?.({ id: created?.id, isNew: true, type: payload.type });
+    onClose?.();
+  };
+
+  return (
+    <Modal
+        title={(() => {
+          if (modalMode === "create") return t.addTransaction;
+          const modalInvestmentId = editItem?.investmentId || form.investmentId || "";
+          const modalInvestmentName = (db?.investments || []).find((inv) => inv.id === modalInvestmentId)?.name
+            || fallbackInvestmentName
+            || "";
+          return (
+            <span style={{ display:"inline-flex", alignItems:"baseline", gap:"8px", flexWrap:"wrap" }}>
+              <span>{`${t.view} ${t.transactions}`}</span>
+              {modalInvestmentName && (
+                <span style={{ fontSize:"0.84em", color:T.textSecondary, fontWeight:500 }}>
+                  - {modalInvestmentName}
+                </span>
+              )}
+            </span>
+          );
+        })()}
+        onClose={requestClose}
+        zIndex={zIndex}
+        closeOnEsc={closeOnEsc}
+      >
+        {modalMode === "view" ? (
+          <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))", gap:"10px" }}>
+            <ReadOnlyField label={t.transactionType} value={form.type} />
+            <ReadOnlyField label={t.status} value={transactionStatusLabel(form.status, t)} />
+            <ReadOnlyField
+              label={t.smartStatusLabel}
+              value={(() => {
+                const popupSmartStatus = transactionSmartStatus(editItem || form);
+                return popupSmartStatus
+                  ? <Chip color={smartStatusColor(popupSmartStatus)}>{smartStatusText(popupSmartStatus, t)}</Chip>
+                  : "—";
+              })()}
+            />
+            <ReadOnlyField label={t.amount} value={fmtMoney(Number(form.amount || 0), { currency:portfolioCurrency(db, form.portfolioId) })} />
+            <ReadOnlyField label={t.portfolio} value={portfolios.find((p)=>p.id===form.portfolioId)?.name} />
+            <ReadOnlyField label={t.dueDate} value={formatDateDisplay(form.dueDate || editItem?.due_date) || t.pendingDate} />
+            <ReadOnlyField label={t.depositedDate} value={formatDateDisplay(form.depositedAt || editItem?.deposited_at) || t.pendingDate} />
+            <ReadOnlyField label={t.collectedDate} value={formatDateDisplay(form.collectedAt || editItem?.collected_at) || t.pendingDate} />
+            <ReadOnlyField label={t.notes} value={form.notes} />
+            <div style={{ gridColumn:"1 / -1", padding:"10px 12px", border:`1px solid ${T.border}`, borderRadius:"10px", background:T.bgApp }}>
+              <div style={{ fontSize:"0.75rem", fontWeight:700, color:T.textSecondary, marginBottom:"8px" }}>{t.transactionTimeline}</div>
+              <div style={{ display:"grid", gap:"8px" }}>
+                {[
+                  { label:transactionStatusLabel("Scheduled", t), value: formatDateDisplay(form.dueDate || editItem?.due_date) || "" },
+                  { label:transactionStatusLabel("Deposited", t), value: formatDateDisplay(form.depositedAt || editItem?.deposited_at) || "" },
+                  { label:transactionStatusLabel("Collected", t), value: formatDateDisplay(form.collectedAt || editItem?.collected_at) || "" },
+                ].map((stage) => (
+                  <div key={stage.label} style={{ display:"flex", justifyContent:"space-between", alignItems:"center", gap:"10px", fontSize:"0.8rem" }}>
+                    <span style={{ color:T.textMuted }}>{stage.label}</span>
+                    <span style={{ color:T.textPrimary, fontWeight: stage.value ? 700 : 500 }}>
+                      {stage.value ? stage.value : t.pendingDate}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        ) : (
+          <>
+        <FormField label={t.portfolio} required>
+          <Select value={form.portfolioId} disabled={scopeLocked} onChange={e=>{f("portfolioId")(e.target.value);f("investmentId")("");setInvalidFields(prev=>({...prev,portfolioId:false,investmentId:false}));}} invalid={invalidFields.portfolioId}
+            options={portfolios.map(p=>({value:p.id,label:p.name}))} placeholder={t.selectPortfolio} isRTL={isRTL}/>
+        </FormField>
+        <FormField label={t.investment} required>
+          <Select value={form.investmentId} disabled={scopeLocked} onChange={e=>{f("investmentId")(e.target.value);setInvalidFields(prev=>({...prev,investmentId:false}));}} invalid={invalidFields.investmentId}
+            options={[{value:"",label:`(${t.selectInvestment})`},...investmentsForPortfolio.map(i=>({value:i.id,label:i.name}))]}
+            isRTL={isRTL}/>
+        </FormField>
+        <FormField label={t.category} required>
+          <Select value={form.category} onChange={e=>{f("category")(e.target.value);setInvalidFields(prev=>({...prev,category:false}));}} invalid={invalidFields.category}
+            options={db?.settings?.transactionCategories||[]} placeholder={t.selectCategory} isRTL={isRTL}/>
+        </FormField>
+        <div style={{ display:"grid",gridTemplateColumns:"1fr 1fr",gap:"12px" }}>
+          <FormField label={t.transactionType}><Select value={form.type} onChange={e=>f("type")(e.target.value)} options={typeOpts} isRTL={isRTL}/></FormField>
+          <FormField label={t.amount} required><Input type="number" value={form.amount} onChange={e=>{f("amount")(e.target.value);setInvalidFields(prev=>({...prev,amount:false}));}} invalid={invalidFields.amount} isRTL={isRTL} placeholder="0.00" style={{ maxWidth:"220px" }}/></FormField>
+        </div>
+        <div style={{ display:"grid",gridTemplateColumns:"1fr 1fr",gap:"12px" }}>
+          <FormField label={t.date} required><Input type="date" value={form.date} onChange={e=>{f("date")(e.target.value);setInvalidFields(prev=>({...prev,date:false}));}} invalid={invalidFields.date} isRTL={isRTL}/></FormField>
+          <FormField label={t.status}><Select value={form.status} onChange={e=>handleStatusChange(e.target.value)} options={statusOpts} isRTL={isRTL}/></FormField>
+        </div>
+        <div style={{ display:"grid",gridTemplateColumns:"1fr",gap:"12px" }}>
+          {showDueDate && <FormField label={t.dueDate} required={requireDueDate}><Input type="date" value={form.dueDate} onChange={e=>{f("dueDate")(e.target.value);setInvalidFields(prev=>({...prev,dueDate:false}));}} invalid={invalidFields.dueDate} isRTL={isRTL}/></FormField>}
+          {showDepositedAt && <FormField label={t.depositedDate} required><Input type="date" value={form.depositedAt} onChange={e=>{f("depositedAt")(e.target.value);setInvalidFields(prev=>({...prev,depositedAt:false}));}} invalid={invalidFields.depositedAt} isRTL={isRTL}/></FormField>}
+          {showCollectedAt && <FormField label={t.collectedDate} required><Input type="date" value={form.collectedAt} onChange={e=>{f("collectedAt")(e.target.value);setInvalidFields(prev=>({...prev,collectedAt:false}));}} invalid={invalidFields.collectedAt} isRTL={isRTL}/></FormField>}
+        </div>
+        <FormField label={t.notes}><Input value={form.notes} onChange={e=>f("notes")(e.target.value)} isRTL={isRTL} placeholder={`(${t.optional})`}/></FormField>
+          </>
+        )}
+        {formError && <div style={{ color:T.negative, fontSize:"0.78rem", marginBottom:"10px" }}>{formError}</div>}
+        <div style={{ display:"flex",justifyContent:"flex-end",gap:"10px",marginTop:"8px" }}>
+          {modalMode==="view" && (<>
+            <div style={{ position:"relative" }}>
+              <Btn disabled={modalTransactionActions.actionsComplete} onClick={() => setModalActionsOpen((open) => !open)}>{t.actions || "Actions"}</Btn>
+              {modalActionsOpen && !modalTransactionActions.actionsComplete && (
+                <div style={{ position:"absolute", right:0, bottom:"calc(100% + 6px)", zIndex:13000, background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"10px", minWidth:"180px", boxShadow:"0 8px 28px rgba(0,0,0,0.15)", overflow:"hidden" }}>
+                  {modalTransactionActions.canMarkDeposited && <button type="button" onClick={() => markTransactionDeposited(editItem)} onMouseEnter={(e)=>{e.currentTarget.style.background=T.bgApp;}} onMouseLeave={(e)=>{e.currentTarget.style.background="transparent";}} style={{ display:"block", width:"100%", padding:"9px 14px", background:"transparent", border:"none", color:T.info, fontSize:"0.78rem", fontWeight:600, cursor:"pointer", textAlign:isRTL?"right":"left" }}>{t.markDeposited || "Mark as Deposited"}</button>}
+                  {modalTransactionActions.canMarkCollected && <button type="button" onClick={() => markTransactionCollected(editItem)} onMouseEnter={(e)=>{e.currentTarget.style.background=T.bgApp;}} onMouseLeave={(e)=>{e.currentTarget.style.background="transparent";}} style={{ display:"block", width:"100%", padding:"9px 14px", background:"transparent", border:"none", color:T.positive, fontSize:"0.78rem", fontWeight:600, cursor:"pointer", textAlign:isRTL?"right":"left" }}>{t.markCollected || "Mark as Collected"}</button>}
+                </div>
+              )}
+            </div>
+            {!isSaleProfitTransaction(editItem) && <Btn onClick={()=>{ baselineRef.current = JSON.stringify(form); setModalMode("edit"); }}>{t.editInModal}</Btn>}
+            <Btn variant="secondary" onClick={() => (onReturn || onClose)?.()}>{t.returnLabel}</Btn>
+          </>)}
+          {modalMode==="edit" && (<>
+            <Btn onClick={handleSave}>{t.save}</Btn>
+            <Btn variant="secondary" onClick={cancelEdit}>{t.cancel}</Btn>
+          </>)}
+          {modalMode==="create" && (<>
+            <Btn variant="secondary" onClick={requestClose}>{t.cancel}</Btn>
+            <Btn onClick={handleSave}>{t.save}</Btn>
+          </>)}
+        </div>
+    </Modal>
+  );
+}
+
 function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmartBack, onBackToDashboard }) {
 
   const { db, addItem, archiveItem, hardDeleteItem, patchItem, tryUpdateDb, t, isRTL, font, selectedCountry } = useApp();
-  const [showModal, setShowModal] = useState(false);
-  const [editItem, setEditItem] = useState(null);
-  const [modalMode, setModalMode] = useState("create");
+  // CR-25: the Income / Expense window (TransactionFormModal); null while closed.
+  const [txForm, setTxForm] = useState(null);
+  const openTxForm = (request) => setTxForm({ key: Date.now() + Math.random(), ...request });
   const [filterPortfolio, setFilterPortfolio] = useState("");
   const [filterStatus, setFilterStatus] = useState("");
   const [filterInvestment, setFilterInvestment] = useState("");
@@ -6995,23 +7350,17 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
   const [filterEndDate, setFilterEndDate] = useState("");
   const [filterDateField, setFilterDateField] = useState("");
   const [openMenu, setOpenMenu] = useState(null);
-  const [formError, setFormError] = useState("");
-  const [invalidFields, setInvalidFields] = useState({});
   const PAGE_SIZE_ALL = "all";
   const [pageSize, setPageSize] = useState(50);
   const [currentPage, setCurrentPage] = useState(1);
   const [goToPageInput, setGoToPageInput] = useState("1");
   const autoOpenedTxRef = useRef("");
   const appliedNavigationRef = useRef("");
-  const [viewOpenedFromDashboard, setViewOpenedFromDashboard] = useState(false);
   // CR-22 AC8: every visit starts by Remaining Time; header clicks last for the visit only.
   const [sortConfig, setSortConfig] = useState({ key:"remainingTime", direction:"asc" });
-  const [modalActionsOpen, setModalActionsOpen] = useState(false);
 
   // CR-03: a new transaction starts as Scheduled.
   const EMPTY = { portfolioId:"",investmentId:"",category:"",amount:"",date:"",dueDate:"",depositedAt:"",collectedAt:"",type:"income",status:statusValueFor(db?.settings?.transactionStatuses, "Scheduled"),notes:"" };
-  const [form, setForm] = useState(EMPTY);
-  const f = k => v => setForm(p=>({...p,[k]:v}));
 
   const onPortfolioFilterChange = (nextPortfolioId) => {
     setFilterPortfolio(nextPortfolioId);
@@ -7019,9 +7368,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
   };
 
   useEffect(() => () => {
-    setShowModal(false);
-    setEditItem(null);
-    setModalMode("create");
+    setTxForm(null);
     setFilterPortfolio("");
     setFilterStatus("");
     setFilterInvestment("");
@@ -7031,9 +7378,6 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
     setFilterEndDate("");
     setFilterDateField("");
     setOpenMenu(null);
-    setForm(EMPTY);
-    setFormError("");
-    setInvalidFields({});
   }, []);
 
   const portfolios = visible(db?.portfolios||[]);
@@ -7043,40 +7387,9 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
   const investmentsForFilter = filterPortfolio
     ? allInvestments.filter((inv) => inv.portfolioId === filterPortfolio)
     : allInvestments;
-  const smartStatusOptions = [
-    { value:"upcoming", label:t.smartStatusUpcoming },
-    { value:"overdue", label:t.smartStatusOverdue },
-    { value:"defaulted", label:t.smartStatusDefaulted },
-    { value:"late", label:t.smartStatusLate },
-    { value:"early", label:t.smartStatusEarly },
-    { value:"onTime", label:t.smartStatusOnTime },
-  ];
-  const smartStatusLabel = (status) => smartStatusOptions.find((item) => item.value === status)?.label || "—";
-  const getTransactionsSmartStatus = (tx) => {
-    // A cancelled transaction has no smart status (not early/late/overdue), whatever its dates.
-    if (isCancelledTransaction(tx)) return null;
-    const due = toDateOnly(tx?.dueDate || tx?.due_date);
-    if (!due) return null;
-    const isCompleted = isDepositedTransaction(tx) || isCollectedTransaction(tx);
-    const depositedDate = toDateOnly(tx?.depositedAt || tx?.deposited_at);
-
-    if (isCompleted) {
-      const completionDate = depositedDate || toDateOnly(tx?.collectedAt || tx?.collected_at);
-      if (!completionDate) return null;
-      if (completionDate < due) return "early";
-      if (completionDate > due) return "late";
-      return "onTime";
-    }
-
-    if (!isScheduledTransaction(tx)) return null;
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    if (today <= due) return "upcoming";
-    // CR-07: 1–90 days past due = Overdue, from day 91 = Defaulted.
-    // Math.round keeps the day count right across daylight-saving changes.
-    const daysPastDue = Math.round((today - due) / 86400000);
-    return daysPastDue > DEFAULTED_AFTER_DAYS ? "defaulted" : "overdue";
-  };
+  const smartStatusOptions = smartStatusOptionsFor(t);
+  const smartStatusLabel = (status) => smartStatusText(status, t);
+  const getTransactionsSmartStatus = transactionSmartStatus;
   const transactionStatusPalette = (tx) => {
     const status = String(tx?.status || "").toLowerCase().trim();
 
@@ -7184,7 +7497,6 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
     ? sorted
     : sorted.slice((safePage - 1) * resolvedPageSize, safePage * resolvedPageSize);
 
-  const investmentsForPortfolio = form.portfolioId ? visible(db?.investments||[]).filter(i=>i.portfolioId===form.portfolioId) : [];
 
   // CR-13: a real .xlsx with two sheets (income & expenses, buy & sell). Amounts are
   // numbers, dates are dates, the header is bold and frozen with a filter, columns fit
@@ -7272,119 +7584,8 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
     };
     downloadXlsx({ sheets:[incomeSheet, tradesSheet] }, `transactions_export_${todayIso()}.xlsx`);
   };
-  const handleSave = () => {
-    const savingStatus = String(form.status || "").toLowerCase();
-    // CR-12: the amount must be greater than zero (income or expense comes from the type).
-    const amountNotPositive = String(form.amount ?? "").trim() !== "" && !(parseFloat(form.amount) > 0);
-    const missing = {
-      portfolioId: !form.portfolioId,
-      investmentId: !form.investmentId,
-      category: !form.category,
-      amount: !String(form.amount ?? "").trim(),
-      date: !form.date,
-      // CR-03: the date of the chosen status is required.
-      depositedAt: savingStatus.includes("deposit") && !form.depositedAt,
-      collectedAt: savingStatus.includes("collect") && !form.collectedAt,
-    };
-    // CR-04 + CR-12: every Scheduled transaction (new or put back) needs a due date.
-    const dueDateMissing = savingStatus.includes("schedule") && !form.dueDate;
-    // CR-12 (with CR-03 AC3): an entered collected date can't be before the deposited
-    // date; the same day is fine. Old records show as they are but must be fixed to save.
-    const collectedDay = String(form.collectedAt || "").slice(0, 10);
-    const depositedDay = String(form.depositedAt || "").slice(0, 10);
-    const collectedBeforeDeposit = Boolean(collectedDay && depositedDay && collectedDay < depositedDay);
-    const nextInvalid = {
-      ...missing,
-      amount: missing.amount || amountNotPositive,
-      dueDate: dueDateMissing,
-      collectedAt: missing.collectedAt || collectedBeforeDeposit,
-    };
-    setInvalidFields(nextInvalid);
-    if (Object.values(missing).some(Boolean)) {
-      setFormError(t.requiredFieldsError);
-      return;
-    }
-    if (dueDateMissing) {
-      setFormError(t.dueDateRequiredForScheduled || t.requiredFieldsError);
-      return;
-    }
-    if (amountNotPositive) {
-      setFormError(t.amountMustBePositive);
-      return;
-    }
-    if (collectedBeforeDeposit) {
-      // The Collected form has no Deposited At field, so the message names the deposit date.
-      setFormError(String(t.collectedBeforeDeposited || "").split("{date}").join(depositedDay));
-      return;
-    }
-    setFormError("");
-    if (!form.investmentId) {
-      setFormError(t.investmentRequiredForTransaction);
-      return;
-    }
-    const selectedInvestment = allInvestments.find((inv) => inv.id === form.investmentId);
-    if (selectedInvestment && form.date) {
-      const start = selectedInvestment.startDate || selectedInvestment.purchaseDate || "";
-      const end = selectedInvestment.endDate || "";
-      if ((start && form.date < start) || (end && form.date > end)) {
-        setFormError(t.transactionDateOutOfRange);
-        return;
-      }
-    }
-    if (selectedInvestment && form.dueDate) {
-      const start = selectedInvestment.startDate || selectedInvestment.purchaseDate || "";
-      const end = selectedInvestment.endDate || "";
-      if ((start && form.dueDate < start) || (end && form.dueDate > end)) {
-        setFormError(t.dueDateOutOfRange);
-        return;
-      }
-    }
-    // CR-03: a collected transaction with no deposit date takes the collection date.
-    const depositedAt = form.depositedAt || (savingStatus.includes("collect") ? form.collectedAt : "") || "";
-    const payload = {
-      ...form,
-      status: canonicalStatusValue(form.status, db?.settings?.transactionStatuses),
-      dueDate: form.dueDate || "",
-      due_date: form.dueDate || "",
-      depositedAt,
-      deposited_at: depositedAt,
-      collectedAt: form.collectedAt || "",
-      collected_at: form.collectedAt || "",
-    };
 
-    if (editItem) {
-      const updatedTransaction = { ...editItem, ...payload };
-      // CR-21: a change that would take the cash below zero is refused here, with the reason.
-      const result = tryUpdateDb((prev) => ({ ...prev, transactions:(prev.transactions || []).map((item) => item.id === editItem.id ? { ...item, ...payload } : item) }));
-      if (!result.ok) { if (result.message) setFormError(result.message); return; }
-      setEditItem(updatedTransaction);
-      setInvalidFields({});
-      setRequireDueDate(false);
-      setModalMode("view");
-      return;
-    }
-    addItem("transactions",payload);
-    setInvalidFields({});
-    setForm(EMPTY); setShowModal(false); setEditItem(null); setModalMode("create");
-  };
-
-  const openView = (tx) => {
-    setForm({ portfolioId:tx.portfolioId||"",investmentId:tx.investmentId||"",category:tx.category||"",
-      amount:tx.amount||"",date:tx.date||"",dueDate:tx.dueDate||tx.due_date||"",depositedAt:tx.depositedAt||tx.deposited_at||"",collectedAt:tx.collectedAt||tx.collected_at||"",type:tx.type||"income",status:canonicalStatusValue(tx.status||statusValueFor(db?.settings?.transactionStatuses, "Scheduled"), db?.settings?.transactionStatuses),notes:tx.notes||"" });
-    setViewOpenedFromDashboard(false);
-    setModalActionsOpen(false);
-    setEditItem(tx); setModalMode("view"); setFormError(""); setInvalidFields({}); setShowModal(true);
-  };
-  const closeTransactionModal = () => {
-    setRequireDueDate(false);
-    setShowModal(false);
-    setEditItem(null);
-    setModalMode("create");
-    setFormError("");
-    setInvalidFields({});
-    setViewOpenedFromDashboard(false);
-    setModalActionsOpen(false);
-  };
+  const openView = (tx, extra = {}) => openTxForm({ mode:"view", txId: tx.id, ...extra });
 
   const headerCurrency = selectedCountry?.baseCurrency || baseCurrencyCode(db);
   // CR-06: totals follow the filters, leave out cancelled transactions and convert each
@@ -7395,7 +7596,6 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
   const totalExp = sumInHeaderCurrency(totalsBase.filter((tx) => tx.type === "expense"));
 
 
-  const typeOpts = [{value:"income",label:t.income},{value:"expense",label:t.expense}];
   // CR-03 (BA): the four core statuses, then any extra status from Settings, then Archived.
   const statusFilterOptions = [
     ...transactionStatusGroups(db?.settings?.transactionStatuses, t).map((group) => ({
@@ -7404,35 +7604,9 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
     })),
     { value:ARCHIVED_FILTER, label:t.archivedFilter },
   ];
-  // CR-03 (BA): same merged list as the filter, labels in the UI language.
-  const statusOpts = transactionStatusOptions(db?.settings?.transactionStatuses, t);
-
-  const normalizedStatus = String(form.status || "").toLowerCase();
-  const showDueDate = normalizedStatus.includes("schedule");
-  const showDepositedAt = normalizedStatus.includes("deposit");
-  const showCollectedAt = normalizedStatus.includes("collect");
-
-  // CR-03: picking Deposited / Collected fills its date with today if it's empty.
-  const handleStatusChange = (nextStatus) => {
-    const next = String(nextStatus || "").toLowerCase();
-    setForm((prev) => {
-      const updated = { ...prev, status: nextStatus };
-      if (next.includes("deposit") && !prev.depositedAt) updated.depositedAt = todayIso();
-      if (next.includes("collect") && !prev.collectedAt) updated.collectedAt = collectedDateAfterDeposit(todayIso(), updated.depositedAt);
-      return updated;
-    });
-    setInvalidFields((prev) => ({ ...prev, depositedAt:false, collectedAt:false }));
-  };
-
   useEffect(() => {
     if (!modalPrefill) return;
-    setForm({ ...EMPTY, ...modalPrefill });
-    setEditItem(null);
-    setModalMode("create");
-    setFormError("");
-    setInvalidFields({});
-    setModalActionsOpen(false);
-    setShowModal(true);
+    openTxForm({ mode:"create", prefill: modalPrefill });
   }, [modalPrefill]);
 
   useEffect(() => {
@@ -7473,8 +7647,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
       if (autoOpenedTxRef.current !== navKey) {
         const targetTx = allTx.find((tx) => String(tx.id) === String(navigationFilter.transactionId));
         if (targetTx) {
-          openView(targetTx);
-          setViewOpenedFromDashboard(Boolean(navigationFilter.fromDashboard));
+          openView(targetTx, { fromDashboard: Boolean(navigationFilter.fromDashboard) });
         }
         autoOpenedTxRef.current = navKey;
       }
@@ -7495,56 +7668,21 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
     setGoToPageInput(String(safePage));
   }, [safePage]);
 
-  const markTransactionDeposited = (tx = editItem) => {
-    const txId = tx?.id;
-    if (!txId) return;
-    if (!getTransactionActionAvailability(tx).canMarkDeposited) return;
-    const todayDate = todayIso();
-    const patch = { status:"Deposited", deposited_at:todayDate, depositedAt:todayDate };
-    patchItem("transactions", txId, patch);
-    setEditItem((prev) => prev?.id === txId ? { ...prev, ...patch } : prev);
-    setForm((prev) => ({ ...prev, status:"Deposited", depositedAt:todayDate }));
-    setModalActionsOpen(false);
-  };
-  const markTransactionCollected = (tx = editItem) => {
-    const txId = tx?.id;
-    if (!txId) return;
-    if (!getTransactionActionAvailability(tx).canMarkCollected) return;
-    const todayDate = todayIso();
-    const patch = buildCollectedTransactionPatch(tx, todayDate);
-    patchItem("transactions", txId, patch);
-    setEditItem((prev) => prev?.id === txId ? { ...prev, ...patch } : prev);
-    setForm((prev) => ({ ...prev, status:"Collected", depositedAt:patch.depositedAt ?? prev.depositedAt, collectedAt:patch.collectedAt }));
-    setModalActionsOpen(false);
-  };
-
   // ─── CR-04: Mark as Scheduled really puts the transaction back to Scheduled ───
   // Only for a deposited transaction that isn't collected yet. After a confirmation the
   // status becomes Scheduled and the deposit date is cleared; the due date stays. With no
   // due date, the form opens so the user enters one before saving.
-  const [requireDueDate, setRequireDueDate] = useState(false);
   const markTransactionScheduled = (tx) => {
     const txId = tx?.id;
     if (!txId || !canMarkTransactionScheduled(tx)) return;
     if (!window.confirm(t.markScheduledConfirm)) return;
     const scheduledLabel = statusValueFor(db?.settings?.transactionStatuses, "Scheduled");
     if (!hasTransactionDateValue(tx.dueDate || tx.due_date)) {
-      openView(tx);
-      setForm((prev) => ({ ...prev, status:scheduledLabel, depositedAt:"", collectedAt:"" }));
-      setModalMode("edit");
-      setRequireDueDate(true);
-      setInvalidFields({ dueDate:true });
-      setFormError(t.dueDateRequiredForScheduled);
+      openTxForm({ mode:"edit", txId, formPatch:{ status:scheduledLabel, depositedAt:"", collectedAt:"" }, needDueDate:true });
       return;
     }
-    const patch = { status:scheduledLabel, depositedAt:"", deposited_at:"" };
-    patchItem("transactions", txId, patch);
-    setEditItem((prev) => prev?.id === txId ? { ...prev, ...patch } : prev);
-    setForm((prev) => editItem?.id === txId ? { ...prev, status:scheduledLabel, depositedAt:"" } : prev);
-    setModalActionsOpen(false);
+    patchItem("transactions", txId, { status:scheduledLabel, depositedAt:"", deposited_at:"" });
   };
-
-  const modalTransactionActions = getTransactionActionAvailability(editItem);
 
   // ─── CR-21: tabs, the "new transaction" type menu and the buy / sell form ───
   const [activeTxTab, setActiveTxTab] = useState("income");
@@ -7571,11 +7709,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
       return;
     }
     setActiveTxTab("income");
-    setForm({ ...EMPTY, type:kind, ...(selectedInvestment ? { portfolioId:selectedInvestment.portfolioId || "", investmentId:selectedInvestment.id || "" } : {}) });
-    setEditItem(null);
-    setModalMode("create");
-    setFormError("");
-    setShowModal(true);
+    openTxForm({ mode:"create", prefill:{ type:kind, ...(selectedInvestment ? { portfolioId:selectedInvestment.portfolioId || "", investmentId:selectedInvestment.id || "" } : {}) } });
   };
 
   return (
@@ -7852,127 +7986,14 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
       </Card>
       </>)}
 
-      {showModal && (
-        <Modal
-          title={(() => {
-            if (modalMode === "create") return t.addTransaction;
-            const modalInvestmentId = editItem?.investmentId || form.investmentId || filterInvestment || "";
-            const modalInvestmentName = allInvestments.find((inv) => inv.id === modalInvestmentId)?.name
-              || navigationFilter?.investmentName
-              || "";
-            return (
-              <span style={{ display:"inline-flex", alignItems:"baseline", gap:"8px", flexWrap:"wrap" }}>
-                <span>{`${t.view} ${t.transactions}`}</span>
-                {modalInvestmentName && (
-                  <span style={{ fontSize:"0.84em", color:T.textSecondary, fontWeight:500 }}>
-                    - {modalInvestmentName}
-                  </span>
-                )}
-              </span>
-            );
-          })()}
-          onClose={closeTransactionModal}
-        >
-          {modalMode === "view" ? (
-            <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))", gap:"10px" }}>
-              <ReadOnlyField label={t.transactionType} value={form.type} />
-              <ReadOnlyField label={t.status} value={transactionStatusLabel(form.status, t)} />
-              <ReadOnlyField
-                label={t.smartStatusLabel}
-                value={(() => {
-                  const popupSmartStatus = getTransactionsSmartStatus(editItem || form);
-                  return popupSmartStatus
-                    ? <Chip color={smartStatusColor(popupSmartStatus)}>{smartStatusLabel(popupSmartStatus)}</Chip>
-                    : "—";
-                })()}
-              />
-              <ReadOnlyField label={t.amount} value={fmtMoney(Number(form.amount || 0), { currency:portfolioCurrency(db, form.portfolioId) })} />
-              <ReadOnlyField label={t.portfolio} value={portfolios.find((p)=>p.id===form.portfolioId)?.name} />
-              <ReadOnlyField label={t.dueDate} value={formatDateDisplay(form.dueDate || editItem?.due_date) || t.pendingDate} />
-              <ReadOnlyField label={t.depositedDate} value={formatDateDisplay(form.depositedAt || editItem?.deposited_at) || t.pendingDate} />
-              <ReadOnlyField label={t.collectedDate} value={formatDateDisplay(form.collectedAt || editItem?.collected_at) || t.pendingDate} />
-              <ReadOnlyField label={t.notes} value={form.notes} />
-              <div style={{ gridColumn:"1 / -1", padding:"10px 12px", border:`1px solid ${T.border}`, borderRadius:"10px", background:T.bgApp }}>
-                <div style={{ fontSize:"0.75rem", fontWeight:700, color:T.textSecondary, marginBottom:"8px" }}>{t.transactionTimeline}</div>
-                <div style={{ display:"grid", gap:"8px" }}>
-                  {[
-                    { label:transactionStatusLabel("Scheduled", t), value: formatDateDisplay(form.dueDate || editItem?.due_date) || "" },
-                    { label:transactionStatusLabel("Deposited", t), value: formatDateDisplay(form.depositedAt || editItem?.deposited_at) || "" },
-                    { label:transactionStatusLabel("Collected", t), value: formatDateDisplay(form.collectedAt || editItem?.collected_at) || "" },
-                  ].map((stage) => (
-                    <div key={stage.label} style={{ display:"flex", justifyContent:"space-between", alignItems:"center", gap:"10px", fontSize:"0.8rem" }}>
-                      <span style={{ color:T.textMuted }}>{stage.label}</span>
-                      <span style={{ color:T.textPrimary, fontWeight: stage.value ? 700 : 500 }}>
-                        {stage.value ? stage.value : t.pendingDate}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-          ) : (
-            <>
-          <FormField label={t.portfolio} required>
-            <Select value={form.portfolioId} onChange={e=>{f("portfolioId")(e.target.value);f("investmentId")("");setInvalidFields(prev=>({...prev,portfolioId:false,investmentId:false}));}} invalid={invalidFields.portfolioId}
-              options={portfolios.map(p=>({value:p.id,label:p.name}))} placeholder={t.selectPortfolio} isRTL={isRTL}/>
-          </FormField>
-          <FormField label={t.investment} required>
-            <Select value={form.investmentId} onChange={e=>{f("investmentId")(e.target.value);setInvalidFields(prev=>({...prev,investmentId:false}));}} invalid={invalidFields.investmentId}
-              options={[{value:"",label:`(${t.selectInvestment})`},...investmentsForPortfolio.map(i=>({value:i.id,label:i.name}))]}
-              isRTL={isRTL}/>
-          </FormField>
-          <FormField label={t.category} required>
-            <Select value={form.category} onChange={e=>{f("category")(e.target.value);setInvalidFields(prev=>({...prev,category:false}));}} invalid={invalidFields.category}
-              options={db?.settings?.transactionCategories||[]} placeholder={t.selectCategory} isRTL={isRTL}/>
-          </FormField>
-          <div style={{ display:"grid",gridTemplateColumns:"1fr 1fr",gap:"12px" }}>
-            <FormField label={t.transactionType}><Select value={form.type} onChange={e=>f("type")(e.target.value)} options={typeOpts} isRTL={isRTL}/></FormField>
-            <FormField label={t.amount} required><Input type="number" value={form.amount} onChange={e=>{f("amount")(e.target.value);setInvalidFields(prev=>({...prev,amount:false}));}} invalid={invalidFields.amount} isRTL={isRTL} placeholder="0.00" style={{ maxWidth:"220px" }}/></FormField>
-          </div>
-          <div style={{ display:"grid",gridTemplateColumns:"1fr 1fr",gap:"12px" }}>
-            <FormField label={t.date} required><Input type="date" value={form.date} onChange={e=>{f("date")(e.target.value);setInvalidFields(prev=>({...prev,date:false}));}} invalid={invalidFields.date} isRTL={isRTL}/></FormField>
-            <FormField label={t.status}><Select value={form.status} onChange={e=>handleStatusChange(e.target.value)} options={statusOpts} isRTL={isRTL}/></FormField>
-          </div>
-          <div style={{ display:"grid",gridTemplateColumns:"1fr",gap:"12px" }}>
-            {showDueDate && <FormField label={t.dueDate} required={requireDueDate}><Input type="date" value={form.dueDate} onChange={e=>{f("dueDate")(e.target.value);setInvalidFields(prev=>({...prev,dueDate:false}));}} invalid={invalidFields.dueDate} isRTL={isRTL}/></FormField>}
-            {showDepositedAt && <FormField label={t.depositedDate} required><Input type="date" value={form.depositedAt} onChange={e=>{f("depositedAt")(e.target.value);setInvalidFields(prev=>({...prev,depositedAt:false}));}} invalid={invalidFields.depositedAt} isRTL={isRTL}/></FormField>}
-            {showCollectedAt && <FormField label={t.collectedDate} required><Input type="date" value={form.collectedAt} onChange={e=>{f("collectedAt")(e.target.value);setInvalidFields(prev=>({...prev,collectedAt:false}));}} invalid={invalidFields.collectedAt} isRTL={isRTL}/></FormField>}
-          </div>
-          <FormField label={t.notes}><Input value={form.notes} onChange={e=>f("notes")(e.target.value)} isRTL={isRTL} placeholder={`(${t.optional})`}/></FormField>
-            </>
-          )}
-          {formError && <div style={{ color:T.negative, fontSize:"0.78rem", marginBottom:"10px" }}>{formError}</div>}
-          <div style={{ display:"flex",justifyContent:"flex-end",gap:"10px",marginTop:"8px" }}>
-            {modalMode==="view" && (<>
-              <div style={{ position:"relative" }}>
-                <Btn disabled={modalTransactionActions.actionsComplete} onClick={() => setModalActionsOpen((open) => !open)}>{t.actions || "Actions"}</Btn>
-                {modalActionsOpen && !modalTransactionActions.actionsComplete && (
-                  <div style={{ position:"absolute", right:0, bottom:"calc(100% + 6px)", zIndex:13000, background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"10px", minWidth:"180px", boxShadow:"0 8px 28px rgba(0,0,0,0.15)", overflow:"hidden" }}>
-                    {modalTransactionActions.canMarkDeposited && <button type="button" onClick={() => markTransactionDeposited(editItem)} onMouseEnter={(e)=>{e.currentTarget.style.background=T.bgApp;}} onMouseLeave={(e)=>{e.currentTarget.style.background="transparent";}} style={{ display:"block", width:"100%", padding:"9px 14px", background:"transparent", border:"none", color:T.info, fontSize:"0.78rem", fontWeight:600, cursor:"pointer", textAlign:isRTL?"right":"left" }}>{t.markDeposited || "Mark as Deposited"}</button>}
-                    {modalTransactionActions.canMarkCollected && <button type="button" onClick={() => markTransactionCollected(editItem)} onMouseEnter={(e)=>{e.currentTarget.style.background=T.bgApp;}} onMouseLeave={(e)=>{e.currentTarget.style.background="transparent";}} style={{ display:"block", width:"100%", padding:"9px 14px", background:"transparent", border:"none", color:T.positive, fontSize:"0.78rem", fontWeight:600, cursor:"pointer", textAlign:isRTL?"right":"left" }}>{t.markCollected || "Mark as Collected"}</button>}
-                  </div>
-                )}
-              </div>
-              {!isSaleProfitTransaction(editItem) && <Btn onClick={()=>setModalMode("edit")}>{t.editInModal}</Btn>}
-              <Btn variant="secondary" onClick={() => {
-                if (viewOpenedFromDashboard) {
-                  closeTransactionModal();
-                  onBackToDashboard?.();
-                  return;
-                }
-                closeTransactionModal();
-              }}>{t.returnLabel}</Btn>
-            </>)}
-            {modalMode==="edit" && (<>
-              <Btn onClick={handleSave}>{t.save}</Btn>
-              <Btn variant="secondary" onClick={()=>{ setForm({ portfolioId:editItem.portfolioId||"",investmentId:editItem.investmentId||"",category:editItem.category||"",amount:editItem.amount||"",date:editItem.date||"",dueDate:editItem.dueDate||editItem.due_date||"",depositedAt:editItem.depositedAt||editItem.deposited_at||"",collectedAt:editItem.collectedAt||editItem.collected_at||"",type:editItem.type||"income",status:canonicalStatusValue(editItem.status||"recorded", db?.settings?.transactionStatuses),notes:editItem.notes||"" }); setFormError(""); setInvalidFields({}); setModalMode("view"); }}>{t.cancel}</Btn>
-            </>)}
-            {modalMode==="create" && (<>
-              <Btn variant="secondary" onClick={closeTransactionModal}>{t.cancel}</Btn>
-              <Btn onClick={handleSave}>{t.save}</Btn>
-            </>)}
-          </div>
-        </Modal>
+      {txForm && (
+        <TransactionFormModal
+          key={txForm.key}
+          request={txForm}
+          fallbackInvestmentName={allInvestments.find((inv) => inv.id === filterInvestment)?.name || navigationFilter?.investmentName || ""}
+          onClose={() => setTxForm(null)}
+          onReturn={() => { const fromDashboard = txForm.fromDashboard; setTxForm(null); if (fromDashboard) onBackToDashboard?.(); }}
+        />
       )}
     </div>
   );

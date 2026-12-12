@@ -3520,9 +3520,13 @@ function NavIcon({ name, size = 18 }) {
 // CR-26: the sync state the sidebar shows (CR-02 rules: red while a change isn't uploaded).
 const SYNC_COLORS = { ok:"#34d399", syncing:"#fbbf24", unsaved:"#fb7185" };
 function useSyncCard() {
-  const { syncing, hasUnsavedChanges, t } = useApp();
+  const { syncing, hasUnsavedChanges, t, rawDb } = useApp();
   const [lastSyncAt, setLastSyncAt] = useState(null);
   const wasSyncing = useRef(false);
+  // After a fresh load the data on screen is what Drive holds, so the load time counts as
+  // the last sync until the next save.
+  const dataLoaded = Boolean(rawDb);
+  useEffect(() => { if (dataLoaded) setLastSyncAt((prev) => prev || new Date()); }, [dataLoaded]);
   useEffect(() => {
     if (wasSyncing.current && !syncing && !hasUnsavedChanges) setLastSyncAt(new Date());
     wasSyncing.current = syncing;
@@ -4563,7 +4567,7 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
           <div style={kpiValue}>{fmtMoney(totalPortfolioValue, { currency:baseCurrency })}</div>
           <div style={{ display:"flex", flexWrap:"wrap", gap:"6px", alignItems:"center", marginTop:"4px", fontSize:"12px", color:T.textSecondary }}>
             <span className="n" style={{ fontWeight:700, padding:"1px 6px", borderRadius:"6px", background:portfolioDeltaValue>=0?T.positiveBg:T.negativeBg, color:portfolioDeltaValue>=0?T.positive:T.negative }}>
-              {hideAmounts ? MONEY_MASK : <>{fmtMoney(portfolioDeltaValue, { currency:baseCurrency, sign:portfolioDeltaValue>=0?"+":"-" })} ({fmtPct(portfolioDeltaPct, { signed:true })})</>}
+              {fmtMoney(portfolioDeltaValue, { currency:baseCurrency, sign:portfolioDeltaValue>=0?"+":"-" })} ({fmtPct(portfolioDeltaPct, { signed:true })})
             </span>
             <span>{t.inclCash} {fmtMoney(cashInPortfolios, { currency:baseCurrency })}</span>
           </div>
@@ -4706,7 +4710,7 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
                     {p.type && <span style={{ fontSize:"12px", fontWeight:600, padding:"2px 8px", borderRadius:"6px", background:T.bgApp, color:T.textInk2, whiteSpace:"nowrap" }}>{p.type}</span>}
                   </div>
                   <div style={{ fontSize:"22px", fontWeight:700, marginTop:"10px", color:T.textPrimary }}>{fmtMoney(pValue,{currency:p.currency||"USD"})}</div>
-                  <div style={{ fontSize:"12px", color:T.textSecondary }}>{fillTemplate(t.investmentsCountShort, { n: pvInvs.filter((inv)=>!isCashInvestment(inv)).length })}</div>
+                  <div style={{ fontSize:"12px", color:T.textSecondary }}>{countPhrase(t.countInvestments, pvInvs.filter((inv)=>!isCashInvestment(inv)).length)}</div>
                   <div style={{ display:"flex", alignItems:"center", gap:"8px", marginTop:"10px" }}>
                     <div style={{ flex:1, height:"6px", borderRadius:"4px", background:T.track, overflow:"hidden" }}><div style={{ height:"100%", width:`${share}%`, borderRadius:"4px", background:color }}/></div>
                     <span className="n" style={{ fontSize:"12px", color:T.textSecondary }}>{fmtPct(share)}</span>
@@ -5193,8 +5197,8 @@ const investmentDetailsSnapshot = (db, inv) => {
   if (isCashInvestment(inv)) return { balance: num(inv.quantity).toFixed(2), funding };
   return {
     quantity: qtyText(inv.quantity),
-    purchasePrice: num(inv.purchasePrice).toFixed(2),
-    currentPrice: num(inv.inheritPrice ? portfolioCurrentPrice(db, inv.portfolioId) : inv.currentPrice).toFixed(2),
+    purchasePrice: num(inv.purchasePrice).toFixed(priceDecimals(num(inv.purchasePrice))),
+    currentPrice: (() => { const v = num(inv.inheritPrice ? portfolioCurrentPrice(db, inv.portfolioId) : inv.currentPrice); return v.toFixed(priceDecimals(v)); })(),
     balance: (num(inv.quantity) * num(inv.purchasePrice)).toFixed(2),
     status: String(inv.status || ""),
     funding,
@@ -5341,7 +5345,7 @@ function InvestmentLedgerPanel({ rows, currency, filter, onFilterChange, highlig
             const color = LEDGER_COLORS[row.kind];
             const highlighted = highlightIds.includes(row.id);
             const detail = row.source === "trade"
-              ? `${qtyText(row.quantity)} × ${fmtMoneyText(row.price, { currency, decimals:2 })}`
+              ? `${qtyText(row.quantity)} × ${fmtMoneyText(row.price, { currency, decimals:priceDecimals(row.price) })}`
               : [row.record.category, transactionStatusLabel(row.record.status, t)].filter(Boolean).join(" · ");
             return (
               <button key={row.key} type="button" onClick={() => onOpenRow?.(row)}
@@ -6114,10 +6118,10 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
                             <td style={{ padding:"12px 14px",color:T.textSecondary,textAlign:isRTL?"right":"left" }}>{inv.startDate || inv.purchaseDate || "—"}</td>
                             <td style={{ padding:"12px 14px",color:T.textSecondary,textAlign:isRTL?"right":"left" }}>{inv.endDate || "—"}</td>
                             <td style={{ padding:"12px 14px",color:T.textSecondary,textAlign:isRTL?"right":"left" }}>{inv.investmentMethod || "—"}</td>
-                            <td style={{ padding:"12px 14px",color:T.textSecondary,textAlign:isRTL?"right":"left" }}>{fmtMoney(purchasePrice,{currency:portfolioCurrency(db, inv.portfolioId)})}</td>
+                            <td style={{ padding:"12px 14px",color:T.textSecondary,textAlign:isRTL?"right":"left" }}>{fmtMoney(purchasePrice,{currency:portfolioCurrency(db, inv.portfolioId), decimals:priceDecimals(purchasePrice)})}</td>
                             <td style={{ padding:"12px 14px",textAlign:isRTL?"right":"left" }}>
                               <span style={{ color:priceComparisonColor }}>
-                                {fmtMoney(currentUnitPrice,{currency:portfolioCurrency(db, inv.portfolioId)})}
+                                {fmtMoney(currentUnitPrice,{currency:portfolioCurrency(db, inv.portfolioId), decimals:priceDecimals(currentUnitPrice)})}
                                 {priceComparisonArrow ? ` ${priceComparisonArrow}` : ""}
                               </span>
                             </td>
@@ -6730,7 +6734,7 @@ function StockAnalysisTab() {
                     <td style={{ padding:"12px 14px",color:T.textSecondary }}>{fmtMoney(costBasis(inv), { currency:portfolioCurrency(db, inv.portfolioId) })}</td>
                     <td style={{ padding:"12px 14px",color:T.textPrimary,fontWeight:600 }}>{fmtMoney(curVal(inv, db), { currency:portfolioCurrency(db, inv.portfolioId) })}</td>
                     <td style={{ padding:"12px 14px" }}><span style={{ fontWeight:600,color:roiVal>=0?T.positive:T.negative }}>{fmtPct(roiVal, { signed:true })}</span></td>
-                    <td style={{ padding:"12px 14px",color:T.textSecondary }}>{fmtMoney(effectiveCurrentPrice(db, inv), { currency:portfolioCurrency(db, inv.portfolioId) })}</td>
+                    <td style={{ padding:"12px 14px",color:T.textSecondary }}>{fmtMoney(effectiveCurrentPrice(db, inv), { currency:portfolioCurrency(db, inv.portfolioId), decimals:priceDecimals(effectiveCurrentPrice(db, inv)) })}</td>
                     <td style={{ padding:"12px 14px" }}><Chip color={statusColor(inv.status)}>{inv.status}</Chip></td>
                     <td style={{ padding:"12px 10px",textAlign:"right" }}>
                       <div style={{ display:"flex",gap:"4px",justifyContent:"flex-end" }}>
@@ -7796,7 +7800,7 @@ function TradesPanel({ onEditTrade, filters = EMPTY_TRADE_FILTERS, onFiltersChan
                           {x.opening && <span style={{ marginInlineStart:"6px", fontSize:"0.7rem", color:T.textMuted }}>{t.openingTrade}</span>}
                         </td>
                         <td style={cell}>{num(x.quantity).toLocaleString("en-US", { maximumFractionDigits: 6 })}</td>
-                        <td style={cell}>{fmtMoney(num(x.price), { currency })}</td>
+                        <td style={cell}>{fmtMoney(num(x.price), { currency, decimals:priceDecimals(x.price) })}</td>
                         <td style={{ ...cell, fontWeight:600, color:T.textPrimary }}>{fmtMoney(num(x.amount), { currency })}</td>
                         <td style={{ ...cell, fontWeight:600, color: x.kind !== "sell" ? T.textMuted : (realized >= 0 ? T.positive : T.negative) }}>
                           {x.kind === "sell" ? fmtMoney(realized, { currency }) : "—"}

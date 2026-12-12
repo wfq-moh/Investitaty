@@ -11324,7 +11324,7 @@ function UserManagementTab() {
           </span>
         </div>
       ),
-      last:<span className="n" style={{ color:T.textInk2 }}>{entry.lastLogin || t.uNever}</span>,
+      last:<span className="n" style={{ color:T.textInk2 }}>{entry.lastLogin ? String(entry.lastLogin).replace("T", " ").slice(0, 16) : t.uNever}</span>,
       role:canRowRole ? (
         <select value={normalizeRole(entry.role)} onChange={(e) => handleRoleChange(entry, e.target.value)} disabled={isUpdating}
           aria-label={fillMessage(t.uRoleOf, { name })} style={selectStyle}>

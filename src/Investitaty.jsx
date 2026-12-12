@@ -320,6 +320,8 @@ const TRANSLATIONS = {
     daysCount: "{n} days",
     smartStatusSearchPlaceholder: "Filter by smart status",
     transactionDateRange: "Transaction Date Range",
+    dateFrom: "From",
+    dateTo: "To",
     investmentDateRange: "Investment Date Range",
     clearDateRange: "Clear",
     allLabel: "All",
@@ -1051,6 +1053,8 @@ const TRANSLATIONS = {
     daysCount: "{n} يوم",
     smartStatusSearchPlaceholder: "تصفية حسب الحالة الذكية",
     transactionDateRange: "نطاق تاريخ المعاملة",
+    dateFrom: "من",
+    dateTo: "إلى",
     investmentDateRange: "نطاق تاريخ الاستثمار",
     clearDateRange: "مسح",
     allLabel: "الكل",
@@ -3588,6 +3592,9 @@ const filterInputCss = (isRTL) => ({
 });
 
 function DateRangeFilter({ startDate, endDate, onChange, onClear, isRTL, label, clearLabel, panelTop }) {
+  const { t } = useApp();
+  const startLabel = t?.dateFrom || "From";
+  const endLabel = t?.dateTo || "To";
   const [open, setOpen] = useState(false);
   const wrapRef = useRef(null);
   useEffect(() => {
@@ -3621,8 +3628,12 @@ function DateRangeFilter({ startDate, endDate, onChange, onClear, isRTL, label, 
           <div style={{ display:"grid", gap:"8px" }}>
             {panelTop}
             <>
-              <input type="date" value={startDate} onChange={(e)=>onChange(e.target.value, endDate)} style={{ ...filterInputCss(isRTL), minHeight:"34px" }} />
-              <input type="date" value={endDate} onChange={(e)=>onChange(startDate, e.target.value)} style={{ ...filterInputCss(isRTL), minHeight:"34px" }} />
+              {/* CR-27 part 2: the end can't be before the start. A start after the end moves
+                  the end to the start; an end typed before the start is not taken. */}
+              <input type="date" value={startDate} max={endDate || undefined} aria-label={startLabel}
+                onChange={(e)=>{ const next = e.target.value; onChange(next, next && endDate && endDate < next ? next : endDate); }} style={{ ...filterInputCss(isRTL), minHeight:"34px" }} />
+              <input type="date" value={endDate} min={startDate || undefined} aria-label={endLabel}
+                onChange={(e)=>{ const next = e.target.value; if (next && startDate && next < startDate) return; onChange(startDate, next); }} style={{ ...filterInputCss(isRTL), minHeight:"34px" }} />
             </>
             <button type="button" onClick={()=>{ onClear(); setOpen(false); }} style={{ background:"none", border:`1px solid ${T.border}`, borderRadius:"8px", padding:"6px 10px", cursor:"pointer", fontSize:"0.78rem", color:T.textSecondary }}>{clearLabel}</button>
           </div>
@@ -4620,9 +4631,12 @@ function CurrencyMark({ currency = "USD" }) {
   const Icon = CURRENCY_ICONS[currency];
   return Icon ? <Icon/> : <span dir="ltr">{currencySymbol(currency)}</span>;
 }
+// CR-27 part 2: a plain "YYYY-MM-DD" is that calendar day in the user's own time zone
+// (new Date("2026-12-01") would be UTC midnight, the day before west of UTC).
 const toDateOnly = (value) => {
   if (!value) return null;
-  const parsed = new Date(value);
+  const day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value).trim());
+  const parsed = day ? new Date(Number(day[1]), Number(day[2]) - 1, Number(day[3])) : new Date(value);
   if (Number.isNaN(parsed.getTime())) return null;
   parsed.setHours(0, 0, 0, 0);
   return parsed;
@@ -6580,7 +6594,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
     const fromDate = toDateOnly(filterStartDate);
     const toDate = toDateOnly(filterEndDate);
     const fromMatch = !fromDate || (targetDate && targetDate >= fromDate);
-    const toMatch = !toDate || (targetDate && targetDate < toDate);
+    const toMatch = !toDate || (targetDate && targetDate <= toDate); // CR-27: both days included
     const statusMatch = !filterStatus || (filterStatus === ARCHIVED_FILTER ? Boolean(inv.is_hidden) : (!inv.is_hidden && inv.status === filterStatus));
     const portfolioMatch = !filterPortfolio || inv.portfolioId === filterPortfolio;
     const methodMatch = !filterInvestmentMethod || (inv.investmentMethod || "") === filterInvestmentMethod;
@@ -9176,7 +9190,8 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
     const parsedStartDate = toDateOnly(filterStartDate);
     const parsedEndDate = toDateOnly(filterEndDate);
     const startMatch = !parsedStartDate || (parsedTxDate && parsedTxDate >= parsedStartDate);
-    const endMatch = !parsedEndDate || (parsedTxDate && parsedTxDate < parsedEndDate);
+    // CR-27 part 2: the range includes both days.
+    const endMatch = !parsedEndDate || (parsedTxDate && parsedTxDate <= parsedEndDate);
     return portfolioMatch && statusMatch && investmentMatch && methodMatch && smartStatusMatch && startMatch && endMatch;
   });
   const getRemainingSortValue = (tx) => {

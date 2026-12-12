@@ -2,7 +2,7 @@ import React, { useState, useEffect, createContext, useContext, useCallback, use
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid } from "recharts";
 import {
   X, Trash2, Check, Edit3, MoreVertical, BookOpen,
-  RefreshCw, ChevronDown, ChevronRight, Plus, Settings,
+  RefreshCw, ChevronDown, ChevronRight, ChevronLeft, Plus, Settings,
   TrendingUp, Wallet, DollarSign, BarChart2, Globe, LogOut,
   Cloud, Shield, Layers, Tag, FolderOpen, ArrowUpRight, PieChart as PieChartIcon,
   ArrowDownRight, Eye, EyeOff, AlertCircle, CheckCircle2, ChevronUp,
@@ -436,6 +436,40 @@ const TRANSLATIONS = {
     morePortfolioActions: "More actions",
     settingsTitle: "Settings & Lookup Categories",
     settingsDesc: "Manage dropdown options used across all forms",
+    sSections: "Settings sections",
+    sgLists: "Dropdown lists",
+    sgCountries: "Countries & currencies",
+    sgData: "Data",
+    sdPortfolioTypes: "Used when adding a portfolio and in asset allocation.",
+    sdInvestmentTargets: "Used in portfolios and the Statistics filter.",
+    sdRiskLevels: "Their order (lowest first) is the order of the Statistics columns.",
+    sdFundingSources: "\"Investment Return\" is fixed.",
+    sdInvestmentMethods: "Used when adding an investment.",
+    sdInvestmentStatuses: "The first is the default; the order is fixed.",
+    sdTransactionStatuses: "Core statuses can't be deleted.",
+    sdTransactionCategories: "Used when adding a transaction.",
+    sdCountries: "Each country has a base currency. The default is the one the app opens on.",
+    sdCurrencies: "Exchange rates against the US dollar.",
+    sdBackup: "Back up now, preview a backup, or restore one.",
+    sOrderHint: "This order is used in forms and reports.",
+    sAdd: "Add",
+    sNotUsed: "Not used",
+    sUsedIn: "Used in {c}",
+    countRecords: "{n} record|{n} records",
+    sLockCore: "Core",
+    sLockFixed: "Fixed",
+    sLockBaseCurrency: "Base currency",
+    sLockCountryCurrency: "Base currency of {country}",
+    sLockDefaultCountry: "Default country: set another default first",
+    sCantDelete: "Can't delete: {why}",
+    sErrEmpty: "Type a name first",
+    sErrExists: "\"{value}\" already exists",
+    sToastAdded: "Added \"{value}\"",
+    sToastSaved: "Saved \"{value}\"",
+    sToastDeleted: "Deleted \"{value}\"",
+    sDeleteBody: "It will be removed from this list in every form.",
+    sAppBaseCurrency: "App base currency",
+    sRestoreTitle: "Restore this backup?",
     portfolioTypes: "Portfolio Types",
     investmentTargets: "Investment Target",
     growth: "Growth",
@@ -529,7 +563,7 @@ const TRANSLATIONS = {
     backupTitle: "Backup",
     backupInfo: "Last backup date",
     backupNow: "Backup Now",
-    backupRestoreConfirm: "Restore this backup and replace your current data?",
+    backupRestoreConfirm: "Your current data will be replaced by this backup.",
     restoreBackupAction: "Restore",
     // CR-25: the Dashboard eye icon.
     hideAmounts: "Hide amounts",
@@ -1040,6 +1074,40 @@ const TRANSLATIONS = {
     morePortfolioActions: "إجراءات أخرى",
     settingsTitle: "الإعدادات وفئات القوائم",
     settingsDesc: "إدارة خيارات القوائم المنسدلة المستخدمة في جميع النماذج",
+    sSections: "أقسام الإعدادات",
+    sgLists: "قوائم الاختيار",
+    sgCountries: "الدول والعملات",
+    sgData: "البيانات",
+    sdPortfolioTypes: "تظهر عند إضافة محفظة وفي توزيع الأصول.",
+    sdInvestmentTargets: "تظهر في المحافظ وفي فلتر الإحصائيات.",
+    sdRiskLevels: "ترتيبها من الأقل إلى الأعلى هو ترتيب أعمدة الإحصائيات.",
+    sdFundingSources: "\"عائد الاستثمار\" ثابت لا يتغير.",
+    sdInvestmentMethods: "تظهر عند إضافة استثمار.",
+    sdInvestmentStatuses: "الأولى هي الافتراضية، والترتيب ثابت.",
+    sdTransactionStatuses: "الحالات الأساسية ثابتة ولا تُحذف.",
+    sdTransactionCategories: "تظهر عند إضافة معاملة.",
+    sdCountries: "لكل دولة عملة أساسية. والافتراضية هي التي يفتح عليها التطبيق.",
+    sdCurrencies: "أسعار التحويل مقابل الدولار الأمريكي.",
+    sdBackup: "أنشئ نسخة الآن، أو اعرض نسخة، أو استرجعها.",
+    sOrderHint: "هذا الترتيب هو ترتيب القائمة في النماذج والتقارير.",
+    sAdd: "إضافة",
+    sNotUsed: "غير مستخدمة",
+    sUsedIn: "مستخدمة في {c}",
+    countRecords: "سجل واحد|سجلين|{n} سجلات|{n} سجل",
+    sLockCore: "أساسية",
+    sLockFixed: "ثابت",
+    sLockBaseCurrency: "العملة الأساسية",
+    sLockCountryCurrency: "العملة الأساسية لـ {country}",
+    sLockDefaultCountry: "الدولة الافتراضية: اختر دولة افتراضية أخرى أولًا",
+    sCantDelete: "لا يمكن الحذف: {why}",
+    sErrEmpty: "اكتب الاسم أولًا",
+    sErrExists: "\"{value}\" موجودة من قبل",
+    sToastAdded: "تمت إضافة \"{value}\"",
+    sToastSaved: "تم حفظ \"{value}\"",
+    sToastDeleted: "تم حذف \"{value}\"",
+    sDeleteBody: "ستختفي من هذه القائمة في كل النماذج.",
+    sAppBaseCurrency: "العملة الأساسية للتطبيق",
+    sRestoreTitle: "استرجاع هذه النسخة؟",
     portfolioTypes: "أنواع المحافظ",
     investmentTargets: "هدف الاستثمار",
     growth: "النمو",
@@ -1133,7 +1201,7 @@ const TRANSLATIONS = {
     backupTitle: "النسخ الاحتياطي",
     backupInfo: "تاريخ آخر نسخة احتياطية",
     backupNow: "نسخ احتياطي الآن",
-    backupRestoreConfirm: "هل تريد استعادة هذه النسخة واستبدال البيانات الحالية؟",
+    backupRestoreConfirm: "سيتم استبدال البيانات الحالية بهذه النسخة.",
     restoreBackupAction: "استرجاع",
     // CR-25: the Dashboard eye icon.
     hideAmounts: "إخفاء المبالغ",
@@ -9132,29 +9200,55 @@ function SettingsTab() {
     db, rawDb, updateDb, t, isRTL, font, backupFiles, lastBackupAt, backupBusy, triggerBackup, restoreBackup, fetchBackups,
     selectedCountry, setSelectedCountry, previewState, enterBackupPreview,
   } = useApp();
+  const isMobileView = useIsMobile(760);
+  const isMobileHeader = useIsMobile();
   const [newItems, setNewItems] = useState({});
+  const [addErrors, setAddErrors] = useState({});
   const [editingItems, setEditingItems] = useState({});
   const [currencyError, setCurrencyError] = useState("");
   const [editingCurrency, setEditingCurrency] = useState(null);
   const [restoreCandidate, setRestoreCandidate] = useState(null);
+  // CR-26: a section list on the side; on mobile the list first, then the section with Back.
+  const [activeSection, setActiveSection] = useState(() => (typeof window !== "undefined" && window.innerWidth <= 760 ? "" : "portfolioTypes"));
+  const [confirmDelete, setConfirmDelete] = useState(null);
+  const [toast, setToast] = useState("");
 
-  const sections = [
-    { key:"portfolioTypes",        label:t.portfolioTypes,        icon:<FolderOpen size={15}/> },
-    { key:"investmentTargets",    label:t.investmentTargets,    icon:<Tag size={15}/> },
-    { key:"riskLevels",            label:t.riskLevels,            icon:<AlertCircle size={15}/> },
-    { key:"fundingSources",        label:t.fundingSources,        icon:<Wallet size={15}/> },
-    { key:"investmentMethods",    label:t.investmentMethods,    icon:<Landmark size={15}/> },
-    { key:"investmentStatuses",   label:t.investmentStatuses,   icon:<CheckCircle2 size={15}/> },
-    { key:"transactionStatuses",  label:t.transactionStatuses,  icon:<Layers size={15}/> },
-    { key:"transactionCategories", label:t.transactionCategories, icon:<Tag size={15}/> },
-    { key:"currencies",            label:t.currencies,            icon:<DollarSign size={15}/> },
-    { key:"countries",             label:t.countries,             icon:<Globe size={15}/> },
+  useEffect(() => {
+    if (!toast) return undefined;
+    const timer = setTimeout(() => setToast(""), 6000);
+    return () => clearTimeout(timer);
+  }, [toast]);
+
+  const listSections = [
+    { key:"portfolioTypes",        label:t.portfolioTypes,        desc:t.sdPortfolioTypes },
+    { key:"investmentTargets",     label:t.investmentTargets,     desc:t.sdInvestmentTargets },
+    { key:"riskLevels",            label:t.riskLevels,            desc:t.sdRiskLevels },
+    { key:"fundingSources",        label:t.fundingSources,        desc:t.sdFundingSources },
+    { key:"investmentMethods",     label:t.investmentMethods,     desc:t.sdInvestmentMethods },
+    { key:"investmentStatuses",    label:t.investmentStatuses,    desc:t.sdInvestmentStatuses },
+    { key:"transactionStatuses",   label:t.transactionStatuses,   desc:t.sdTransactionStatuses },
+    { key:"transactionCategories", label:t.transactionCategories, desc:t.sdTransactionCategories },
   ];
+  const otherSections = {
+    countries:{ label:t.countries, desc:t.sdCountries },
+    currencies:{ label:t.currencies, desc:t.sdCurrencies },
+    backup:{ label:t.backupTitle, desc:t.sdBackup },
+  };
+  const navGroups = [
+    { label:t.sgLists, items:listSections.map((s) => ({ key:s.key, label:s.label, count:(db?.settings?.[s.key] || []).length })) },
+    { label:t.sgCountries, items:[
+      { key:"countries", label:t.countries, count:(db?.settings?.countries || []).length },
+      { key:"currencies", label:t.currencies, count:(db?.settings?.currencies || []).length },
+    ] },
+    { label:t.sgData, items:[{ key:"backup", label:t.backupTitle, count:backupFiles.length }] },
+  ];
+  const usedText = (count) => fillMessage(t.sUsedIn, { c: countPhrase(t.countRecords, count) });
 
+  // CR-26 item 9.5: an empty or repeated name shows under the field instead of doing nothing.
   const addItem = (key) => {
     const val = (newItems[key]||"").trim();
-    if (!val) return;
-    if ((db.settings[key]||[]).includes(val)) return;
+    if (!val) { setAddErrors((p) => ({ ...p, [key]: t.sErrEmpty })); return; }
+    if ((db.settings[key]||[]).some((item) => sameSettingValue(item, val))) { setAddErrors((p) => ({ ...p, [key]: fillMessage(t.sErrExists, { value: val }) })); return; }
     updateDb(prev=>({
       ...prev,
       settings:{
@@ -9171,28 +9265,51 @@ function SettingsTab() {
     }));
     if (key === "countries" && !selectedCountry?.name) setSelectedCountry(val);
     setNewItems(p=>({...p,[key]:""}));
+    setAddErrors((p) => ({ ...p, [key]: "" }));
+    setToast(fillMessage(t.sToastAdded, { value: val }));
   };
 
-  // CR-09: no delete while the value is in use; otherwise delete after a confirmation.
-  const removeItem = (key, idx) => {
-    const value = (db?.settings?.[key] || [])[idx];
-    if (value === undefined) return;
-    if (key === "transactionStatuses" && CORE_TRANSACTION_STATUSES.some((core) => sameSettingValue(core, value))) {
-      window.alert(fillMessage(t.settingsCoreStatusLocked, { value }));
-      return;
-    }
-    // CR-21: "Investment Return" is a fixed funding source.
-    if (key === "fundingSources" && isInvestmentReturnSource(value)) {
-      window.alert(fillMessage(t.settingsFixedSourceLocked, { value }));
-      return;
-    }
+  // CR-09 / CR-21 / CR-25: the same rules as before decide when a value can't be deleted;
+  // CR-26 shows the reason on the dimmed button instead of an alert.
+  const listDeleteBlock = (key, value) => {
+    if (key === "transactionStatuses" && CORE_TRANSACTION_STATUSES.some((core) => sameSettingValue(core, value))) return t.sLockCore;
+    if (key === "fundingSources" && isInvestmentReturnSource(value)) return t.sLockFixed;
     const usedBy = countSettingUsage(rawDb, key, value);
-    if (usedBy > 0) {
-      window.alert(fillMessage(t.settingsValueInUse, { value, count: usedBy }));
-      return;
+    return usedBy > 0 ? usedText(usedBy) : "";
+  };
+  const askDelete = (kind, key, value) => setConfirmDelete({ kind, key, value });
+  const runDelete = () => {
+    const item = confirmDelete;
+    setConfirmDelete(null);
+    if (!item) return;
+    if (item.kind === "item") {
+      if (listDeleteBlock(item.key, item.value)) return;
+      updateDb(prev=>({ ...prev, settings:{ ...prev.settings, [item.key]:(prev.settings[item.key] || []).filter((v)=>v!==item.value) } }));
+    } else if (item.kind === "currency") {
+      if (currencyDeleteBlock(item.value)) return;
+      updateDb((prev) => {
+        const list = (prev.settings.currencies || []).filter((c) => c !== item.value);
+        const rates = { ...(prev.settings.currencyRates || {}) };
+        delete rates[item.value];
+        return { ...prev, settings: { ...prev.settings, currencies: list, currencyRates: rates } };
+      });
+      setCurrencyError("");
+    } else if (item.kind === "country") {
+      if (countryDeleteBlock(item.value)) return;
+      const countries = (db?.settings?.countries || []).filter((c) => c !== item.value);
+      const fallback = countries[0] || "";
+      updateDb((prev) => ({
+        ...prev,
+        settings: {
+          ...prev.settings,
+          countries:(prev.settings.countries || []).filter((c) => c !== item.value),
+          countryBaseCurrencies: Object.fromEntries(Object.entries(prev.settings.countryBaseCurrencies || {}).filter(([country]) => country !== item.value)),
+          defaultCountry: prev.settings.defaultCountry === item.value ? fallback : prev.settings.defaultCountry,
+        },
+      }));
+      if (selectedCountry?.name === item.value && fallback) setSelectedCountry(fallback);
     }
-    if (!window.confirm(fillMessage(t.settingsDeleteConfirm, { value }))) return;
-    updateDb(prev=>({ ...prev, settings:{ ...prev.settings, [key]:(prev.settings[key] || []).filter((item)=>item!==value) } }));
+    setToast(fillMessage(t.sToastDeleted, { value: item.value }));
   };
 
   // CR-25: up/down arrows reorder a Settings list (reports follow the new order). Only the
@@ -9211,6 +9328,7 @@ function SettingsTab() {
   const startEditItem = (key, idx, value) => {
     setEditingItems((prev) => ({ ...prev, [`${key}-${idx}`]: value }));
   };
+  const cancelEditItem = (editKey) => setEditingItems((prev) => { const out = { ...prev }; delete out[editKey]; return out; });
 
   const saveEditItem = (key, idx) => {
     const editKey = `${key}-${idx}`;
@@ -9218,20 +9336,14 @@ function SettingsTab() {
     if (!nextVal) return;
     if ((db?.settings?.[key] || []).some((item, i) => i !== idx && item === nextVal)) return;
     // CR-21: "Investment Return" can't be renamed, and no other source can take its name.
-    if (key === "fundingSources" && (isInvestmentReturnSource((db?.settings?.[key] || [])[idx]) || isInvestmentReturnSource(nextVal))) {
-      window.alert(fillMessage(t.settingsFixedSourceLocked, { value: INVESTMENT_RETURN_SOURCE }));
-      return;
-    }
+    if (key === "fundingSources" && (isInvestmentReturnSource((db?.settings?.[key] || [])[idx]) || isInvestmentReturnSource(nextVal))) return;
     updateDb((prev) => {
       const list = [...(prev.settings[key] || [])];
       list[idx] = nextVal;
       return { ...prev, settings: { ...prev.settings, [key]: list } };
     });
-    setEditingItems((prev) => {
-      const out = { ...prev };
-      delete out[editKey];
-      return out;
-    });
+    cancelEditItem(editKey);
+    setToast(fillMessage(t.sToastSaved, { value: nextVal }));
   };
 
   const baseCurrency = db?.settings?.baseCurrency || "USD";
@@ -9239,13 +9351,7 @@ function SettingsTab() {
   const countryBaseCurrencies = db?.settings?.countryBaseCurrencies || {};
   const getCountryBaseCurrency = (country) => countryBaseCurrencies[country] || baseCurrency;
   const setBaseCurrency = (value) => {
-    updateDb((prev) => ({
-      ...prev,
-      settings: {
-        ...prev.settings,
-        baseCurrency: value,
-      },
-    }));
+    updateDb((prev) => ({ ...prev, settings: { ...prev.settings, baseCurrency: value } }));
   };
   const setCurrencyRate = (currency, value) => {
     updateDb((prev) => ({
@@ -9261,10 +9367,7 @@ function SettingsTab() {
       ...prev,
       settings: {
         ...prev.settings,
-        countryBaseCurrencies: {
-          ...(prev.settings.countryBaseCurrencies || {}),
-          [country]: currency,
-        },
+        countryBaseCurrencies: { ...(prev.settings.countryBaseCurrencies || {}), [country]: currency },
       },
     }));
   };
@@ -9276,7 +9379,7 @@ function SettingsTab() {
     const current = (db?.settings?.currencies || [])[idx];
     if (!current) return;
     if ((db?.settings?.currencies || []).some((c, i) => i !== idx && c === nextName)) {
-      setCurrencyError("Currency already exists.");
+      setCurrencyError(fillMessage(t.sErrExists, { value: nextName }));
       return;
     }
     updateDb((prev) => {
@@ -9306,32 +9409,17 @@ function SettingsTab() {
     });
     setEditingCurrency(null);
     setCurrencyError("");
+    setToast(fillMessage(t.sToastSaved, { value: nextName }));
   };
 
-  const deleteCurrency = (currency) => {
-    if (currency === baseCurrency) {
-      setCurrencyError("Please assign another base currency before deleting this one.");
-      return;
-    }
-    const usedByCountry = Object.entries(countryBaseCurrencies).find(([, mappedCurrency]) => mappedCurrency === currency)?.[0];
-    if (usedByCountry) {
-      setCurrencyError(`Please change ${usedByCountry}'s base currency before deleting ${currency}.`);
-      return;
-    }
-    // CR-09: also blocked while any portfolio (any country, archived included) uses it.
+  // CR-09: the base currency, a country's base currency, or a currency any portfolio uses
+  // (any country, archived included) can't be deleted.
+  const currencyDeleteBlock = (currency) => {
+    if (currency === baseCurrency) return t.sLockBaseCurrency;
+    const usedByCountry = Object.entries(countryBaseCurrencies).find(([, mapped]) => mapped === currency)?.[0];
+    if (usedByCountry) return fillMessage(t.sLockCountryCurrency, { country: usedByCountry });
     const usedByPortfolios = countSettingUsage(rawDb, "currencies", currency);
-    if (usedByPortfolios > 0) {
-      window.alert(fillMessage(t.settingsValueInUse, { value: currency, count: usedByPortfolios }));
-      return;
-    }
-    if (!window.confirm(fillMessage(t.settingsDeleteConfirm, { value: currency }))) return;
-    updateDb((prev) => {
-      const list = (prev.settings.currencies || []).filter((c) => c !== currency);
-      const rates = { ...(prev.settings.currencyRates || {}) };
-      delete rates[currency];
-      return { ...prev, settings: { ...prev.settings, currencies: list, currencyRates: rates } };
-    });
-    setCurrencyError("");
+    return usedByPortfolios > 0 ? usedText(usedByPortfolios) : "";
   };
 
   const setDefaultCountry = (country) => {
@@ -9352,7 +9440,7 @@ function SettingsTab() {
       const countryBaseCurrencies = { ...(prev.settings.countryBaseCurrencies || {}) };
       countryBaseCurrencies[nextName] = countryBaseCurrencies[current] || prev.settings.baseCurrency || "USD";
       delete countryBaseCurrencies[current];
-      const next = {
+      return {
         ...prev,
         settings: {
           ...prev.settings,
@@ -9362,38 +9450,18 @@ function SettingsTab() {
         },
         portfolios: (prev.portfolios || []).map((p) => p.country === current ? { ...p, country: nextName } : p),
       };
-      return next;
     });
     if (selectedCountry?.name === current) setSelectedCountry(nextName);
-    setEditingItems((prev) => {
-      const out = { ...prev };
-      delete out[editKey];
-      return out;
-    });
+    cancelEditItem(editKey);
+    setToast(fillMessage(t.sToastSaved, { value: nextName }));
   };
 
-  const removeCountry = (idx) => {
-    const current = (db?.settings?.countries || [])[idx];
-    if (!current) return;
-    // CR-09: count portfolios in every country (archived included), not only the selected one.
-    const portfoliosInCountry = countSettingUsage(rawDb, "countries", current);
-    if (portfoliosInCountry > 0) {
-      window.alert(fillMessage(t.settingsCountryInUse, { value: current, count: portfoliosInCountry }));
-      return;
-    }
-    if (!window.confirm(fillMessage(t.settingsDeleteConfirm, { value: current }))) return;
-    const countries = (db?.settings?.countries || []).filter((_, i) => i !== idx);
-    const fallback = countries[0] || "";
-    updateDb((prev) => ({
-      ...prev,
-      settings: {
-        ...prev.settings,
-        countries,
-        countryBaseCurrencies: Object.fromEntries(Object.entries(prev.settings.countryBaseCurrencies || {}).filter(([country]) => country !== current)),
-        defaultCountry: prev.settings.defaultCountry === current ? fallback : prev.settings.defaultCountry,
-      },
-    }));
-    if (selectedCountry?.name === current && fallback) setSelectedCountry(fallback);
+  // CR-09 / CR-26 item 9.7: the default country waits until another one is the default; a
+  // country with portfolios (any, archived included) can't be deleted.
+  const countryDeleteBlock = (country) => {
+    if (country === (db?.settings?.defaultCountry || "")) return t.sLockDefaultCountry;
+    const portfoliosInCountry = countSettingUsage(rawDb, "countries", country);
+    return portfoliosInCountry > 0 ? usedText(portfoliosInCountry) : "";
   };
 
   const handleManualBackup = async () => {
@@ -9406,229 +9474,263 @@ function SettingsTab() {
     const ok = await restoreBackup(restoreCandidate);
     if (ok) {
       setRestoreCandidate(null);
-      window.alert(t.backupRestoreSuccess);
+      setToast(t.backupRestoreSuccess);
     }
   };
 
   const shownDate = lastBackupAt ? formatDateTimeDisplay(lastBackupAt) : t.backupNoDate;
-  const settingsGridStyle = {
-    display: "grid",
-    gridTemplateColumns: "repeat(auto-fit,minmax(280px,1fr))",
-    gap: "16px",
-    alignItems: "stretch",
+
+  // ── View ──
+  const iconBtn = (disabled) => ({ width:"30px", height:"30px", border:`1px solid ${T.border}`, borderRadius:"8px", background:T.bgCard, color:T.textSecondary, display:"flex", alignItems:"center", justifyContent:"center", cursor:disabled ? "not-allowed" : "pointer", opacity:disabled ? 0.4 : 1, flex:"none", padding:0 });
+  const inputStyle = { height:"36px", padding:"0 10px", background:T.bgInput, border:`1px solid ${T.borderStrong}`, borderRadius:"6px", color:T.textPrimary, fontSize:"13px", outline:"none", fontFamily:font, minWidth:0, boxSizing:"border-box" };
+  const rowStyle = { display:"flex", alignItems:"center", gap:"8px", padding:"10px 4px", borderTop:`1px solid ${T.border}`, flexWrap:"wrap" };
+  const deleteButton = (block, label, onClick) => (
+    <button type="button" disabled={Boolean(block)} onClick={block ? undefined : onClick} aria-label={block ? `${label} · ${block}` : label} title={block ? fillMessage(t.sCantDelete, { why: block }) : label}
+      style={{ ...iconBtn(Boolean(block)), color:T.negative }}><Trash2 size={14}/></button>
+  );
+  const editButtons = (isEditing, onSave, onCancel, onStart, startDisabled, label) => (isEditing ? (
+    <>
+      <button type="button" onClick={onSave} aria-label={t.save} title={t.save} style={{ ...iconBtn(false), color:T.positive }}><Check size={14}/></button>
+      <button type="button" onClick={onCancel} aria-label={t.cancel} title={t.cancel} style={iconBtn(false)}><X size={14}/></button>
+    </>
+  ) : (
+    <button type="button" disabled={startDisabled} onClick={startDisabled ? undefined : onStart} aria-label={`${t.edit} ${label}`} title={startDisabled ? t.sLockFixed : t.edit} style={iconBtn(startDisabled)}><Edit3 size={14}/></button>
+  ));
+  const addRow = (key, label) => (
+    <div style={{ marginTop:"12px" }}>
+      <div style={{ display:"flex", gap:"8px" }}>
+        <input value={newItems[key]||""} onChange={(e) => { setNewItems((p) => ({ ...p, [key]:e.target.value })); setAddErrors((p) => ({ ...p, [key]:"" })); }}
+          onKeyDown={(e) => e.key === "Enter" && addItem(key)} placeholder={fillMessage(t.addItemPlaceholder, { label })} dir="auto"
+          aria-invalid={Boolean(addErrors[key])} aria-describedby={addErrors[key] ? `add-err-${key}` : undefined}
+          style={{ ...inputStyle, flex:1, borderColor:addErrors[key] ? T.negative : T.borderStrong }}/>
+        <Btn onClick={() => addItem(key)} icon={<Plus size={14}/>}>{t.sAdd}</Btn>
+      </div>
+      {addErrors[key] && <div id={`add-err-${key}`} role="alert" style={{ marginTop:"6px", fontSize:"12px", color:T.negative }}>{addErrors[key]}</div>}
+    </div>
+  );
+
+  const renderList = (key, label) => {
+    const list = db?.settings?.[key] || [];
+    const ordered = REORDERABLE_SETTINGS.has(key);
+    return (
+      <>
+        {ordered && <div style={{ fontSize:"12px", color:T.textSecondary, marginBottom:"6px" }}>{t.sOrderHint}</div>}
+        {list.length === 0 && <div style={{ padding:"12px 4px", fontSize:"13px", color:T.textSecondary }}>{t.noItemsYet}</div>}
+        {list.map((item, i) => {
+          const editKey = `${key}-${i}`;
+          const isEditing = Object.prototype.hasOwnProperty.call(editingItems, editKey);
+          const isCore = key === "transactionStatuses" && CORE_TRANSACTION_STATUSES.some((core) => sameSettingValue(core, item));
+          const isFixed = key === "fundingSources" && isInvestmentReturnSource(item);
+          const usedBy = countSettingUsage(rawDb, key, item);
+          const note = [isFixed ? t.sLockFixed : isCore ? t.sLockCore : "", usedBy > 0 ? usedText(usedBy) : t.sNotUsed].filter(Boolean).join(" · ");
+          const block = listDeleteBlock(key, item);
+          return (
+            <div key={`${item}-${i}`} style={rowStyle}>
+              <div style={{ flex:"1 1 160px", minWidth:0 }}>
+                {isEditing ? (
+                  <input value={editingItems[editKey]} onChange={(e) => setEditingItems((prev) => ({ ...prev, [editKey]:e.target.value }))}
+                    onKeyDown={(e) => { if (e.key === "Enter") saveEditItem(key, i); if (e.key === "Escape") cancelEditItem(editKey); }} dir="auto" aria-label={`${t.edit} ${item}`}
+                    style={{ ...inputStyle, width:"100%" }} autoFocus/>
+                ) : (
+                  <>
+                    <div dir="auto" style={{ fontSize:"14px", fontWeight:600, color:T.textPrimary, overflowWrap:"anywhere", textAlign:"start" }}>{item}</div>
+                    <div style={{ fontSize:"12px", color:T.textSecondary }}>{note}</div>
+                  </>
+                )}
+              </div>
+              <div style={{ display:"flex", alignItems:"center", gap:"6px" }}>
+                {ordered && !isEditing && [[-1, t.moveUp, <ChevronUp size={14}/>], [1, t.moveDown, <ChevronDown size={14}/>]].map(([step, moveLabel, icon]) => {
+                  const blocked = step < 0 ? i === 0 : i === list.length - 1;
+                  return (
+                    <button key={step} type="button" onClick={() => !blocked && moveItem(key, i, step)} disabled={blocked} aria-label={`${moveLabel}: ${item}`} title={blocked ? undefined : moveLabel} style={iconBtn(blocked)}>{icon}</button>
+                  );
+                })}
+                {editButtons(isEditing, () => saveEditItem(key, i), () => cancelEditItem(editKey), () => startEditItem(key, i, item), isFixed, item)}
+                {!isEditing && deleteButton(block, `${t.delete} ${item}`, () => askDelete("item", key, item))}
+              </div>
+            </div>
+          );
+        })}
+        {addRow(key, label)}
+      </>
+    );
   };
 
-  return (
-    <div dir={isRTL?"rtl":"ltr"} style={{ fontFamily:font }}>
-      <div style={{ marginBottom:"24px" }}>
-        <h2 style={{ margin:0,fontSize:"1.4rem",fontWeight:700,color:T.textPrimary }}>{t.settingsTitle}</h2>
-        <div style={{ fontSize:"0.82rem",color:T.textMuted,marginTop:"4px" }}>{t.settingsDesc}</div>
-      </div>
-
-      <div style={settingsGridStyle}>
-        {sections.map(({ key, label, icon }) => (
-          <Card key={key} hover style={{ padding:"14px" }}>
-            <div style={{ display:"flex",alignItems:"center",gap:"8px",marginBottom:"12px" }}>
-              <div style={{ width:"28px",height:"28px",borderRadius:"7px",background:T.emeraldBg,display:"flex",alignItems:"center",justifyContent:"center",color:T.emerald,flexShrink:0 }}>{icon}</div>
-              <h4 style={{ margin:0,fontSize:"0.82rem",fontWeight:600,color:T.textPrimary }}>{label}</h4>
+  const renderCountries = () => (
+    <>
+      {(db?.settings?.countries || []).map((country, i) => {
+        const editKey = `countries-${i}`;
+        const isEditing = Object.prototype.hasOwnProperty.call(editingItems, editKey);
+        const isDefault = country === (db?.settings?.defaultCountry || "");
+        const usedBy = countSettingUsage(rawDb, "countries", country);
+        return (
+          <div key={`${country}-${i}`} style={rowStyle}>
+            <div style={{ flex:"1 1 160px", minWidth:0 }}>
+              {isEditing ? (
+                <input value={editingItems[editKey]} onChange={(e) => setEditingItems((prev) => ({ ...prev, [editKey]:e.target.value }))}
+                  onKeyDown={(e) => { if (e.key === "Enter") renameCountry(i); if (e.key === "Escape") cancelEditItem(editKey); }} dir="auto" style={{ ...inputStyle, width:"100%" }} autoFocus/>
+              ) : (
+                <>
+                  <div style={{ display:"flex", alignItems:"center", gap:"6px", flexWrap:"wrap" }}>
+                    <span dir="auto" style={{ fontSize:"14px", fontWeight:600, color:T.textPrimary }}>{country}</span>
+                    {isDefault && <span style={{ fontSize:"11px", fontWeight:700, padding:"1px 8px", borderRadius:"999px", background:T.positiveBg, color:T.positive }}>{t.defaultBadge}</span>}
+                  </div>
+                  <div style={{ fontSize:"12px", color:T.textSecondary }}>{usedBy > 0 ? usedText(usedBy) : t.sNotUsed}</div>
+                </>
+              )}
             </div>
-
-            {key === "countries" ? (
-              <>
-                <div style={{ display:"grid",gap:"8px",marginBottom:"12px" }}>
-                  {(db?.settings?.countries||[]).map((country, i) => {
-                    const editKey = `countries-${i}`;
-                    const isEditing = Object.prototype.hasOwnProperty.call(editingItems, editKey);
-                    const isDefault = country === (db?.settings?.defaultCountry || "");
-                    return (
-                      <div key={`${country}-${i}`} style={{ display:"flex", alignItems:"center", justifyContent:"space-between", gap:"8px", padding:"8px 10px", border:`1px solid ${isDefault ? T.emerald : T.border}`, borderRadius:"9px", background:isDefault ? "color-mix(in srgb, var(--pos) 12%, transparent)" : "#f8fafc", color:T.textPrimary }}>
-                        <div style={{ display:"grid", gap:"6px", minWidth:0, flex:1 }}>
-                          <div style={{ display:"flex",alignItems:"center",gap:"6px" }}>
-                            {isEditing ? (
-                              <input value={editingItems[editKey]} onChange={(e)=>setEditingItems((prev)=>({ ...prev, [editKey]:e.target.value }))} onKeyDown={(e)=>e.key==="Enter"&&renameCountry(i)} style={{ width:"140px", padding:"4px 6px", background:T.bgInput, border:`1px solid ${T.border}`, borderRadius:"6px", color:T.textPrimary, fontSize:"0.75rem" }} />
-                            ) : (
-                              <span style={{ fontSize:"0.78rem", fontWeight:600, color:T.textPrimary }}>{country}</span>
-                            )}
-                            {isDefault && <span style={{ fontSize:"0.68rem", color:T.emerald, fontWeight:700, letterSpacing:"0.05em" }}>{t.defaultBadge}</span>}
-                          </div>
-                          <div style={{ display:"flex", alignItems:"center", gap:"8px", minWidth:0, flexWrap:"nowrap" }}>
-                            <span style={{ fontSize:"0.68rem", color:T.textMuted, fontWeight:600, whiteSpace:"nowrap" }}>{t.countryBaseCurrency}</span>
-                            <div style={{ width:"78px", flexShrink:0 }}>
-                              <Select
-                                value={getCountryBaseCurrency(country)}
-                                onChange={(e) => setCountryBaseCurrency(country, e.target.value)}
-                                options={db?.settings?.currencies || []}
-                                isRTL={isRTL}
-                                style={{ minHeight:"34px", padding:"6px 8px", fontSize:"0.75rem", textAlign:"center" }}
-                              />
-                            </div>
-                            <Btn
-                              size="sm"
-                              variant="secondary"
-                              disabled={isDefault}
-                              onClick={() => !isDefault && setDefaultCountry(country)}
-                              style={{ minHeight:"34px", padding:"0 12px", fontSize:"0.72rem", whiteSpace:"nowrap" }}
-                            >
-                              {t.setAsDefault}
-                            </Btn>
-                          </div>
-                        </div>
-                        <div style={{ display:"flex",alignItems:"center",gap:"6px" }}>
-                          {isEditing ? (
-                            <>
-                              <button onClick={()=>renameCountry(i)} style={{ border:"none", background:"none", color:T.positive, cursor:"pointer", display:"flex" }}><Check size={13}/></button>
-                              <button onClick={()=>setEditingItems((prev)=>{ const out={...prev}; delete out[editKey]; return out; })} style={{ border:"none", background:"none", color:T.textMuted, cursor:"pointer", display:"flex" }}><X size={13}/></button>
-                            </>
-                          ) : (
-                            <button onClick={()=>startEditItem("countries", i, country)} style={{ border:"none", background:"none", color:T.textSecondary, cursor:"pointer", display:"flex" }}><Edit3 size={13}/></button>
-                          )}
-                          <button onClick={()=>removeCountry(i)} style={{ border:"none", background:"none", color:T.negative, cursor:"pointer", display:"flex" }}><Trash2 size={13}/></button>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </>
-            ) : key === "currencies" ? (
-              <>
-                <div style={{ marginBottom:"10px" }}>
-                  <Select value={baseCurrency} onChange={(e)=>setBaseCurrency(e.target.value)} options={(db?.settings?.currencies||[]).map((c)=>({ value:c, label:fillMessage(t.baseCurrencyOption, { code:c }) }))} isRTL={isRTL} />
-                </div>
-                {currencyError && <div style={{ marginBottom:"8px", fontSize:"0.75rem", color:T.negative }}>{currencyError}</div>}
-                <div style={{ display:"grid",gap:"8px",marginBottom:"12px" }}>
-                  {(db?.settings?.currencies||[]).map((currency, i) => {
-                    const isBase = currency === baseCurrency;
-                    const isEditing = editingCurrency?.index === i;
-                    return (
-                      <div key={`${currency}-${i}`} style={{ display:"flex", alignItems:"center", justifyContent:"space-between", gap:"8px", padding:"8px 10px", border:`1px solid ${isBase ? T.emerald : T.border}`, borderRadius:"9px", background:isBase ? "color-mix(in srgb, var(--pos) 12%, transparent)" : "#f8fafc", color:T.textPrimary }}>
-                        <div style={{ display:"flex", alignItems:"center", gap:"6px", minWidth:0 }}>
-                          {isEditing ? (
-                            <input value={editingCurrency.value} onChange={(e)=>setEditingCurrency({ index:i, value:e.target.value })} style={{ width:"90px", padding:"4px 6px", background:T.bgInput, border:`1px solid ${T.border}`, borderRadius:"6px", color:T.textPrimary, fontSize:"0.75rem" }} />
-                          ) : (
-                            <span style={{ fontSize:"0.78rem", fontWeight:600, color:T.textPrimary }}>{currency}</span>
-                          )}
-                          {isBase && <span style={{ fontSize:"0.68rem", color:T.emerald, fontWeight:700, letterSpacing:"0.05em" }}>{t.baseBadge}</span>}
-                        </div>
-                        <div style={{ display:"flex", alignItems:"center", gap:"6px" }}>
-                          <span style={{ fontSize:"0.7rem", color:T.textMuted, fontWeight:600 }}>1 USD =</span>
-                          <input type="number" min="0" step="0.0001" value={currencyRates[currency] ?? ""} onChange={(e)=>setCurrencyRate(currency, e.target.value)} style={{ width:"102px", padding:"5px 8px", background:T.bgInput, border:`1px solid ${T.border}`, borderRadius:"6px", color:T.textPrimary, fontSize:"0.76rem" }} />
-                          {isEditing ? (
-                            <>
-                              <button onClick={()=>renameCurrency(i)} style={{ border:"none", background:"none", color:T.positive, cursor:"pointer", display:"flex" }}><Check size={13}/></button>
-                              <button onClick={()=>setEditingCurrency(null)} style={{ border:"none", background:"none", color:T.textMuted, cursor:"pointer", display:"flex" }}><X size={13}/></button>
-                            </>
-                          ) : (
-                            <button onClick={()=>{setEditingCurrency({ index:i, value:currency }); setCurrencyError("");}} style={{ border:"none", background:"none", color:T.textSecondary, cursor:"pointer", display:"flex" }}><Edit3 size={13}/></button>
-                          )}
-                          <button onClick={()=>deleteCurrency(currency)} style={{ border:"none", background:"none", color:T.negative, cursor:"pointer", display:"flex" }}><Trash2 size={13}/></button>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </>
-            ) : (
-              <>
-                <div style={{ display:"flex",flexWrap:"wrap",gap:"6px",marginBottom:"12px",minHeight:"28px" }}>
-                  {(db?.settings?.[key]||[]).map((item,i)=>{
-                    const editKey = `${key}-${i}`;
-                    const isEditing = Object.prototype.hasOwnProperty.call(editingItems, editKey);
-                    return (
-                      <span key={i} style={{ display:"inline-flex",alignItems:"center",gap:"4px",padding:"3px 10px", background:T.bgApp,border:`1px solid ${T.border}`,borderRadius:"100px", fontSize:"0.76rem",fontWeight:500,color:T.textSecondary }}>
-                        {isEditing ? (
-                          <input
-                            value={editingItems[editKey]}
-                            onChange={(e)=>setEditingItems((prev)=>({ ...prev, [editKey]:e.target.value }))}
-                            onKeyDown={(e)=>e.key==="Enter"&&saveEditItem(key,i)}
-                            style={{ width:"98px", padding:"3px 6px", border:`1px solid ${T.border}`, borderRadius:"6px", background:T.bgCard, color:T.textPrimary, fontSize:"0.72rem" }}
-                          />
-                        ) : item}
-                        {isEditing ? (
-                          <>
-                            <button onClick={()=>saveEditItem(key,i)} style={{ background:"none",border:"none",cursor:"pointer",color:T.positive,padding:"0",lineHeight:1,display:"flex" }}><Check size={11}/></button>
-                            <button onClick={()=>setEditingItems((prev)=>{ const out={...prev}; delete out[editKey]; return out; })} style={{ background:"none",border:"none",cursor:"pointer",color:T.textMuted,padding:"0",lineHeight:1,display:"flex" }}><X size={11}/></button>
-                          </>
-                        ) : (
-                          <>
-                            {REORDERABLE_SETTINGS.has(key) && [[-1, t.moveUp, <ChevronUp size={12}/>], [1, t.moveDown, <ChevronDown size={12}/>]].map(([step, label, icon]) => {
-                              const blocked = step < 0 ? i === 0 : i === (db?.settings?.[key] || []).length - 1;
-                              return (
-                                <button key={step} type="button" onClick={()=>!blocked && moveItem(key,i,step)} disabled={blocked} aria-label={label} data-icon-tooltip={blocked ? undefined : label}
-                                  style={{ background:"none",border:"none",cursor:blocked?"default":"pointer",color:T.textMuted,opacity:blocked?0.3:1,padding:"0",lineHeight:1,display:"flex" }}>{icon}</button>
-                              );
-                            })}
-                            <button onClick={()=>startEditItem(key,i,item)} style={{ background:"none",border:"none",cursor:"pointer",color:T.textMuted,padding:"0",lineHeight:1,display:"flex" }}><Edit3 size={11}/></button>
-                          </>
-                        )}
-                        <button onClick={()=>removeItem(key,i)} style={{ background:"none",border:"none",cursor:"pointer",color:T.negative,padding:"0",lineHeight:1,display:"flex" }}><Trash2 size={11}/></button>
-                      </span>
-                    );
-                  })}
-                  {(db?.settings?.[key]||[]).length===0 && <span style={{ fontSize:"0.74rem",color:T.textMuted,fontStyle:"italic" }}>{t.noItemsYet}</span>}
-                </div>
-              </>
-            )}
-
-            <div style={{ display:"flex",gap:"6px" }}>
-              <input value={newItems[key]||""} onChange={e=>setNewItems(p=>({...p,[key]:e.target.value}))}
-                onKeyDown={e=>e.key==="Enter"&&addItem(key)}
-                placeholder={fillMessage(t.addItemPlaceholder, { label })} dir={isRTL?"rtl":"ltr"}
-                style={{ flex:1,padding:"7px 10px",background:T.bgInput,border:`1px solid ${T.border}`,borderRadius:"7px",color:T.textPrimary,fontSize:"0.82rem",outline:"none",fontFamily:font }}
-              />
-              <button onClick={()=>addItem(key)} style={{ padding:"7px 12px",background:T.emerald,border:"none",borderRadius:"7px",color:"#fff",cursor:"pointer",display:"flex",alignItems:"center" }}>
-                <Plus size={14}/>
-              </button>
+            <label style={{ display:"flex", alignItems:"center", gap:"6px", fontSize:"12px", color:T.textSecondary, fontWeight:600 }}>
+              {t.countryBaseCurrency}
+              <select value={getCountryBaseCurrency(country)} onChange={(e) => setCountryBaseCurrency(country, e.target.value)} style={{ ...inputStyle, height:"32px", width:"88px" }}>
+                {(db?.settings?.currencies || []).map((c) => <option key={c} value={c}>{c}</option>)}
+              </select>
+            </label>
+            {!isDefault && <Btn size="sm" variant="secondary" onClick={() => setDefaultCountry(country)}>{t.setAsDefault}</Btn>}
+            <div style={{ display:"flex", alignItems:"center", gap:"6px" }}>
+              {editButtons(isEditing, () => renameCountry(i), () => cancelEditItem(editKey), () => startEditItem("countries", i, country), false, country)}
+              {!isEditing && deleteButton(countryDeleteBlock(country), `${t.delete} ${country}`, () => askDelete("country", "countries", country))}
             </div>
-          </Card>
-        ))}
-        <Card hover style={{ padding:"14px", display:"flex", flexDirection:"column" }}>
-          <div style={{ display:"flex",alignItems:"center",gap:"8px",marginBottom:"10px" }}>
-            <div style={{ width:"28px",height:"28px",borderRadius:"7px",background:T.emeraldBg,display:"flex",alignItems:"center",justifyContent:"center",color:T.emerald,flexShrink:0 }}>
-              <RefreshCw size={15}/>
-            </div>
-            <div style={{ minWidth:0,flex:1 }}>
-              <h4 style={{ margin:0,fontSize:"0.82rem",fontWeight:600,color:T.textPrimary }}>{t.backupTitle}</h4>
-              <div style={{ fontSize:"0.74rem",color:T.textMuted,marginTop:"2px" }}>{t.backupInfo}: <strong style={{ color:T.textSecondary }}>{shownDate}</strong></div>
-            </div>
-            <Btn onClick={handleManualBackup} disabled={backupBusy || previewState.active} icon={<RefreshCw size={14} />}>{t.backupNow}</Btn>
           </div>
-          <div style={{ display:"grid",gap:"8px" }}>
-            {backupFiles.length === 0 && (
-              <div style={{ fontSize:"0.74rem",color:T.textMuted,fontStyle:"italic" }}>{t.backupNoItems}</div>
-            )}
-            {backupFiles.map((backup) => (
-              <div key={backup.id} style={{ display:"flex",alignItems:"center",justifyContent:"space-between",gap:"8px",padding:"8px 10px",border:`1px solid ${T.border}`,borderRadius:"9px",background:T.bgApp }}>
-                <div style={{ display:"flex",flexDirection:"column",gap:"2px",minWidth:0 }}>
-                  <span style={{ fontSize:"0.78rem",color:T.textPrimary,fontWeight:500,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap" }}>{backup.name}</span>
-                  <span style={{ fontSize:"0.72rem",color:T.textMuted }}><span dir="ltr">{formatDateTimeDisplay(backup.createdTime)}</span></span>
-                </div>
-                <div style={{ display:"flex", alignItems:"center", gap:"4px" }}>
-                  <button data-icon-tooltip={t.backupPreview} onClick={() => enterBackupPreview(backup)} style={{ border:"none",background:"none",cursor:"pointer",color:T.info,display:"flex",padding:"3px",borderRadius:"6px" }}>
-                    <Eye size={14} />
-                  </button>
-                  <button data-icon-tooltip={t.restoreBackupAction} onClick={() => setRestoreCandidate(backup)} style={{ border:"none",background:"none",cursor:"pointer",color:T.emerald,display:"flex",padding:"3px",borderRadius:"6px" }}>
-                    <RotateCcw size={14} />
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        </Card>
-      </div>
+        );
+      })}
+      {addRow("countries", t.countries)}
+    </>
+  );
 
-      {/* DB info card */}
-      <Card style={{ marginTop:"20px",padding:"16px 20px" }}>
-        <div style={{ display:"flex",alignItems:"center",gap:"10px" }}>
-          <CheckCircle2 size={16} color={T.positive}/>
-          <span style={{ fontSize:"0.82rem",color:T.textSecondary }}>
-            {t.dataStorage}: <strong style={{ color:T.textPrimary }} dir="ltr">{DB_RELATIVE_PATH}</strong> {t.onYourGoogleDrive}
-          </span>
+  const renderCurrencies = () => (
+    <>
+      <label style={{ display:"flex", flexDirection:"column", gap:"4px", fontSize:"12px", fontWeight:600, color:T.textSecondary, marginBottom:"10px", maxWidth:"280px" }}>
+        {t.sAppBaseCurrency}
+        <select value={baseCurrency} onChange={(e) => setBaseCurrency(e.target.value)} style={inputStyle}>
+          {(db?.settings?.currencies || []).map((c) => <option key={c} value={c}>{fillMessage(t.baseCurrencyOption, { code:c })}</option>)}
+        </select>
+      </label>
+      {(db?.settings?.currencies || []).map((currency, i) => {
+        const isBase = currency === baseCurrency;
+        const isEditing = editingCurrency?.index === i;
+        return (
+          <div key={`${currency}-${i}`} style={rowStyle}>
+            <div style={{ flex:"1 1 120px", minWidth:0, display:"flex", alignItems:"center", gap:"6px" }}>
+              {isEditing ? (
+                <input value={editingCurrency.value} onChange={(e) => setEditingCurrency({ index:i, value:e.target.value })}
+                  onKeyDown={(e) => { if (e.key === "Enter") renameCurrency(i); if (e.key === "Escape") setEditingCurrency(null); }} style={{ ...inputStyle, width:"110px" }} autoFocus/>
+              ) : <span className="n" style={{ fontSize:"14px", fontWeight:600, color:T.textPrimary }}>{currency}</span>}
+              {isBase && <span style={{ fontSize:"11px", fontWeight:700, padding:"1px 8px", borderRadius:"999px", background:T.positiveBg, color:T.positive }}>{t.baseBadge}</span>}
+            </div>
+            <label style={{ display:"flex", alignItems:"center", gap:"6px", fontSize:"12px", color:T.textSecondary, fontWeight:600 }}>
+              <span className="n">1 USD =</span>
+              <input type="number" min="0" step="0.0001" value={currencyRates[currency] ?? ""} onChange={(e) => setCurrencyRate(currency, e.target.value)} className="n" style={{ ...inputStyle, height:"32px", width:"110px" }}/>
+            </label>
+            <div style={{ display:"flex", alignItems:"center", gap:"6px" }}>
+              {editButtons(isEditing, () => renameCurrency(i), () => { setEditingCurrency(null); setCurrencyError(""); }, () => { setEditingCurrency({ index:i, value:currency }); setCurrencyError(""); }, false, currency)}
+              {!isEditing && deleteButton(currencyDeleteBlock(currency), `${t.delete} ${currency}`, () => askDelete("currency", "currencies", currency))}
+            </div>
+            {isEditing && currencyError && <div role="alert" style={{ flexBasis:"100%", fontSize:"12px", color:T.negative }}>{currencyError}</div>}
+          </div>
+        );
+      })}
+      {addRow("currencies", t.currencies)}
+    </>
+  );
+
+  const renderBackup = () => (
+    <>
+      <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", gap:"10px", flexWrap:"wrap", padding:"12px", borderRadius:"12px", background:T.surface2, marginBottom:"8px" }}>
+        <div>
+          <div style={{ fontSize:"12px", color:T.textSecondary }}>{t.backupInfo}</div>
+          <div className="n" style={{ fontSize:"15px", fontWeight:700, color:T.textPrimary, textAlign:"start" }}>{shownDate}</div>
         </div>
-      </Card>
+        <Btn onClick={handleManualBackup} disabled={backupBusy || previewState.active} icon={<RefreshCw size={14}/>}>{t.backupNow}</Btn>
+      </div>
+      {backupFiles.length === 0 && <div style={{ padding:"12px 4px", fontSize:"13px", color:T.textSecondary }}>{t.backupNoItems}</div>}
+      {backupFiles.map((backup) => (
+        <div key={backup.id} style={rowStyle}>
+          <div style={{ flex:"1 1 180px", minWidth:0 }}>
+            <div style={{ fontSize:"13px", fontWeight:600, color:T.textPrimary, overflowWrap:"anywhere" }} dir="ltr">{backup.name}</div>
+            <div className="n" style={{ fontSize:"12px", color:T.textSecondary, textAlign:"start" }}>{formatDateTimeDisplay(backup.createdTime)}</div>
+          </div>
+          <div style={{ display:"flex", gap:"6px" }}>
+            <Btn size="sm" variant="secondary" onClick={() => enterBackupPreview(backup)} icon={<Eye size={13}/>}>{t.backupPreview}</Btn>
+            <Btn size="sm" variant="secondary" onClick={() => setRestoreCandidate(backup)} icon={<RotateCcw size={13}/>}>{t.restoreBackupAction}</Btn>
+          </div>
+        </div>
+      ))}
+      <div style={{ display:"flex", alignItems:"center", gap:"8px", marginTop:"12px", fontSize:"12px", color:T.textSecondary }}>
+        <CheckCircle2 size={14} color={T.positive} aria-hidden="true"/>
+        <span>{t.dataStorage}: <strong style={{ color:T.textPrimary }} dir="ltr">{DB_RELATIVE_PATH}</strong> {t.onYourGoogleDrive}</span>
+      </div>
+    </>
+  );
+
+  const listMeta = listSections.find((s) => s.key === activeSection);
+  const current = listMeta || (otherSections[activeSection] ? { key:activeSection, ...otherSections[activeSection] } : null);
+  const panelBody = !current ? null
+    : listMeta ? renderList(listMeta.key, listMeta.label)
+    : activeSection === "countries" ? renderCountries()
+    : activeSection === "currencies" ? renderCurrencies()
+    : renderBackup();
+
+  const navCard = (
+    <nav aria-label={t.sSections} style={{ background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"16px", padding:"10px", alignSelf:"start" }}>
+      {navGroups.map((group) => (
+        <div key={group.label} style={{ marginBottom:"8px" }}>
+          <div style={{ fontSize:"11px", fontWeight:700, color:T.textSecondary, padding:"6px 8px", textTransform:"uppercase", letterSpacing:"0.04em" }}>{group.label}</div>
+          {group.items.map((item) => {
+            const on = activeSection === item.key;
+            return (
+              <button key={item.key} type="button" aria-current={on ? "page" : undefined} onClick={() => { setActiveSection(item.key); setEditingCurrency(null); setCurrencyError(""); }}
+                style={{ display:"flex", alignItems:"center", justifyContent:"space-between", gap:"8px", width:"100%", minHeight:"38px", padding:"0 10px", border:"none", borderRadius:"8px", background:on ? T.positiveBg : "transparent", color:on ? T.positive : T.textPrimary, fontSize:"13px", fontWeight:on ? 700 : 500, cursor:"pointer", textAlign:"start", fontFamily:"inherit" }}>
+                <span style={{ minWidth:0 }}>{item.label}</span>
+                <span className="n" style={{ fontSize:"12px", color:on ? T.positive : T.textSecondary }}>{item.count}</span>
+              </button>
+            );
+          })}
+        </div>
+      ))}
+    </nav>
+  );
+
+  const panel = current && (
+    <section aria-label={current.label} style={{ background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"16px", padding:"16px", minWidth:0 }}>
+      {isMobileView && (
+        <button type="button" onClick={() => setActiveSection("")} style={{ display:"inline-flex", alignItems:"center", gap:"4px", border:"none", background:"none", color:T.positive, fontSize:"13px", fontWeight:700, cursor:"pointer", padding:0, marginBottom:"8px", fontFamily:"inherit" }}>
+          {isRTL ? <ChevronRight size={15}/> : <ChevronLeft size={15}/>}{t.settingsTitle}
+        </button>
+      )}
+      <h2 style={{ margin:0, fontSize:"18px", fontWeight:700, color:T.textPrimary }}>{current.label}</h2>
+      <div style={{ fontSize:"13px", color:T.textSecondary, marginBottom:"10px" }}>{current.desc}</div>
+      {panelBody}
+    </section>
+  );
+
+  return (
+    <div dir={isRTL?"rtl":"ltr"} style={{ fontFamily:font, color:T.textPrimary, minWidth:0 }}>
+      {!isMobileHeader && <h1 style={{ margin:0, fontSize:"24px", fontWeight:700, color:T.textPrimary }}>{t.settingsTitle}</h1>}
+      <div style={{ fontSize:"13px", color:T.textSecondary, marginBottom:"16px" }}>{t.settingsDesc}</div>
+
+      {isMobileView
+        ? (current ? panel : navCard)
+        : (
+          <div style={{ display:"grid", gridTemplateColumns:"240px minmax(0, 1fr)", gap:"16px", alignItems:"start" }}>
+            {navCard}
+            {panel}
+          </div>
+        )}
+
+      {confirmDelete && (
+        <Modal title={fillMessage(t.settingsDeleteConfirm, { value: confirmDelete.value })} onClose={() => setConfirmDelete(null)} maxWidth="440px" closeOnEsc>
+          <p style={{ margin:"0 0 16px", fontSize:"14px", color:T.textInk2 }}>{t.sDeleteBody}</p>
+          <div style={{ display:"flex", justifyContent:"flex-end", gap:"8px" }}>
+            <Btn variant="secondary" onClick={() => setConfirmDelete(null)}>{t.cancel}</Btn>
+            <Btn variant="danger" onClick={runDelete}>{t.delete}</Btn>
+          </div>
+        </Modal>
+      )}
 
       {restoreCandidate && (
-        <Modal title={t.backupTitle} onClose={() => setRestoreCandidate(null)} maxWidth="420px">
-          <p style={{ margin:"0 0 16px",fontSize:"0.84rem",color:T.textSecondary }}>{t.backupRestoreConfirm}</p>
+        <Modal title={t.sRestoreTitle} onClose={() => setRestoreCandidate(null)} maxWidth="440px" closeOnEsc>
+          <p style={{ margin:"0 0 6px", fontSize:"14px", color:T.textInk2 }}>{t.backupRestoreConfirm}</p>
+          <p className="n" style={{ margin:"0 0 16px", fontSize:"12px", color:T.textSecondary, textAlign:"start" }}>{restoreCandidate.name} · {formatDateTimeDisplay(restoreCandidate.createdTime)}</p>
           <div style={{ display:"flex",justifyContent:"flex-end",gap:"8px" }}>
             <Btn variant="secondary" onClick={() => setRestoreCandidate(null)}>{t.cancel}</Btn>
             <Btn onClick={confirmRestore}>{t.restoreBackupAction}</Btn>
@@ -9636,6 +9738,12 @@ function SettingsTab() {
         </Modal>
       )}
 
+      {toast && (
+        <div role="status" style={{ position:"fixed", bottom:"20px", insetInlineStart:"50%", transform:isRTL ? "translateX(50%)" : "translateX(-50%)", zIndex:400, maxWidth:"min(520px, calc(100vw - 32px))", display:"flex", alignItems:"center", gap:"12px", padding:"10px 14px", borderRadius:"10px", background:T.textPrimary, color:T.bgCard, boxShadow:"0 12px 32px rgba(15,23,42,.25)", fontSize:"13px", fontWeight:600 }}>
+          <span dir="auto" style={{ flex:1, minWidth:0 }}>{toast}</span>
+          <button type="button" onClick={() => setToast("")} aria-label={t.closeNotice} style={{ background:"none", border:"none", color:"inherit", cursor:"pointer", display:"flex", padding:"2px" }}><X size={14}/></button>
+        </div>
+      )}
     </div>
   );
 }

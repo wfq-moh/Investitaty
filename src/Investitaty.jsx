@@ -624,6 +624,20 @@ const TRANSLATIONS = {
     txNotDepositedYet: "Not deposited yet",
     txExecuted: "Executed",
     txExecutedOn: "Executed on {d}",
+    ldStepAccount: "Checking your account",
+    ldStepAccountNow: "Checking your account",
+    ldStepRead: "Reading your portfolio files from Google Drive",
+    ldStepReadNow: "Reading your portfolio files from Google Drive",
+    ldStepLoad: "Loading your data",
+    ldStepLoadNow: "Loading your data",
+    ldStepMigrate: "Updating your data (one time)",
+    ldStepMigrateNow: "Updating your data",
+    ldStepOf: "Step {n} of {total}",
+    ldProgress: "Loading the app",
+    ldReady: "Ready, opening the app…",
+    ldFailed: "Loading failed",
+    ldDone: "Done",
+    ldMigrateNote: "A one-time update of your data, after a backup. It can take up to a minute; please keep this page open.",
     puTracking: "Tracking {n} trading plan|Tracking {n} trading plans",
     puNoPlansYet: "No plans yet",
     puEmptyTitle: "No active trading plans",
@@ -1331,6 +1345,20 @@ const TRANSLATIONS = {
     txNotDepositedYet: "لم تُودع بعد",
     txExecuted: "منفّذ",
     txExecutedOn: "نُفّذت في {d}",
+    ldStepAccount: "التحقق من حسابك",
+    ldStepAccountNow: "جارٍ التحقق من حسابك",
+    ldStepRead: "قراءة ملفات محفظتك من Google Drive",
+    ldStepReadNow: "جارٍ قراءة ملفات محفظتك من Google Drive",
+    ldStepLoad: "تحميل بياناتك",
+    ldStepLoadNow: "جارٍ تحميل بياناتك",
+    ldStepMigrate: "تحديث بياناتك (مرة واحدة)",
+    ldStepMigrateNow: "جارٍ تحديث بياناتك",
+    ldStepOf: "الخطوة {n} من {total}",
+    ldProgress: "تحميل التطبيق",
+    ldReady: "جاهز، جارٍ فتح التطبيق…",
+    ldFailed: "فشل التحميل",
+    ldDone: "تم",
+    ldMigrateNote: "تحديث لبياناتك لمرة واحدة بعد أخذ نسخة احتياطية. قد يستغرق حتى دقيقة، فأبقِ هذه الصفحة مفتوحة.",
     puTracking: "متابعة خطة تداول واحدة|متابعة خطتي تداول|متابعة {n} خطط تداول|متابعة {n} خطة تداول",
     puNoPlansYet: "لا توجد خطط بعد",
     puEmptyTitle: "لا توجد خطط تداول نشطة",
@@ -1627,7 +1655,7 @@ const useApp = () => useContext(AppContext);
 // GOOGLE DRIVE SERVICE (unchanged from Sprint 3)
 // ═══════════════════════════════════════════════════════════════════════════════
 async function findOrCreateDB(token, options = {}) {
-  const { signal, onLongTask } = options;
+  const { signal, onLongTask, onStage } = options;
   const searchDbFile = async (fresh) => {
     const { dbFolder } = await getDriveAppFolders(token, { fresh });
     const q = encodeURIComponent(`name='${DB_FILENAME}' and trashed=false and '${dbFolder.id}' in parents`);
@@ -1652,6 +1680,7 @@ async function findOrCreateDB(token, options = {}) {
 
   if (searchData?.files?.length > 0) {
     const fileId = searchData.files[0].id;
+    onStage?.("load");
     const fileRes = await fetch(
       `https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`,
       { headers: { Authorization: `Bearer ${token}` }, signal }
@@ -1664,6 +1693,7 @@ async function findOrCreateDB(token, options = {}) {
     // changed on Drive.
     if (needsDataMigration(data)) {
       onLongTask?.();
+      onStage?.("migrate");
       try {
         await BackupService.createBackup(token, data);
       } catch (error) {
@@ -1683,6 +1713,7 @@ async function findOrCreateDB(token, options = {}) {
     return { fileId, data: migrated };
   }
 
+  onStage?.("load");
   const boundary = "investitaty_boundary";
   const metadata = JSON.stringify({
     name: DB_FILENAME,
@@ -2280,6 +2311,8 @@ function AppProvider({ children }) {
   const [statusMigrationNotice, setStatusMigrationNotice] = useState(null);
   const dismissStatusMigrationNotice = useCallback(() => setStatusMigrationNotice(null), []);
   const [dbLoading, setDbLoading] = useState(false);
+  // CR-26 item 12: which loading stage the Drive load is in, for the loading screen.
+  const [loadStage, setLoadStage] = useState(null);
   const [supabaseSessionReady, setSupabaseSessionReady] = useState(!hasSupabaseClient);
   const [backupFiles, setBackupFiles] = useState([]);
   const [lastBackupAt, setLastBackupAt] = useState(() => BackupService.getStoredMeta()?.lastBackupAt || null);
@@ -2777,6 +2810,7 @@ function AppProvider({ children }) {
     const controller = new AbortController();
     dbFetchAbortRef.current = controller;
     setDbLoading(true);
+    setLoadStage("read");
     if (dbLoadingWatchdogRef.current) clearTimeout(dbLoadingWatchdogRef.current);
     dbLoadingWatchdogRef.current = setTimeout(() => {
       recordSignOutReason("db-load-timeout (Drive data not loaded in 10 s)");
@@ -2797,7 +2831,8 @@ function AppProvider({ children }) {
         clearLocalSessionState(true);
       }, 60000);
     };
-    findOrCreateDB(auth.token, { signal: controller.signal, onLongTask })
+    const onStage = (stage) => { if (!controller.signal.aborted) setLoadStage(stage); };
+    findOrCreateDB(auth.token, { signal: controller.signal, onLongTask, onStage })
       .then(({ fileId: fid, data, statusMigrationSummary }) => {
         if (controller.signal.aborted) return;
         if (dbLoadingWatchdogRef.current) clearTimeout(dbLoadingWatchdogRef.current);
@@ -2808,12 +2843,14 @@ function AppProvider({ children }) {
         setPrimaryFileId(fid);
         setPreviewState({ active: false, backup: null });
         setRawDb(data);
+        setLoadStage("done");
         setDbLoading(false);
       })
       .catch((error) => {
         if (controller.signal.aborted) return;
         if (dbLoadingWatchdogRef.current) clearTimeout(dbLoadingWatchdogRef.current);
         setSyncError(error?.isMigrationBackupFailure ? error.message : "Failed to access Google Drive.");
+        setLoadStage("failed");
         setDbLoading(false);
       });
     return () => {
@@ -3353,7 +3390,7 @@ function AppProvider({ children }) {
   }, [selectedCountryName]);
 
   const value = useMemo(() => ({
-    ...auth, db, rawDb, fileId, syncing, syncError, dbLoading, hasUnsavedChanges,
+    ...auth, db, rawDb, fileId, syncing, syncError, dbLoading, loadStage, hasUnsavedChanges,
     updateDb, tryUpdateDb, softDelete, archiveItem, unarchiveItem, hardDeleteItem, patchItem, addItem,
     selectedCountry, setSelectedCountry,
     lang, setLang, t, isRTL, font, theme, setTheme,
@@ -3366,7 +3403,7 @@ function AppProvider({ children }) {
     previewState, enterBackupPreview, cancelBackupPreview, applyBackupPreview,
     emergencyActive, emergencyOffer, enableEmergencyMode, disableEmergencyMode, retryGatekeeper,
   }), [
-    auth, db, rawDb, fileId, syncing, syncError, dbLoading, hasUnsavedChanges,
+    auth, db, rawDb, fileId, syncing, syncError, dbLoading, loadStage, hasUnsavedChanges,
     updateDb, tryUpdateDb, softDelete, archiveItem, unarchiveItem, hardDeleteItem, patchItem, addItem,
     selectedCountry, setSelectedCountry,
     lang, t, isRTL, font, theme, setTheme,
@@ -3800,14 +3837,142 @@ function GoogleIcon() {
 // ═══════════════════════════════════════════════════════════════════════════════
 // LOADING SCREEN
 // ═══════════════════════════════════════════════════════════════════════════════
-function LoadingScreen({ message }) {
-  const { t, isRTL } = useApp();
+// CR-26 item 12: the loading screen counts 0–100 by stages, one by one, and never passes the
+// end of a stage that has not really finished (honest number). Stages: account check 0–20,
+// reading the portfolio files on Drive 20–40, loading the data 40–100. With the one-time data
+// update (migration with its safety backup) there are 4 stages ending at 15 / 30 / 60 / 100.
+// Failures keep today's behaviour and message; only the look changed.
+const LOADING_PLANS = {
+  normal: [{ end:20, secs:1.2 }, { end:40, secs:1.4 }, { end:100, secs:3 }],
+  migrate: [{ end:15, secs:1.2 }, { end:30, secs:1.4 }, { end:60, secs:2.6 }, { end:100, secs:5 }],
+};
+function LoadingScreen({ message, failed = false, onFinished }) {
+  const { t, isRTL, theme, usersConfigReady, userSyncDone, loadStage, dbLoading, db } = useApp();
+  // Once the data update started, its 4-stage plan stays (also if it then fails).
+  const sawMigrateRef = useRef(false);
+  if (loadStage === "migrate") sawMigrateRef.current = true;
+  const migrate = sawMigrateRef.current;
+  const plan = LOADING_PLANS[migrate ? "migrate" : "normal"];
+  const done = Boolean(db) && !dbLoading && usersConfigReady && userSyncDone;
+  // The real stage: account check, then the Drive stages reported by the loader. A failure
+  // is shown on the stage that was running.
+  const lastStageRef = useRef(0);
+  const liveStage = done ? plan.length - 1
+    : !(usersConfigReady && userSyncDone) ? 0
+    : loadStage === "migrate" ? 3
+    : loadStage === "load" ? 2
+    : 1;
+  if (loadStage !== "failed" && !failed) lastStageRef.current = liveStage;
+  const stage = (failed || loadStage === "failed") ? lastStageRef.current : liveStage;
+  const [pct, setPct] = useState(0);
+  const stageStartRef = useRef({ stage:-1, at:Date.now() });
+  const finishedRef = useRef(false);
+  const doneAtRef = useRef(0);
+  if (stageStartRef.current.stage !== stage) stageStartRef.current = { stage, at:Date.now() };
+
+  useEffect(() => {
+    if (failed) return undefined;
+    // A hidden tab runs its timers slowly (or not at all), so the count must never hold the
+    // app back: once the data is loaded and the page is hidden, open the app at once.
+    // Also never hold it more than 1.5 s after the data is ready (slow or throttled timers).
+    if (done && !doneAtRef.current) doneAtRef.current = Date.now();
+    const heldTooLong = done && Date.now() - doneAtRef.current > 1500;
+    if (done && (heldTooLong || (typeof document !== "undefined" && document.hidden)) && !finishedRef.current) {
+      finishedRef.current = true;
+      onFinished?.();
+      return undefined;
+    }
+    const start = stage ? plan[stage - 1].end : 0;
+    const end = plan[stage].end;
+    let target;
+    if (done) target = 100;
+    else {
+      const share = Math.min(1, (Date.now() - stageStartRef.current.at) / 1000 / plan[stage].secs);
+      // Inside a stage: up to 90% of its range, and never its end until it is done.
+      target = Math.max(start, start + Math.floor((end - 1 - start) * Math.min(0.9, share * 0.9 + 0.05)));
+    }
+    if (pct >= target) {
+      if (done && pct >= 100 && !finishedRef.current) {
+        finishedRef.current = true;
+        const timer = setTimeout(() => onFinished?.(), 150);
+        return () => clearTimeout(timer);
+      }
+      // Waiting inside a stage: the tick below re-runs this as the allowed share grows.
+      return undefined;
+    }
+    // One by one. A finished stage counts on to its end quickly (about 60 steps a second), so
+    // the app is not held back; inside a stage one step every 80 ms.
+    const timer = setTimeout(() => setPct((v) => Math.min(100, v + 1)), (pct < start || done) ? 10 : 80);
+    return () => clearTimeout(timer);
+  });
+  // A re-render without a change must still run the effect above, so it ticks on a counter.
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    if (failed || done) return undefined;
+    const id = setInterval(() => setTick((v) => v + 1), 160);
+    return () => clearInterval(id);
+  }, [failed, done]);
+  useEffect(() => {
+    const onVisibility = () => setTick((v) => v + 1);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
+  }, []);
+
+  const names = [
+    [t.ldStepAccount, t.ldStepAccountNow],
+    [t.ldStepRead, t.ldStepReadNow],
+    [t.ldStepLoad, t.ldStepLoadNow],
+    ...(migrate ? [[t.ldStepMigrate, t.ldStepMigrateNow]] : []),
+  ];
+  const shown = Math.max(0, Math.min(100, pct));
+  const stepLabel = failed ? t.ldFailed : done ? t.ldReady : `${names[stage][1]}…`;
+  const barColor = failed ? T.negative : T.positive;
+  const note = failed ? message : (migrate && stage === 3 && !done ? t.ldMigrateNote : "");
   return (
-    <div dir={isRTL ? "rtl" : "ltr"} style={{ minHeight:"100vh",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",background:T.bgSidebar,fontFamily:T.fontSans,padding:"24px" }}>
-      <div style={{ width:"40px",height:"40px",border:`2px solid ${T.emerald}30`,borderTopColor:T.emerald,borderRadius:"50%",animation:"spin 0.9s linear infinite",marginBottom:"16px" }}/>
-      <p style={{ color:`${T.emerald}99`,fontSize:"0.8rem",letterSpacing:"0.12em" }}>{message||"LOADING..."}</p>
-      <div style={{ marginTop:"24px" }}><BrandingFooter text={t.footerBranding} isDark /></div>
-      <style>{`@keyframes spin{to{transform:rotate(360deg)}}`}</style>
+    <div dir={isRTL ? "rtl" : "ltr"} style={{ minHeight:"100vh", boxSizing:"border-box", display:"flex", flexDirection:"column", alignItems:"center", background:T.bgApp, color:T.textPrimary, fontFamily:T.fontSans, padding:"20px 20px 24px" }}>
+      <div style={{ flex:1, width:"100%", maxWidth:"420px", display:"flex", flexDirection:"column", justifyContent:"center", gap:"20px", padding:"32px 0" }}>
+        <span style={{ display:"flex", alignItems:"center", justifyContent:"center", gap:"8px" }}>
+          <span style={{ width:"32px", height:"32px", borderRadius:"9px", background:"#10b981", display:"flex", alignItems:"center", justifyContent:"center" }}>
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="m3 17 6-6 4 4 8-8"/></svg>
+          </span>
+          <span style={{ fontWeight:700, fontSize:"17px", letterSpacing:"0.04em", color:T.textPrimary }}>INVESTATY</span>
+        </span>
+        <div style={{ textAlign:"center" }}>
+          <div className="n" style={{ fontSize:"44px", fontWeight:700, lineHeight:1.1, color:failed ? T.negative : T.textPrimary }}>{shown}%</div>
+          <div aria-live="polite" style={{ fontSize:"15px", fontWeight:600, marginTop:"6px", color:failed ? T.negative : T.textPrimary }}>{stepLabel}</div>
+          {!failed && !done && <div style={{ fontSize:"12px", color:T.textSecondary, marginTop:"2px" }}>{fillMessage(t.ldStepOf, { n: stage + 1, total: names.length })}</div>}
+        </div>
+        <div role="progressbar" aria-label={t.ldProgress} aria-valuemin={0} aria-valuemax={100} aria-valuenow={shown}
+          aria-valuetext={`${shown}% · ${failed ? t.ldFailed : done ? t.ldReady : names[stage][1]}`}
+          style={{ position:"relative", height:"8px", borderRadius:"999px", background:"var(--track)", overflow:"hidden" }}>
+          <div style={{ position:"absolute", top:0, bottom:0, [isRTL ? "right" : "left"]:0, width:`${shown}%`, background:barColor, borderRadius:"999px" }}/>
+          {plan.slice(0, -1).map((s) => <span key={s.end} aria-hidden="true" style={{ position:"absolute", top:0, bottom:0, [isRTL ? "right" : "left"]:`${s.end}%`, width:"2px", background:T.bgApp }}/>)}
+        </div>
+        <ol style={{ listStyle:"none", margin:0, padding:0, display:"flex", flexDirection:"column", gap:"10px" }}>
+          {names.map(([label], k) => {
+            const isDone = done || k < stage;
+            const isFail = failed && k === stage;
+            const isNow = !done && !failed && k === stage;
+            return (
+              <li key={k} style={{ display:"flex", alignItems:"center", gap:"10px", fontSize:"14px", color:isFail ? T.negative : isNow ? T.textPrimary : isDone ? T.textSecondary : T.textMuted }}>
+                <span aria-hidden="true" style={{ width:"20px", height:"20px", flex:"none", display:"flex", alignItems:"center", justifyContent:"center" }}>
+                  {isDone && <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={T.positive} strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><path d="M20 6 9 17l-5-5"/></svg>}
+                  {isNow && <span className="ldspin" style={{ width:"14px", height:"14px", border:`2px solid ${tint(T.positive, 25)}`, borderTopColor:T.positive, borderRadius:"50%", boxSizing:"border-box" }}/>}
+                  {isFail && <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={T.negative} strokeWidth="2.6" strokeLinecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>}
+                  {!isDone && !isNow && !isFail && <span style={{ width:"10px", height:"10px", border:`2px solid ${T.borderStrong}`, borderRadius:"50%", boxSizing:"border-box" }}/>}
+                </span>
+                <span style={{ flex:1 }}>{label}</span>
+                {isDone && <span style={{ fontSize:"12px", color:T.textSecondary }}>{t.ldDone}</span>}
+              </li>
+            );
+          })}
+        </ol>
+        {note && (
+          <div role="status" style={{ padding:"10px 12px", borderRadius:"10px", fontSize:"13px", lineHeight:1.6, background:failed ? T.negativeBg : T.warningBg, color:failed ? T.negative : T.warning, border:`1px solid ${tint(failed ? T.negative : T.warning, 35)}` }}>{note}</div>
+        )}
+      </div>
+      <BrandingFooter text={t.footerBranding} isDark={theme === "dark"} />
+      <style>{`@keyframes ldspin{to{transform:rotate(360deg)}}.ldspin{animation:ldspin .9s linear infinite}@media (prefers-reduced-motion:reduce){.ldspin{animation:none}}`}</style>
     </div>
   );
 }
@@ -11726,6 +11891,8 @@ function EmergencyPage() {
 function AppContent() {
   const { user, token, dbLoading, db, t, usersConfigReady, userSyncDone, syncError, emergencyOffer } = useApp();
   const [screen, setScreen] = useState("loading");
+  // CR-26 item 12: the app opens when the loading screen has counted to 100.
+  const [loaderDone, setLoaderDone] = useState(false);
   // CR-03: if loading the data failed (e.g. the safety backup before the migration), say why
   // instead of spinning forever.
   const loadFailedMessage = !dbLoading && !db && userSyncDone ? translateSyncError(syncError, t) : null;
@@ -11740,14 +11907,15 @@ function AppContent() {
       return;
     }
     if (!usersConfigReady || !userSyncDone || dbLoading || !db) {
+      setLoaderDone(false);
       setScreen("loading");
       return;
     }
-    setScreen("main");
-  }, [user?.id, token, usersConfigReady, userSyncDone, dbLoading, db, emergencyOffer]);
+    setScreen(loaderDone ? "main" : "loading");
+  }, [user?.id, token, usersConfigReady, userSyncDone, dbLoading, db, emergencyOffer, loaderDone]);
 
   if (screen === "login") return <LoginPage/>;
   if (screen === "emergency") return <EmergencyPage/>;
   if (screen === "main") return <MainApp/>;
-  return <LoadingScreen message={loadFailedMessage||t?.loading||"LOADING..."}/>;
+  return <LoadingScreen message={loadFailedMessage} failed={Boolean(loadFailedMessage)} onFinished={() => setLoaderDone(true)}/>;
 }

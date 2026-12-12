@@ -20,7 +20,7 @@ import {
 import {
   INVESTMENT_RETURN_SOURCE, TRADE_KINDS, MONEY_TOLERANCE, num, isCashInvestment, isInvestmentReturnSource,
   cashInvestmentOf, newCashInvestment, parseFundingRows, fundingTotal, replayInvestmentTrades,
-  deriveTradeState, tradeErrorKey, cashFirstInPortfolio, migrateTrades, needsTradeMigration, markCashIncome, isCashIncome,
+  deriveTradeState, tradeErrorKey, cashFirstInPortfolio, migrateTrades, needsTradeMigration,
   cashEntries, replayCash, openingTradeFor, cleanMoney,
 } from "./lib/trades";
 import { downloadXlsx } from "./lib/xlsxWriter";
@@ -83,6 +83,9 @@ const DISABLE_SUPABASE = pkg.disableSupabase === true;
 // ─── New nested schema ────────────────────────────────────────────────────────
 // portfolios[]  → investments[]  → transactions[]
 // lookup categories stored in settings for dropdown menus
+// CR-27: version of the rule that turns income into cash movements (2 = Deposited goes
+// into the cash, Collected goes out of it). Data saved under an older rule is migrated once.
+const CASH_RULE_VERSION = 2;
 const INITIAL_SCHEMA = {
   settings: {
     portfolioTypes:   ["Real Estate", "Stocks", "Crypto", "Bonds", "Commodities", "ETF", "Private Equity"],
@@ -98,6 +101,7 @@ const INITIAL_SCHEMA = {
     countryBaseCurrencies: { USA: "USD", "Saudi Arabia": "USD", Egypt: "USD" },
     defaultCountry: "USA",
     baseCurrency: "USD",
+    cashRuleVersion: CASH_RULE_VERSION, // CR-27: new data starts on the new cash rule
     currencyRates: { USD: 1, SAR: 3.75, AED: 3.67, EUR: 0.92, GBP: 0.79 },
   },
   portfolios:   [],   // { id, name, type, currency, risk, status, color, current_price, notes, created_at, is_hidden }
@@ -316,6 +320,8 @@ const TRANSLATIONS = {
     daysCount: "{n} days",
     smartStatusSearchPlaceholder: "Filter by smart status",
     transactionDateRange: "Transaction Date Range",
+    dateFrom: "From",
+    dateTo: "To",
     investmentDateRange: "Investment Date Range",
     clearDateRange: "Clear",
     allLabel: "All",
@@ -575,7 +581,9 @@ const TRANSLATIONS = {
     detailsTab: "Details",
     statementTab: "Statement",
     saleProceeds: "Sale proceeds",
-    collectedProfits: "Collected profits",
+    depositedProfits: "Deposited profits",
+    profitsWithdrawn: "Withdrawn to your account",
+    cashNegativeWarning: "The cash balance is below zero: profits were withdrawn to your account after this cash was used. Add a deposit to fix it.",
     totalBuy: "Total buy",
     totalSell: "Total sell",
     netIncomeExpense: "Net income − expenses",
@@ -617,11 +625,13 @@ const TRANSLATIONS = {
     pendingDate: "Pending",
     transactionTimeline: "Transaction Timeline",
     txDueOn: "Due on {d}",
-    txCollectedOn: "Collected on {d} and went into cash",
+    txCollectedOn: "Withdrawn to your personal account on {d}",
+    txDepositedCashOn: "Deposited into cash on {d}",
     txPaidOn: "Paid on {d}",
     txDepositedOn: "Deposited on {d}",
     txCancelledNote: "Cancelled",
-    txNotCollectedYet: "Not collected yet",
+    txNotCollectedYet: "Not withdrawn to your account yet",
+    txNotDepositedCashYet: "Not deposited into cash yet",
     txNotPaidYet: "Not paid yet",
     txNotDepositedYet: "Not deposited yet",
     txExecuted: "Executed",
@@ -761,6 +771,7 @@ const TRANSLATIONS = {
     tradeErrorQuantity: "This change can't be saved: the quantity of \"{name}\" would go below zero.",
     tradeErrorFunding: "This change can't be saved: the funding source \"{source}\" in \"{name}\" would go below zero at the sale on {date}. Adjust that sale's deduction first.",
     tradeErrorCash: "This change can't be saved: the cash balance of \"{name}\" would go below zero.",
+    tradeErrorCashCollect: "This can't be marked Collected: collecting withdraws the deposited amount from the cash of \"{name}\" to your account, and the cash balance would go below zero.",
     tradeErrorCashFunding: "This change can't be saved: the source \"{source}\" in \"{name}\" would go below zero.",
     incomeExpensesTab: "Income & Expenses",
     buySellTab: "Buy & Sell",
@@ -1042,6 +1053,8 @@ const TRANSLATIONS = {
     daysCount: "{n} يوم",
     smartStatusSearchPlaceholder: "تصفية حسب الحالة الذكية",
     transactionDateRange: "نطاق تاريخ المعاملة",
+    dateFrom: "من",
+    dateTo: "إلى",
     investmentDateRange: "نطاق تاريخ الاستثمار",
     clearDateRange: "مسح",
     allLabel: "الكل",
@@ -1298,7 +1311,9 @@ const TRANSLATIONS = {
     detailsTab: "التفاصيل",
     statementTab: "كشف الحساب",
     saleProceeds: "عائد البيع",
-    collectedProfits: "الأرباح المحصّلة",
+    depositedProfits: "الأرباح المودعة",
+    profitsWithdrawn: "مسحوب إلى حسابك",
+    cashNegativeWarning: "رصيد الكاش أقل من صفر: سُحبت أرباح إلى حسابك بعد استخدام هذا الكاش. أضف إيداعًا لتصحيحه.",
     totalBuy: "إجمالي الشراء",
     totalSell: "إجمالي البيع",
     netIncomeExpense: "صافي الأرباح والمصروفات",
@@ -1340,11 +1355,13 @@ const TRANSLATIONS = {
     pendingDate: "لم يحدد بعد",
     transactionTimeline: "مراحل المعاملة",
     txDueOn: "مستحقة في {d}",
-    txCollectedOn: "حُصّلت في {d} ودخلت النقد",
+    txCollectedOn: "سُحبت إلى حسابك الشخصي في {d}",
+    txDepositedCashOn: "أُودعت في الكاش في {d}",
     txPaidOn: "دُفعت في {d}",
     txDepositedOn: "أُودعت في {d}",
     txCancelledNote: "أُلغيت",
-    txNotCollectedYet: "لم تُحصّل بعد",
+    txNotCollectedYet: "لم تُسحب إلى حسابك بعد",
+    txNotDepositedCashYet: "لم تُودع في الكاش بعد",
     txNotPaidYet: "لم تُدفع بعد",
     txNotDepositedYet: "لم تُودع بعد",
     txExecuted: "منفّذ",
@@ -1484,6 +1501,7 @@ const TRANSLATIONS = {
     tradeErrorQuantity: "لا يمكن حفظ هذا التغيير: كمية \"{name}\" ستصبح أقل من صفر.",
     tradeErrorFunding: "لا يمكن حفظ هذا التغيير: مصدر التمويل \"{source}\" في \"{name}\" سيصبح أقل من صفر عند البيع بتاريخ {date}. عدّل الخصم في عملية البيع هذه أولًا.",
     tradeErrorCash: "لا يمكن حفظ هذا التغيير: رصيد الكاش في \"{name}\" سيصبح أقل من صفر.",
+    tradeErrorCashCollect: "لا يمكن تحصيل هذه المعاملة: التحصيل يسحب المبلغ المودع من كاش \"{name}\" إلى حسابك، فسيصبح الرصيد أقل من صفر.",
     tradeErrorCashFunding: "لا يمكن حفظ هذا التغيير: المصدر \"{source}\" في \"{name}\" سيصبح أقل من صفر.",
     incomeExpensesTab: "الأرباح والمصروفات",
     buySellTab: "الشراء والبيع",
@@ -1880,6 +1898,17 @@ function migrateSchema(data) {
   // from before CR-21 (no "trades" list), so a normal load writes nothing. Then every
   // number that follows from the trades is recomputed.
   const withTrades = needsTradeMigration(data) ? migrateTrades(out) : out;
+  // CR-27: the cash balances are rebuilt from all movements under the new rule (that
+  // happens in deriveTradeState below on every load). The old CR-21 "cashIn" flag is
+  // removed. A balance that ends below zero is kept as it is: no transaction is changed.
+  if (needsCashRuleMigration(data)) {
+    withTrades.transactions = (withTrades.transactions || []).map((tx) => {
+      if (!tx || !Object.prototype.hasOwnProperty.call(tx, "cashIn")) return tx;
+      const { cashIn, ...rest } = tx;
+      return rest;
+    });
+  }
+  withTrades.settings = { ...withTrades.settings, cashRuleVersion: CASH_RULE_VERSION };
   return deriveTradeState(withTrades).db;
 }
 
@@ -1893,10 +1922,18 @@ function removeOrphanPriceHistory(priceHistory, investments) {
 const hasOrphanPriceHistory = (data) =>
   removeOrphanPriceHistory(data?.priceHistory || [], data?.investments || []) !== (data?.priceHistory || []);
 
+// CR-27: data saved under the old cash rule that has income whose cash movements change
+// (any Deposited or Collected income that is not a sale profit, or an old cashIn flag).
+function needsCashRuleMigration(data) {
+  if (Number(data?.settings?.cashRuleVersion || 0) >= CASH_RULE_VERSION) return false;
+  return (data?.transactions || []).some((tx) => tx && (Object.prototype.hasOwnProperty.call(tx, "cashIn")
+    || (tx.type === "income" && !tx.tradeId && Boolean(realizedIncomeStatus(tx)))));
+}
+
 // True when the stored data needs a one-time change that must be backed up first
-// (CR-03 statuses, CR-21 opening buys and cash, CR-14 orphan price history).
+// (CR-03 statuses, CR-21 opening buys and cash, CR-14 orphan price history, CR-27 cash rule).
 const needsDataMigration = (data) =>
-  needsTransactionStatusMigration(data) || needsTradeMigration(data) || hasOrphanPriceHistory(data);
+  needsTransactionStatusMigration(data) || needsTradeMigration(data) || hasOrphanPriceHistory(data) || needsCashRuleMigration(data);
 
 async function saveDB(token, fileId, data) {
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
@@ -3021,12 +3058,14 @@ function AppProvider({ children }) {
       cash: t.tradeErrorCash,
       cashFunding: t.tradeErrorCashFunding,
     }[error?.code] || t.tradeErrorCash;
-    return Object.entries(values).reduce((text, [k, v]) => text.split(`{${k}}`).join(String(v)), String(template || ""));
+    // CR-27: a collection takes the deposited amount out of the cash; say so.
+    const finalTemplate = error?.code === "cash" && error?.kind === "collection" ? t.tradeErrorCashCollect : template;
+    return Object.entries(values).reduce((text, [k, v]) => text.split(`{${k}}`).join(String(v)), String(finalTemplate || ""));
   }, [t]);
 
   const checkTradeRules = useCallback((prev, candidate) => {
     if (!candidate || candidate === prev) return { next: candidate };
-    const { db: next, errors } = deriveTradeState(markCashIncome(prev, candidate));
+    const { db: next, errors } = deriveTradeState(candidate);
     if (!errors.length) return { next };
     const before = new Set(deriveTradeState(prev).errors.map(tradeErrorKey));
     const fresh = errors.filter((error) => !before.has(tradeErrorKey(error)));
@@ -3552,7 +3591,23 @@ const filterInputCss = (isRTL) => ({
   fontSize:"0.82rem",
 });
 
+// CR-27 part 3: one "Clear filters" button for every page, with the look the Trading Plan
+// Center and Statistics already use. Shown only while a filter differs from its default.
+function ClearFiltersButton({ show, onClick }) {
+  const { t } = useApp();
+  if (!show) return null;
+  return (
+    <button type="button" onClick={onClick}
+      style={{ height:"32px", padding:"0 6px", border:"none", background:"none", color:T.primary, fontWeight:600, cursor:"pointer", fontFamily:"inherit", fontSize:"13px", whiteSpace:"nowrap" }}>
+      {t.clearFilters}
+    </button>
+  );
+}
+
 function DateRangeFilter({ startDate, endDate, onChange, onClear, isRTL, label, clearLabel, panelTop }) {
+  const { t } = useApp();
+  const startLabel = t?.dateFrom || "From";
+  const endLabel = t?.dateTo || "To";
   const [open, setOpen] = useState(false);
   const wrapRef = useRef(null);
   useEffect(() => {
@@ -3586,8 +3641,12 @@ function DateRangeFilter({ startDate, endDate, onChange, onClear, isRTL, label, 
           <div style={{ display:"grid", gap:"8px" }}>
             {panelTop}
             <>
-              <input type="date" value={startDate} onChange={(e)=>onChange(e.target.value, endDate)} style={{ ...filterInputCss(isRTL), minHeight:"34px" }} />
-              <input type="date" value={endDate} onChange={(e)=>onChange(startDate, e.target.value)} style={{ ...filterInputCss(isRTL), minHeight:"34px" }} />
+              {/* CR-27 part 2: the end can't be before the start. A start after the end moves
+                  the end to the start; an end typed before the start is not taken. */}
+              <input type="date" value={startDate} max={endDate || undefined} aria-label={startLabel}
+                onChange={(e)=>{ const next = e.target.value; onChange(next, next && endDate && endDate < next ? next : endDate); }} style={{ ...filterInputCss(isRTL), minHeight:"34px" }} />
+              <input type="date" value={endDate} min={startDate || undefined} aria-label={endLabel}
+                onChange={(e)=>{ const next = e.target.value; if (next && startDate && next < startDate) return; onChange(startDate, next); }} style={{ ...filterInputCss(isRTL), minHeight:"34px" }} />
             </>
             <button type="button" onClick={()=>{ onClear(); setOpen(false); }} style={{ background:"none", border:`1px solid ${T.border}`, borderRadius:"8px", padding:"6px 10px", cursor:"pointer", fontSize:"0.78rem", color:T.textSecondary }}>{clearLabel}</button>
           </div>
@@ -4585,9 +4644,12 @@ function CurrencyMark({ currency = "USD" }) {
   const Icon = CURRENCY_ICONS[currency];
   return Icon ? <Icon/> : <span dir="ltr">{currencySymbol(currency)}</span>;
 }
+// CR-27 part 2: a plain "YYYY-MM-DD" is that calendar day in the user's own time zone
+// (new Date("2026-12-01") would be UTC midnight, the day before west of UTC).
 const toDateOnly = (value) => {
   if (!value) return null;
-  const parsed = new Date(value);
+  const day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value).trim());
+  const parsed = day ? new Date(Number(day[1]), Number(day[2]) - 1, Number(day[3])) : new Date(value);
   if (Number.isNaN(parsed.getTime())) return null;
   parsed.setHours(0, 0, 0, 0);
   return parsed;
@@ -4708,7 +4770,7 @@ const transactionDateSteps = (tx, t) => {
   if (done) {
     const deposited = tx?.depositedAt || tx?.deposited_at;
     const collected = tx?.collectedAt || tx?.collected_at;
-    if (deposited) steps.push({ key:"deposited", raw:deposited, text:fillTemplate(t.txDepositedOn, { d: formatDateDisplay(deposited) }) });
+    if (deposited) steps.push({ key:"deposited", raw:deposited, text:fillTemplate(tx?.type === "expense" ? t.txDepositedOn : t.txDepositedCashOn, { d: formatDateDisplay(deposited) }) });
     if (collected && isCollectedTransaction(tx)) steps.push({ key:"collected", raw:collected, text:fillTemplate(tx?.type === "expense" ? t.txPaidOn : t.txCollectedOn, { d: formatDateDisplay(collected) }) });
     // BA: a Deposited row that can still be marked Collected shows that step as not reached.
     // A CR-21 sale-profit row ends at Deposited (no Mark as Collected), so nothing follows.
@@ -4717,7 +4779,7 @@ const transactionDateSteps = (tx, t) => {
     }
   } else if (isScheduledTransaction(tx)) {
     // A scheduled (also overdue / defaulted) row: deposit is the next step (BA final list).
-    steps.push({ key:"next", raw:null, pending:true, text:t.txNotDepositedYet });
+    steps.push({ key:"next", raw:null, pending:true, text:tx?.type === "expense" ? t.txNotDepositedYet : t.txNotDepositedCashYet });
   }
   return steps;
 };
@@ -5578,6 +5640,8 @@ function PortfoliosTab({ onQuickAddInvestment, onViewInvestments, onOpenTradingP
           <option value="">{t.investmentTargets}</option>
           {(db?.settings?.investmentTargets||[]).map((v) => <option key={v} value={v}>{v}</option>)}
         </select>
+        {/* CR-27 part 3: the same button as the other pages (the empty state keeps its own). */}
+        <ClearFiltersButton show={Boolean(searchTerm.trim() || filterTarget || filterStatus)} onClick={() => { setSearchTerm(""); setFilterTarget(""); setFilterStatus(""); }}/>
       </div>
 
       <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fill, minmax(min(340px, 100%), 1fr))", gap:"12px", marginTop:"16px", alignItems:"start" }}>
@@ -5775,7 +5839,7 @@ function ReadOnlyField({ label, value, children, previous }) {
 }
 
 // ─── CR-25: the investment window's Transactions tab and the cash statement ───
-const LEDGER_COLORS = { all:T.textSecondary, income:T.positive, expense:T.negative, buy:T.info, sell:T.warning, deposit:T.positive, withdraw:T.warning, sale:T.info, profit:T.emerald };
+const LEDGER_COLORS = { all:T.textSecondary, income:T.positive, expense:T.negative, buy:T.info, sell:T.warning, deposit:T.positive, withdraw:T.warning, sale:T.info, profit:T.emerald, collection:T.negative };
 // Newest first; the same date: the one added last first.
 const newestFirst = (a, b) => String(b.date || "").localeCompare(String(a.date || ""))
   || String(b.created || "").localeCompare(String(a.created || ""))
@@ -5830,9 +5894,10 @@ function buildCashStatement(db, inv) {
   return cashEntries(db, inv.portfolioId, inv.id).map((entry) => {
     balance += entry.delta;
     const trade = tradesById.get(entry.id);
-    const record = trade || txById.get(entry.id) || null;
-    const kind = trade ? (trade.kind === TRADE_KINDS.SELL ? "sale" : trade.kind) : "profit";
-    const fromName = kind === "sale" || kind === "profit" ? (investmentsById.get(record?.investmentId)?.name || "") : "";
+    const record = trade || txById.get(entry.txId ?? entry.id) || null;
+    // CR-27: profit = deposited income (+), collection = income withdrawn to the user's account (−).
+    const kind = entry.kind || (trade ? (trade.kind === TRADE_KINDS.SELL ? "sale" : trade.kind) : "profit");
+    const fromName = kind === "sale" || kind === "profit" || kind === "collection" ? (investmentsById.get(record?.investmentId)?.name || "") : "";
     return { key:entry.id, id:entry.id, kind, record, date:String(entry.date || "").slice(0, 10), created:entry.created_at || "",
       amount:Math.abs(entry.delta), delta:entry.delta, balance:cleanMoney(balance), fromName };
   }).reverse();
@@ -5974,12 +6039,19 @@ function CashBalanceSummary({ rows, balance, currency, previous }) {
     const list = rows.filter((row) => row.kind === kind);
     return { kind, label, total:list.reduce((sum, row) => sum + row.amount, 0), count:list.length };
   };
-  const tiles = [tile("deposit", t.deposit), tile("sale", t.saleProceeds), tile("profit", t.collectedProfits), tile("withdraw", t.withdraw)];
+  const tiles = [tile("deposit", t.deposit), tile("sale", t.saleProceeds), tile("profit", t.depositedProfits), tile("withdraw", t.withdraw), tile("collection", t.profitsWithdrawn)];
   return (
     <div style={{ padding:"14px", border:`1px solid ${previous ? T.emerald : T.border}`, borderRadius:"12px", background:previous ? `${T.emerald}10` : T.bgApp, transition:"background 0.4s ease" }}>
       <div style={{ fontSize:"0.74rem", color:T.textMuted, fontWeight:700 }}>{t.cashBalance}</div>
       <div style={{ fontSize:"1.7rem", fontWeight:700, color:T.textPrimary, margin:"4px 0 2px" }}>{fmtMoney(balance, { currency, decimals:2 })}</div>
       {previous && <div style={{ fontSize:"0.72rem", color:T.textMuted, marginBottom:"6px" }}>{previous}</div>}
+      {balance < -MONEY_TOLERANCE && (
+        // CR-27: old data rebuilt under the new rule may end below zero. Shown as it is.
+        <div role="alert" style={{ display:"flex", alignItems:"flex-start", gap:"8px", marginTop:"8px", padding:"8px 10px", borderRadius:"9px", border:`1px solid ${tint(T.negative, 40)}`, background:T.negativeBg, color:T.negative, fontSize:"0.76rem", fontWeight:600 }}>
+          <AlertCircle size={15} style={{ flexShrink:0, marginTop:"1px" }}/>
+          <span>{t.cashNegativeWarning}</span>
+        </div>
+      )}
       <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(130px, 1fr))", gap:"8px", marginTop:"10px" }}>
         {tiles.map((item) => (
           <div key={item.kind} style={{ padding:"8px 10px", borderRadius:"9px", background:T.bgCard, border:`1px solid ${T.border}` }}>
@@ -5999,8 +6071,8 @@ function CashBalanceSummary({ rows, balance, currency, previous }) {
 // money and collected profit belong to their investments (tooltip names the investment).
 function CashStatementPanel({ rows, currency, filter, onFilterChange, highlightIds = [], onOpenRow, onOpenPage }) {
   const { t } = useApp();
-  const labelOf = { deposit:t.deposit, withdraw:t.withdraw, sale:t.saleProceeds, profit:t.collectedProfits };
-  const kinds = ["deposit", "withdraw", "sale", "profit"];
+  const labelOf = { deposit:t.deposit, withdraw:t.withdraw, sale:t.saleProceeds, profit:t.depositedProfits, collection:t.profitsWithdrawn };
+  const kinds = ["deposit", "withdraw", "sale", "profit", "collection"];
   const shown = filter === "all" ? rows : rows.filter((row) => row.kind === filter);
   const cell = { padding:"7px 8px", borderBottom:`1px solid ${T.border}`, fontSize:"0.78rem", whiteSpace:"nowrap" };
   return (
@@ -6528,6 +6600,15 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
     setFilterPortfolio((prev) => prev === navigationFilter.portfolioId ? prev : navigationFilter.portfolioId);
     if (navigationFilter?.status) setFilterStatus((prev) => prev === navigationFilter.status ? prev : navigationFilter.status);
   }, [navigationFilter]);
+  // CR-27 part 3: any filter away from its default, and clearing them all (the saved
+  // filters too). Sorting and the open / closed portfolios stay.
+  const investmentFiltersOn = Boolean(filterStartDate || filterEndDate || filterDateField !== "start" || filterStatus
+    || filterPortfolio || filterInvestmentMethod || searchTerm.trim());
+  const clearInvestmentFilters = () => {
+    setFilterStartDate(""); setFilterEndDate(""); setFilterDateField("start"); setFilterStatus("");
+    setFilterPortfolio(""); setFilterInvestmentMethod(""); setSearchTerm(""); setSearchOpen(false);
+    localStorage.removeItem("investments_filters_v1");
+  };
   const filteredInvestments = investments.filter((inv) => {
     const startRaw = inv.startDate || inv.purchaseDate || "";
     const endRaw = inv.endDate || "";
@@ -6537,7 +6618,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
     const fromDate = toDateOnly(filterStartDate);
     const toDate = toDateOnly(filterEndDate);
     const fromMatch = !fromDate || (targetDate && targetDate >= fromDate);
-    const toMatch = !toDate || (targetDate && targetDate < toDate);
+    const toMatch = !toDate || (targetDate && targetDate <= toDate); // CR-27: both days included
     const statusMatch = !filterStatus || (filterStatus === ARCHIVED_FILTER ? Boolean(inv.is_hidden) : (!inv.is_hidden && inv.status === filterStatus));
     const portfolioMatch = !filterPortfolio || inv.portfolioId === filterPortfolio;
     const methodMatch = !filterInvestmentMethod || (inv.investmentMethod || "") === filterInvestmentMethod;
@@ -6642,6 +6723,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
             )}
           />
         </div>
+        <ClearFiltersButton show={investmentFiltersOn} onClick={clearInvestmentFilters}/>
       </div>
 
       {/* Grouped by portfolio */}
@@ -8118,7 +8200,7 @@ function InvestmentDetailExpanded({ inv, txs, db }) {
   const expense = txExpense(txs);
   const currency = portfolioCurrency(db, inv.portfolioId);
   const ledger = isCashInvestment(inv) ? buildCashStatement(db, inv) : buildInvestmentLedger(db, inv);
-  const ledgerLabels = { income:t.income, expense:t.expense, buy:t.buy, sell:t.sell, deposit:t.deposit, withdraw:t.withdraw, sale:t.saleProceeds, profit:t.collectedProfits };
+  const ledgerLabels = { income:t.income, expense:t.expense, buy:t.buy, sell:t.sell, deposit:t.deposit, withdraw:t.withdraw, sale:t.saleProceeds, profit:t.depositedProfits, collection:t.profitsWithdrawn };
   return (
     <div style={{ padding:"16px 20px", background:"rgba(248,250,252,0.75)", borderTop:"1px solid color-mix(in srgb, var(--muted) 22%, transparent)" }}>
       <div className="invest-exp-grid" style={{ width:"100%", display:"grid", gridTemplateColumns:"repeat(3, minmax(0, 1fr))", gap:"14px", alignItems:"start" }}>
@@ -8626,6 +8708,8 @@ function TradesPanel({ onEditTrade, filters = EMPTY_TRADE_FILTERS, onFiltersChan
           onChange={(start, end) => onFiltersChange?.({ ...filters, startDate: start, endDate: end })}
           onClear={() => onFiltersChange?.({ ...filters, startDate: "", endDate: "" })}
           isRTL={isRTL} label={t.transactionDateRange} clearLabel={t.clearDateRange}/>
+        {/* CR-27 part 3: also clears the investment chip from a link; the date sort stays. */}
+        <ClearFiltersButton show={Object.keys(EMPTY_TRADE_FILTERS).some((key) => filters[key])} onClick={() => onFiltersChange?.({ ...EMPTY_TRADE_FILTERS })}/>
       </div>
       {notice && <div style={{ color:T.negative, fontSize:"0.8rem", marginBottom:"10px" }}>{notice}</div>}
       {tradeGroups.length > 0 && (
@@ -9133,7 +9217,8 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
     const parsedStartDate = toDateOnly(filterStartDate);
     const parsedEndDate = toDateOnly(filterEndDate);
     const startMatch = !parsedStartDate || (parsedTxDate && parsedTxDate >= parsedStartDate);
-    const endMatch = !parsedEndDate || (parsedTxDate && parsedTxDate < parsedEndDate);
+    // CR-27 part 2: the range includes both days.
+    const endMatch = !parsedEndDate || (parsedTxDate && parsedTxDate <= parsedEndDate);
     return portfolioMatch && statusMatch && investmentMatch && methodMatch && smartStatusMatch && startMatch && endMatch;
   });
   const getRemainingSortValue = (tx) => {
@@ -9400,6 +9485,14 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
   const linkedInvestmentName = filterInvestment && String(tradeFilters.investmentId) === String(filterInvestment)
     ? (allInvestments.find((inv) => inv.id === filterInvestment)?.name || (db?.investments || []).find((inv) => inv.id === filterInvestment)?.name || "—")
     : "";
+  // CR-27 part 3: the Income & Expenses filters, the Dashboard ids filter and the
+  // investment from a link. The sort and the page size stay.
+  const incomeFiltersOn = Boolean(filterIds || filterPortfolio || filterStatus || filterInvestment || filterInvestmentMethod
+    || filterSmartStatus || filterStartDate || filterEndDate || filterDateField);
+  const clearIncomeFilters = () => {
+    setFilterIds(null); setFilterPortfolio(""); setFilterStatus(""); setFilterInvestment(""); setFilterInvestmentMethod("");
+    setFilterSmartStatus(""); setFilterStartDate(""); setFilterEndDate(""); setFilterDateField(""); setCurrentPage(1);
+  };
   const clearLinkedInvestment = () => {
     setFilterInvestment("");
     setFilterPortfolio("");
@@ -9560,6 +9653,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
           label={t.transactionDateRange}
           clearLabel={t.clearDateRange}
         />
+        <ClearFiltersButton show={incomeFiltersOn} onClick={clearIncomeFilters}/>
       </div>
 
       <Card style={{ overflow:"visible" }}>
@@ -11079,7 +11173,10 @@ function StatisticsTab() {
     { key:"target", label:t.investmentTargets, value:filterTarget, set:setFilterTarget, options:(db?.settings?.investmentTargets || []).map((v) => ({ value:v, label:v })) },
   ];
   const activeFilters = filterDefs.filter((f) => f.value);
-  const clearAllFilters = () => { filterDefs.forEach((f) => { if (f.value) f.set(""); }); setMoreFiltersOpen(false); };
+  // CR-27 part 3: the default is the current year with no other filter.
+  const currentYearText = String(new Date().getFullYear());
+  const yearsChanged = !(selectedYears.length === 1 && selectedYears[0] === currentYearText);
+  const clearAllFilters = () => { filterDefs.forEach((f) => { if (f.value) f.set(""); }); setSelectedYears([currentYearText]); setMoreFiltersOpen(false); };
   const toggleYear = (year) => setSelectedYears((prev) => (prev.includes(year) ? prev.filter((y) => y !== year) : [...prev, year]));
   const yearChipStyle = (on) => ({ height:"32px", padding:"0 12px", borderRadius:"999px", border:`1px solid ${on ? T.textPrimary : T.borderStrong}`, background:on ? T.textPrimary : T.bgCard, color:on ? T.bgCard : T.textPrimary, fontSize:"13px", fontWeight:600, cursor:"pointer", fontFamily:"inherit" });
 
@@ -11125,7 +11222,7 @@ function StatisticsTab() {
             </button>
           );
         })}
-        {activeFilters.length > 0 && (
+        {(activeFilters.length > 0 || yearsChanged) && (
           <button type="button" onClick={clearAllFilters} style={{ height:"28px", padding:"0 8px", border:"none", background:"transparent", color:T.positive, fontSize:"12px", fontWeight:700, cursor:"pointer", fontFamily:"inherit" }}>{t.clearFilters}</button>
         )}
         {moreFiltersOpen && (
@@ -11422,6 +11519,8 @@ function UserManagementTab() {
             </button>
           ))}
         </div>
+        {/* CR-27 part 3 */}
+        <ClearFiltersButton show={Boolean(searchTerm.trim()) || statusFilter !== "all"} onClick={() => { setSearchTerm(""); setStatusFilter("all"); setCurrentPage(1); }}/>
       </div>
 
       <div style={{ marginTop:"12px", background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"16px", overflow:"hidden" }}>

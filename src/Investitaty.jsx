@@ -1136,21 +1136,26 @@ async function sha256Hex(text) {
 // ═══════════════════════════════════════════════════════════════════════════════
 const T = {
   // Backgrounds
-  bgApp:      "#f1f5f9",   // slate-100 — main content area
+  // Revamp v1: every main-area colour is a CSS variable, so the light/dark theme switch
+  // needs no re-render of the styles. Values live in index.html (:root and html.th-dark).
+  bgApp:      "var(--bg)",
   bgSidebar:  "#0f172a",   // deep navy
-  bgCard:     "#ffffff",
-  bgCardHover:"#f8fafc",
-  bgInput:    "#f8fafc",
+  bgCard:     "var(--surface)",
+  bgCardHover:"var(--surface-2)",
+  bgInput:    "var(--surface)",
+  surface2:   "var(--surface-2)",
   bgOverlay:  "rgba(15,23,42,0.75)",
 
   // Borders
-  border:     "#e2e8f0",
+  border:     "var(--line)",
+  borderStrong:"var(--line-strong)",
   borderDark: "rgba(255,255,255,0.08)",
 
   // Text
-  textPrimary:   "#0f172a",
-  textSecondary: "#64748b",
-  textMuted:     "#94a3b8",
+  textPrimary:   "var(--ink)",
+  textInk2:      "var(--ink-2)",
+  textSecondary: "var(--muted)",
+  textMuted:     "var(--muted)",
   textSidebar:   "rgba(255,255,255,0.85)",
   textSidebarMuted:"rgba(255,255,255,0.45)",
 
@@ -1161,10 +1166,19 @@ const T = {
   emeraldBorder:"rgba(16,185,129,0.3)",
 
   // Semantic
-  positive:   "#10b981",
-  negative:   "#ef4444",
-  warning:    "#f59e0b",
-  info:       "#3b82f6",
+  positive:   "var(--pos)",
+  negative:   "var(--neg)",
+  warning:    "var(--warn)",
+  info:       "var(--info)",
+  positiveBg: "var(--pos-bg)",
+  negativeBg: "var(--neg-bg)",
+  warningBg:  "var(--warn-bg)",
+  infoBg:     "var(--info-bg)",
+  bar:        "var(--bar)",
+  track:      "var(--track)",
+  // The main action button: same in both themes (white text on #047857).
+  primary:    "#047857",
+  primaryHover:"#065f46",
 
   // Chart palette
   chart: ["#10b981","#3b82f6","#8b5cf6","#f59e0b","#ec4899","#06b6d4","#84cc16","#f97316"],
@@ -1768,8 +1782,13 @@ function useGoogleAuth(lang = "en") {
 // ═══════════════════════════════════════════════════════════════════════════════
 // APP PROVIDER
 // ═══════════════════════════════════════════════════════════════════════════════
+const LANG_KEY = "investaty_lang_v1";
+const readLangStore = () => {
+  try { const v = JSON.parse(localStorage.getItem(LANG_KEY) || "{}"); return v && typeof v === "object" ? v : {}; } catch { return {}; }
+};
+const validLang = (v) => (v === "ar" || v === "en" ? v : null);
 function AppProvider({ children }) {
-  const [lang, setLang] = useState("en");
+  const [lang, setLangState] = useState(() => validLang(readLangStore().last) || "en");
   const auth = useGoogleAuth(lang);
   const [usersConfig, setUsersConfig] = useState(DEFAULT_USERS_CONFIG);
   const [usersConfigReady, setUsersConfigReady] = useState(false);
@@ -1796,6 +1815,32 @@ function AppProvider({ children }) {
   const emailHashReady = Boolean(signedInEmail) && emailHash.email === signedInEmail;
   const isEmergencyAccount = Boolean(emailHashReady && EMERGENCY_OWNER_SHA256 && emailHash.hash === EMERGENCY_OWNER_SHA256);
   const emergencyActive = Boolean(isEmergencyAccount && emergencyStored?.emailHash === emailHash.hash);
+  // CR-26: theme. The class on <html> switches every CSS variable at once, popups included.
+  const themeAccountKey = auth?.user?.id || auth?.user?.email || "";
+  const [theme, setThemeState] = useState(() => readTheme(themeAccountKey));
+  useEffect(() => { setThemeState(readTheme(themeAccountKey)); }, [themeAccountKey]);
+  const setTheme = useCallback((next) => { setThemeState(next); saveTheme(themeAccountKey, next); }, [themeAccountKey]);
+  const setLang = useCallback((next) => {
+    const value = validLang(next) || "en";
+    setLangState(value);
+    try {
+      const store = readLangStore();
+      store.last = value;
+      if (themeAccountKey) store.accounts = { ...(store.accounts || {}), [themeAccountKey]: value };
+      localStorage.setItem(LANG_KEY, JSON.stringify(store));
+    } catch { /* storage unavailable */ }
+  }, [themeAccountKey]);
+  // When the account becomes known, open in its own saved language.
+  useEffect(() => {
+    if (!themeAccountKey) return;
+    const saved = validLang(readLangStore().accounts?.[themeAccountKey]);
+    if (saved) setLangState(saved);
+  }, [themeAccountKey]);
+  useEffect(() => {
+    const root = document.documentElement;
+    root.classList.toggle("th-dark", theme === "dark");
+    root.classList.toggle("th-light", theme !== "dark");
+  }, [theme]);
   const [rawDb, setRawDb] = useState(null);
   const [selectedCountryName, setSelectedCountryName] = useState(() => localStorage.getItem(SELECTED_COUNTRY_STORAGE_KEY) || null);
   const [fileId, setFileId] = useState(null);
@@ -2883,7 +2928,7 @@ function AppProvider({ children }) {
     ...auth, db, rawDb, fileId, syncing, syncError, dbLoading, hasUnsavedChanges,
     updateDb, tryUpdateDb, softDelete, archiveItem, unarchiveItem, hardDeleteItem, patchItem, addItem,
     selectedCountry, setSelectedCountry,
-    lang, setLang, t, isRTL, font,
+    lang, setLang, t, isRTL, font, theme, setTheme,
     usersConfig, usersConfigReady, currentRole, isBlocked, rolePermissions,
     updateUserEntry, deleteUserEntry, restoreUserEntry, userSyncDone,
     gatekeeperError: gatekeeperError ? (t[gatekeeperError] || gatekeeperError) : null,
@@ -2896,7 +2941,7 @@ function AppProvider({ children }) {
     auth, db, rawDb, fileId, syncing, syncError, dbLoading, hasUnsavedChanges,
     updateDb, tryUpdateDb, softDelete, archiveItem, unarchiveItem, hardDeleteItem, patchItem, addItem,
     selectedCountry, setSelectedCountry,
-    lang, t, isRTL, font,
+    lang, t, isRTL, font, theme, setTheme,
     usersConfig, usersConfigReady, currentRole, isBlocked, rolePermissions,
     updateUserEntry, deleteUserEntry, restoreUserEntry, gatekeeperError, lockoutNotice, userSyncDone,
     statusMigrationNotice, dismissStatusMigrationNotice,
@@ -2934,17 +2979,17 @@ function Btn({ children, onClick, variant = "primary", size = "md", icon, disabl
   };
   const sizes = { sm:{ padding:"5px 12px", fontSize:"0.78rem" }, md:{ padding:"8px 18px", fontSize:"0.85rem" }, lg:{ padding:"11px 24px", fontSize:"0.95rem" } };
   const variants = {
-    primary:  { background:T.emerald,           color:"#fff",           boxShadow:"0 1px 3px rgba(16,185,129,0.3)" },
-    secondary:{ background:"#e2e8f0",          color:"#0f172a",        border:`1px solid ${T.border}`, boxShadow:"0 1px 2px rgba(0,0,0,0.05)" },
+    primary:  { background:T.primary,           color:"#fff",           boxShadow:"0 1px 3px rgba(4,120,87,0.3)" },
+    secondary:{ background:T.surface2,          color:T.textPrimary,    border:`1px solid ${T.borderStrong}`, boxShadow:"0 1px 2px rgba(0,0,0,0.05)" },
     ghost:    { background:"transparent",       color:T.textSecondary,  border:`1px solid ${T.border}` },
-    danger:   { background:"rgba(239,68,68,0.08)", color:"#ef4444",     border:"1px solid rgba(239,68,68,0.2)" },
+    danger:   { background:T.negativeBg,        color:T.negative,       border:`1px solid color-mix(in srgb, ${T.negative} 30%, transparent)` },
     sidebar:  { background:"rgba(255,255,255,0.08)", color:"rgba(255,255,255,0.7)", border:"1px solid rgba(255,255,255,0.12)" },
   };
   return (
     <button disabled={disabled} onClick={onClick}
       style={{ ...base, ...sizes[size], ...variants[variant], ...extra }}
-      onMouseEnter={e => { if(!disabled && variant==="primary") e.currentTarget.style.background=T.emeraldDim; if(!disabled && variant==="secondary") e.currentTarget.style.background="#cbd5e1"; }}
-      onMouseLeave={e => { if(!disabled && variant==="primary") e.currentTarget.style.background=T.emerald; if(!disabled && variant==="secondary") e.currentTarget.style.background="#e2e8f0"; }}
+      onMouseEnter={e => { if(!disabled && variant==="primary") e.currentTarget.style.background=T.primaryHover; if(!disabled && variant==="secondary") e.currentTarget.style.background="var(--line)"; }}
+      onMouseLeave={e => { if(!disabled && variant==="primary") e.currentTarget.style.background=T.primary; if(!disabled && variant==="secondary") e.currentTarget.style.background=T.surface2; }}
     >
       {icon && icon}{children}
     </button>
@@ -3006,19 +3051,18 @@ const filterBarCss = {
   flexWrap:"wrap",
   marginBottom:"16px",
   padding:"12px",
-  background:"#e2e8f0",
-  border:"1px solid rgba(148,163,184,0.32)",
+  background:T.surface2,
+  border:`1px solid ${T.border}`,
   borderRadius:"12px",
 };
 
 const filterInputCss = (isRTL) => ({
   ...inputCss(isRTL),
   flex:"1 1 180px",
-  background:"#ffffff",
-  border:"1px solid rgba(148,163,184,0.46)",
+  background:T.bgCard,
+  border:`1px solid ${T.borderStrong}`,
   minHeight:"38px",
   fontSize:"0.82rem",
-  colorScheme:"light",
 });
 
 function DateRangeFilter({ startDate, endDate, onChange, onClear, isRTL, label, clearLabel, panelTop }) {
@@ -3070,7 +3114,7 @@ function Input({ value, onChange, type="text", placeholder, isRTL, readOnly = fa
   const [focused, setFocused] = useState(false);
   return (
     <input type={type} value={value} onChange={onChange} placeholder={placeholder} readOnly={readOnly} disabled={disabled} className={className}
-      style={{ ...inputCss(isRTL), borderColor: invalid ? T.negative : (focused ? T.emerald : T.border), background: (readOnly || disabled) ? "#e2e8f0" : inputCss(isRTL).background, opacity: disabled ? 0.85 : 1, cursor: disabled ? "not-allowed" : "text", ...extraStyle }}
+      style={{ ...inputCss(isRTL), borderColor: invalid ? T.negative : (focused ? T.emerald : T.border), background: (readOnly || disabled) ? T.surface2 : inputCss(isRTL).background, opacity: disabled ? 0.85 : 1, cursor: disabled ? "not-allowed" : "text", ...extraStyle }}
       onFocus={()=>setFocused(true)} onBlur={()=>setFocused(false)}
     />
   );
@@ -3163,8 +3207,8 @@ function KPICard({ label, value, sub, trend, accent = T.emerald, icon: Icon_, cu
       <div style={{ display:"flex",alignItems:"center",gap:"6px" }}>
         {trend !== undefined && (
           <span style={{ display:"inline-flex",alignItems:"center",gap:"3px",fontSize:"0.72rem",fontWeight:500,
-            color:isPos?T.positive:T.negative,background:isPos?`${T.positive}12`:`${T.negative}12`,
-            border:`1px solid ${isPos?T.positive:T.negative}25`,borderRadius:"4px",padding:"1px 6px" }}>
+            color:isPos?T.positive:T.negative,background:isPos?T.positiveBg:T.negativeBg,
+            border:`1px solid color-mix(in srgb, ${isPos?T.positive:T.negative} 25%, transparent)`,borderRadius:"4px",padding:"1px 6px" }}>
             {isPos ? <ArrowUpRight size={11}/> : <ArrowDownRight size={11}/>}
             {fmtMoney(Math.abs(trend), { currency, decimals:valueDecimals })}
           </span>
@@ -3738,11 +3782,28 @@ const CURRENCY_TEXT_SYMBOLS = { USD:"$", EUR:"€", GBP:"£", AED:"د.إ" };
 // the text symbol, or the code for a currency drawn as an icon.
 const currencySymbol = (currency="USD") => CURRENCY_TEXT_SYMBOLS[currency] || currency;
 const formatMoneyNumber = (v, decimals) => Math.abs(Number(v) || 0).toLocaleString("en-US", { minimumFractionDigits:decimals, maximumFractionDigits:decimals });
-const fmtMoneyText = (v, { currency="USD", decimals=3 } = {}) => {
+// CR-26: the minus sign shown before a negative number (U+2212, not a hyphen).
+const MINUS = "\u2212";
+// CR-26: percent text, 2 decimals, "+" on request, U+2212 for negatives. Wrapped in
+// Unicode isolates so it never flips inside Arabic text (also in tooltips and titles).
+const fmtPct = (v, { signed = false, decimals = 2 } = {}) => {
+  const n = Number(v) || 0;
+  const rounded = Math.abs(n).toFixed(decimals);
+  const isZero = Number(rounded) === 0;
+  const sign = isZero ? "" : (n < 0 ? MINUS : (signed ? "+" : ""));
+  return `\u2066${sign}${Number(rounded).toLocaleString("en-US", { minimumFractionDigits:decimals, maximumFractionDigits:decimals })}%\u2069`;
+};
+// CR-26 (BA): a unit price shows at least 2 decimals and up to 4 when the stored value has more.
+const priceDecimals = (v) => {
+  const s = String(v ?? "");
+  const frac = s.includes(".") ? s.split(".")[1].replace(/0+$/, "").length : 0;
+  return Math.min(4, Math.max(2, frac));
+};
+const fmtMoneyText = (v, { currency="USD", decimals=2 } = {}) => {
   const n = Number(v) || 0;
   const symbol = currencySymbol(currency);
   const gap = symbol.length > 1 ? "\u00A0" : "";
-  return `${n < 0 ? "-" : ""}${symbol}${gap}${formatMoneyNumber(n, decimals)}`;
+  return `${n < 0 && formatMoneyNumber(n, decimals) !== formatMoneyNumber(0, decimals) ? MINUS : ""}${symbol}${gap}${formatMoneyNumber(n, decimals)}`;
 };
 // The one display function: symbol and number together, never split over two lines,
 // kept left-to-right inside Arabic text, same colour and size as the number.
@@ -3767,20 +3828,40 @@ const saveHiddenAmounts = (accountKey, hidden) => {
   } catch { /* storage unavailable: the choice lasts until the page closes */ }
 };
 
-function Money({ value, currency = "USD", decimals = 3, sign }) {
+// CR-26: light/dark theme, saved on this browser per account: { [accountKey]: "dark" }.
+const THEME_KEY = "investaty_theme_v1";
+const readTheme = (accountKey) => {
+  if (!accountKey) return "light";
+  try { return JSON.parse(localStorage.getItem(THEME_KEY) || "{}")?.[accountKey] === "dark" ? "dark" : "light"; } catch { return "light"; }
+};
+const saveTheme = (accountKey, theme) => {
+  if (!accountKey) return;
+  try {
+    const map = JSON.parse(localStorage.getItem(THEME_KEY) || "{}") || {};
+    if (theme === "dark") map[accountKey] = "dark";
+    else delete map[accountKey];
+    localStorage.setItem(THEME_KEY, JSON.stringify(map));
+  } catch { /* storage unavailable: the choice lasts until the page closes */ }
+};
+
+function Money({ value, currency = "USD", decimals = 2, sign }) {
   const masked = useContext(MoneyMaskContext);
   if (masked) return <span dir="ltr" style={{ unicodeBidi:"isolate", whiteSpace:"nowrap" }}>{MONEY_MASK}</span>;
   const n = Number(value) || 0;
   const Icon = CURRENCY_ICONS[currency];
   const symbol = Icon ? <Icon/> : currencySymbol(currency);
   const gap = Icon || currencySymbol(currency).length > 1 ? "\u2009" : "";
+  // CR-26: "-" from callers and negative values both show as U+2212; a value that rounds to
+  // zero shows no sign.
+  const roundsToZero = formatMoneyNumber(n, decimals) === formatMoneyNumber(0, decimals);
+  const signText = sign === "-" ? MINUS : (sign ?? (n < 0 && !roundsToZero ? MINUS : ""));
   return (
-    <span dir="ltr" style={{ unicodeBidi:"isolate", whiteSpace:"nowrap" }}>
-      {sign ?? (n < 0 ? "-" : "")}{symbol}{gap}{formatMoneyNumber(n, decimals)}
+    <span dir="ltr" style={{ unicodeBidi:"isolate", whiteSpace:"nowrap", fontVariantNumeric:"tabular-nums" }}>
+      {signText}{symbol}{gap}{formatMoneyNumber(n, decimals)}
     </span>
   );
 }
-const fmtMoney = (v, { compact=false, currency="USD", decimals=3, sign } = {}) => <Money value={v} currency={currency} decimals={decimals} sign={sign}/>;
+const fmtMoney = (v, { compact=false, currency="USD", decimals=2, sign } = {}) => <Money value={v} currency={currency} decimals={decimals} sign={sign}/>;
 // The currency mark alone (icon, or text symbol/code), e.g. on a value/percent toggle.
 function CurrencyMark({ currency = "USD" }) {
   const Icon = CURRENCY_ICONS[currency];
@@ -4267,7 +4348,7 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
           badge={{
             // CR-19: visible text, so the amount goes through <Money> (icon, not the code).
             // One span: the badge is a flex box with a gap, so separate pieces would get spaces.
-            text:<span>{`${portfolioDeltaPct>=0?"+":""}${portfolioDeltaPct.toFixed(2)}% (`}{fmtMoney(portfolioDeltaValue,{currency:baseCurrency, decimals:2, sign:portfolioDeltaValue>=0?"+":"-"})}{")"}</span>,
+            text:<span>{`${fmtPct(portfolioDeltaPct, { signed:true })} (`}{fmtMoney(portfolioDeltaValue,{currency:baseCurrency, decimals:2, sign:portfolioDeltaValue>=0?"+":"-"})}{")"}</span>,
             color:portfolioDeltaValue>=0?T.positive:T.negative,
           }}
           accent={portfolioDeltaValue>=0?T.positive:T.negative}
@@ -4303,7 +4384,7 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
           accent={T.positive}
           icon={ArrowUpRight}
           badge={{
-            text: `${achievedIncomePct.toFixed(2)}%`,
+            text: fmtPct(achievedIncomePct),
             color: T.info,
             icon: <span data-app-tooltip={t.achievedVsExpectedIncome}><Info size={12} /></span>,
           }}
@@ -4317,7 +4398,7 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
           accent={T.warning}
           icon={CalendarClock}
           badge={{
-            text: `${expectedVsPrincipalPct.toFixed(2)}%`,
+            text: fmtPct(expectedVsPrincipalPct),
             color: T.warning,
             icon: <span data-app-tooltip={t.expectedVsPrincipalIncome}><Info size={12} /></span>,
           }}
@@ -4349,7 +4430,7 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
                     <div key={d.name} style={{ display:"flex",alignItems:"center",gap:"7px" }}>
                       <div style={{ width:"8px",height:"8px",borderRadius:"2px",background:T.chart[i%T.chart.length],flexShrink:0 }}/>
                       <span data-app-tooltip={d.name} style={{ fontSize:"0.7rem",color:T.textSecondary,flex:1,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap" }}>{d.name}</span>
-                      <span style={{ fontSize:"0.68rem",color:T.textMuted }}>{d.pct.toFixed(3)}%</span>
+                      <span style={{ fontSize:"0.68rem",color:T.textMuted }}>{fmtPct(d.pct)}</span>
                     </div>
                   ))}
                 </div>
@@ -4437,7 +4518,7 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
                           >
                             {activeDashboardFundingDistribution.map((entry) => <Cell key={entry.name} fill={entry.color} style={{ cursor:"pointer" }} />)}
                           </Pie>
-                          <Tooltip formatter={(value, _name, props) => [`${moneyText(value, { currency:baseCurrency })} · ${props?.payload?.pct?.toFixed(3) || 0}%`, props?.payload?.name || ""]} />
+                          <Tooltip formatter={(value, _name, props) => [`${moneyText(value, { currency:baseCurrency })} · ${fmtPct(props?.payload?.pct)}`, props?.payload?.name || ""]} />
                         </PieChart>
                       </ResponsiveContainer>
                     ) : <EmptyState text={t.noFunding} />}
@@ -4469,7 +4550,7 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
           {sourceModal.investments.length ? (
             <div style={{ display:"grid", gap:"10px" }}>
               {sourceModal.investments.map((inv) => (
-                <div key={inv.id} style={{ padding:"10px 12px", border:`1px solid ${T.border}`, borderRadius:"10px", background:"#ffffff" }}>
+                <div key={inv.id} style={{ padding:"10px 12px", border:`1px solid ${T.border}`, borderRadius:"10px", background:T.bgCard }}>
                   <div style={{ fontSize:"0.86rem", fontWeight:600, color:T.textPrimary }}>{inv.name}</div>
                   <div style={{ fontSize:"0.78rem", color:T.textSecondary }}>{fmtMoney(inv.amount, { currency:inv.currency || baseCurrency })}</div>
                 </div>
@@ -4509,7 +4590,7 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
                   </div>
                   <div style={{ display:"flex",justifyContent:"space-between",alignItems:"center" }}>
                     <span style={{ fontSize:"0.72rem",color:T.textMuted }}>{t.dominantRisk}: {p.risk}</span>
-                    <span style={{ fontSize:"0.72rem",fontWeight:600,color:pRoi>=0?T.positive:T.negative }}>{pRoi>=0?"+":""}{pRoi.toFixed(3)}%</span>
+                    <span style={{ fontSize:"0.72rem",fontWeight:600,color:pRoi>=0?T.positive:T.negative }}>{fmtPct(pRoi, { signed:true })}</span>
                   </div>
                 </Card>
               );
@@ -4730,7 +4811,7 @@ function PortfoliosTab({ onQuickAddInvestment, onViewInvestments }) {
           // CR-08: three returns; the total is the main one.
           const returns = portfolioReturns(db, p.id);
           const pRoi   = returns.totalReturn;
-          const pctText = (v) => `${v>=0?"+":""}${v.toFixed(3)}%`;
+          const pctText = (v) => fmtPct(v, { signed:true });
           const color  = p.color || T.chart[i%T.chart.length];
           const isCollapsed = Boolean(collapsedPortfolios[p.id]);
           return (
@@ -4913,13 +4994,13 @@ const investmentToForm = (inv) => ({ portfolioId:inv.portfolioId,name:inv.name,q
 // What the Details tab shows that a transaction can change, as text (for the after-save note).
 const investmentDetailsSnapshot = (db, inv) => {
   if (!inv) return {};
-  const funding = parseFundingRows(inv.funding).map((row) => `${row.source || "—"}: ${num(row.amount).toFixed(3)}`).join(" · ");
-  if (isCashInvestment(inv)) return { balance: num(inv.quantity).toFixed(3), funding };
+  const funding = parseFundingRows(inv.funding).map((row) => `${row.source || "—"}: ${num(row.amount).toFixed(2)}`).join(" · ");
+  if (isCashInvestment(inv)) return { balance: num(inv.quantity).toFixed(2), funding };
   return {
     quantity: qtyText(inv.quantity),
     purchasePrice: num(inv.purchasePrice).toFixed(2),
     currentPrice: num(inv.inheritPrice ? portfolioCurrentPrice(db, inv.portfolioId) : inv.currentPrice).toFixed(2),
-    balance: (num(inv.quantity) * num(inv.purchasePrice)).toFixed(3),
+    balance: (num(inv.quantity) * num(inv.purchasePrice)).toFixed(2),
     status: String(inv.status || ""),
     funding,
   };
@@ -5686,7 +5767,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
           )}
         </div>
         <div style={{ display:"flex", alignItems:"center", gap:"8px", flexWrap:"wrap" }}>
-          <div style={{ display:"flex", alignItems:"center", gap:"6px", background:"#f8fafc", border:`1px solid ${T.border}`, borderRadius:"10px", padding:"4px 6px", overflow:"hidden" }}>
+          <div style={{ display:"flex", alignItems:"center", gap:"6px", background:T.surface2, border:`1px solid ${T.border}`, borderRadius:"10px", padding:"4px 6px", overflow:"hidden" }}>
             <button onClick={() => setSearchOpen((v) => { const next = !v; if (!next) setSearchTerm(""); return next; })} style={{ border:"none", background:"transparent", color:T.textSecondary, cursor:"pointer", display:"flex", padding:"4px" }}>
               <Search size={14} />
             </button>
@@ -5848,7 +5929,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
                             <td style={{ padding:"12px 14px",color:T.textSecondary,textAlign:isRTL?"right":"left" }}>{fmtMoney(cbVal,{currency:portfolioCurrency(db, inv.portfolioId)})}</td>
                             <td style={{ padding:"12px 14px",fontWeight:600,color:T.textPrimary,textAlign:isRTL?"right":"left" }}>{fmtMoney(cvVal,{currency:portfolioCurrency(db, inv.portfolioId)})}</td>
                             <td style={{ padding:"12px 14px",textAlign:isRTL?"right":"left" }}>
-                              <span style={{ fontWeight:600,color:roiVal>=0?T.positive:T.negative }}>{roiVal>=0?"+":""}{roiVal.toFixed(3)}%</span>
+                              <span style={{ fontWeight:600,color:roiVal>=0?T.positive:T.negative }}>{fmtPct(roiVal, { signed:true })}</span>
                             </td>
                             <td style={{ padding:"12px 14px" }}>
                               <Chip color={riskColor(inv.risk)}>{inv.risk || "—"}</Chip>
@@ -5948,7 +6029,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
                   <ReadOnlyField label={t.quantity} value={form.quantity} previous={changedPrevious.quantity} />
                   <ReadOnlyField label={t.purchasePrice} value={form.purchasePrice} previous={changedPrevious.purchasePrice} />
                   <ReadOnlyField label={t.currentPrice} value={form.inheritPrice ? portfolioCurrentPrice(db, form.portfolioId) : form.currentPrice} previous={changedPrevious.currentPrice} />
-                  <ReadOnlyField label={t.balance} value={((Number(form.quantity)||0) * (Number(form.purchasePrice)||0)).toFixed(3)} previous={changedPrevious.balance} />
+                  <ReadOnlyField label={t.balance} value={((Number(form.quantity)||0) * (Number(form.purchasePrice)||0)).toFixed(2)} previous={changedPrevious.balance} />
                   <ReadOnlyField label={t.purchaseDate} value={form.purchaseDate} />
                   <ReadOnlyField label={t.startDate} value={form.startDate} />
                   <ReadOnlyField label={t.endDate} value={form.endDate} />
@@ -5986,7 +6067,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
                   <FormField label={t.purchasePrice} required><Input type="number" value={form.purchasePrice} readOnly={financialsLocked} onChange={e=>{f("purchasePrice")(e.target.value);setInvalidFields(prev=>({...prev,purchasePrice:false}));}} invalid={invalidFields.purchasePrice} isRTL={isRTL} placeholder="0.00" style={{ maxWidth:"164px", ...(financialsLocked ? { color:T.textSecondary } : {}) }}/></FormField>
                 </div>
                 <div style={{ flex:"0 1 176px", minWidth:"150px" }}>
-                  <FormField label={t.totalValue}><Input value={totalInvestmentValue.toFixed(3)} isRTL={isRTL} readOnly style={{ maxWidth:"176px", color:T.textSecondary }}/></FormField>
+                  <FormField label={t.totalValue}><Input value={totalInvestmentValue.toFixed(2)} isRTL={isRTL} readOnly style={{ maxWidth:"176px", color:T.textSecondary }}/></FormField>
                 </div>
                 <div style={{ flex:"0 1 320px", minWidth:"252px" }}>
                   <FormField label={t.currentPrice}>
@@ -6024,8 +6105,8 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
                     </div>
                   ))}
                   <Btn size="sm" variant="secondary" onClick={()=>setForm(prev=>({ ...prev, funding:[...prev.funding,{source:"",amount:""}] }))}>{t.addSplit}</Btn>
-                  <div style={{ padding:"8px", background:"#e2e8f0", borderRadius:"8px", color:T.textSecondary, fontSize:"0.8rem", fontWeight:600 }}>
-                    {t.totalSplitAmount}: {splitFundingTotal.toFixed(3)}
+                  <div style={{ padding:"8px", background:T.surface2, borderRadius:"8px", color:T.textSecondary, fontSize:"0.8rem", fontWeight:600 }}>
+                    {t.totalSplitAmount}: {splitFundingTotal.toFixed(2)}
                   </div>
                   {formError === t.splitFundingMismatchError && <div style={{ color:T.negative, fontSize:"0.78rem" }}>{formError}</div>}
                 </div>
@@ -6054,7 +6135,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
               <button
                 type="button"
                 onClick={()=>setShowHistoryModal(true)}
-                style={{ background:"#1e3a8a", border:"1px solid #1d4ed8", color:"#dbeafe", padding:"8px 12px", borderRadius:"8px", fontSize:"0.82rem", fontWeight:600, cursor:"pointer", transition:"background 0.15s ease" }}
+                style={{ background:T.infoBg, border:`1px solid color-mix(in srgb, ${T.info} 35%, transparent)`, color:T.info, padding:"8px 12px", borderRadius:"8px", fontSize:"0.82rem", fontWeight:600, cursor:"pointer", transition:"background 0.15s ease" }}
                 onMouseEnter={(e)=>{ e.currentTarget.style.background = "#1d4ed8"; }}
                 onMouseLeave={(e)=>{ e.currentTarget.style.background = "#1e3a8a"; }}
               >
@@ -6453,7 +6534,7 @@ function StockAnalysisTab() {
                     <td style={{ padding:"12px 14px",color:T.textSecondary }}>{inv.investmentMethod || "—"}</td>
                     <td style={{ padding:"12px 14px",color:T.textSecondary }}>{fmtMoney(costBasis(inv), { currency:portfolioCurrency(db, inv.portfolioId) })}</td>
                     <td style={{ padding:"12px 14px",color:T.textPrimary,fontWeight:600 }}>{fmtMoney(curVal(inv, db), { currency:portfolioCurrency(db, inv.portfolioId) })}</td>
-                    <td style={{ padding:"12px 14px" }}><span style={{ fontWeight:600,color:roiVal>=0?T.positive:T.negative }}>{roiVal>=0?"+":""}{roiVal.toFixed(3)}%</span></td>
+                    <td style={{ padding:"12px 14px" }}><span style={{ fontWeight:600,color:roiVal>=0?T.positive:T.negative }}>{fmtPct(roiVal, { signed:true })}</span></td>
                     <td style={{ padding:"12px 14px",color:T.textSecondary }}>{fmtMoney(effectiveCurrentPrice(db, inv), { currency:portfolioCurrency(db, inv.portfolioId) })}</td>
                     <td style={{ padding:"12px 14px" }}><Chip color={statusColor(inv.status)}>{inv.status}</Chip></td>
                     <td style={{ padding:"12px 10px",textAlign:"right" }}>
@@ -7147,7 +7228,7 @@ function TradeModal({ kind, trade = null, presetPortfolioId = "", presetInvestme
       const total = rows.reduce((sum, row) => sum + num(row.amount), 0);
       if (Math.abs(total - fundingTarget) > MONEY_TOLERANCE) {
         const template = kind === TRADE_KINDS.SELL ? t.fundingMustEqualCost : t.fundingMustEqualAmount;
-        setError(fillTemplate(template, { amount: fundingTarget.toFixed(3) }));
+        setError(fillTemplate(template, { amount: fundingTarget.toFixed(2) }));
         return;
       }
     }
@@ -7252,7 +7333,7 @@ function TradeModal({ kind, trade = null, presetPortfolioId = "", presetInvestme
             <FormField label={t.totalAmount} required>
               {form.mode === "ap"
                 ? <Input type="number" value={form.amount} onChange={(e) => set("amount")(e.target.value)} isRTL={isRTL}/>
-                : <Input value={amount ? amount.toFixed(3) : ""} isRTL={isRTL} readOnly style={{ color:T.textSecondary }}/>}
+                : <Input value={amount ? amount.toFixed(2) : ""} isRTL={isRTL} readOnly style={{ color:T.textSecondary }}/>}
             </FormField>
           </div>
         </>
@@ -7277,7 +7358,7 @@ function TradeModal({ kind, trade = null, presetPortfolioId = "", presetInvestme
             <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", gap:"8px" }}>
               <Btn size="sm" variant="secondary" icon={<Plus size={13}/>} onClick={() => { setFundingTouched(true); setForm((prev) => ({ ...prev, funding: [...(prev.funding || []), { source:"", amount:"" }] })); }}>{t.addFundingSource || "+"}</Btn>
               <span style={{ fontSize:"0.78rem", color: Math.abs(fundingSum - fundingTarget) > MONEY_TOLERANCE ? T.negative : T.textMuted }}>
-                {fundingSum.toFixed(3)} / {fundingTarget.toFixed(3)}
+                {fundingSum.toFixed(2)} / {fundingTarget.toFixed(2)}
               </span>
             </div>
           </div>
@@ -8313,7 +8394,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
       </div>
       {linkedInvestmentName && (
         <div style={{ marginBottom:"12px" }}>
-          <span style={{ display:"inline-flex", alignItems:"center", gap:"8px", padding:"4px 6px 4px 12px", borderRadius:"100px", border:`1px solid ${T.info}55`, background:`${T.info}12`, color:T.textPrimary, fontSize:"0.78rem", fontWeight:600 }}>
+          <span style={{ display:"inline-flex", alignItems:"center", gap:"8px", padding:"4px 6px 4px 12px", borderRadius:"100px", border:`1px solid color-mix(in srgb, ${T.info} 35%, transparent)`, background:T.infoBg, color:T.textPrimary, fontSize:"0.78rem", fontWeight:600 }}>
             {fillMessage(t.investmentFilterChip, { name: linkedInvestmentName })}
             <button type="button" onClick={clearLinkedInvestment} aria-label={t.clearInvestmentFilter} data-icon-tooltip={t.clearInvestmentFilter}
               style={{ display:"flex", background:"none", border:"none", cursor:"pointer", color:T.textMuted, padding:"2px" }}><X size={13}/></button>
@@ -9146,7 +9227,7 @@ function SettingsTab() {
                             value={editingItems[editKey]}
                             onChange={(e)=>setEditingItems((prev)=>({ ...prev, [editKey]:e.target.value }))}
                             onKeyDown={(e)=>e.key==="Enter"&&saveEditItem(key,i)}
-                            style={{ width:"98px", padding:"3px 6px", border:`1px solid ${T.border}`, borderRadius:"6px", background:"#ffffff", color:T.textPrimary, fontSize:"0.72rem" }}
+                            style={{ width:"98px", padding:"3px 6px", border:`1px solid ${T.border}`, borderRadius:"6px", background:T.bgCard, color:T.textPrimary, fontSize:"0.72rem" }}
                           />
                         ) : item}
                         {isEditing ? (
@@ -9405,7 +9486,7 @@ function LegendList({ rows, currency = "USD", textColor = "#cbd5e1", valueColor 
         <div key={row.name} style={{ display:"grid", gridTemplateColumns:"14px 1fr auto", gap:"8px", alignItems:"center", fontSize:"0.76rem", color:textColor }}>
           <span style={{ width:"10px", height:"10px", borderRadius:"999px", background:row.color }} />
           <span>{row.name}</span>
-          <span style={{ color:valueColor, fontWeight:600 }}>{fmtMoney(row.value, { currency })} ({row.pct.toFixed(3)}%)</span>
+          <span style={{ color:valueColor, fontWeight:600 }}>{fmtMoney(row.value, { currency })} ({fmtPct(row.pct)})</span>
         </div>
       ))}
     </div>
@@ -9451,7 +9532,7 @@ function FundingLegendGrid({ rows, currency = "USD", textColor = "#dbeafe", valu
               <span style={{ display:"flex", flexWrap:"wrap", alignItems:"center", columnGap:"8px", minWidth:0 }}>
                 {/* dir="auto": a name is cut at its own end ("Personal Sav…"), also in the Arabic UI. */}
                 <span dir="auto" data-app-tooltip={row.name} style={{ flex:"1 1 90px", minWidth:0, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap", textAlign:isRTL?"right":"left" }}>{row.name}</span>
-                <span style={{ color:valueColor, fontWeight:600, whiteSpace:"nowrap", marginInlineStart:"auto" }}>{fmtMoney(row.value, { currency })} ({row.pct.toFixed(3)}%)</span>
+                <span style={{ color:valueColor, fontWeight:600, whiteSpace:"nowrap", marginInlineStart:"auto" }}>{fmtMoney(row.value, { currency })} ({fmtPct(row.pct)})</span>
               </span>
             </button>
           );
@@ -10570,7 +10651,7 @@ function MainApp() {
         * { box-sizing: border-box; }
         ::-webkit-scrollbar { width: 5px; height: 5px; }
         ::-webkit-scrollbar-track { background: transparent; }
-        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+        ::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 10px; }
         html, body, #root { height: 100%; }
         body { margin: 0; overflow: hidden; }
         @media (max-width: 1100px) {

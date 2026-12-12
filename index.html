@@ -15,6 +15,41 @@
          a "*" rule here would block the inheritance and show Arabic in the system font. */
       body { font-family: 'Inter', system-ui, sans-serif; }
       button, input, select, textarea { font-family: inherit; }
+
+      /* CR-26 (Revamp v1): theme colours. The app sets th-light / th-dark on <html>. */
+      :root, html.th-light {
+        --bg:#f1f5f9; --surface:#ffffff; --surface-2:#f8fafc; --line:#e2e8f0; --line-strong:#cbd5e1;
+        --ink:#0f172a; --ink-2:#334155; --muted:#475569;
+        --pos:#047857; --neg:#b91c1c; --info:#1d4ed8; --warn:#b45309;
+        --pos-bg:#ecfdf5; --neg-bg:#fef2f2; --info-bg:#eff6ff; --warn-bg:#fffbeb;
+        --bar:#059669; --track:#e2e8f0; --focus:#047857;
+        color-scheme: light;
+      }
+      html.th-dark {
+        --bg:#0b1120; --surface:#131c2e; --surface-2:#1a2540; --line:#26324a; --line-strong:#3a4863;
+        --ink:#f1f5f9; --ink-2:#cbd5e1; --muted:#9aa8bd;
+        --pos:#34d399; --neg:#fb7185; --info:#7cb4ff; --warn:#fbbf24;
+        --pos-bg:rgba(16,185,129,.16); --neg-bg:rgba(244,63,94,.16); --info-bg:rgba(59,130,246,.18); --warn-bg:rgba(245,158,11,.16);
+        --bar:#34d399; --track:#26324a; --focus:#34d399;
+        color-scheme: dark;
+      }
+      /* Keyboard focus on every button, link and field. */
+      button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, [tabindex]:focus-visible {
+        outline: 2px solid var(--focus); outline-offset: 2px;
+      }
+      /* Numbers never flip in Arabic and line up in tables. */
+      .n { direction:ltr; unicode-bidi:isolate; font-variant-numeric:tabular-nums; white-space:nowrap; }
+      table { font-variant-numeric: tabular-nums; }
+      /* Tailwind colour classes used in a few screens follow the dark theme. */
+      html.th-dark .bg-white { background-color: var(--surface) !important; }
+      html.th-dark .bg-gray-50, html.th-dark .bg-slate-50, html.th-dark .bg-slate-100, html.th-dark .bg-slate-200 { background-color: var(--surface-2) !important; }
+      html.th-dark .text-gray-900, html.th-dark .text-gray-700, html.th-dark .text-slate-700, html.th-dark .text-\[\#111827\], html.th-dark .text-\[\#1E293B\], html.th-dark .text-\[\#334155\] { color: var(--ink) !important; }
+      html.th-dark .text-gray-600, html.th-dark .text-gray-500, html.th-dark .text-gray-400, html.th-dark .text-slate-500 { color: var(--muted) !important; }
+      html.th-dark .border-gray-100, html.th-dark .border-gray-200, html.th-dark .border-gray-300, html.th-dark .border-slate-200, html.th-dark .border-slate-300, html.th-dark .border-\[\#E2E8F0\] { border-color: var(--line) !important; }
+      html.th-dark .bg-red-50 { background-color: var(--neg-bg) !important; }
+      html.th-dark .bg-emerald-100 { background-color: var(--pos-bg) !important; }
+      html.th-dark .text-green-600, html.th-dark .text-emerald-700 { color: var(--pos) !important; }
+      html.th-dark .text-red-500, html.th-dark .text-red-600 { color: var(--neg) !important; }
     </style>
   </head>
   <body class="min-h-screen bg-zinc-950 text-white antialiased">

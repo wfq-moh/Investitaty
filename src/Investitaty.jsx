@@ -2330,8 +2330,12 @@ function AppProvider({ children }) {
   // failed upload). A failed upload is kept as the pending save, so the next Sync (or the
   // network coming back) uploads it BEFORE anything is downloaded; it is never dropped.
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+  // QA S4: a change waiting for its save (the 800 ms pause before upload) is "Saving…",
+  // not "Not saved"; red is only for a save that failed or could not start.
+  const [saveQueued, setSaveQueued] = useState(false);
   const keepFailedSave = useCallback((failed) => {
     if (!pendingSaveRef.current) pendingSaveRef.current = failed; // a newer edit wins
+    setSaveQueued(false);
     setHasUnsavedChanges(true);
   }, []);
   const markSaveDone = useCallback(() => {
@@ -2343,6 +2347,7 @@ function AppProvider({ children }) {
   const clearLocalSessionState = useCallback((shouldSignOut = false) => {
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
     pendingSaveRef.current = null;
+    setSaveQueued(false);
     setHasUnsavedChanges(false);
     clearDriveFolderCache();
     if (inactivityTimerRef.current) clearTimeout(inactivityTimerRef.current);
@@ -2376,6 +2381,7 @@ function AppProvider({ children }) {
       clearTimeout(saveTimerRef.current);
       saveTimerRef.current = null;
     }
+    setSaveQueued(false);
     pendingSaveRef.current = null;
     try {
       await saveDB(pending.token, pending.fileId, pending.data);
@@ -3035,9 +3041,10 @@ function AppProvider({ children }) {
       if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
       pendingSaveRef.current = auth.token && fileId ? { token: auth.token, fileId, data: next } : null;
       // set outside the state updater (it must stay free of other state changes)
-      if (pendingSaveRef.current) queueMicrotask(() => setHasUnsavedChanges(true));
+      if (pendingSaveRef.current) queueMicrotask(() => { setHasUnsavedChanges(true); setSaveQueued(true); });
       saveTimerRef.current = setTimeout(async () => {
         saveTimerRef.current = null;
+        setSaveQueued(false);
         const thisSave = pendingSaveRef.current;
         pendingSaveRef.current = null;
         if (!auth.token || !fileId) return;
@@ -3390,7 +3397,7 @@ function AppProvider({ children }) {
   }, [selectedCountryName]);
 
   const value = useMemo(() => ({
-    ...auth, db, rawDb, fileId, syncing, syncError, dbLoading, loadStage, hasUnsavedChanges,
+    ...auth, db, rawDb, fileId, syncing, saveQueued, syncError, dbLoading, loadStage, hasUnsavedChanges,
     updateDb, tryUpdateDb, softDelete, archiveItem, unarchiveItem, hardDeleteItem, patchItem, addItem,
     selectedCountry, setSelectedCountry,
     lang, setLang, t, isRTL, font, theme, setTheme,
@@ -3403,7 +3410,7 @@ function AppProvider({ children }) {
     previewState, enterBackupPreview, cancelBackupPreview, applyBackupPreview,
     emergencyActive, emergencyOffer, enableEmergencyMode, disableEmergencyMode, retryGatekeeper,
   }), [
-    auth, db, rawDb, fileId, syncing, syncError, dbLoading, loadStage, hasUnsavedChanges,
+    auth, db, rawDb, fileId, syncing, saveQueued, syncError, dbLoading, loadStage, hasUnsavedChanges,
     updateDb, tryUpdateDb, softDelete, archiveItem, unarchiveItem, hardDeleteItem, patchItem, addItem,
     selectedCountry, setSelectedCountry,
     lang, t, isRTL, font, theme, setTheme,
@@ -4009,7 +4016,8 @@ function NavIcon({ name, size = 18 }) {
 // CR-26: the sync state the sidebar shows (CR-02 rules: red while a change isn't uploaded).
 const SYNC_COLORS = { ok:"#34d399", syncing:"#fbbf24", unsaved:"#fb7185" };
 function useSyncCard() {
-  const { syncing, hasUnsavedChanges, t, rawDb } = useApp();
+  const { syncing: savingNow, saveQueued, hasUnsavedChanges, t, rawDb } = useApp();
+  const syncing = savingNow || saveQueued;
   const [lastSyncAt, setLastSyncAt] = useState(null);
   const wasSyncing = useRef(false);
   // After a fresh load the data on screen is what Drive holds, so the load time counts as

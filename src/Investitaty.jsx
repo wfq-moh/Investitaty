@@ -448,6 +448,27 @@ const TRANSLATIONS = {
     currencies: "Currencies",
     usersPermissions: "Users & Permissions",
     usersPermissionsDesc: "Manage user access, account status, and role assignments.",
+    uUser: "User",
+    uYou: "(you)",
+    uNever: "Never",
+    uLockSelf: "Your account",
+    uLockRank: "Same or higher role",
+    uRoleOf: "Role of {name}",
+    uDeleteAria: "Delete {name}",
+    uDeleteTitle: "Delete {name}?",
+    uDeleteBody: "They will lose access. The Owner can restore them later from the \"Deleted\" filter.",
+    uRestoreTitle: "Restore {name}?",
+    uRestoreBody: "They will be able to sign in again with the role you choose.",
+    uRestoreAs: "Restore as",
+    uToastRole: "{name} is now {role}",
+    uToastBlocked: "{name} is blocked from signing in",
+    uToastUnblocked: "{name} is unblocked",
+    uToastDeleted: "{name} is deleted",
+    uToastRestored: "{name} is restored as {role}",
+    uActionFailed: "The change wasn't saved. Please try again.",
+    uEmpty: "No users match this filter",
+    uShowing: "Showing {n} of {total}",
+    uRule: "You can act only on users with a lower role than yours, and the buttons follow your role's permissions. The Owner rows and your own row are locked.",
     searchUsersPlaceholder: "Search by full name or email...",
     showingResults: "Showing",
     ofLabel: "of",
@@ -1031,6 +1052,27 @@ const TRANSLATIONS = {
     currencies: "العملات",
     usersPermissions: "المستخدمون والصلاحيات",
     usersPermissionsDesc: "إدارة وصول المستخدمين وحالة الحساب وتعيينات الأدوار.",
+    uUser: "المستخدم",
+    uYou: "(أنت)",
+    uNever: "لم يدخل بعد",
+    uLockSelf: "حسابك",
+    uLockRank: "دور مساوٍ أو أعلى",
+    uRoleOf: "دور {name}",
+    uDeleteAria: "حذف {name}",
+    uDeleteTitle: "حذف {name}؟",
+    uDeleteBody: "لن يتمكن من دخول التطبيق مرة أخرى. ويمكن للمالك استرجاعه لاحقًا من فلتر \"محذوف\".",
+    uRestoreTitle: "استرجاع {name}؟",
+    uRestoreBody: "سيتمكن من الدخول مرة أخرى بالدور الذي تختاره.",
+    uRestoreAs: "يعود بدور",
+    uToastRole: "أصبح دور {name}: {role}",
+    uToastBlocked: "تم حظر {name}، ولن يتمكن من الدخول",
+    uToastUnblocked: "تم فك حظر {name}",
+    uToastDeleted: "تم حذف {name}",
+    uToastRestored: "تم استرجاع {name} بدور {role}",
+    uActionFailed: "لم يتم حفظ التغيير. حاول مرة أخرى.",
+    uEmpty: "لا يوجد مستخدمون بهذا الفلتر",
+    uShowing: "عرض {n} من {total}",
+    uRule: "يمكنك التعديل فقط على من دوره أقل من دورك، والأزرار تظهر حسب صلاحيات دورك. صفوف المالك وصفك أنت مقفلة.",
     searchUsersPlaceholder: "ابحث بالبريد الإلكتروني أو الاسم الكامل...",
     showingResults: "عرض",
     ofLabel: "من",
@@ -10332,15 +10374,15 @@ function EmergencyUsersPanel() {
     if (!ok) { setFailed(true); setBusy(false); }
   };
   return (
-    <div dir={isRTL ? "rtl" : "ltr"} style={{ fontFamily:font, maxWidth:"640px" }}>
-      <h2 style={{ margin:"0 0 16px",fontSize:"1.4rem",fontWeight:700,color:T.textPrimary }}>{t.usersPermissions}</h2>
-      <div style={{ padding:"18px 20px",background:T.bgCard,border:"1px solid color-mix(in srgb, var(--warn) 45%, transparent)",borderRadius:"12px",display:"flex",flexDirection:"column",gap:"12px" }}>
-        <div style={{ display:"flex",alignItems:"center",gap:"8px",color:T.warning,fontWeight:700,fontSize:"0.9rem" }}>
-          <AlertCircle size={16}/>{t.emergencyUsersUnavailable}
-        </div>
-        <div style={{ fontSize:"0.8rem",color:T.textSecondary }}>{t.emergencyTurnOffHint}</div>
-        {failed && <div role="alert" style={{ fontSize:"0.8rem",color:T.negative }}>{t.emergencyTurnOffFailed}</div>}
-        <div><Btn variant="danger" onClick={turnOff} disabled={busy}>{t.emergencyTurnOff}</Btn></div>
+    <div dir={isRTL ? "rtl" : "ltr"} style={{ fontFamily:font, color:T.textPrimary, minWidth:0 }}>
+      <h1 style={{ margin:0, fontSize:"24px", fontWeight:700, color:T.textPrimary }}>{t.usersPermissions}</h1>
+      <div style={{ fontSize:"13px", color:T.textSecondary }}>{t.usersPermissionsDesc}</div>
+      <div style={{ marginTop:"16px", background:T.bgCard, border:`1px solid ${T.warning}`, borderRadius:"16px", padding:"32px 20px", textAlign:"center" }}>
+        <AlertCircle size={36} color={T.warning} aria-hidden="true" style={{ display:"inline-block" }}/>
+        <div role="status" style={{ fontSize:"16px", fontWeight:700, marginTop:"8px", color:T.textPrimary }}>{t.emergencyUsersUnavailable}</div>
+        {failed && <div role="alert" style={{ fontSize:"13px", color:T.negative, marginTop:"8px" }}>{t.emergencyTurnOffFailed}</div>}
+        <div style={{ marginTop:"16px" }}><Btn onClick={turnOff} disabled={busy}>{t.emergencyTurnOff}</Btn></div>
+        <div style={{ fontSize:"12px", color:T.textSecondary, margin:"8px auto 0", maxWidth:"420px" }}>{t.emergencyTurnOffHint}</div>
       </div>
     </div>
   );
@@ -10349,17 +10391,27 @@ function EmergencyUsersPanel() {
 function UserManagementTab() {
   const { usersConfig, updateUserEntry, deleteUserEntry, restoreUserEntry, rolePermissions, currentRole, user, isRTL, font, t } = useApp();
   const users = usersConfig?.users || [];
+  const isMobileView = useIsMobile(760);
+  const isMobileHeader = useIsMobile();
   // CR-16 part 2: the signed-in user acts only on users with a lower role, never on their own row.
   // The context spreads the auth state, so the signed-in user is `user` (there is no `auth` key).
-  const actor = { email: String(user?.email || "").toLowerCase(), role: currentRole };
+  const myEmail = String(user?.email || "").toLowerCase();
+  const actor = { email: myEmail, role: currentRole };
   const canActOn = (entry) => !isOwnerEntry(entry) && canActOnUser(actor, entry);
   const [updatingEmail, setUpdatingEmail] = useState(null);
-  // CR-16 part 4: the role the Owner picked for each deleted user before restoring them.
-  const [restoreRoles, setRestoreRoles] = useState({});
-  const [searchOpen, setSearchOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
   const [currentPage, setCurrentPage] = useState(1);
+  // CR-26: delete and restore go through a designed confirm; every action ends in a message.
+  const [dialog, setDialog] = useState(null);
+  const [toast, setToast] = useState(null);
   const pageSize = 50;
+
+  useEffect(() => {
+    if (!toast) return undefined;
+    const timer = setTimeout(() => setToast(null), 6000);
+    return () => clearTimeout(timer);
+  }, [toast]);
 
   // CR-16: everything below comes from the single permissions table (src/lib/permissions.js).
   const canDelete = rolePermissions.deleteUser;
@@ -10367,6 +10419,13 @@ function UserManagementTab() {
   const canBlock = rolePermissions.block;
   const canUnblock = rolePermissions.unblock;
   const canRestore = rolePermissions.restoreUser;
+
+  const statusOf = (entry) => String(entry?.status || (entry?.blocked ? "blocked" : "active")).toLowerCase();
+  const formatName = (entry) => {
+    if (entry?.name) return entry.name;
+    const emailPrefix = String(entry?.email || "").split("@")[0] || "user";
+    return emailPrefix.replace(/[._-]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+  };
 
   // CR-16 part 2: the picker always shows the current role, even when it can't be given
   // (then it is listed first, and picking it changes nothing).
@@ -10376,78 +10435,59 @@ function UserManagementTab() {
     return assignable.includes(current) ? assignable : [current, ...assignable];
   };
 
-  // CR-16 part 4: a deleted user can only be restored (Owner), never blocked or re-roled.
-  const handleRestore = async (entry) => {
-    if (!canRestore || !isDeletedEntry(entry) || !canActOn(entry)) return;
-    const role = restoreRoles[entry.email] || "Member";
-    if (!rolePermissions.assignableRoles.includes(role)) return;
-    if (!window.confirm(fillMessage(t.restoreUserConfirm, { email: entry.email, role: roleLabel(role, t) }))) return;
+  // Runs one server action. The table only changes when the server saved it (the functions
+  // reload the list on success); a failure shows the error and leaves the table as it was.
+  const runAction = async (entry, action, successText) => {
     setUpdatingEmail(entry.email);
+    let ok = false;
     try {
-      await restoreUserEntry(entry.email, role);
+      ok = await action();
     } catch (error) {
-      console.log("[RBAC] handleRestore error:", error);
+      console.log("[RBAC] user action error:", error);
+      ok = false;
     } finally {
       setUpdatingEmail(null);
     }
+    setToast(ok ? { kind:"ok", text:successText } : { kind:"error", text:t.uActionFailed });
+    return ok;
   };
 
-  const handleToggleBlock = async (entry) => {
-    const status = String(entry?.status || (entry?.blocked ? "blocked" : "active")).toLowerCase();
+  const handleToggleBlock = (entry) => {
+    const status = statusOf(entry);
     if (!canActOn(entry) || isDeletedEntry(entry)) return;
-
-    if (status === "blocked") {
-      if (!canUnblock) return;
-    } else if (!canBlock) {
-      return;
-    }
-
+    if (status === "blocked" ? !canUnblock : !canBlock) return;
     const nextStatus = status === "blocked" ? "active" : "blocked";
-    setUpdatingEmail(entry.email);
-    try {
-      await updateUserEntry(entry.email, { status: nextStatus, blocked: nextStatus === "blocked" });
-    } catch (error) {
-      console.log("[RBAC] handleToggleBlock error:", error);
-    } finally {
-      setUpdatingEmail(null);
-    }
+    const name = formatName(entry);
+    runAction(entry, () => updateUserEntry(entry.email, { status: nextStatus, blocked: nextStatus === "blocked" }),
+      fillMessage(nextStatus === "blocked" ? t.uToastBlocked : t.uToastUnblocked, { name }));
   };
 
-  const handleRoleChange = async (entry, role) => {
+  const handleRoleChange = (entry, role) => {
     if (!canActOn(entry) || isDeletedEntry(entry)) return;
     if (!rolePermissions.assignableRoles.includes(role) || role === normalizeRole(entry.role)) return;
-
-    setUpdatingEmail(entry.email);
-    try {
-      await updateUserEntry(entry.email, { role });
-    } catch (error) {
-      console.log("[RBAC] handleRoleChange error:", error);
-    } finally {
-      setUpdatingEmail(null);
-    }
+    runAction(entry, () => updateUserEntry(entry.email, { role }), fillMessage(t.uToastRole, { name: formatName(entry), role: roleLabel(role, t) }));
   };
 
-  const handleDelete = async (entry) => {
-    if (!canDelete || !canActOn(entry) || isDeletedEntry(entry)) return;
-
-    setUpdatingEmail(entry.email);
-    try {
-      await deleteUserEntry(entry.email);
-    } catch (error) {
-      console.log("[RBAC] handleDelete error:", error);
-    } finally {
-      setUpdatingEmail(null);
-    }
+  const confirmDelete = async () => {
+    const entry = dialog?.entry;
+    setDialog(null);
+    if (!entry || !canDelete || !canActOn(entry) || isDeletedEntry(entry)) return;
+    await runAction(entry, () => deleteUserEntry(entry.email), fillMessage(t.uToastDeleted, { name: formatName(entry) }));
   };
 
-  const formatName = (entry) => {
-    if (entry?.name) return entry.name;
-    const emailPrefix = String(entry?.email || "").split("@")[0] || "user";
-    return emailPrefix.replace(/[._-]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+  // CR-16 part 4: a deleted user can only be restored (Owner), never blocked or re-roled.
+  const confirmRestore = async () => {
+    const entry = dialog?.entry;
+    const role = dialog?.role || "Member";
+    setDialog(null);
+    if (!entry || !canRestore || !isDeletedEntry(entry) || !canActOn(entry)) return;
+    if (!rolePermissions.assignableRoles.includes(role)) return;
+    await runAction(entry, () => restoreUserEntry(entry.email, role), fillMessage(t.uToastRestored, { name: formatName(entry), role: roleLabel(role, t) }));
   };
 
   const normalizedSearch = searchTerm.trim().toLowerCase();
   const filteredUsers = users.filter((entry) => {
+    if (statusFilter !== "all" && statusOf(entry) !== statusFilter) return false;
     if (!normalizedSearch) return true;
     const email = String(entry?.email || "").toLowerCase();
     const fullName = formatName(entry).toLowerCase();
@@ -10459,152 +10499,187 @@ function UserManagementTab() {
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [normalizedSearch]);
+  }, [normalizedSearch, statusFilter]);
 
   useEffect(() => {
     if (currentPage > totalPages) setCurrentPage(totalPages);
   }, [currentPage, totalPages]);
 
+  // CR-26 (BA): status filters with counts that match what each one shows.
+  const statusChips = [
+    { key:"all", label:t.allLabel, count:users.length },
+    ...["active", "paused", "blocked", "deleted"].map((key) => ({ key, label:userStatusLabel(key, t), count:users.filter((entry) => statusOf(entry) === key).length })),
+  ];
+  const chipStyle = (on) => ({ height:"32px", padding:"0 12px", borderRadius:"999px", border:`1px solid ${on ? T.textPrimary : T.borderStrong}`, background:on ? T.textPrimary : T.bgCard, color:on ? T.bgCard : T.textPrimary, fontSize:"13px", fontWeight:600, cursor:"pointer", whiteSpace:"nowrap", fontFamily:"inherit" });
+  const statusTone = { active:[T.positive, T.positiveBg], paused:[T.warning, T.warningBg], blocked:[T.negative, T.negativeBg], deleted:[T.textSecondary, T.bgApp] };
+  const AVATAR_TONES = ["var(--teal)", "var(--info)", "var(--pos)", "var(--warn)", "var(--neg)", "var(--muted)"];
+  const avatarTone = (email) => AVATAR_TONES[[...String(email || "")].reduce((sum, ch) => sum + ch.charCodeAt(0), 0) % AVATAR_TONES.length];
+  const smallBtn = { height:"32px", padding:"0 12px", border:`1px solid ${T.borderStrong}`, borderRadius:"8px", background:T.bgCard, color:T.textPrimary, fontSize:"12px", fontWeight:600, cursor:"pointer", whiteSpace:"nowrap", fontFamily:"inherit" };
+  const selectStyle = { height:"32px", minWidth:"120px", border:`1px solid ${T.borderStrong}`, borderRadius:"6px", padding:"0 8px", fontSize:"13px", background:T.bgCard, color:T.textPrimary, fontFamily:"inherit" };
+
+  // The parts of one user, shared by the table row and the mobile card.
+  const describe = (entry) => {
+    const status = statusOf(entry);
+    const blocked = status === "blocked";
+    const deleted = status === "deleted";
+    const isMe = String(entry.email || "").toLowerCase() === myEmail;
+    // CR-16 part 2 / CR-26 item 8.4: the Owner rows, your own row and rows with your role or
+    // higher are locked, with the reason instead of the buttons.
+    const locked = !canActOn(entry);
+    const lockWhy = isMe ? t.uLockSelf : isOwnerEntry(entry) ? roleLabel("Owner", t) : t.uLockRank;
+    const isUpdating = updatingEmail === entry.email;
+    const name = formatName(entry);
+    const [stColor, stBg] = statusTone[status] || [T.textSecondary, T.bgApp];
+    const canRowBlock = !locked && !deleted && (blocked ? canUnblock : canBlock);
+    const canRowRole = !locked && !deleted && canAssignRole;
+    return {
+      key:entry.email,
+      who:(
+        <div style={{ display:"flex", alignItems:"center", gap:"10px", minWidth:0 }}>
+          <span aria-hidden="true" style={{ width:"32px", height:"32px", borderRadius:"999px", background:tint(avatarTone(entry.email), 18), color:avatarTone(entry.email), display:"flex", alignItems:"center", justifyContent:"center", fontSize:"13px", fontWeight:700, flex:"none" }}>{name.trim().charAt(0).toUpperCase()}</span>
+          <span style={{ minWidth:0 }}>
+            <span dir="auto" style={{ display:"block", fontWeight:600, color:T.textPrimary, overflowWrap:"anywhere" }}>{name} {isMe && <span style={{ fontSize:"12px", fontWeight:600, color:T.textSecondary }}>{t.uYou}</span>}</span>
+            <span className="n" style={{ display:"block", fontSize:"12px", color:T.textSecondary, textAlign:"start", whiteSpace:"normal", overflowWrap:"anywhere" }}>{entry.email}</span>
+          </span>
+        </div>
+      ),
+      last:<span className="n" style={{ color:T.textInk2 }}>{entry.lastLogin || t.uNever}</span>,
+      role:canRowRole ? (
+        <select value={normalizeRole(entry.role)} onChange={(e) => handleRoleChange(entry, e.target.value)} disabled={isUpdating}
+          aria-label={fillMessage(t.uRoleOf, { name })} style={selectStyle}>
+          {getRoleOptions(entry).map((role) => <option key={role} value={role}>{roleLabel(role, t)}</option>)}
+        </select>
+      ) : <span style={{ fontWeight:600, color:T.textPrimary }}>{roleLabel(entry.role || "Member", t)}</span>,
+      status:(
+        <span style={{ display:"inline-flex", alignItems:"center", gap:"6px", fontSize:"12px", fontWeight:600, padding:"3px 10px", borderRadius:"999px", background:stBg, color:stColor, whiteSpace:"nowrap" }}>
+          <span style={{ width:"6px", height:"6px", borderRadius:"999px", background:"currentColor" }}/>{userStatusLabel(status, t)}
+        </span>
+      ),
+      actions:locked ? (
+        <span title={lockWhy} style={{ display:"inline-flex", alignItems:"center", gap:"6px", fontSize:"12px", color:T.textSecondary }}><Lock size={14} aria-hidden="true"/>{lockWhy}</span>
+      ) : deleted ? (
+        canRestore
+          ? <button type="button" disabled={isUpdating} onClick={() => setDialog({ kind:"restore", entry, role:"Member" })} style={{ ...smallBtn, border:"none", background:T.primary, color:"#fff", fontWeight:700 }}>{t.restoreUser}</button>
+          : <span style={{ color:T.textSecondary }}>—</span>
+      ) : (
+        <div style={{ display:"flex", gap:"6px", alignItems:"center" }}>
+          {canRowBlock && <button type="button" disabled={isUpdating} onClick={() => handleToggleBlock(entry)} style={smallBtn}>{blocked ? t.unblock : t.block}</button>}
+          {canDelete && (
+            <button type="button" disabled={isUpdating} onClick={() => setDialog({ kind:"delete", entry })} aria-label={fillMessage(t.uDeleteAria, { name })} data-icon-tooltip={fillMessage(t.uDeleteAria, { name })}
+              style={{ ...smallBtn, width:"32px", padding:0, color:T.negative, display:"flex", alignItems:"center", justifyContent:"center" }}><Trash2 size={15}/></button>
+          )}
+          {!canRowBlock && !canDelete && <span style={{ color:T.textSecondary }}>—</span>}
+        </div>
+      ),
+    };
+  };
+  const rows = paginatedUsers.map(describe);
+  const th = { textAlign:"start", padding:"10px 14px", color:T.textSecondary, fontWeight:600, fontSize:"12px", borderBottom:`1px solid ${T.borderStrong}`, whiteSpace:"nowrap" };
+  const td = { padding:"10px 14px", borderBottom:`1px solid ${T.border}`, verticalAlign:"middle" };
+  const dialogName = dialog ? formatName(dialog.entry) : "";
+
   return (
-    <div dir={isRTL ? "rtl" : "ltr"} style={{ fontFamily:font }}>
-      <div style={{ marginBottom:"16px", display:"flex", justifyContent:"space-between", alignItems:"center", gap:"10px", flexWrap:"wrap" }}>
-        <div>
-          <h2 style={{ margin:0, fontSize:"1.4rem", fontWeight:700, color:T.textPrimary }}>{t.usersPermissions}</h2>
-          <p style={{ margin:"4px 0 0", color:T.textSecondary, fontSize:"0.82rem" }}>{t.usersPermissionsDesc}</p>
-        </div>
-        <div className="relative z-10 flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 overflow-hidden">
-          <button onClick={() => setSearchOpen((v) => { const next = !v; if (!next) setSearchTerm(""); return next; })} style={{ border:"none", background:"transparent", color:T.textSecondary, cursor:"pointer", display:"flex", padding:"4px" }}>
-            <Search size={14} />
-          </button>
-          <input
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            onFocus={() => setSearchOpen(true)}
-            placeholder={t.searchUsersPlaceholder}
-            className={`bg-transparent text-sm outline-none transition-all duration-300 ease-in-out ${searchOpen ? "w-56 opacity-100 px-1" : "w-0 opacity-0 px-0"}`}
-            style={{ color:T.textPrimary, textAlign:isRTL ? "right" : "left" }}
-          />
+    <div dir={isRTL ? "rtl" : "ltr"} style={{ fontFamily:font, color:T.textPrimary, minWidth:0 }}>
+      {!isMobileHeader && <h1 style={{ margin:0, fontSize:"24px", fontWeight:700, color:T.textPrimary }}>{t.usersPermissions}</h1>}
+      <div style={{ fontSize:"13px", color:T.textSecondary }}>{t.usersPermissionsDesc}</div>
+
+      <div style={{ display:"flex", flexWrap:"wrap", gap:"8px", alignItems:"center", marginTop:"16px", padding:"10px", background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"12px" }}>
+        <label style={{ flex:"0 1 280px", minWidth:0, display:"flex", alignItems:"center", gap:"8px", height:"36px", padding:"0 10px", border:`1px solid ${T.borderStrong}`, borderRadius:"6px", color:T.textSecondary, boxSizing:"border-box" }}>
+          <Search size={15} aria-hidden="true"/>
+          <input value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} placeholder={t.searchUsersPlaceholder} aria-label={t.searchUsersPlaceholder}
+            style={{ border:"none", outline:"none", flex:1, minWidth:0, fontSize:"13px", background:"transparent", color:T.textPrimary, fontFamily:"inherit" }}/>
+        </label>
+        <div style={{ display:"flex", gap:"8px", overflowX:"auto", maxWidth:"100%" }}>
+          {statusChips.map((chip) => (
+            <button key={chip.key} type="button" aria-pressed={statusFilter === chip.key} onClick={() => setStatusFilter(chip.key)} style={chipStyle(statusFilter === chip.key)}>
+              {chip.label} <span className="n">{chip.count}</span>
+            </button>
+          ))}
         </div>
       </div>
 
-      <Card style={{ padding:0, overflow:"hidden" }}>
-        <table style={{ width:"100%", borderCollapse:"collapse", fontSize:"0.82rem" }}>
-          <thead>
-            <tr style={{ background:"#f8fafc", borderBottom:`1px solid ${T.border}` }}>
-              <th style={{ textAlign:isRTL?"right":"left", padding:"12px 14px", color:T.textSecondary, fontWeight:600 }}>{t.usersName}</th>
-              <th style={{ textAlign:isRTL?"right":"left", padding:"12px 14px", color:T.textSecondary, fontWeight:600 }}>{t.usersEmail}</th>
-              <th style={{ textAlign:isRTL?"right":"left", padding:"12px 14px", color:T.textSecondary, fontWeight:600 }}>{t.usersLastLogin}</th>
-              <th style={{ textAlign:isRTL?"right":"left", padding:"12px 14px", color:T.textSecondary, fontWeight:600 }}>{t.usersRole}</th>
-              <th style={{ textAlign:isRTL?"right":"left", padding:"12px 14px", color:T.textSecondary, fontWeight:600 }}>{t.usersStatus}</th>
-              <th style={{ textAlign:isRTL?"right":"left", padding:"12px 14px", color:T.textSecondary, fontWeight:600 }}>{t.usersActions}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {paginatedUsers.map((entry, index) => {
-              // CR-16 part 2: the Owner row, your own row and rows with your role or higher are
-              // locked: no actions are shown on them, like the Owner row.
-              const rowLocked = !canActOn(entry);
-              const status = String(entry.status || (entry.blocked ? "blocked" : "active")).toLowerCase();
-              const blocked = status === "blocked";
-              const isUpdating = updatingEmail === entry.email;
-              const canRowBlock = !rowLocked && ((blocked && canUnblock) || (!blocked && canBlock));
-              const rowRoleOptions = getRoleOptions(entry);
-              const canRowAssignRole = !rowLocked && canAssignRole && rolePermissions.assignableRoles.length > 0;
-              const statusColorMap = { active: T.positive, blocked: T.negative, paused: T.warning, deleted: "#475569" };
-
-              return (
-                <tr key={`${entry.email}-${index}`} style={{ borderBottom:`1px solid ${T.border}` }}>
-                  <td style={{ padding:"12px 14px", color:T.textPrimary, fontWeight:600 }}>{formatName(entry)}</td>
-                  <td style={{ padding:"12px 14px", color:T.textSecondary }}>{entry.email}</td>
-                  <td style={{ padding:"12px 14px", color:T.textSecondary }}>{entry.lastLogin || "—"}</td>
-                  <td style={{ padding:"12px 14px", color:T.textPrimary }}>{roleLabel(entry.role || "Member", t)}</td>
-                  <td style={{ padding:"12px 14px" }}>
-                    <Chip color={statusColorMap[status] || T.textMuted}>{userStatusLabel(status, t)}</Chip>
-                  </td>
-                  <td style={{ padding:"12px 14px" }}>
-                    {!rowLocked && status === "deleted" && (
-                      canRestore ? (
-                        <div style={{ display:"flex", gap:"8px", flexWrap:"nowrap", alignItems:"center" }}>
-                          <Select
-                            value={restoreRoles[entry.email] || "Member"}
-                            onChange={(e) => setRestoreRoles((prev) => ({ ...prev, [entry.email]: e.target.value }))}
-                            options={rolePermissions.assignableRoles.map((role) => ({ value:role, label:roleLabel(role, t) }))}
-                            isRTL={isRTL}
-                            disabled={isUpdating}
-                            style={{ minWidth:"112px" }}
-                          />
-                          <Btn
-                            size="sm"
-                            disabled={isUpdating}
-                            onClick={() => handleRestore(entry)}
-                            icon={<RotateCcw size={13} />}
-                            style={{ padding:"5px 10px", background:"#2563eb", color:"#ffffff", border:"1px solid transparent", whiteSpace:"nowrap" }}
-                          >
-                            {t.restoreUser}
-                          </Btn>
-                        </div>
-                      ) : <span style={{ color:T.textMuted }}>—</span>
-                    )}
-                    {!rowLocked && status !== "deleted" && (
-                      <div style={{ display:"flex", gap:"8px", flexWrap:"nowrap", alignItems:"center" }}>
-                        <Select
-                          value={normalizeRole(entry.role)}
-                          onChange={(e) => handleRoleChange(entry, e.target.value)}
-                          options={rowRoleOptions.map((role) => ({ value:role, label:roleLabel(role, t) }))}
-                          isRTL={isRTL}
-                          disabled={!canRowAssignRole || isUpdating}
-                          style={{ minWidth:"112px" }}
-                        />
-                        <Btn
-                          size="sm"
-                          disabled={!canRowBlock || isUpdating}
-                          onClick={() => handleToggleBlock(entry)}
-                          icon={blocked ? <Unlock size={13} /> : <Lock size={13} />}
-                          style={{
-                            padding:"5px 10px",
-                            background: blocked ? "#16a34a" : "#f97316",
-                            color:"#ffffff",
-                            border:"1px solid transparent",
-                            whiteSpace:"nowrap",
-                          }}
-                        >
-                          {blocked ? t.unblock : t.block}
-                        </Btn>                        
-                        {canDelete && (
-                          <Btn
-                            size="sm"
-                            disabled={isUpdating}
-                            onClick={() => handleDelete(entry)}
-                            icon={<Trash2 size={13} />}
-                            style={{
-                              padding:"5px 10px",
-                              background:"#dc2626",
-                              color:"#ffffff",
-                              border:"1px solid transparent",
-                              whiteSpace:"nowrap",
-                            }}
-                          >
-                            {t.delete}
-                          </Btn>
-                        )}
-                      </div>
-                    )}
-                  </td>
+      <div style={{ marginTop:"12px", background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"16px", overflow:"hidden" }}>
+        {isMobileView ? (
+          <div>
+            {rows.map((r) => (
+              <div key={r.key} style={{ padding:"12px 14px", borderBottom:`1px solid ${T.border}`, display:"flex", flexDirection:"column", gap:"8px" }}>
+                <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", gap:"8px" }}>{r.who}{r.status}</div>
+                <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", gap:"8px", fontSize:"12px", color:T.textSecondary }}>
+                  <span>{t.usersLastLogin}: {r.last}</span>
+                </div>
+                <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", gap:"8px", flexWrap:"wrap" }}>{r.role}{r.actions}</div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div style={{ overflowX:"auto" }}>
+            <table style={{ width:"100%", borderCollapse:"collapse", fontSize:"13px" }}>
+              <thead>
+                <tr>
+                  <th style={th}>{t.uUser}</th>
+                  <th style={th}>{t.usersLastLogin}</th>
+                  <th style={th}>{t.usersRole}</th>
+                  <th style={th}>{t.usersStatus}</th>
+                  <th style={th}>{t.usersActions}</th>
                 </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </Card>
-
-      <div style={{ marginTop:"12px", display:"flex", justifyContent:"space-between", alignItems:"center", flexWrap:"wrap", gap:"10px", color:T.textSecondary, fontSize:"0.8rem" }}>
-        <span>{t.showingResults} {filteredUsers.length === 0 ? 0 : (safePage - 1) * pageSize + 1}-{Math.min(safePage * pageSize, filteredUsers.length)} {t.ofLabel} {filteredUsers.length}</span>
-        <div style={{ display:"flex", alignItems:"center", gap:"8px" }}>
-          <Btn size="sm" variant="secondary" disabled={safePage <= 1} onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}>{t.previous}</Btn>
-          <span>{t.pageLabel} {safePage} / {totalPages}</span>
-          <Btn size="sm" variant="secondary" disabled={safePage >= totalPages} onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}>{t.next}</Btn>
+              </thead>
+              <tbody>
+                {rows.map((r) => (
+                  <tr key={r.key} className="dash-row">
+                    <td style={td}>{r.who}</td>
+                    <td style={td}>{r.last}</td>
+                    <td style={td}>{r.role}</td>
+                    <td style={td}>{r.status}</td>
+                    <td style={td}>{r.actions}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {rows.length === 0 && <div style={{ padding:"28px", textAlign:"center", fontSize:"14px", fontWeight:600, color:T.textPrimary }}>{t.uEmpty}</div>}
+        <div style={{ display:"flex", flexWrap:"wrap", justifyContent:"space-between", alignItems:"center", gap:"8px", padding:"10px 14px", fontSize:"12px", color:T.textSecondary }}>
+          <span>{fillMessage(t.uShowing, { n: filteredUsers.length, total: users.length })}</span>
+          <span style={{ display:"flex", alignItems:"center", gap:"8px" }}>
+            <Btn size="sm" variant="secondary" disabled={safePage <= 1} onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}>{t.previous}</Btn>
+            <span className="n">{safePage} / {totalPages}</span>
+            <Btn size="sm" variant="secondary" disabled={safePage >= totalPages} onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}>{t.next}</Btn>
+          </span>
         </div>
       </div>
+      <p style={{ margin:"10px 0 0", fontSize:"12px", color:T.textSecondary }}>{t.uRule}</p>
+
+      {dialog?.kind === "delete" && (
+        <Modal title={fillMessage(t.uDeleteTitle, { name: dialogName })} onClose={() => setDialog(null)} maxWidth="460px" closeOnEsc>
+          <p style={{ margin:"0 0 16px", fontSize:"14px", color:T.textInk2 }}>{t.uDeleteBody}</p>
+          <div style={{ display:"flex", gap:"8px", justifyContent:"flex-end" }}>
+            <Btn variant="secondary" onClick={() => setDialog(null)}>{t.cancel}</Btn>
+            <Btn variant="danger" onClick={confirmDelete}>{t.delete}</Btn>
+          </div>
+        </Modal>
+      )}
+      {dialog?.kind === "restore" && (
+        <Modal title={fillMessage(t.uRestoreTitle, { name: dialogName })} onClose={() => setDialog(null)} maxWidth="460px" closeOnEsc>
+          <p style={{ margin:"0 0 12px", fontSize:"14px", color:T.textInk2 }}>{t.uRestoreBody}</p>
+          <label style={{ display:"flex", flexDirection:"column", gap:"4px", fontSize:"12px", fontWeight:600, color:T.textSecondary, marginBottom:"16px" }}>
+            {t.uRestoreAs}
+            {/* CR-16 part 4: the roles the Owner can give; Owner itself is never offered. */}
+            <select value={dialog.role} onChange={(e) => setDialog((prev) => ({ ...prev, role:e.target.value }))} style={{ ...selectStyle, height:"36px" }}>
+              {rolePermissions.assignableRoles.filter((role) => role !== "Owner").map((role) => <option key={role} value={role}>{roleLabel(role, t)}</option>)}
+            </select>
+          </label>
+          <div style={{ display:"flex", gap:"8px", justifyContent:"flex-end" }}>
+            <Btn variant="secondary" onClick={() => setDialog(null)}>{t.cancel}</Btn>
+            <Btn onClick={confirmRestore}>{t.restoreUser}</Btn>
+          </div>
+        </Modal>
+      )}
+      {toast && (
+        <div role={toast.kind === "error" ? "alert" : "status"} style={{ position:"fixed", bottom:"20px", insetInlineStart:"50%", transform:isRTL ? "translateX(50%)" : "translateX(-50%)", zIndex:400, maxWidth:"min(520px, calc(100vw - 32px))", display:"flex", alignItems:"center", gap:"12px", padding:"10px 14px", borderRadius:"10px", background:toast.kind === "error" ? T.negativeBg : T.textPrimary, color:toast.kind === "error" ? T.negative : T.bgCard, border:toast.kind === "error" ? `1px solid ${T.negative}` : "none", boxShadow:"0 12px 32px rgba(15,23,42,.25)", fontSize:"13px", fontWeight:600 }}>
+          <span style={{ flex:1, minWidth:0 }}>{toast.text}</span>
+          <button type="button" onClick={() => setToast(null)} aria-label={t.closeNotice} style={{ background:"none", border:"none", color:"inherit", cursor:"pointer", display:"flex", padding:"2px" }}><X size={14}/></button>
+        </div>
+      )}
     </div>
   );
 }

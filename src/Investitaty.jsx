@@ -1445,7 +1445,13 @@ function useGoogleAuth(lang = "en") {
         scope: REQUIRED_SCOPES.join(" "),
         include_granted_scopes: true,
         callback: async (response) => {
-          authLog("Token callback received", response);
+          // Never log the token itself: only what helps to debug the sign-in.
+          authLog("Token callback received", {
+            hasAccessToken: Boolean(response?.access_token),
+            scope: response?.scope,
+            expiresIn: response?.expires_in,
+            error: response?.error,
+          });
           if (authTimeoutRef.current) clearTimeout(authTimeoutRef.current);
           if (activeAttemptRef.current !== attemptId) {
             authLog("Ignoring stale callback", { attemptId, activeAttempt: activeAttemptRef.current });
@@ -1465,7 +1471,7 @@ function useGoogleAuth(lang = "en") {
           }
 
           if (!response?.access_token) {
-            authLog("No access token in callback payload", response);
+            authLog("No access token in callback payload", { keys: Object.keys(response || {}) });
             setAuthLoading(false);
             setAuthError("Google returned no session token. Please retry (popup/redirect may be blocked).");
             return;
@@ -3034,7 +3040,7 @@ function LoginPage() {
             padding:"6px 14px",borderRadius:"8px",cursor:"pointer",fontSize:"0.8rem",fontWeight:500,border:"none",
             background: lang===l ? T.emerald : "rgba(255,255,255,0.1)",
             color: lang===l ? "#fff" : "rgba(255,255,255,0.6)",
-          }}>{l==="en"?"EN":"ع"}</button>
+          }}>{l==="en"?"EN":<span lang="ar" style={{ fontFamily:T.fontAr }}>ع</span>}</button>
         ))}
       </div>
 
@@ -9934,7 +9940,7 @@ function EmergencyPage() {
     <div dir={isRTL?"rtl":"ltr"} style={{ minHeight:"100vh",display:"flex",alignItems:"center",justifyContent:"center",background:`linear-gradient(135deg, ${T.bgSidebar} 0%, #1e293b 50%, ${T.bgSidebar} 100%)`,fontFamily:font,padding:"20px",position:"relative" }}>
       <div style={{ position:"absolute",top:"20px",right:"20px",display:"flex",gap:"8px" }}>
         {["en","ar"].map(l => (
-          <button key={l} onClick={()=>setLang(l)} style={{ padding:"6px 14px",borderRadius:"8px",cursor:"pointer",fontSize:"0.8rem",fontWeight:500,border:"none",background: lang===l ? T.emerald : "rgba(255,255,255,0.1)",color: lang===l ? "#fff" : "rgba(255,255,255,0.6)" }}>{l==="en"?"EN":"ع"}</button>
+          <button key={l} onClick={()=>setLang(l)} style={{ padding:"6px 14px",borderRadius:"8px",cursor:"pointer",fontSize:"0.8rem",fontWeight:500,border:"none",background: lang===l ? T.emerald : "rgba(255,255,255,0.1)",color: lang===l ? "#fff" : "rgba(255,255,255,0.6)" }}>{l==="en"?"EN":<span lang="ar" style={{ fontFamily:T.fontAr }}>ع</span>}</button>
         ))}
       </div>
       <div style={card} role="alertdialog" aria-labelledby="emergency-title">

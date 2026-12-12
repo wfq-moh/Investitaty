@@ -187,6 +187,8 @@ const TRANSLATIONS = {
     ofPrincipalShort: "of principal",
     inclCash: "incl. cash",
     allScheduledLink: "All scheduled transactions →",
+    allScheduledLinkN: "All scheduled transactions ({n}) →",
+    showAllSources: "Show all sources ({n})",
     allocBySub: "By portfolio type · current value",
     typesCount: "{n} types",
     sourcesCount: "{n} sources",
@@ -915,6 +917,8 @@ const TRANSLATIONS = {
     ofPrincipalShort: "من رأس المال",
     inclCash: "منها نقد",
     allScheduledLink: "كل المعاملات المجدولة ←",
+    allScheduledLinkN: "كل المعاملات المجدولة ({n}) ←",
+    showAllSources: "عرض كل المصادر ({n})",
     allocBySub: "حسب نوع المحفظة · القيمة الحالية",
     typesCount: "{n} أنواع",
     sourcesCount: "{n} مصادر",
@@ -3899,11 +3903,7 @@ function LoadingScreen({ message, failed = false, onFinished }) {
       target = Math.max(start, start + Math.floor((end - 1 - start) * Math.min(0.9, share * 0.9 + 0.05)));
     }
     if (pct >= target) {
-      if (done && pct >= 100 && !finishedRef.current) {
-        finishedRef.current = true;
-        const timer = setTimeout(() => onFinished?.(), 150);
-        return () => clearTimeout(timer);
-      }
+      // At 100 the app opens (see the effect below); nothing more to count.
       // Waiting inside a stage: the tick below re-runs this as the allowed share grows.
       return undefined;
     }
@@ -3912,13 +3912,29 @@ function LoadingScreen({ message, failed = false, onFinished }) {
     const timer = setTimeout(() => setPct((v) => Math.min(100, v + 1)), (pct < start || done) ? 10 : 80);
     return () => clearTimeout(timer);
   });
+  // At 100 with the data ready, open the app. This effect depends only on that moment, so a
+  // re-render in between can't cancel it (the timer is not cleared by other renders).
+  const reached = done && pct >= 100;
+  // If the data goes back to loading while this screen stays up (a new load attempt), the
+  // screen must be able to open the app again at the next 100.
+  useEffect(() => {
+    if (done) return;
+    finishedRef.current = false;
+    doneAtRef.current = 0;
+  }, [done]);
+  useEffect(() => {
+    if (!reached || finishedRef.current) return undefined;
+    const timer = setTimeout(() => { finishedRef.current = true; onFinished?.(); }, 150);
+    return () => clearTimeout(timer);
+  }, [reached]); // eslint-disable-line react-hooks/exhaustive-deps
   // A re-render without a change must still run the effect above, so it ticks on a counter.
   const [, setTick] = useState(0);
+  // It keeps ticking after the data is ready too, so the 1.5 s limit is always checked.
   useEffect(() => {
-    if (failed || done) return undefined;
-    const id = setInterval(() => setTick((v) => v + 1), 160);
+    if (failed) return undefined;
+    const id = setInterval(() => { if (!finishedRef.current) setTick((v) => v + 1); }, 160);
     return () => clearInterval(id);
-  }, [failed, done]);
+  }, [failed]);
   useEffect(() => {
     const onVisibility = () => setTick((v) => v + 1);
     document.addEventListener("visibilitychange", onVisibility);
@@ -5002,11 +5018,12 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
   const pieData = allocationData.map(d=>({ ...d, pct:totalAlloc>0?(d.value/totalAlloc)*100:0 }));
 
   // Upcoming: scheduled transactions sorted by dueDate
-  const upcoming = transactions
+  // CR-26 item 3.3: the card shows the first 5; its link opens exactly the rows it picks from.
+  const upcomingAll = transactions
     .filter(tx=>tx.status==="scheduled"&&tx.dueDate)
     .filter((tx)=>!hideLateCashFlow || !isLateRemainingTransaction(tx))
-    .sort((a,b)=>transactionRemainingDays(a)-transactionRemainingDays(b))
-    .slice(0, 7);
+    .sort((a,b)=>transactionRemainingDays(a)-transactionRemainingDays(b));
+  const upcoming = upcomingAll.slice(0, 5);
 
   // Funding source distribution chart + modal dataset
   const fundingDistribution = [...new Set([...(safeDb?.settings?.fundingSources || []), ...investments.flatMap((inv) => (inv.funding || []).map((f) => f.source).filter(Boolean))])]
@@ -5057,11 +5074,16 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
 
   // CR-26: a funding source opens its investments in place (one at a time).
   const [openFundingSource, setOpenFundingSource] = useState("");
+  const [showAllFunding, setShowAllFunding] = useState(false);
   const isMobileView = useIsMobile();
   const cashInPortfolios = totalPortfolioValue - holdingsValue;
   const totalIncomeValue = realizedIncomeTransactions.reduce((sum, tx)=>sum + toBaseAmount(safeDb, parseFloat(tx.amount)||0, portfolioCurrency(safeDb, tx.portfolioId), baseCurrency), 0);
   const yearText = String(currentYear);
   const card = { background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"16px", padding:"16px", minWidth:0 };
+  // CR-26 items 3.3–3.5: on a computer the three cards have one fixed height; each list
+  // scrolls inside its card and the link / button stays at the bottom. Phones: natural height.
+  const fixedCard = isMobileView ? card : { ...card, height:"420px", boxSizing:"border-box", display:"flex", flexDirection:"column" };
+  const cardList = isMobileView ? {} : { flex:1, minHeight:0, overflowY:"auto" };
   const kpiLabel = { fontSize:"12px", color:T.textSecondary };
   const kpiValue = { fontSize:"24px", fontWeight:700, color:T.textPrimary, marginTop:"2px" };
   const kpiSub = { fontSize:"12px", color:T.textSecondary, marginTop:"4px" };
@@ -5151,7 +5173,7 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
 
       {/* Cash flow, asset allocation, funding sources */}
       <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(280px, 1fr))", gap:"12px", marginTop:"12px", alignItems:"start" }}>
-        <section aria-labelledby="dash-cf" style={card}>
+        <section aria-labelledby="dash-cf" style={fixedCard}>
           <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", gap:"8px", marginBottom:"8px" }}>
             <h2 id="dash-cf" style={h2}>{t.upcomingCashFlow}</h2>
             <button type="button" onClick={() => setHideLateCashFlow((v) => !v)} aria-pressed={hideLateCashFlow}
@@ -5159,6 +5181,7 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
               {t.hideLate}
             </button>
           </div>
+          <div style={cardList}>
           {upcoming.length === 0
             ? <EmptyState text={t.noScheduled} />
             : upcoming.map((tx, i) => {
@@ -5179,13 +5202,15 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
                 </button>
               );
             })}
-          <button type="button" onClick={() => onNavigateTransactionsByInvestment?.({ sortBy:"remainingTime", sortDirection:"asc", stamp: Date.now() })}
-            style={{ ...linkBtn(T.positive), display:"block", marginTop:"8px", fontSize:"13px" }}>{t.allScheduledLink}</button>
+          </div>
+          <button type="button" onClick={() => onNavigateTransactionsByInvestment?.({ ids: upcomingAll.map((tx) => String(tx.id)), sortBy:"remainingTime", sortDirection:"asc", stamp: Date.now() })}
+            style={{ ...linkBtn(T.positive), display:"block", marginTop:"8px", fontSize:"13px", flex:"none", textAlign:"start" }}>{fillTemplate(t.allScheduledLinkN, { n: upcomingAll.length })}</button>
         </section>
 
-        <section aria-labelledby="dash-al" style={card}>
+        <section aria-labelledby="dash-al" style={fixedCard}>
           <h2 id="dash-al" style={h2}>{t.assetAllocation}</h2>
           <div style={sub}>{t.allocBySub} · {fillTemplate(t.typesCount, { n: pieData.length })}</div>
+          <div style={cardList}>
           {pieData.length === 0
             ? <EmptyState text={t.noAllocation} />
             : pieData.map((d) => (
@@ -5196,14 +5221,16 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
                 <span style={{ fontSize:"12px", color:T.textSecondary, textAlign:"end" }}>{fmtMoney(d.value, { currency:baseCurrency })}</span>
               </div>
             ))}
+          </div>
         </section>
 
-        <section aria-labelledby="dash-fs" style={card}>
+        <section aria-labelledby="dash-fs" style={fixedCard}>
           <h2 id="dash-fs" style={h2}>{t.fundingSourcesDistribution}</h2>
           <div style={sub}>{fillTemplate(t.sourcesCount, { n: fundingSorted.length })} · {t.fundingClickSub}</div>
+          <div style={cardList}>
           {fundingSorted.length === 0
             ? <EmptyState text={t.noFunding} />
-            : fundingSorted.map((row) => {
+            : (showAllFunding ? fundingSorted : fundingSorted.slice(0, 5)).map((row) => {
               const open = openFundingSource === row.name;
               return (
                 <div key={row.name} style={{ borderTop:`1px solid ${T.border}` }}>
@@ -5228,6 +5255,13 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
                 </div>
               );
             })}
+          </div>
+          {fundingSorted.length > 5 && (
+            <button type="button" aria-expanded={showAllFunding} onClick={() => setShowAllFunding((v) => !v)}
+              style={{ ...linkBtn(T.positive), display:"block", marginTop:"8px", fontSize:"13px", flex:"none", textAlign:"start" }}>
+              {showAllFunding ? t.showLess : fillTemplate(t.showAllSources, { n: fundingSorted.length })}
+            </button>
+          )}
         </section>
       </div>
 
@@ -11575,6 +11609,9 @@ function MainApp() {
       investmentId: filter?.investmentId || "",
       investmentName: filter?.investmentName || "",
       portfolioId: filter?.portfolioId || "",
+      // CR-26 item 3.3: "All scheduled transactions (N)" opens exactly those N rows, by time left.
+      ...(Array.isArray(filter?.ids) ? { ids: filter.ids } : {}),
+      ...(filter?.sortBy ? { sortBy: filter.sortBy, sortDirection: filter.sortDirection } : {}),
       stamp: Date.now(),
     });
     setSmartBackVisible(false);

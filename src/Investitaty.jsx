@@ -2,7 +2,7 @@ import React, { useState, useEffect, createContext, useContext, useCallback, use
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid } from "recharts";
 import {
   X, Trash2, Check, Edit3, MoreVertical, BookOpen,
-  RefreshCw, ChevronDown, ChevronRight, Plus, Settings,
+  RefreshCw, ChevronDown, ChevronRight, ChevronLeft, Plus, Settings,
   TrendingUp, Wallet, DollarSign, BarChart2, Globe, LogOut,
   Cloud, Shield, Layers, Tag, FolderOpen, ArrowUpRight, PieChart as PieChartIcon,
   ArrowDownRight, Eye, EyeOff, AlertCircle, CheckCircle2, ChevronUp,
@@ -132,6 +132,24 @@ const TRANSLATIONS = {
     investments: "Investments",
     transactions: "Transactions",
     stockAnalysis: "Trading Plan Center",
+    // CR-26: sidebar
+    mainMenu: "Main menu",
+    openMenu: "Open menu",
+    closeMenu: "Close menu",
+    expandMenu: "Expand menu",
+    collapseMenu: "Collapse menu",
+    pagesIn: "Pages in {name}",
+    syncSavedDrive: "Saved to Google Drive",
+    syncSavingNow: "Saving…",
+    syncNotSavedNow: "Not saved",
+    syncLastAt: "Last sync {time} · click to sync",
+    syncClickToSync: "Click to sync",
+    syncKeepOpen: "Keep this page open",
+    syncRetryHint: "Unsaved changes · click to retry",
+    themeLabel: "Theme",
+    themeLight: "Light",
+    themeDark: "Dark",
+    switchTheme: "Switch theme",
     statistics: "Statistics",
     settings: "Settings",
     goodMorning: "Good morning",
@@ -159,6 +177,25 @@ const TRANSLATIONS = {
     noPortfolioData: "No portfolios yet. Create your first portfolio below.",
     assetAllocation: "Asset Allocation",
     upcomingCashFlow: "Upcoming Cash Flow",
+    // CR-26: Dashboard
+    incomeOfYear: "{year} income",
+    ofExpected: "of expected",
+    achievedWord: "achieved",
+    collectedCountLink: "{n} collected",
+    depositedCountLink: "{n} deposited",
+    expectedEquals: "Expected =",
+    ofPrincipalShort: "of principal",
+    inclCash: "incl. cash",
+    allScheduledLink: "All scheduled transactions →",
+    allScheduledLinkN: "All scheduled transactions ({n}) →",
+    showAllSources: "Show all sources ({n})",
+    allocBySub: "By portfolio type · current value",
+    typesCount: "{n} types",
+    sourcesCount: "{n} sources",
+    fundingClickSub: "click a source to see its investments",
+    allPortfoliosLink: "All portfolios →",
+    investmentsCountShort: "{n} investments",
+    inDays: "in {n} days",
     fundingSourcesDistribution: "Funding Sources Distribution",
     activeInvestments: "Active Investments",
     statisticsCenter: "Statistics Center",
@@ -178,6 +215,42 @@ const TRANSLATIONS = {
     annualProfitsByRiskLevel: "Annual Profits by Risk Level",
     annualProfitsByStatus: "Annual Profits by Transaction Status",
     totalProfitsPerMonth: "Total Profits per Month",
+    stAmountsIn: "All amounts in",
+    stMoreFilters: "More filters",
+    stDone: "Done",
+    stRemoveFilter: "Remove filter: {f}",
+    stViewAs: "View as",
+    stChart: "Chart",
+    stTable: "Table",
+    stRealized: "Realized",
+    stExpected: "Expected",
+    stLoss: "← Loss",
+    stGain: "Gain →",
+    stCashExcluded: "Cash excluded",
+    stIncomeInPeriod: "Income in period",
+    stIncomeSub: "Realized, of expected {e} · {p}",
+    stPriceChange: "Price change",
+    stPriceChangeSub: "Versus purchase price, by year",
+    stPeriod: "Period: {p}",
+    stPeriodTotal: "total {v}",
+    stPeriodNet: "net {v}",
+    stMonthlyProfits: "Monthly profits",
+    stProfitsByRisk: "Profits by risk level",
+    stProfitsByStatus: "Profits by status",
+    stStatusDateNote: "year follows the status date",
+    stCapitalByRisk: "Capital by risk level",
+    stCapitalSub: "At cost · cash excluded",
+    stAllocationSub: "Current value by portfolio type",
+    stPriceByRisk: "Price change by risk level",
+    stFundingTitle: "Funding sources",
+    stFundingSub: "{n} sources · click a source to see its investments",
+    stRisk: "Risk",
+    stCapital: "Capital",
+    stShare: "Share",
+    stType: "Type",
+    stValue: "Value",
+    stSource: "Source",
+    stInvestments: "Investments",
     totalProfits: "Total Profits",
     lossAnalysisMatrix: "Capital Profits/Loss Analysis Matrix",
     assetAllocationOverview: "Asset Allocation Overview",
@@ -240,6 +313,7 @@ const TRANSLATIONS = {
     smartStatusEarly: "Early Payment",
     smartStatusOnTime: "On Time",
     smartStatusOverdue: "Overdue",
+    daysCount: "{n} days",
     smartStatusSearchPlaceholder: "Filter by smart status",
     transactionDateRange: "Transaction Date Range",
     investmentDateRange: "Investment Date Range",
@@ -346,8 +420,58 @@ const TRANSLATIONS = {
     transactionLedger: "Transaction Ledger",
     archiveInvestment: "Archive Investment",
     archivePortfolio: "Archive Portfolio",
+    // CR-26: Portfolios
+    portfolioTradingPlan: "Portfolio trading plan",
+    archiveInstead: "Archive instead",
+    deletePortfolioTitle: "Delete portfolio?",
+    deleteCannotUndo: "This can't be undone.",
+    portfolioArchivedToast: "“{name}” archived",
+    undoAction: "Undo",
+    closeNotice: "Close",
+    searchPortfoliosPlaceholder: "Search portfolios…",
+    portfolioValueLabel: "Value",
+    returnAmountLabel: "Return amount",
+    viewInvestmentsCount: "View investments ({n})",
+    noPortfoliosMatch: "No portfolios match these filters.",
+    clearFilters: "Clear filters",
+    dashboardLinkChip: "From the Dashboard: {n} transactions",
+    morePortfolioActions: "More actions",
     settingsTitle: "Settings & Lookup Categories",
     settingsDesc: "Manage dropdown options used across all forms",
+    sSections: "Settings sections",
+    sgLists: "Dropdown lists",
+    sgCountries: "Countries & currencies",
+    sgData: "Data",
+    sdPortfolioTypes: "Used when adding a portfolio and in asset allocation.",
+    sdInvestmentTargets: "Used in portfolios and the Statistics filter.",
+    sdRiskLevels: "Their order (lowest first) is the order of the Statistics columns.",
+    sdFundingSources: "\"Investment Return\" is fixed.",
+    sdInvestmentMethods: "Used when adding an investment.",
+    sdInvestmentStatuses: "The first is the default; the order is fixed.",
+    sdTransactionStatuses: "Core statuses can't be deleted.",
+    sdTransactionCategories: "Used when adding a transaction.",
+    sdCountries: "Each country has a base currency. The default is the one the app opens on.",
+    sdCurrencies: "Exchange rates against the US dollar.",
+    sdBackup: "Back up now, preview a backup, or restore one.",
+    sOrderHint: "This order is used in forms and reports.",
+    sAdd: "Add",
+    sNotUsed: "Not used",
+    sUsedIn: "Used in {c}",
+    countRecords: "{n} record|{n} records",
+    sLockCore: "Core",
+    sLockFixed: "Fixed",
+    sLockBaseCurrency: "Base currency",
+    sLockCountryCurrency: "Base currency of {country}",
+    sLockDefaultCountry: "Default country: set another default first",
+    sCantDelete: "Can't delete: {why}",
+    sErrEmpty: "Type a name first",
+    sErrExists: "\"{value}\" already exists",
+    sToastAdded: "Added \"{value}\"",
+    sToastSaved: "Saved \"{value}\"",
+    sToastDeleted: "Deleted \"{value}\"",
+    sDeleteBody: "It will be removed from this list in every form.",
+    sAppBaseCurrency: "App base currency",
+    sRestoreTitle: "Restore this backup?",
     portfolioTypes: "Portfolio Types",
     investmentTargets: "Investment Target",
     growth: "Growth",
@@ -360,6 +484,27 @@ const TRANSLATIONS = {
     currencies: "Currencies",
     usersPermissions: "Users & Permissions",
     usersPermissionsDesc: "Manage user access, account status, and role assignments.",
+    uUser: "User",
+    uYou: "(you)",
+    uNever: "Never",
+    uLockSelf: "Your account",
+    uLockRank: "Same or higher role",
+    uRoleOf: "Role of {name}",
+    uDeleteAria: "Delete {name}",
+    uDeleteTitle: "Delete {name}?",
+    uDeleteBody: "They will lose access. The Owner can restore them later from the \"Deleted\" filter.",
+    uRestoreTitle: "Restore {name}?",
+    uRestoreBody: "They will be able to sign in again with the role you choose.",
+    uRestoreAs: "Restore as",
+    uToastRole: "{name} is now {role}",
+    uToastBlocked: "{name} is blocked from signing in",
+    uToastUnblocked: "{name} is unblocked",
+    uToastDeleted: "{name} is deleted",
+    uToastRestored: "{name} is restored as {role}",
+    uActionFailed: "The change wasn't saved. Please try again.",
+    uEmpty: "No users match this filter",
+    uShowing: "Showing {n} of {total}",
+    uRule: "You can act only on users with a lower role than yours, and the buttons follow your role's permissions. The Owner rows and your own row are locked.",
     searchUsersPlaceholder: "Search by full name or email...",
     showingResults: "Showing",
     ofLabel: "of",
@@ -420,7 +565,7 @@ const TRANSLATIONS = {
     backupTitle: "Backup",
     backupInfo: "Last backup date",
     backupNow: "Backup Now",
-    backupRestoreConfirm: "Restore this backup and replace your current data?",
+    backupRestoreConfirm: "Your current data will be replaced by this backup.",
     restoreBackupAction: "Restore",
     // CR-25: the Dashboard eye icon.
     hideAmounts: "Hide amounts",
@@ -471,6 +616,89 @@ const TRANSLATIONS = {
     createdAt: "Created At",
     pendingDate: "Pending",
     transactionTimeline: "Transaction Timeline",
+    txDueOn: "Due on {d}",
+    txCollectedOn: "Collected on {d} and went into cash",
+    txPaidOn: "Paid on {d}",
+    txDepositedOn: "Deposited on {d}",
+    txCancelledNote: "Cancelled",
+    txNotCollectedYet: "Not collected yet",
+    txNotPaidYet: "Not paid yet",
+    txNotDepositedYet: "Not deposited yet",
+    txExecuted: "Executed",
+    txExecutedOn: "Executed on {d}",
+    ldStepAccount: "Checking your account",
+    ldStepAccountNow: "Checking your account",
+    ldStepRead: "Reading your portfolio files from Google Drive",
+    ldStepReadNow: "Reading your portfolio files from Google Drive",
+    ldStepLoad: "Loading your data",
+    ldStepLoadNow: "Loading your data",
+    ldStepMigrate: "Updating your data (one time)",
+    ldStepMigrateNow: "Updating your data",
+    ldStepOf: "Step {n} of {total}",
+    ldProgress: "Loading the app",
+    ldReady: "Ready, opening the app…",
+    ldFailed: "Loading failed",
+    ldDone: "Done",
+    ldMigrateNote: "A one-time update of your data, after a backup. It can take up to a minute; please keep this page open.",
+    puTracking: "Tracking {n} trading plan|Tracking {n} trading plans",
+    puNoPlansYet: "No plans yet",
+    puEmptyTitle: "No active trading plans",
+    puEmptyBody: "Add a plan for a stock or a stock portfolio, and this page will flag prices near support, targets or stop loss.",
+    puNewPlan: "+ New plan",
+    puNewPlanShort: "New plan",
+    puLiquidity: "Planned liquidity",
+    puLiquidityNote: "Sum of DCA amounts the price has reached but not yet executed.",
+    puAvgReturn: "Average potential return",
+    puAvgReturnNote: "From the purchase price to the first target, averaged over the plans.",
+    puHealth: "Plan health",
+    puHealthNote: "{n} of {total} above the lower support.",
+    puNow: "now",
+    puDistance: "distance",
+    puRuleSupport: "Price within 2% of support.",
+    puRuleTargets: "Price under a target by less than 2%.",
+    puRuleDanger: "Price less than 2% above stop loss or support.",
+    puTarget: "Target",
+    puStopLoss: "Stop loss",
+    puLevelsOf: "{n} of {total}",
+    puDcaTitle: "DCA levels the price has reached",
+    puDcaSub: "Levels not yet executed where the current price is at or below the level.",
+    puLevels: "Levels",
+    puLevel: "Level",
+    puPlannedAmount: "Planned amount",
+    puDcaNone: "No DCA level has been reached.",
+    tpDeleted: "The {name} plan was deleted",
+    tpStopLoss: "Stop loss",
+    tpPurchase: "Purchase price",
+    tpTargets: "Targets",
+    tpTarget: "Target",
+    tpSupportZone: "Support zone",
+    tpDcaLevels: "DCA levels",
+    tpDone: "Done ✓",
+    tpReached: "Reached",
+    tpResistanceFrom: "Resistance from",
+    tpTargetsTitle: "Take-profit targets",
+    tpTargetN: "T{n}",
+    tpScopePortfolio: "Portfolio-level plan for \"{name}\" · applies to its investments without their own plan",
+    tpScopeInvestment: "Plan for this investment",
+    tpRulerAria: "{name} plan on a price ruler, current price {current}",
+    tpEditPlan: "Edit plan",
+    tpPortfolioPlan: "Portfolio plan",
+    tpSearch: "Search by stock name or symbol",
+    tpNoRows: "No plans match these filters.",
+    tpCollapse: "Collapse plan for",
+    tpExpand: "Expand plan for",
+    tpNewTitle: "New trading plan",
+    tpStep1: "Step 1 of 2 · Scope",
+    tpHintPick: "Pick the portfolio, then a specific investment if you want.",
+    tpHintInvestment: "The plan will apply to {name} only.",
+    tpHintPortfolio: "The plan applies to every investment in \"{name}\" without its own plan.",
+    tpDeleteTitle: "Delete the {name} plan?",
+    tpDeletePortfolioTitle: "Delete the {name} portfolio plan?",
+    tpDeletedPortfolio: "The {name} portfolio plan was deleted",
+    tpDeletePortfolioBody: "This is the plan of the whole \"{name}\" portfolio. It is removed from every investment without its own plan. The investments stay.",
+    tpDeleteInvestmentBody: "Only the plan is deleted. The investment stays as it is.",
+    tpDismiss: "Dismiss",
+    txDetails: "Details",
     defaultBadge: "DEFAULT",
     baseBadge: "BASE",
     noItemsYet: "No items yet",
@@ -630,6 +858,24 @@ const TRANSLATIONS = {
     investments: "الاستثمارات",
     transactions: "المعاملات",
     stockAnalysis: "مركز خطط التداول",
+    // CR-26: sidebar
+    mainMenu: "القائمة الرئيسية",
+    openMenu: "فتح القائمة",
+    closeMenu: "إغلاق القائمة",
+    expandMenu: "توسيع القائمة",
+    collapseMenu: "تصغير القائمة",
+    pagesIn: "صفحات {name}",
+    syncSavedDrive: "محفوظ على Google Drive",
+    syncSavingNow: "جارٍ الحفظ…",
+    syncNotSavedNow: "غير محفوظ",
+    syncLastAt: "آخر مزامنة {time} · اضغط للمزامنة",
+    syncClickToSync: "اضغط للمزامنة",
+    syncKeepOpen: "لا تغلق الصفحة",
+    syncRetryHint: "توجد تعديلات غير محفوظة · اضغط لإعادة المحاولة",
+    themeLabel: "المظهر",
+    themeLight: "فاتح",
+    themeDark: "داكن",
+    switchTheme: "تبديل المظهر",
     statistics: "الإحصائيات",
     settings: "الإعدادات",
     addPlan: "إضافة خطة",
@@ -661,6 +907,25 @@ const TRANSLATIONS = {
     noPortfolioData: "لا توجد محافظ بعد. أنشئ محفظتك الأولى أدناه.",
     assetAllocation: "توزيع الأصول",
     upcomingCashFlow: "التدفق النقدي القادم",
+    // CR-26: Dashboard
+    incomeOfYear: "دخل {year}",
+    ofExpected: "من المتوقع",
+    achievedWord: "تحقق",
+    collectedCountLink: "{n} محصّلة",
+    depositedCountLink: "{n} مودعة",
+    expectedEquals: "المتوقع =",
+    ofPrincipalShort: "من رأس المال",
+    inclCash: "منها نقد",
+    allScheduledLink: "كل المعاملات المجدولة ←",
+    allScheduledLinkN: "كل المعاملات المجدولة ({n}) ←",
+    showAllSources: "عرض كل المصادر ({n})",
+    allocBySub: "حسب نوع المحفظة · القيمة الحالية",
+    typesCount: "{n} أنواع",
+    sourcesCount: "{n} مصادر",
+    fundingClickSub: "اضغط على المصدر لعرض استثماراته",
+    allPortfoliosLink: "كل المحافظ ←",
+    investmentsCountShort: "{n} استثمارات",
+    inDays: "بعد {n} يوم",
     fundingSourcesDistribution: "توزيع مصادر التمويل",
     activeInvestments: "الاستثمارات النشطة",
     statisticsCenter: "مركز الإحصائيات",
@@ -680,6 +945,42 @@ const TRANSLATIONS = {
     annualProfitsByRiskLevel: "الأرباح السنوية حسب المخاطرة",
     annualProfitsByStatus: "الأرباح السنوية حسب حالة المعاملة",
     totalProfitsPerMonth: "مجمل الأرباح بالشهر",
+    stAmountsIn: "كل المبالغ بـ",
+    stMoreFilters: "فلاتر أكثر",
+    stDone: "تم",
+    stRemoveFilter: "إزالة الفلتر: {f}",
+    stViewAs: "طريقة العرض",
+    stChart: "رسم",
+    stTable: "جدول",
+    stRealized: "محقق",
+    stExpected: "متوقع",
+    stLoss: "← خسارة",
+    stGain: "ربح →",
+    stCashExcluded: "دون النقد",
+    stIncomeInPeriod: "دخل الفترة",
+    stIncomeSub: "المحقق من المتوقع {e} · {p}",
+    stPriceChange: "تغيّر السعر",
+    stPriceChangeSub: "مقارنة بسعر الشراء، حسب السنة",
+    stPeriod: "الفترة: {p}",
+    stPeriodTotal: "الإجمالي {v}",
+    stPeriodNet: "الصافي {v}",
+    stMonthlyProfits: "الأرباح الشهرية",
+    stProfitsByRisk: "الأرباح حسب المخاطرة",
+    stProfitsByStatus: "الأرباح حسب الحالة",
+    stStatusDateNote: "السنة حسب تاريخ الحالة",
+    stCapitalByRisk: "رأس المال حسب المخاطرة",
+    stCapitalSub: "بالتكلفة · دون النقد",
+    stAllocationSub: "القيمة الحالية حسب نوع المحفظة",
+    stPriceByRisk: "تغيّر السعر حسب المخاطرة",
+    stFundingTitle: "مصادر التمويل",
+    stFundingSub: "{n} مصادر · اضغط على المصدر لعرض استثماراته",
+    stRisk: "المخاطرة",
+    stCapital: "رأس المال",
+    stShare: "النسبة",
+    stType: "النوع",
+    stValue: "القيمة",
+    stSource: "المصدر",
+    stInvestments: "الاستثمارات",
     totalProfits: "مجمل الأرباح",
     lossAnalysisMatrix: "مصفوفة تحليل أرباح/خسائر رأس المال",
     assetAllocationOverview: "نظرة توزيع الأصول",
@@ -738,6 +1039,7 @@ const TRANSLATIONS = {
     smartStatusEarly: "سداد مبكر",
     smartStatusOnTime: "في الموعد",
     smartStatusOverdue: "متأخرة",
+    daysCount: "{n} يوم",
     smartStatusSearchPlaceholder: "تصفية حسب الحالة الذكية",
     transactionDateRange: "نطاق تاريخ المعاملة",
     investmentDateRange: "نطاق تاريخ الاستثمار",
@@ -841,8 +1143,58 @@ const TRANSLATIONS = {
     transactionLedger: "سجل المعاملات",
     archiveInvestment: "أرشفة الاستثمار",
     archivePortfolio: "أرشفة المحفظة",
+    // CR-26: Portfolios
+    portfolioTradingPlan: "خطة تداول المحفظة",
+    archiveInstead: "أرشفة بدلًا منه",
+    deletePortfolioTitle: "حذف المحفظة؟",
+    deleteCannotUndo: "لا يمكن التراجع عن الحذف.",
+    portfolioArchivedToast: "تمت أرشفة «{name}»",
+    undoAction: "تراجع",
+    closeNotice: "إغلاق",
+    searchPortfoliosPlaceholder: "ابحث في المحافظ…",
+    portfolioValueLabel: "القيمة",
+    returnAmountLabel: "قيمة العائد",
+    viewInvestmentsCount: "عرض الاستثمارات ({n})",
+    noPortfoliosMatch: "لا توجد محافظ تطابق هذه الفلاتر.",
+    clearFilters: "مسح الفلاتر",
+    dashboardLinkChip: "من لوحة التحكم: {n} معاملة",
+    morePortfolioActions: "إجراءات أخرى",
     settingsTitle: "الإعدادات وفئات القوائم",
     settingsDesc: "إدارة خيارات القوائم المنسدلة المستخدمة في جميع النماذج",
+    sSections: "أقسام الإعدادات",
+    sgLists: "قوائم الاختيار",
+    sgCountries: "الدول والعملات",
+    sgData: "البيانات",
+    sdPortfolioTypes: "تظهر عند إضافة محفظة وفي توزيع الأصول.",
+    sdInvestmentTargets: "تظهر في المحافظ وفي فلتر الإحصائيات.",
+    sdRiskLevels: "ترتيبها من الأقل إلى الأعلى هو ترتيب أعمدة الإحصائيات.",
+    sdFundingSources: "\"عائد الاستثمار\" ثابت لا يتغير.",
+    sdInvestmentMethods: "تظهر عند إضافة استثمار.",
+    sdInvestmentStatuses: "الأولى هي الافتراضية، والترتيب ثابت.",
+    sdTransactionStatuses: "الحالات الأساسية ثابتة ولا تُحذف.",
+    sdTransactionCategories: "تظهر عند إضافة معاملة.",
+    sdCountries: "لكل دولة عملة أساسية. والافتراضية هي التي يفتح عليها التطبيق.",
+    sdCurrencies: "أسعار التحويل مقابل الدولار الأمريكي.",
+    sdBackup: "أنشئ نسخة الآن، أو اعرض نسخة، أو استرجعها.",
+    sOrderHint: "هذا الترتيب هو ترتيب القائمة في النماذج والتقارير.",
+    sAdd: "إضافة",
+    sNotUsed: "غير مستخدمة",
+    sUsedIn: "مستخدمة في {c}",
+    countRecords: "سجل واحد|سجلين|{n} سجلات|{n} سجل",
+    sLockCore: "أساسية",
+    sLockFixed: "ثابت",
+    sLockBaseCurrency: "العملة الأساسية",
+    sLockCountryCurrency: "العملة الأساسية لـ {country}",
+    sLockDefaultCountry: "الدولة الافتراضية: اختر دولة افتراضية أخرى أولًا",
+    sCantDelete: "لا يمكن الحذف: {why}",
+    sErrEmpty: "اكتب الاسم أولًا",
+    sErrExists: "\"{value}\" موجودة من قبل",
+    sToastAdded: "تمت إضافة \"{value}\"",
+    sToastSaved: "تم حفظ \"{value}\"",
+    sToastDeleted: "تم حذف \"{value}\"",
+    sDeleteBody: "ستختفي من هذه القائمة في كل النماذج.",
+    sAppBaseCurrency: "العملة الأساسية للتطبيق",
+    sRestoreTitle: "استرجاع هذه النسخة؟",
     portfolioTypes: "أنواع المحافظ",
     investmentTargets: "هدف الاستثمار",
     growth: "النمو",
@@ -855,6 +1207,27 @@ const TRANSLATIONS = {
     currencies: "العملات",
     usersPermissions: "المستخدمون والصلاحيات",
     usersPermissionsDesc: "إدارة وصول المستخدمين وحالة الحساب وتعيينات الأدوار.",
+    uUser: "المستخدم",
+    uYou: "(أنت)",
+    uNever: "لم يدخل بعد",
+    uLockSelf: "حسابك",
+    uLockRank: "دور مساوٍ أو أعلى",
+    uRoleOf: "دور {name}",
+    uDeleteAria: "حذف {name}",
+    uDeleteTitle: "حذف {name}؟",
+    uDeleteBody: "لن يتمكن من دخول التطبيق مرة أخرى. ويمكن للمالك استرجاعه لاحقًا من فلتر \"محذوف\".",
+    uRestoreTitle: "استرجاع {name}؟",
+    uRestoreBody: "سيتمكن من الدخول مرة أخرى بالدور الذي تختاره.",
+    uRestoreAs: "يعود بدور",
+    uToastRole: "أصبح دور {name}: {role}",
+    uToastBlocked: "تم حظر {name}، ولن يتمكن من الدخول",
+    uToastUnblocked: "تم فك حظر {name}",
+    uToastDeleted: "تم حذف {name}",
+    uToastRestored: "تم استرجاع {name} بدور {role}",
+    uActionFailed: "لم يتم حفظ التغيير. حاول مرة أخرى.",
+    uEmpty: "لا يوجد مستخدمون بهذا الفلتر",
+    uShowing: "عرض {n} من {total}",
+    uRule: "يمكنك التعديل فقط على من دوره أقل من دورك، والأزرار تظهر حسب صلاحيات دورك. صفوف المالك وصفك أنت مقفلة.",
     searchUsersPlaceholder: "ابحث بالبريد الإلكتروني أو الاسم الكامل...",
     showingResults: "عرض",
     ofLabel: "من",
@@ -915,7 +1288,7 @@ const TRANSLATIONS = {
     backupTitle: "النسخ الاحتياطي",
     backupInfo: "تاريخ آخر نسخة احتياطية",
     backupNow: "نسخ احتياطي الآن",
-    backupRestoreConfirm: "هل تريد استعادة هذه النسخة واستبدال البيانات الحالية؟",
+    backupRestoreConfirm: "سيتم استبدال البيانات الحالية بهذه النسخة.",
     restoreBackupAction: "استرجاع",
     // CR-25: the Dashboard eye icon.
     hideAmounts: "إخفاء المبالغ",
@@ -966,6 +1339,89 @@ const TRANSLATIONS = {
     createdAt: "تاريخ الإنشاء",
     pendingDate: "لم يحدد بعد",
     transactionTimeline: "مراحل المعاملة",
+    txDueOn: "مستحقة في {d}",
+    txCollectedOn: "حُصّلت في {d} ودخلت النقد",
+    txPaidOn: "دُفعت في {d}",
+    txDepositedOn: "أُودعت في {d}",
+    txCancelledNote: "أُلغيت",
+    txNotCollectedYet: "لم تُحصّل بعد",
+    txNotPaidYet: "لم تُدفع بعد",
+    txNotDepositedYet: "لم تُودع بعد",
+    txExecuted: "منفّذ",
+    txExecutedOn: "نُفّذت في {d}",
+    ldStepAccount: "التحقق من حسابك",
+    ldStepAccountNow: "جارٍ التحقق من حسابك",
+    ldStepRead: "قراءة ملفات محفظتك من Google Drive",
+    ldStepReadNow: "جارٍ قراءة ملفات محفظتك من Google Drive",
+    ldStepLoad: "تحميل بياناتك",
+    ldStepLoadNow: "جارٍ تحميل بياناتك",
+    ldStepMigrate: "تحديث بياناتك (مرة واحدة)",
+    ldStepMigrateNow: "جارٍ تحديث بياناتك",
+    ldStepOf: "الخطوة {n} من {total}",
+    ldProgress: "تحميل التطبيق",
+    ldReady: "جاهز، جارٍ فتح التطبيق…",
+    ldFailed: "فشل التحميل",
+    ldDone: "تم",
+    ldMigrateNote: "تحديث لبياناتك لمرة واحدة بعد أخذ نسخة احتياطية. قد يستغرق حتى دقيقة، فأبقِ هذه الصفحة مفتوحة.",
+    puTracking: "متابعة خطة تداول واحدة|متابعة خطتي تداول|متابعة {n} خطط تداول|متابعة {n} خطة تداول",
+    puNoPlansYet: "لا توجد خطط بعد",
+    puEmptyTitle: "لا توجد خطط تداول نشطة",
+    puEmptyBody: "أضف خطة لسهم أو لمحفظة أسهم، وستنبهك هذه الصفحة عندما يقترب السعر من الدعم أو الأهداف أو وقف الخسارة.",
+    puNewPlan: "+ خطة جديدة",
+    puNewPlanShort: "خطة جديدة",
+    puLiquidity: "السيولة المخططة",
+    puLiquidityNote: "مجموع مبالغ الشراء المتدرج التي وصلها السعر ولم تُنفّذ بعد.",
+    puAvgReturn: "متوسط العائد المحتمل",
+    puAvgReturnNote: "من سعر الشراء إلى أول هدف، متوسط كل الخطط.",
+    puHealth: "صحة الخطط",
+    puHealthNote: "{n} من {total} فوق أدنى الدعم.",
+    puNow: "الحالي",
+    puDistance: "المسافة",
+    puRuleSupport: "السعر في حدود 2% من الدعم.",
+    puRuleTargets: "السعر تحت الهدف بأقل من 2%.",
+    puRuleDanger: "السعر فوق وقف الخسارة أو الدعم بأقل من 2%.",
+    puTarget: "الهدف",
+    puStopLoss: "وقف الخسارة",
+    puLevelsOf: "{n} من {total}",
+    puDcaTitle: "مستويات الشراء المتدرج التي وصلها السعر",
+    puDcaSub: "مستويات لم تُنفّذ بعد والسعر الحالي عندها أو تحتها.",
+    puLevels: "المستويات",
+    puLevel: "المستوى",
+    puPlannedAmount: "المبلغ المخطط",
+    puDcaNone: "لم يصل السعر إلى أي مستوى شراء متدرج.",
+    tpDeleted: "حُذفت خطة {name}",
+    tpStopLoss: "وقف الخسارة",
+    tpPurchase: "سعر الشراء",
+    tpTargets: "أهداف البيع",
+    tpTarget: "هدف",
+    tpSupportZone: "منطقة الدعم",
+    tpDcaLevels: "الشراء المتدرج",
+    tpDone: "نُفّذ ✓",
+    tpReached: "وصلها السعر",
+    tpResistanceFrom: "المقاومة من",
+    tpTargetsTitle: "أهداف البيع",
+    tpTargetN: "هدف {n}",
+    tpScopePortfolio: "خطة على مستوى محفظة \"{name}\" · تنطبق على كل استثمار فيها ليس له خطة خاصة",
+    tpScopeInvestment: "خطة خاصة بهذا الاستثمار",
+    tpRulerAria: "خطة {name} على مسطرة الأسعار، السعر الحالي {current}",
+    tpEditPlan: "تعديل الخطة",
+    tpPortfolioPlan: "خطة المحفظة",
+    tpSearch: "ابحث باسم السهم أو الرمز",
+    tpNoRows: "لا توجد خطط بهذه الفلاتر.",
+    tpCollapse: "إغلاق خطة",
+    tpExpand: "فتح خطة",
+    tpNewTitle: "خطة تداول جديدة",
+    tpStep1: "الخطوة 1 من 2 · النطاق",
+    tpHintPick: "اختر المحفظة، ثم استثمارًا معينًا إن أردت.",
+    tpHintInvestment: "ستكون الخطة خاصة بـ {name} فقط.",
+    tpHintPortfolio: "ستنطبق الخطة على كل استثمار في \"{name}\" ليس له خطة خاصة.",
+    tpDeleteTitle: "حذف خطة {name}؟",
+    tpDeletePortfolioTitle: "حذف خطة محفظة {name}؟",
+    tpDeletedPortfolio: "حُذفت خطة محفظة {name}",
+    tpDeletePortfolioBody: "هذه خطة محفظة \"{name}\" كلها، وستُزال من كل استثمار فيها ليس له خطة خاصة. الاستثمارات نفسها لن تُحذف.",
+    tpDeleteInvestmentBody: "ستُحذف الخطة فقط، ويبقى الاستثمار كما هو.",
+    tpDismiss: "إغلاق الرسالة",
+    txDetails: "التفاصيل",
     defaultBadge: "افتراضية",
     baseBadge: "الأساسية",
     noItemsYet: "لا توجد عناصر بعد",
@@ -1136,21 +1592,26 @@ async function sha256Hex(text) {
 // ═══════════════════════════════════════════════════════════════════════════════
 const T = {
   // Backgrounds
-  bgApp:      "#f1f5f9",   // slate-100 — main content area
+  // Revamp v1: every main-area colour is a CSS variable, so the light/dark theme switch
+  // needs no re-render of the styles. Values live in index.html (:root and html.th-dark).
+  bgApp:      "var(--bg)",
   bgSidebar:  "#0f172a",   // deep navy
-  bgCard:     "#ffffff",
-  bgCardHover:"#f8fafc",
-  bgInput:    "#f8fafc",
+  bgCard:     "var(--surface)",
+  bgCardHover:"var(--surface-2)",
+  bgInput:    "var(--surface)",
+  surface2:   "var(--surface-2)",
   bgOverlay:  "rgba(15,23,42,0.75)",
 
   // Borders
-  border:     "#e2e8f0",
+  border:     "var(--line)",
+  borderStrong:"var(--line-strong)",
   borderDark: "rgba(255,255,255,0.08)",
 
   // Text
-  textPrimary:   "#0f172a",
-  textSecondary: "#64748b",
-  textMuted:     "#94a3b8",
+  textPrimary:   "var(--ink)",
+  textInk2:      "var(--ink-2)",
+  textSecondary: "var(--muted)",
+  textMuted:     "var(--muted)",
   textSidebar:   "rgba(255,255,255,0.85)",
   textSidebarMuted:"rgba(255,255,255,0.45)",
 
@@ -1161,10 +1622,19 @@ const T = {
   emeraldBorder:"rgba(16,185,129,0.3)",
 
   // Semantic
-  positive:   "#10b981",
-  negative:   "#ef4444",
-  warning:    "#f59e0b",
-  info:       "#3b82f6",
+  positive:   "var(--pos)",
+  negative:   "var(--neg)",
+  warning:    "var(--warn)",
+  info:       "var(--info)",
+  positiveBg: "var(--pos-bg)",
+  negativeBg: "var(--neg-bg)",
+  warningBg:  "var(--warn-bg)",
+  infoBg:     "var(--info-bg)",
+  bar:        "var(--bar)",
+  track:      "var(--track)",
+  // The main action button: same in both themes (white text on #047857).
+  primary:    "#047857",
+  primaryHover:"#065f46",
 
   // Chart palette
   chart: ["#10b981","#3b82f6","#8b5cf6","#f59e0b","#ec4899","#06b6d4","#84cc16","#f97316"],
@@ -1175,6 +1645,10 @@ const T = {
   fontAr:    "'Cairo', 'Noto Kufi Arabic', 'Segoe UI', sans-serif",
 };
 
+// CR-26: a see-through version of any colour, hex or CSS variable ("${color}18" only works
+// with hex, and the theme colours are variables now).
+const tint = (color, pct) => `color-mix(in srgb, ${color} ${pct}%, transparent)`;
+
 // ═══════════════════════════════════════════════════════════════════════════════
 // CONTEXT
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -1184,8 +1658,19 @@ const useApp = () => useContext(AppContext);
 // ═══════════════════════════════════════════════════════════════════════════════
 // GOOGLE DRIVE SERVICE (unchanged from Sprint 3)
 // ═══════════════════════════════════════════════════════════════════════════════
+// CR-26 (QA R1): while the page reloads or closes, the browser cuts the running requests.
+// Such a cut is not a Supabase outage, so it must never sign the user out.
+let pageIsUnloading = false;
+if (typeof window !== "undefined") {
+  // If the page is still here a few seconds later, the leave was cancelled: count again.
+  window.addEventListener("beforeunload", () => { pageIsUnloading = true; setTimeout(() => { pageIsUnloading = false; }, 3000); });
+  window.addEventListener("pagehide", () => { pageIsUnloading = true; });
+  // Back / forward cache: the same page comes back alive.
+  window.addEventListener("pageshow", (event) => { if (event.persisted) pageIsUnloading = false; });
+}
+
 async function findOrCreateDB(token, options = {}) {
-  const { signal, onLongTask } = options;
+  const { signal, onLongTask, onStage } = options;
   const searchDbFile = async (fresh) => {
     const { dbFolder } = await getDriveAppFolders(token, { fresh });
     const q = encodeURIComponent(`name='${DB_FILENAME}' and trashed=false and '${dbFolder.id}' in parents`);
@@ -1210,6 +1695,7 @@ async function findOrCreateDB(token, options = {}) {
 
   if (searchData?.files?.length > 0) {
     const fileId = searchData.files[0].id;
+    onStage?.("load");
     const fileRes = await fetch(
       `https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`,
       { headers: { Authorization: `Bearer ${token}` }, signal }
@@ -1222,6 +1708,7 @@ async function findOrCreateDB(token, options = {}) {
     // changed on Drive.
     if (needsDataMigration(data)) {
       onLongTask?.();
+      onStage?.("migrate");
       try {
         await BackupService.createBackup(token, data);
       } catch (error) {
@@ -1241,6 +1728,7 @@ async function findOrCreateDB(token, options = {}) {
     return { fileId, data: migrated };
   }
 
+  onStage?.("load");
   const boundary = "investitaty_boundary";
   const metadata = JSON.stringify({
     name: DB_FILENAME,
@@ -1768,8 +2256,13 @@ function useGoogleAuth(lang = "en") {
 // ═══════════════════════════════════════════════════════════════════════════════
 // APP PROVIDER
 // ═══════════════════════════════════════════════════════════════════════════════
+const LANG_KEY = "investaty_lang_v1";
+const readLangStore = () => {
+  try { const v = JSON.parse(localStorage.getItem(LANG_KEY) || "{}"); return v && typeof v === "object" ? v : {}; } catch { return {}; }
+};
+const validLang = (v) => (v === "ar" || v === "en" ? v : null);
 function AppProvider({ children }) {
-  const [lang, setLang] = useState("en");
+  const [lang, setLangState] = useState(() => validLang(readLangStore().last) || "en");
   const auth = useGoogleAuth(lang);
   const [usersConfig, setUsersConfig] = useState(DEFAULT_USERS_CONFIG);
   const [usersConfigReady, setUsersConfigReady] = useState(false);
@@ -1796,6 +2289,32 @@ function AppProvider({ children }) {
   const emailHashReady = Boolean(signedInEmail) && emailHash.email === signedInEmail;
   const isEmergencyAccount = Boolean(emailHashReady && EMERGENCY_OWNER_SHA256 && emailHash.hash === EMERGENCY_OWNER_SHA256);
   const emergencyActive = Boolean(isEmergencyAccount && emergencyStored?.emailHash === emailHash.hash);
+  // CR-26: theme. The class on <html> switches every CSS variable at once, popups included.
+  const themeAccountKey = auth?.user?.id || auth?.user?.email || "";
+  const [theme, setThemeState] = useState(() => readTheme(themeAccountKey));
+  useEffect(() => { setThemeState(readTheme(themeAccountKey)); }, [themeAccountKey]);
+  const setTheme = useCallback((next) => { setThemeState(next); saveTheme(themeAccountKey, next); }, [themeAccountKey]);
+  const setLang = useCallback((next) => {
+    const value = validLang(next) || "en";
+    setLangState(value);
+    try {
+      const store = readLangStore();
+      store.last = value;
+      if (themeAccountKey) store.accounts = { ...(store.accounts || {}), [themeAccountKey]: value };
+      localStorage.setItem(LANG_KEY, JSON.stringify(store));
+    } catch { /* storage unavailable */ }
+  }, [themeAccountKey]);
+  // When the account becomes known, open in its own saved language.
+  useEffect(() => {
+    if (!themeAccountKey) return;
+    const saved = validLang(readLangStore().accounts?.[themeAccountKey]);
+    if (saved) setLangState(saved);
+  }, [themeAccountKey]);
+  useEffect(() => {
+    const root = document.documentElement;
+    root.classList.toggle("th-dark", theme === "dark");
+    root.classList.toggle("th-light", theme !== "dark");
+  }, [theme]);
   const [rawDb, setRawDb] = useState(null);
   const [selectedCountryName, setSelectedCountryName] = useState(() => localStorage.getItem(SELECTED_COUNTRY_STORAGE_KEY) || null);
   const [fileId, setFileId] = useState(null);
@@ -1807,6 +2326,8 @@ function AppProvider({ children }) {
   const [statusMigrationNotice, setStatusMigrationNotice] = useState(null);
   const dismissStatusMigrationNotice = useCallback(() => setStatusMigrationNotice(null), []);
   const [dbLoading, setDbLoading] = useState(false);
+  // CR-26 item 12: which loading stage the Drive load is in, for the loading screen.
+  const [loadStage, setLoadStage] = useState(null);
   const [supabaseSessionReady, setSupabaseSessionReady] = useState(!hasSupabaseClient);
   const [backupFiles, setBackupFiles] = useState([]);
   const [lastBackupAt, setLastBackupAt] = useState(() => BackupService.getStoredMeta()?.lastBackupAt || null);
@@ -1824,8 +2345,12 @@ function AppProvider({ children }) {
   // failed upload). A failed upload is kept as the pending save, so the next Sync (or the
   // network coming back) uploads it BEFORE anything is downloaded; it is never dropped.
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+  // QA S4: a change waiting for its save (the 800 ms pause before upload) is "Saving…",
+  // not "Not saved"; red is only for a save that failed or could not start.
+  const [saveQueued, setSaveQueued] = useState(false);
   const keepFailedSave = useCallback((failed) => {
     if (!pendingSaveRef.current) pendingSaveRef.current = failed; // a newer edit wins
+    setSaveQueued(false);
     setHasUnsavedChanges(true);
   }, []);
   const markSaveDone = useCallback(() => {
@@ -1837,6 +2362,7 @@ function AppProvider({ children }) {
   const clearLocalSessionState = useCallback((shouldSignOut = false) => {
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
     pendingSaveRef.current = null;
+    setSaveQueued(false);
     setHasUnsavedChanges(false);
     clearDriveFolderCache();
     if (inactivityTimerRef.current) clearTimeout(inactivityTimerRef.current);
@@ -1870,6 +2396,7 @@ function AppProvider({ children }) {
       clearTimeout(saveTimerRef.current);
       saveTimerRef.current = null;
     }
+    setSaveQueued(false);
     pendingSaveRef.current = null;
     try {
       await saveDB(pending.token, pending.fileId, pending.data);
@@ -2173,7 +2700,7 @@ function AppProvider({ children }) {
     // Emergency page, and every other account sees the "problem" message and is signed out.
     // Any other failure keeps the old "permissions couldn't be verified" message.
     const onGateFailure = (error, reason) => {
-      if (isCancelled) return;
+      if (isCancelled || pageIsUnloading) return;
       setUserSyncDone(false);
       if (usersApi.isOutageError(error)) {
         if (isEmergencyAccount) {
@@ -2304,6 +2831,7 @@ function AppProvider({ children }) {
     const controller = new AbortController();
     dbFetchAbortRef.current = controller;
     setDbLoading(true);
+    setLoadStage("read");
     if (dbLoadingWatchdogRef.current) clearTimeout(dbLoadingWatchdogRef.current);
     dbLoadingWatchdogRef.current = setTimeout(() => {
       recordSignOutReason("db-load-timeout (Drive data not loaded in 10 s)");
@@ -2324,7 +2852,8 @@ function AppProvider({ children }) {
         clearLocalSessionState(true);
       }, 60000);
     };
-    findOrCreateDB(auth.token, { signal: controller.signal, onLongTask })
+    const onStage = (stage) => { if (!controller.signal.aborted) setLoadStage(stage); };
+    findOrCreateDB(auth.token, { signal: controller.signal, onLongTask, onStage })
       .then(({ fileId: fid, data, statusMigrationSummary }) => {
         if (controller.signal.aborted) return;
         if (dbLoadingWatchdogRef.current) clearTimeout(dbLoadingWatchdogRef.current);
@@ -2335,12 +2864,14 @@ function AppProvider({ children }) {
         setPrimaryFileId(fid);
         setPreviewState({ active: false, backup: null });
         setRawDb(data);
+        setLoadStage("done");
         setDbLoading(false);
       })
       .catch((error) => {
         if (controller.signal.aborted) return;
         if (dbLoadingWatchdogRef.current) clearTimeout(dbLoadingWatchdogRef.current);
         setSyncError(error?.isMigrationBackupFailure ? error.message : "Failed to access Google Drive.");
+        setLoadStage("failed");
         setDbLoading(false);
       });
     return () => {
@@ -2525,9 +3056,10 @@ function AppProvider({ children }) {
       if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
       pendingSaveRef.current = auth.token && fileId ? { token: auth.token, fileId, data: next } : null;
       // set outside the state updater (it must stay free of other state changes)
-      if (pendingSaveRef.current) queueMicrotask(() => setHasUnsavedChanges(true));
+      if (pendingSaveRef.current) queueMicrotask(() => { setHasUnsavedChanges(true); setSaveQueued(true); });
       saveTimerRef.current = setTimeout(async () => {
         saveTimerRef.current = null;
+        setSaveQueued(false);
         const thisSave = pendingSaveRef.current;
         pendingSaveRef.current = null;
         if (!auth.token || !fileId) return;
@@ -2880,10 +3412,10 @@ function AppProvider({ children }) {
   }, [selectedCountryName]);
 
   const value = useMemo(() => ({
-    ...auth, db, rawDb, fileId, syncing, syncError, dbLoading, hasUnsavedChanges,
+    ...auth, db, rawDb, fileId, syncing, saveQueued, syncError, dbLoading, loadStage, hasUnsavedChanges,
     updateDb, tryUpdateDb, softDelete, archiveItem, unarchiveItem, hardDeleteItem, patchItem, addItem,
     selectedCountry, setSelectedCountry,
-    lang, setLang, t, isRTL, font,
+    lang, setLang, t, isRTL, font, theme, setTheme,
     usersConfig, usersConfigReady, currentRole, isBlocked, rolePermissions,
     updateUserEntry, deleteUserEntry, restoreUserEntry, userSyncDone,
     gatekeeperError: gatekeeperError ? (t[gatekeeperError] || gatekeeperError) : null,
@@ -2893,10 +3425,10 @@ function AppProvider({ children }) {
     previewState, enterBackupPreview, cancelBackupPreview, applyBackupPreview,
     emergencyActive, emergencyOffer, enableEmergencyMode, disableEmergencyMode, retryGatekeeper,
   }), [
-    auth, db, rawDb, fileId, syncing, syncError, dbLoading, hasUnsavedChanges,
+    auth, db, rawDb, fileId, syncing, saveQueued, syncError, dbLoading, loadStage, hasUnsavedChanges,
     updateDb, tryUpdateDb, softDelete, archiveItem, unarchiveItem, hardDeleteItem, patchItem, addItem,
     selectedCountry, setSelectedCountry,
-    lang, t, isRTL, font,
+    lang, t, isRTL, font, theme, setTheme,
     usersConfig, usersConfigReady, currentRole, isBlocked, rolePermissions,
     updateUserEntry, deleteUserEntry, restoreUserEntry, gatekeeperError, lockoutNotice, userSyncDone,
     statusMigrationNotice, dismissStatusMigrationNotice,
@@ -2920,7 +3452,7 @@ function Chip({ children, color = T.emerald }) {
     <span style={{
       display:"inline-flex",alignItems:"center",padding:"2px 10px",
       borderRadius:"100px",fontSize:"0.7rem",fontWeight:500,
-      background:`${color}15`,border:`1px solid ${color}35`,color,
+      background:`${tint(color, 8)}`,border:`1px solid ${tint(color, 21)}`,color,
       letterSpacing:"0.02em",
     }}>{children}</span>
   );
@@ -2934,17 +3466,17 @@ function Btn({ children, onClick, variant = "primary", size = "md", icon, disabl
   };
   const sizes = { sm:{ padding:"5px 12px", fontSize:"0.78rem" }, md:{ padding:"8px 18px", fontSize:"0.85rem" }, lg:{ padding:"11px 24px", fontSize:"0.95rem" } };
   const variants = {
-    primary:  { background:T.emerald,           color:"#fff",           boxShadow:"0 1px 3px rgba(16,185,129,0.3)" },
-    secondary:{ background:"#e2e8f0",          color:"#0f172a",        border:`1px solid ${T.border}`, boxShadow:"0 1px 2px rgba(0,0,0,0.05)" },
+    primary:  { background:T.primary,           color:"#fff",           boxShadow:"0 1px 3px rgba(4,120,87,0.3)" },
+    secondary:{ background:T.surface2,          color:T.textPrimary,    border:`1px solid ${T.borderStrong}`, boxShadow:"0 1px 2px rgba(0,0,0,0.05)" },
     ghost:    { background:"transparent",       color:T.textSecondary,  border:`1px solid ${T.border}` },
-    danger:   { background:"rgba(239,68,68,0.08)", color:"#ef4444",     border:"1px solid rgba(239,68,68,0.2)" },
+    danger:   { background:T.negativeBg,        color:T.negative,       border:`1px solid color-mix(in srgb, ${T.negative} 30%, transparent)` },
     sidebar:  { background:"rgba(255,255,255,0.08)", color:"rgba(255,255,255,0.7)", border:"1px solid rgba(255,255,255,0.12)" },
   };
   return (
     <button disabled={disabled} onClick={onClick}
       style={{ ...base, ...sizes[size], ...variants[variant], ...extra }}
-      onMouseEnter={e => { if(!disabled && variant==="primary") e.currentTarget.style.background=T.emeraldDim; if(!disabled && variant==="secondary") e.currentTarget.style.background="#cbd5e1"; }}
-      onMouseLeave={e => { if(!disabled && variant==="primary") e.currentTarget.style.background=T.emerald; if(!disabled && variant==="secondary") e.currentTarget.style.background="#e2e8f0"; }}
+      onMouseEnter={e => { if(!disabled && variant==="primary") e.currentTarget.style.background=T.primaryHover; if(!disabled && variant==="secondary") e.currentTarget.style.background="var(--line)"; }}
+      onMouseLeave={e => { if(!disabled && variant==="primary") e.currentTarget.style.background=T.primary; if(!disabled && variant==="secondary") e.currentTarget.style.background=T.surface2; }}
     >
       {icon && icon}{children}
     </button>
@@ -3006,19 +3538,18 @@ const filterBarCss = {
   flexWrap:"wrap",
   marginBottom:"16px",
   padding:"12px",
-  background:"#e2e8f0",
-  border:"1px solid rgba(148,163,184,0.32)",
+  background:T.surface2,
+  border:`1px solid ${T.border}`,
   borderRadius:"12px",
 };
 
 const filterInputCss = (isRTL) => ({
   ...inputCss(isRTL),
   flex:"1 1 180px",
-  background:"#ffffff",
-  border:"1px solid rgba(148,163,184,0.46)",
+  background:T.bgCard,
+  border:`1px solid ${T.borderStrong}`,
   minHeight:"38px",
   fontSize:"0.82rem",
-  colorScheme:"light",
 });
 
 function DateRangeFilter({ startDate, endDate, onChange, onClear, isRTL, label, clearLabel, panelTop }) {
@@ -3070,7 +3601,7 @@ function Input({ value, onChange, type="text", placeholder, isRTL, readOnly = fa
   const [focused, setFocused] = useState(false);
   return (
     <input type={type} value={value} onChange={onChange} placeholder={placeholder} readOnly={readOnly} disabled={disabled} className={className}
-      style={{ ...inputCss(isRTL), borderColor: invalid ? T.negative : (focused ? T.emerald : T.border), background: (readOnly || disabled) ? "#e2e8f0" : inputCss(isRTL).background, opacity: disabled ? 0.85 : 1, cursor: disabled ? "not-allowed" : "text", ...extraStyle }}
+      style={{ ...inputCss(isRTL), borderColor: invalid ? T.negative : (focused ? T.emerald : T.border), background: (readOnly || disabled) ? T.surface2 : inputCss(isRTL).background, opacity: disabled ? 0.85 : 1, cursor: disabled ? "not-allowed" : "text", ...extraStyle }}
       onFocus={()=>setFocused(true)} onBlur={()=>setFocused(false)}
     />
   );
@@ -3154,7 +3685,7 @@ function KPICard({ label, value, sub, trend, accent = T.emerald, icon: Icon_, cu
       <div style={{ display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:"12px" }}>
         <span style={{ fontSize:"0.75rem",fontWeight:500,color:T.textSecondary }}>{label}</span>
         {Icon_ && (
-          <div style={{ width:"34px",height:"34px",borderRadius:"8px",background:`${accent}15`,display:"flex",alignItems:"center",justifyContent:"center" }}>
+          <div style={{ width:"34px",height:"34px",borderRadius:"8px",background:`${tint(accent, 8)}`,display:"flex",alignItems:"center",justifyContent:"center" }}>
             <Icon_ size={16} color={accent} />
           </div>
         )}
@@ -3163,8 +3694,8 @@ function KPICard({ label, value, sub, trend, accent = T.emerald, icon: Icon_, cu
       <div style={{ display:"flex",alignItems:"center",gap:"6px" }}>
         {trend !== undefined && (
           <span style={{ display:"inline-flex",alignItems:"center",gap:"3px",fontSize:"0.72rem",fontWeight:500,
-            color:isPos?T.positive:T.negative,background:isPos?`${T.positive}12`:`${T.negative}12`,
-            border:`1px solid ${isPos?T.positive:T.negative}25`,borderRadius:"4px",padding:"1px 6px" }}>
+            color:isPos?T.positive:T.negative,background:isPos?T.positiveBg:T.negativeBg,
+            border:`1px solid color-mix(in srgb, ${isPos?T.positive:T.negative} 25%, transparent)`,borderRadius:"4px",padding:"1px 6px" }}>
             {isPos ? <ArrowUpRight size={11}/> : <ArrowDownRight size={11}/>}
             {fmtMoney(Math.abs(trend), { currency, decimals:valueDecimals })}
           </span>
@@ -3328,14 +3859,154 @@ function GoogleIcon() {
 // ═══════════════════════════════════════════════════════════════════════════════
 // LOADING SCREEN
 // ═══════════════════════════════════════════════════════════════════════════════
-function LoadingScreen({ message }) {
-  const { t, isRTL } = useApp();
+// CR-26 item 12: the loading screen counts 0–100 by stages, one by one, and never passes the
+// end of a stage that has not really finished (honest number). Stages: account check 0–20,
+// reading the portfolio files on Drive 20–40, loading the data 40–100. With the one-time data
+// update (migration with its safety backup) there are 4 stages ending at 15 / 30 / 60 / 100.
+// Failures keep today's behaviour and message; only the look changed.
+const LOADING_PLANS = {
+  normal: [{ end:20, secs:1.2 }, { end:40, secs:1.4 }, { end:100, secs:3 }],
+  migrate: [{ end:15, secs:1.2 }, { end:30, secs:1.4 }, { end:60, secs:2.6 }, { end:100, secs:5 }],
+};
+function LoadingScreen({ message, failed = false, onFinished }) {
+  const { t, isRTL, theme, usersConfigReady, userSyncDone, loadStage, dbLoading, db } = useApp();
+  // Once the data update started, its 4-stage plan stays (also if it then fails).
+  const sawMigrateRef = useRef(false);
+  if (loadStage === "migrate") sawMigrateRef.current = true;
+  const migrate = sawMigrateRef.current;
+  const plan = LOADING_PLANS[migrate ? "migrate" : "normal"];
+  const done = Boolean(db) && !dbLoading && usersConfigReady && userSyncDone;
+  // The real stage: account check, then the Drive stages reported by the loader. A failure
+  // is shown on the stage that was running.
+  const lastStageRef = useRef(0);
+  const liveStage = done ? plan.length - 1
+    : !(usersConfigReady && userSyncDone) ? 0
+    : loadStage === "migrate" ? 3
+    : loadStage === "load" ? 2
+    : 1;
+  if (loadStage !== "failed" && !failed) lastStageRef.current = liveStage;
+  const stage = (failed || loadStage === "failed") ? lastStageRef.current : liveStage;
+  const [pct, setPct] = useState(0);
+  const stageStartRef = useRef({ stage:-1, at:Date.now() });
+  const finishedRef = useRef(false);
+  const doneAtRef = useRef(0);
+  if (stageStartRef.current.stage !== stage) stageStartRef.current = { stage, at:Date.now() };
+
+  useEffect(() => {
+    if (failed) return undefined;
+    // A hidden tab runs its timers slowly (or not at all), so the count must never hold the
+    // app back: once the data is loaded and the page is hidden, open the app at once.
+    // Also never hold it more than 1.5 s after the data is ready (slow or throttled timers).
+    if (done && !doneAtRef.current) doneAtRef.current = Date.now();
+    const heldTooLong = done && Date.now() - doneAtRef.current > 1500;
+    if (done && (heldTooLong || (typeof document !== "undefined" && document.hidden)) && !finishedRef.current) {
+      finishedRef.current = true;
+      onFinished?.();
+      return undefined;
+    }
+    const start = stage ? plan[stage - 1].end : 0;
+    const end = plan[stage].end;
+    let target;
+    if (done) target = 100;
+    else {
+      const share = Math.min(1, (Date.now() - stageStartRef.current.at) / 1000 / plan[stage].secs);
+      // Inside a stage: up to 90% of its range, and never its end until it is done.
+      target = Math.max(start, start + Math.floor((end - 1 - start) * Math.min(0.9, share * 0.9 + 0.05)));
+    }
+    if (pct >= target) {
+      // At 100 the app opens (see the effect below); nothing more to count.
+      // Waiting inside a stage: the tick below re-runs this as the allowed share grows.
+      return undefined;
+    }
+    // One by one. A finished stage counts on to its end quickly (about 60 steps a second), so
+    // the app is not held back; inside a stage one step every 80 ms.
+    const timer = setTimeout(() => setPct((v) => Math.min(100, v + 1)), (pct < start || done) ? 10 : 80);
+    return () => clearTimeout(timer);
+  });
+  // At 100 with the data ready, open the app. This effect depends only on that moment, so a
+  // re-render in between can't cancel it (the timer is not cleared by other renders).
+  const reached = done && pct >= 100;
+  // If the data goes back to loading while this screen stays up (a new load attempt), the
+  // screen must be able to open the app again at the next 100.
+  useEffect(() => {
+    if (done) return;
+    finishedRef.current = false;
+    doneAtRef.current = 0;
+  }, [done]);
+  useEffect(() => {
+    if (!reached || finishedRef.current) return undefined;
+    const timer = setTimeout(() => { finishedRef.current = true; onFinished?.(); }, 150);
+    return () => clearTimeout(timer);
+  }, [reached]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A re-render without a change must still run the effect above, so it ticks on a counter.
+  const [, setTick] = useState(0);
+  // It keeps ticking after the data is ready too, so the 1.5 s limit is always checked.
+  useEffect(() => {
+    if (failed) return undefined;
+    const id = setInterval(() => { if (!finishedRef.current) setTick((v) => v + 1); }, 160);
+    return () => clearInterval(id);
+  }, [failed]);
+  useEffect(() => {
+    const onVisibility = () => setTick((v) => v + 1);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
+  }, []);
+
+  const names = [
+    [t.ldStepAccount, t.ldStepAccountNow],
+    [t.ldStepRead, t.ldStepReadNow],
+    [t.ldStepLoad, t.ldStepLoadNow],
+    ...(migrate ? [[t.ldStepMigrate, t.ldStepMigrateNow]] : []),
+  ];
+  const shown = Math.max(0, Math.min(100, pct));
+  const stepLabel = failed ? t.ldFailed : done ? t.ldReady : `${names[stage][1]}…`;
+  const barColor = failed ? T.negative : T.positive;
+  const note = failed ? message : (migrate && stage === 3 && !done ? t.ldMigrateNote : "");
   return (
-    <div dir={isRTL ? "rtl" : "ltr"} style={{ minHeight:"100vh",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",background:T.bgSidebar,fontFamily:T.fontSans,padding:"24px" }}>
-      <div style={{ width:"40px",height:"40px",border:`2px solid ${T.emerald}30`,borderTopColor:T.emerald,borderRadius:"50%",animation:"spin 0.9s linear infinite",marginBottom:"16px" }}/>
-      <p style={{ color:`${T.emerald}99`,fontSize:"0.8rem",letterSpacing:"0.12em" }}>{message||"LOADING..."}</p>
-      <div style={{ marginTop:"24px" }}><BrandingFooter text={t.footerBranding} isDark /></div>
-      <style>{`@keyframes spin{to{transform:rotate(360deg)}}`}</style>
+    <div dir={isRTL ? "rtl" : "ltr"} style={{ minHeight:"100vh", boxSizing:"border-box", display:"flex", flexDirection:"column", alignItems:"center", background:T.bgApp, color:T.textPrimary, fontFamily:T.fontSans, padding:"20px 20px 24px" }}>
+      <div style={{ flex:1, width:"100%", maxWidth:"420px", display:"flex", flexDirection:"column", justifyContent:"center", gap:"20px", padding:"32px 0" }}>
+        <span style={{ display:"flex", alignItems:"center", justifyContent:"center", gap:"8px" }}>
+          <span style={{ width:"32px", height:"32px", borderRadius:"9px", background:"#10b981", display:"flex", alignItems:"center", justifyContent:"center" }}>
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="m3 17 6-6 4 4 8-8"/></svg>
+          </span>
+          <span style={{ fontWeight:700, fontSize:"17px", letterSpacing:"0.04em", color:T.textPrimary }}>INVESTATY</span>
+        </span>
+        <div style={{ textAlign:"center" }}>
+          <div className="n" style={{ fontSize:"44px", fontWeight:700, lineHeight:1.1, color:failed ? T.negative : T.textPrimary }}>{shown}%</div>
+          <div aria-live="polite" style={{ fontSize:"15px", fontWeight:600, marginTop:"6px", color:failed ? T.negative : T.textPrimary }}>{stepLabel}</div>
+          {!failed && !done && <div style={{ fontSize:"12px", color:T.textSecondary, marginTop:"2px" }}>{fillMessage(t.ldStepOf, { n: stage + 1, total: names.length })}</div>}
+        </div>
+        <div role="progressbar" aria-label={t.ldProgress} aria-valuemin={0} aria-valuemax={100} aria-valuenow={shown}
+          aria-valuetext={`${shown}% · ${failed ? t.ldFailed : done ? t.ldReady : names[stage][1]}`}
+          style={{ position:"relative", height:"8px", borderRadius:"999px", background:"var(--track)", overflow:"hidden" }}>
+          <div style={{ position:"absolute", top:0, bottom:0, [isRTL ? "right" : "left"]:0, width:`${shown}%`, background:barColor, borderRadius:"999px" }}/>
+          {plan.slice(0, -1).map((s) => <span key={s.end} aria-hidden="true" style={{ position:"absolute", top:0, bottom:0, [isRTL ? "right" : "left"]:`${s.end}%`, width:"2px", background:T.bgApp }}/>)}
+        </div>
+        <ol style={{ listStyle:"none", margin:0, padding:0, display:"flex", flexDirection:"column", gap:"10px" }}>
+          {names.map(([label], k) => {
+            const isDone = done || k < stage;
+            const isFail = failed && k === stage;
+            const isNow = !done && !failed && k === stage;
+            return (
+              <li key={k} style={{ display:"flex", alignItems:"center", gap:"10px", fontSize:"14px", color:isFail ? T.negative : isNow ? T.textPrimary : isDone ? T.textSecondary : T.textMuted }}>
+                <span aria-hidden="true" style={{ width:"20px", height:"20px", flex:"none", display:"flex", alignItems:"center", justifyContent:"center" }}>
+                  {isDone && <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={T.positive} strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><path d="M20 6 9 17l-5-5"/></svg>}
+                  {isNow && <span className="ldspin" style={{ width:"14px", height:"14px", border:`2px solid ${tint(T.positive, 25)}`, borderTopColor:T.positive, borderRadius:"50%", boxSizing:"border-box" }}/>}
+                  {isFail && <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={T.negative} strokeWidth="2.6" strokeLinecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>}
+                  {!isDone && !isNow && !isFail && <span style={{ width:"10px", height:"10px", border:`2px solid ${T.borderStrong}`, borderRadius:"50%", boxSizing:"border-box" }}/>}
+                </span>
+                <span style={{ flex:1 }}>{label}</span>
+                {isDone && <span style={{ fontSize:"12px", color:T.textSecondary }}>{t.ldDone}</span>}
+              </li>
+            );
+          })}
+        </ol>
+        {note && (
+          <div role="status" style={{ padding:"10px 12px", borderRadius:"10px", fontSize:"13px", lineHeight:1.6, background:failed ? T.negativeBg : T.warningBg, color:failed ? T.negative : T.warning, border:`1px solid ${tint(failed ? T.negative : T.warning, 35)}` }}>{note}</div>
+        )}
+      </div>
+      <BrandingFooter text={t.footerBranding} isDark={theme === "dark"} />
+      <style>{`@keyframes ldspin{to{transform:rotate(360deg)}}.ldspin{animation:ldspin .9s linear infinite}@media (prefers-reduced-motion:reduce){.ldspin{animation:none}}`}</style>
     </div>
   );
 }
@@ -3343,168 +4014,259 @@ function LoadingScreen({ message }) {
 // ═══════════════════════════════════════════════════════════════════════════════
 // SIDEBAR
 // ═══════════════════════════════════════════════════════════════════════════════
+// CR-26: the sidebar icons (same paths as the design).
+const NAV_ICON_PATHS = {
+  dashboard: "M3 3v18h18M8 17v-6M13 17V7M18 17v-4",
+  portfolios: "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z",
+  investments: "M20 12V8H6a2 2 0 0 1 0-4h12v4M4 6v12a2 2 0 0 0 2 2h14v-4M18 12a2 2 0 0 0 0 4h4v-4z",
+  transactions: "M7 7h13l-3-3M17 17H4l3 3",
+  planningUnit: "M4 4v16M4 8h8M4 16h8M14 6h6v4h-6zM14 14h6v4h-6z",
+  statistics: "M21 12A9 9 0 1 1 12 3v9zM15 3.5A9 9 0 0 1 20.5 9H15z",
+  users: "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z",
+  settings: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z",
+  menu: "M4 7h16M4 12h16M4 17h16",
+  close: "M6 6l12 12M18 6L6 18",
+  sync: "M21 12a9 9 0 0 1-15.5 6.2M3 12A9 9 0 0 1 18.5 5.8M18 2v4h-4M6 22v-4h4",
+  globe: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18",
+  theme: "M12 20a8 8 0 1 0 0-16z",
+  flag: "M5 21V4M5 4h11l-2 4 2 4H5",
+  signOut: "M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11",
+};
+function NavIcon({ name, size = 18 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flex:"none" }}>
+      <path d={NAV_ICON_PATHS[name]}/>
+      {name === "theme" && <circle cx="12" cy="12" r="8"/>}
+    </svg>
+  );
+}
+// CR-26: the sync state the sidebar shows (CR-02 rules: red while a change isn't uploaded).
+const SYNC_COLORS = { ok:"#34d399", syncing:"#fbbf24", unsaved:"#fb7185" };
+function useSyncCard() {
+  const { syncing: savingNow, saveQueued, hasUnsavedChanges, t, rawDb } = useApp();
+  const syncing = savingNow || saveQueued;
+  const [lastSyncAt, setLastSyncAt] = useState(null);
+  const wasSyncing = useRef(false);
+  // After a fresh load the data on screen is what Drive holds, so the load time counts as
+  // the last sync until the next save.
+  const dataLoaded = Boolean(rawDb);
+  useEffect(() => { if (dataLoaded) setLastSyncAt((prev) => prev || new Date()); }, [dataLoaded]);
+  useEffect(() => {
+    if (wasSyncing.current && !syncing && !hasUnsavedChanges) setLastSyncAt(new Date());
+    wasSyncing.current = syncing;
+  }, [syncing, hasUnsavedChanges]);
+  const state = syncing ? "syncing" : (hasUnsavedChanges ? "unsaved" : "ok");
+  const time = lastSyncAt ? `${String(lastSyncAt.getHours()).padStart(2, "0")}:${String(lastSyncAt.getMinutes()).padStart(2, "0")}` : "";
+  const text = state === "syncing" ? t.syncSavingNow : (state === "unsaved" ? t.syncNotSavedNow : t.syncSavedDrive);
+  const sub = state === "syncing" ? t.syncKeepOpen : (state === "unsaved" ? t.syncRetryHint : (time ? fillTemplate(t.syncLastAt, { time }) : t.syncClickToSync));
+  return { state, text, sub, color: SYNC_COLORS[state] };
+}
+
 function Sidebar({ activeTab, setActiveTab, isOpen, setIsOpen, isMobile, mobileOpen, setMobileOpen }) {
-  const { user, signOut, syncing, hasUnsavedChanges, t, font, lang, setLang, isRTL, currentRole, manualSync, selectedCountry, setSelectedCountry, rawDb } = useApp();
+  const { user, signOut, syncing, t, font, lang, setLang, isRTL, currentRole, manualSync, selectedCountry, setSelectedCountry, rawDb, theme, setTheme } = useApp();
   const canManageUsers = roleCanManageUsers(currentRole);
   const countries = rawDb?.settings?.countries || [];
+  const sync = useSyncCard();
 
   const navItems = [
-    { id:"dashboard",    label:t.dashboard,    icon:<BarChart2 size={17}/> },
-    { id:"portfolios",   label:t.portfolios,   icon:<FolderOpen size={17}/> },
-    { id:"investments",  label:t.investments,  icon:<Wallet size={17}/> },
-    { id:"transactions", label:t.transactions, icon:<DollarSign size={17}/> },
-    { id:"planningUnit", label:t.planningUnit, icon:<ListTree size={17}/>, children:[{ id:"stockAnalysis", label:t.stockAnalysis }] },
-    { id:"statistics",   label:t.statistics,   icon:<PieChartIcon size={17}/> },
-    ...(canManageUsers ? [{ id:"users", label:t.usersPermissions, icon:<Shield size={17}/> }] : []),
-    { id:"settings",     label:t.settings,     icon:<Settings size={17}/> },
+    { id:"dashboard",    label:t.dashboard },
+    { id:"portfolios",   label:t.portfolios },
+    { id:"investments",  label:t.investments },
+    { id:"transactions", label:t.transactions },
+    { id:"planningUnit", label:t.planningUnit, target:"planningDashboard", children:[{ id:"stockAnalysis", label:t.stockAnalysis }] },
+    { id:"statistics",   label:t.statistics },
+    ...(canManageUsers ? [{ id:"users", label:t.usersPermissions }] : []),
+    { id:"settings",     label:t.settings },
   ];
 
-  const showLabels = isMobile ? true : isOpen;
+  const expanded = isMobile ? true : isOpen;
+  const collapsed = !expanded;
+  // Planning: a submenu that opens on hover or keyboard focus (desktop), an arrow on mobile.
   const [planningHover, setPlanningHover] = useState(false);
-  const handleHamburger = () => setIsOpen((prev) => !prev);
+  const [mobileKidsOpen, setMobileKidsOpen] = useState(() => activeTab === "stockAnalysis");
+  const go = (id) => { setActiveTab(id); setPlanningHover(false); if (isMobile) setMobileOpen(false); };
+  const doSync = () => { if (!syncing) manualSync(); };
+  const initial = (user?.name || user?.email || "?").trim().charAt(0).toUpperCase();
 
-  const sidebarContent = (
+  const iconBtn = { width:"40px", height:"40px", border:"none", borderRadius:"10px", background:"transparent", color:"#cbd5e1", display:"flex", alignItems:"center", justifyContent:"center", cursor:"pointer", flex:"none", padding:0 };
+  const navLink = (on) => ({ display:"flex", alignItems:"center", gap:"10px", width:"100%", minHeight:isMobile ? "44px" : "40px", padding:"0 10px", boxSizing:"border-box", borderRadius:"10px", border:"none", fontSize:"14px", fontWeight:600, color:on ? "#6ee7b7" : "#cbd5e1", background:on ? "rgba(16,185,129,.16)" : "transparent", justifyContent:collapsed ? "center" : "flex-start", cursor:"pointer", fontFamily:"inherit", textAlign:"start" });
+  const seg = (on) => ({ flex:1, height:"30px", border:"none", borderRadius:"6px", fontSize:"12px", fontWeight:600, cursor:"pointer", background:on ? "rgba(255,255,255,.16)" : "transparent", color:on ? "#fff" : "#94a3b8", fontFamily:"inherit" });
+  const segWrap = { display:"flex", gap:"2px", padding:"2px", borderRadius:"8px", background:"rgba(255,255,255,.05)" };
+  const smallLabel = { fontSize:"11px", color:"#94a3b8", marginBottom:"4px" };
+
+  const content = (
     <>
-      <div style={{ padding:showLabels?"24px 20px 18px":"16px 10px",borderBottom:`1px solid ${T.borderDark}` }}>
-        <div style={{ display:"flex",alignItems:"center",gap:"10px",justifyContent:showLabels?(isRTL?"flex-end":"flex-start"):"center" }}>
-          {!isMobile && (
-            <button onClick={handleHamburger} style={{ display:"inline-flex", alignItems:"center", justifyContent:"center", width:"28px", height:"28px", borderRadius:"6px", border:`1px solid ${T.borderDark}`, background:"transparent", color:T.textSidebar, cursor:"pointer", flexShrink:0 }}>
-              <Menu size={14} />
-            </button>
-          )}
-          <img src="/images/logo.svg" alt="Investaty" style={{ width:"32px",height:"32px",borderRadius:"8px",flexShrink:0 }} />
-          {showLabels && <span style={{ color:"#f1f5f9",fontSize:"0.85rem",fontWeight:700,letterSpacing:"0.08em" }}>INVESTATY</span>}
-        </div>
-        {showLabels && (
-          <div style={{ display:"flex",alignItems:"center",gap:"6px",marginTop:"8px" }}>
-            {/* CR-02: red "not saved" while a change failed to upload (or is waiting); never "synced". */}
-            <div style={{ width:"6px",height:"6px",borderRadius:"50%",background:syncing?"#f59e0b":(hasUnsavedChanges?"#ef4444":T.emerald),transition:"background 0.3s" }}/>
-            <button
-              onClick={manualSync}
-              style={{ background:"none",border:"none",padding:0,cursor:"pointer",color:syncing?"#f59e0b90":(hasUnsavedChanges?"#ef4444":`${T.emerald}80`),fontSize:"0.62rem",letterSpacing:"0.1em",textTransform:"uppercase",textDecoration:"none" }}
-              onMouseEnter={(e) => { e.currentTarget.style.textDecoration = "underline"; }}
-              onMouseLeave={(e) => { e.currentTarget.style.textDecoration = "none"; }}
-            >
-              {syncing ? t.syncing : (hasUnsavedChanges ? t.notSaved : t.synced)}
-            </button>
-          </div>
+      <div style={{ display:"flex", alignItems:"center", gap:"10px", padding:"0 2px 10px", justifyContent:collapsed ? "center" : "flex-start" }}>
+        {isMobile ? (
+          <button type="button" onClick={() => setMobileOpen(false)} aria-label={t.closeMenu} style={{ ...iconBtn, border:"1px solid #1e293b" }}><NavIcon name="close"/></button>
+        ) : (
+          <button type="button" onClick={() => setIsOpen((prev) => !prev)} aria-label={collapsed ? t.expandMenu : t.collapseMenu} aria-expanded={expanded} data-tip={collapsed ? t.expandMenu : undefined} style={{ ...iconBtn, border:"1px solid #1e293b" }}><NavIcon name="menu"/></button>
+        )}
+        {expanded && (
+          <span style={{ display:"flex", alignItems:"center", gap:"8px", minWidth:0 }}>
+            <img src="/images/logo.svg" alt="" style={{ width:"28px", height:"28px", borderRadius:"8px", flex:"none" }}/>
+            <span style={{ color:"#f1f5f9", fontSize:"15px", fontWeight:700, letterSpacing:"0.06em" }}>INVESTATY</span>
+          </span>
         )}
       </div>
 
-      <nav style={{ flex:1,padding:"10px 10px" }}>
-        {navItems.map(({ id, label, icon, children }) => {
+      {expanded ? (
+        <button type="button" onClick={doSync} style={{ display:"flex", alignItems:"center", gap:"10px", width:"100%", padding:"8px 10px", marginBottom:"8px", borderRadius:"10px", border:"1px solid #1e293b", background:"rgba(255,255,255,.03)", color:"#cbd5e1", cursor:"pointer", textAlign:"start", fontFamily:"inherit" }}>
+          <span style={{ width:"8px", height:"8px", borderRadius:"999px", background:sync.color, flex:"none" }}/>
+          <span role="status" style={{ flex:1, minWidth:0 }}>
+            <span style={{ display:"block", fontSize:"12px", fontWeight:700, color:sync.color }}>{sync.text}</span>
+            <span style={{ display:"block", fontSize:"11px", color:"#94a3b8" }}>{sync.sub}</span>
+          </span>
+          <span style={{ display:"flex", animation:syncing ? "spin 1s linear infinite" : "none" }}><NavIcon name="sync" size={16}/></span>
+        </button>
+      ) : (
+        <button type="button" onClick={doSync} aria-label={sync.text} data-tip={sync.text} style={{ ...iconBtn, margin:"0 auto 8px", color:sync.color }}>
+          <span style={{ display:"flex", animation:syncing ? "spin 1s linear infinite" : "none" }}><NavIcon name="sync"/></span>
+        </button>
+      )}
+
+      <nav aria-label={t.mainMenu} style={{ display:"flex", flexDirection:"column", gap:"2px" }}>
+        {navItems.map(({ id, label, target, children }) => {
           if (children) {
-            const childActive = activeTab === "planningDashboard" || children.some((c) => c.id === activeTab);
-            const showFlyout = planningHover;
-            return <div key={id} onMouseEnter={()=>setPlanningHover(true)} onMouseLeave={()=>setPlanningHover(false)} style={{ marginBottom:"4px", position:"relative" }}>
-              <div style={{display:"flex",alignItems:"center",gap:"6px"}}>
-                <button
-                  data-icon-tooltip={!showLabels ? label : undefined}
-                  onClick={() => { setActiveTab("planningDashboard"); if (isMobile) setMobileOpen(false); }}
-                  style={{display:"flex",alignItems:"center",gap:"10px",width:"100%",padding:"9px 12px",minHeight:"38px",borderRadius:"8px",border:"none",background:childActive?T.emeraldBg:"transparent",color:childActive?T.emerald:T.textSidebarMuted,fontSize:"0.83rem",fontWeight:childActive?600:400,cursor:"pointer",textAlign:isRTL?"right":"left",transition:"all 0.15s",marginBottom:"2px",borderLeft:isRTL?"2px solid transparent":(childActive?`2px solid ${T.emerald}`:"2px solid transparent"),borderRight:isRTL?(childActive?`2px solid ${T.emerald}`:"2px solid transparent"):"2px solid transparent",justifyContent:showLabels?(isRTL?"flex-end":"flex-start"):"center"}}
-                >{showLabels?<><span style={{display:"flex",alignItems:"center",gap:"10px"}}>{icon}<span>{label}</span></span></>:icon}</button>
-              </div>
-              {showFlyout && !isMobile && (
-                <>
-                  <div style={{ position:"absolute", top:0, left:isRTL?"auto":"100%", right:isRTL?"100%":"auto", width:"14px", height:"52px", zIndex:19999 }} />
-                  <div style={{ position:"absolute", top:0, left:isRTL?"auto":"calc(100% + 8px)", right:isRTL?"calc(100% + 8px)":"auto", minWidth:"190px", padding:"8px", borderRadius:"10px", background:T.bgSidebar, border:`1px solid ${T.borderDark}`, boxShadow:"0 10px 30px rgba(0,0,0,0.22)", zIndex:20000 }}>
-                    {children.map((sub)=>{ const active = activeTab===sub.id; return <button key={sub.id} onClick={()=>{setActiveTab(sub.id); setPlanningHover(false); if (isMobile) setMobileOpen(false);}} style={{display:"flex",alignItems:"center",width:"100%",padding:"9px 12px",minHeight:"36px",borderRadius:"8px",border:"none",background:active?T.emeraldBg:"transparent",color:active?T.emerald:T.textSidebarMuted,fontSize:"0.8rem",fontWeight:active?600:500,cursor:"pointer",textAlign:isRTL?"right":"left",whiteSpace:"nowrap"}}>{sub.label}</button>; })}
+            const kidOn = children.some((c) => c.id === activeTab);
+            const on = activeTab === target || kidOn;
+            if (isMobile) {
+              return (
+                <div key={id}>
+                  <div style={{ display:"flex", alignItems:"center", gap:"4px" }}>
+                    <button type="button" onClick={() => go(target)} aria-current={activeTab === target ? "page" : undefined} style={{ ...navLink(on), flex:1 }}><NavIcon name={id}/><span>{label}</span></button>
+                    <button type="button" onClick={() => setMobileKidsOpen((v) => !v)} aria-expanded={mobileKidsOpen} aria-label={fillTemplate(t.pagesIn, { name: label })} style={{ ...iconBtn, width:"44px", height:"44px", fontSize:"14px" }}>{mobileKidsOpen ? "▴" : "▾"}</button>
                   </div>
-                </>
-              )}
-            </div>;
+                  {mobileKidsOpen && (
+                    <div style={{ display:"flex", flexDirection:"column", gap:"2px", paddingInlineStart:"28px", margin:"2px 0 4px" }}>
+                      {children.map((k) => <button key={k.id} type="button" onClick={() => go(k.id)} aria-current={activeTab === k.id ? "page" : undefined} style={{ ...navLink(activeTab === k.id), minHeight:"40px", fontSize:"13px" }}>{k.label}</button>)}
+                    </div>
+                  )}
+                </div>
+              );
+            }
+            return (
+              <div key={id} style={{ position:"relative" }}
+                onMouseEnter={() => setPlanningHover(true)} onMouseLeave={() => setPlanningHover(false)}
+                onFocus={() => setPlanningHover(true)}
+                onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setPlanningHover(false); }}
+                onKeyDown={(e) => { if (e.key === "Escape") setPlanningHover(false); }}>
+                <button type="button" onClick={() => go(target)} aria-current={activeTab === target ? "page" : undefined} aria-haspopup="true" aria-expanded={planningHover} aria-label={label} style={navLink(on)}>
+                  <NavIcon name={id}/>{expanded && <><span style={{ flex:1 }}>{label}</span><span aria-hidden="true" style={{ fontSize:"13px", color:"#94a3b8" }}>{isRTL ? "‹" : "›"}</span></>}
+                </button>
+                {planningHover && (
+                  <>
+                    <div style={{ position:"absolute", top:0, insetInlineStart:"100%", width:"14px", height:"44px", zIndex:199 }}/>
+                    <div role="menu" style={{ position:"absolute", top:0, insetInlineStart:"calc(100% + 8px)", minWidth:"200px", padding:"8px", borderRadius:"10px", background:"#0f172a", border:"1px solid #334155", boxShadow:"0 8px 24px rgba(0,0,0,.35)", zIndex:200, display:"flex", flexDirection:"column", gap:"2px" }}>
+                      {collapsed && <div style={{ padding:"4px 10px 6px", fontSize:"12px", fontWeight:700, color:"#94a3b8" }}>{label}</div>}
+                      {children.map((k) => <button key={k.id} type="button" role="menuitem" onClick={() => go(k.id)} aria-current={activeTab === k.id ? "page" : undefined} style={{ ...navLink(activeTab === k.id), justifyContent:"flex-start", fontSize:"13px", whiteSpace:"nowrap" }}>{k.label}</button>)}
+                    </div>
+                  </>
+                )}
+              </div>
+            );
           }
-          const active = activeTab === id;
-          return <button key={id} data-icon-tooltip={!showLabels ? label : undefined} onClick={() => { setActiveTab(id); if (isMobile) setMobileOpen(false); }} style={{display:"flex",alignItems:"center",gap:"10px",width:"100%",padding:"9px 12px",borderRadius:"8px",border:"none",background:active?T.emeraldBg:"transparent",color:active?T.emerald:T.textSidebarMuted,fontSize:"0.83rem",fontWeight:active?600:400,cursor:"pointer",textAlign:isRTL?"right":"left",transition:"all 0.15s",marginBottom:"2px",borderLeft:isRTL?"2px solid transparent":(active?`2px solid ${T.emerald}`:"2px solid transparent"),borderRight:isRTL?(active?`2px solid ${T.emerald}`:"2px solid transparent"):"2px solid transparent",justifyContent:showLabels?(isRTL?"flex-end":"flex-start"):"center",}}>{icon}{showLabels && <span>{label}</span>}</button>;
+          const on = activeTab === id;
+          return (
+            <button key={id} type="button" onClick={() => go(id)} aria-current={on ? "page" : undefined} aria-label={label} data-tip={collapsed ? label : undefined} style={navLink(on)}>
+              <NavIcon name={id}/>{expanded && <span>{label}</span>}
+            </button>
+          );
         })}
       </nav>
 
-      <div style={{ padding:showLabels?"8px 12px 12px":"8px 10px 12px",borderTop:`1px solid ${T.borderDark}`, display:"flex", flexDirection:"column", gap:showLabels?"0":"8px", alignItems:showLabels?"stretch":"center" }}>
-        {showLabels ? (
+      <div style={{ marginTop:"auto", paddingTop:"12px", borderTop:"1px solid #1e293b", display:"flex", flexDirection:"column", gap:"10px" }}>
+        {expanded ? (
           <>
-            <div style={{ display:"flex",alignItems:"center",gap:"8px",marginBottom:"10px" }}>
-              <Globe size={13} color={T.textSidebarMuted} />
-              <span style={{ color:T.textSidebarMuted,fontSize:"0.7rem",letterSpacing:"0.06em",flex:1 }}>{t.language}</span>
-              {["en","ar"].map(l=>(
-                <button key={l} onClick={()=>setLang(l)} style={{ background:lang===l?"rgba(255,255,255,0.12)":"transparent",border:`1px solid ${T.borderDark}`,borderRadius:"6px",color:lang===l?"#fff":T.textSidebarMuted,padding:"3px 8px",fontSize:"0.68rem",cursor:"pointer" }}>{l.toUpperCase()}</button>
-              ))}
+            <div>
+              <div style={smallLabel}>{t.language}</div>
+              <div style={segWrap}>
+                <button type="button" onClick={() => setLang("ar")} aria-pressed={lang === "ar"} lang="ar" style={{ ...seg(lang === "ar"), fontFamily:T.fontAr }}>العربية</button>
+                <button type="button" onClick={() => setLang("en")} aria-pressed={lang === "en"} lang="en" style={{ ...seg(lang === "en"), fontFamily:T.fontSans }}>English</button>
+              </div>
             </div>
-            <div style={{ marginBottom:"10px" }}>
-              <div style={{ color:T.textSidebarMuted,fontSize:"0.7rem",letterSpacing:"0.06em",marginBottom:"6px" }}>{t.country}</div>
-              <select
-                value={selectedCountry?.name || ""}
-                onChange={(e) => setSelectedCountry(e.target.value)}
-                style={{ width:"100%",padding:"6px 8px",background:"rgba(255,255,255,0.08)",border:`1px solid ${T.borderDark}`,borderRadius:"6px",color:"#fff",fontSize:"0.72rem",fontFamily:font }}
-              >
-                {countries.map((country) => (
-                  <option key={country} value={country} style={{ color:"#0f172a" }}>{country}</option>
-                ))}
+            <div>
+              <div style={smallLabel}>{t.themeLabel}</div>
+              <div style={segWrap}>
+                <button type="button" onClick={() => setTheme("light")} aria-pressed={theme !== "dark"} style={seg(theme !== "dark")}>{t.themeLight}</button>
+                <button type="button" onClick={() => setTheme("dark")} aria-pressed={theme === "dark"} style={seg(theme === "dark")}>{t.themeDark}</button>
+              </div>
+            </div>
+            <label style={{ display:"flex", flexDirection:"column", gap:"4px", fontSize:"11px", color:"#94a3b8" }}>{t.country}
+              <select value={selectedCountry?.name || ""} onChange={(e) => setSelectedCountry(e.target.value)} style={{ height:"34px", padding:"0 8px", borderRadius:"8px", border:"1px solid #1e293b", background:"#1e293b", color:"#f1f5f9", fontFamily:"inherit", fontSize:"13px", colorScheme:"dark" }}>
+                {countries.map((country) => <option key={country} value={country}>{country}</option>)}
               </select>
+            </label>
+            <div style={{ display:"flex", alignItems:"center", gap:"10px", paddingTop:"4px", minWidth:0 }}>
+              <span style={{ width:"32px", height:"32px", borderRadius:"999px", background:"#334155", color:"#fff", display:"flex", alignItems:"center", justifyContent:"center", fontSize:"13px", fontWeight:700, flex:"none", overflow:"hidden" }}>
+                {user?.picture ? <img src={user.picture} alt="" style={{ width:"100%", height:"100%", objectFit:"cover" }}/> : initial}
+              </span>
+              <span style={{ minWidth:0 }}>
+                <span style={{ display:"block", fontSize:"13px", fontWeight:600, color:"#f1f5f9", overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{user?.name}</span>
+                <span style={{ display:"block", fontSize:"11px", color:"#94a3b8", overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }} dir="ltr">{user?.email}</span>
+              </span>
             </div>
-            <div style={{ display:"flex",alignItems:"center",gap:"8px",marginBottom:"8px" }}>
-              <div style={{ width:"26px",height:"26px",borderRadius:"50%",overflow:"hidden",background:"rgba(255,255,255,0.1)",display:"flex",alignItems:"center",justifyContent:"center",color:"#fff",fontSize:"0.65rem" }}>
-                {user?.picture ? <img src={user.picture} alt="" style={{ width:"100%",height:"100%",objectFit:"cover" }}/> : user?.name?.[0]}
-              </div>
-              <div style={{ overflow:"hidden",flex:1 }}>
-                <div style={{ color:"rgba(255,255,255,0.75)",fontSize:"0.76rem",fontWeight:500,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap" }}>{user?.name}</div>
-                <div style={{ color:"rgba(255,255,255,0.42)",fontSize:"0.62rem",fontWeight:300,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",marginTop:"2px" }}>{user?.email}</div>
-              </div>
-            </div>
-            <button onClick={signOut} style={{ display:"flex",alignItems:"center",gap:"6px",width:"100%",padding:"7px 10px",background:"rgba(239,68,68,0.08)",border:"1px solid rgba(239,68,68,0.2)",borderRadius:"7px",color:"rgba(255,100,100,0.8)",fontSize:"0.76rem",cursor:"pointer",fontFamily:font }}>
-              <LogOut size={13}/>{t.signOut}
+            <button type="button" onClick={signOut} style={{ display:"flex", alignItems:"center", justifyContent:"center", gap:"8px", height:"36px", borderRadius:"10px", border:"1px solid rgba(251,113,133,.35)", background:"rgba(251,113,133,.08)", color:"#fda4af", fontSize:"13px", fontWeight:600, cursor:"pointer", fontFamily:"inherit" }}>
+              <NavIcon name="signOut" size={16}/>{t.signOut}
             </button>
           </>
         ) : (
-          <>
-            <button
-              data-icon-tooltip={syncing ? t.syncing : t.sync}
-              onClick={manualSync}
-              style={{ display:"flex",alignItems:"center",justifyContent:"center",width:"38px",height:"38px",borderRadius:"8px",border:"none",background:syncing?"rgba(245,158,11,0.12)":"transparent",color:syncing?"#f59e0b":T.emerald,cursor:"pointer",transition:"all 0.15s" }}
-            >
-              <RefreshCw size={17} style={{ animation:syncing?"spin 1s linear infinite":"none" }} />
-            </button>
-            <button data-icon-tooltip={t.language} onClick={()=>setLang(lang === "en" ? "ar" : "en")} style={{ display:"flex",alignItems:"center",justifyContent:"center",width:"38px",height:"38px",borderRadius:"8px",border:"none",background:"transparent",color:T.textSidebarMuted,cursor:"pointer" }}><Globe size={17}/></button>
-            <button data-icon-tooltip={`${t.country}: ${selectedCountry?.name || "—"}`} style={{ display:"flex",alignItems:"center",justifyContent:"center",width:"38px",height:"38px",borderRadius:"8px",border:"none",background:"transparent",color:T.textSidebarMuted,cursor:"default" }}><Landmark size={17}/></button>
-            <div data-icon-tooltip={user?.name || user?.email || "User"} style={{ width:"32px",height:"32px",borderRadius:"50%",overflow:"hidden",background:"rgba(255,255,255,0.1)",display:"flex",alignItems:"center",justifyContent:"center",color:"#fff",fontSize:"0.75rem" }}>
-              {user?.picture ? <img src={user.picture} alt="" style={{ width:"100%",height:"100%",objectFit:"cover" }}/> : user?.name?.[0]}
-            </div>
-            <button data-icon-tooltip={t.signOut} onClick={signOut} style={{ display:"flex",alignItems:"center",justifyContent:"center",width:"38px",height:"38px",borderRadius:"8px",border:"1px solid rgba(239,68,68,0.2)",background:"rgba(239,68,68,0.08)",color:"rgba(255,100,100,0.8)",cursor:"pointer" }}><LogOut size={17}/></button>
-          </>
+          <div style={{ display:"flex", flexDirection:"column", alignItems:"center", gap:"4px" }}>
+            <button type="button" onClick={() => setLang(lang === "en" ? "ar" : "en")} aria-label={t.language} data-tip={t.language} style={iconBtn}><NavIcon name="globe"/></button>
+            <button type="button" onClick={() => setTheme(theme === "dark" ? "light" : "dark")} aria-label={t.themeLabel} data-tip={`${t.themeLabel}: ${theme === "dark" ? t.themeDark : t.themeLight}`} style={iconBtn}><NavIcon name="theme"/></button>
+            <span role="img" tabIndex={0} aria-label={`${t.country}: ${selectedCountry?.name || "—"}`} data-tip={`${t.country}: ${selectedCountry?.name || "—"}`} style={{ ...iconBtn, cursor:"default" }}><NavIcon name="flag"/></span>
+            <span role="img" tabIndex={0} aria-label={user?.name || user?.email || ""} data-tip={user?.name || user?.email || ""} style={{ width:"32px", height:"32px", borderRadius:"999px", background:"#334155", color:"#fff", display:"flex", alignItems:"center", justifyContent:"center", fontSize:"13px", fontWeight:700, overflow:"hidden" }}>
+              {user?.picture ? <img src={user.picture} alt="" style={{ width:"100%", height:"100%", objectFit:"cover" }}/> : initial}
+            </span>
+            <button type="button" onClick={signOut} aria-label={t.signOut} data-tip={t.signOut} style={{ ...iconBtn, color:"#fda4af" }}><NavIcon name="signOut"/></button>
+          </div>
         )}
       </div>
     </>
   );
 
+  const shell = { background:"#0f172a", color:"#e2e8f0", padding:"14px 12px", boxSizing:"border-box", display:"flex", flexDirection:"column", gap:"2px", fontFamily:font };
+
   if (isMobile) {
+    if (!mobileOpen) return null;
     return (
-      <>
-        {mobileOpen && <div onClick={()=>setMobileOpen(false)} style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.5)", zIndex:180 }} />}
-        <aside dir={isRTL ? "rtl" : "ltr"} style={{ position:"fixed",[isRTL?"right":"left"]:0,top:0,bottom:0,zIndex:200,width:"260px",background:T.bgSidebar,transform:mobileOpen?"translateX(0)":(isRTL?"translateX(100%)":"translateX(-100%)"),transition:"transform 0.2s ease",display:"flex",flexDirection:"column" }}>
-          {sidebarContent}
+      <div dir={isRTL ? "rtl" : "ltr"} style={{ position:"fixed", inset:0, zIndex:200, display:"flex", alignItems:"stretch" }}
+        onKeyDown={(e) => { if (e.key === "Escape") setMobileOpen(false); }}>
+        <aside className="side" style={{ ...shell, width:"296px", maxWidth:"85vw", height:"100%", overflowY:"auto", flex:"none" }}>
+          {content}
         </aside>
-      </>
+        <button type="button" aria-label={t.closeMenu} onClick={() => setMobileOpen(false)} style={{ flex:1, alignSelf:"stretch", border:"none", background:"rgba(2,6,23,.55)", cursor:"pointer" }}/>
+      </div>
     );
   }
 
   return (
-    <aside dir={isRTL ? "rtl" : "ltr"} style={{
+    <aside dir={isRTL ? "rtl" : "ltr"} className={`side${collapsed ? " is-collapsed" : ""}`} style={{
+      ...shell,
       position:"fixed",
-      [isRTL?"right":"left"]:0,
+      [isRTL ? "right" : "left"]:0,
       top:0,
-      width:showLabels?"220px":"72px",
+      width:expanded ? "220px" : "72px",
       height:"100vh",
-      background:T.bgSidebar,
-      borderRight:isRTL?"none":`1px solid ${T.borderDark}`,
-      borderLeft:isRTL?`1px solid ${T.borderDark}`:"none",
-      display:"flex",
-      flexDirection:"column",
-      flexShrink:0,
+      overflowY:collapsed ? "visible" : "auto",
       zIndex:120,
-      fontFamily:font,
       transition:"width 0.2s ease",
     }}>
-      {sidebarContent}
+      {content}
     </aside>
+  );
+}
+
+// CR-26: the mobile header (dark, like the sidebar): menu, page title, theme switch.
+function MobileHeader({ title, onOpenMenu }) {
+  const { t, theme, setTheme } = useApp();
+  const btn = { width:"44px", height:"44px", border:"none", background:"transparent", color:"#fff", display:"flex", alignItems:"center", justifyContent:"center", cursor:"pointer", padding:0 };
+  return (
+    <header style={{ position:"sticky", top:"-16px", zIndex:60, margin:"-16px -16px 16px", background:"#0f172a", color:"#fff", padding:"6px 8px", display:"flex", alignItems:"center", justifyContent:"space-between", gap:"8px" }}>
+      <button type="button" onClick={onOpenMenu} aria-label={t.openMenu} style={btn}><NavIcon name="menu" size={22}/></button>
+      <span style={{ fontSize:"18px", fontWeight:700, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap", minWidth:0 }}>{title}</span>
+      <button type="button" onClick={() => setTheme(theme === "dark" ? "light" : "dark")} aria-label={t.switchTheme} style={btn}><NavIcon name="theme" size={20}/></button>
+    </header>
   );
 }
 
@@ -3738,11 +4500,28 @@ const CURRENCY_TEXT_SYMBOLS = { USD:"$", EUR:"€", GBP:"£", AED:"د.إ" };
 // the text symbol, or the code for a currency drawn as an icon.
 const currencySymbol = (currency="USD") => CURRENCY_TEXT_SYMBOLS[currency] || currency;
 const formatMoneyNumber = (v, decimals) => Math.abs(Number(v) || 0).toLocaleString("en-US", { minimumFractionDigits:decimals, maximumFractionDigits:decimals });
-const fmtMoneyText = (v, { currency="USD", decimals=3 } = {}) => {
+// CR-26: the minus sign shown before a negative number (U+2212, not a hyphen).
+const MINUS = "\u2212";
+// CR-26: percent text, 2 decimals, "+" on request, U+2212 for negatives. Wrapped in
+// Unicode isolates so it never flips inside Arabic text (also in tooltips and titles).
+const fmtPct = (v, { signed = false, decimals = 2 } = {}) => {
+  const n = Number(v) || 0;
+  const rounded = Math.abs(n).toFixed(decimals);
+  const isZero = Number(rounded) === 0;
+  const sign = isZero ? "" : (n < 0 ? MINUS : (signed ? "+" : ""));
+  return `\u2066${sign}${Number(rounded).toLocaleString("en-US", { minimumFractionDigits:decimals, maximumFractionDigits:decimals })}%\u2069`;
+};
+// CR-26 (BA): a unit price shows at least 2 decimals and up to 4 when the stored value has more.
+const priceDecimals = (v) => {
+  const s = String(v ?? "");
+  const frac = s.includes(".") ? s.split(".")[1].replace(/0+$/, "").length : 0;
+  return Math.min(4, Math.max(2, frac));
+};
+const fmtMoneyText = (v, { currency="USD", decimals=2 } = {}) => {
   const n = Number(v) || 0;
   const symbol = currencySymbol(currency);
   const gap = symbol.length > 1 ? "\u00A0" : "";
-  return `${n < 0 ? "-" : ""}${symbol}${gap}${formatMoneyNumber(n, decimals)}`;
+  return `${n < 0 && formatMoneyNumber(n, decimals) !== formatMoneyNumber(0, decimals) ? MINUS : ""}${symbol}${gap}${formatMoneyNumber(n, decimals)}`;
 };
 // The one display function: symbol and number together, never split over two lines,
 // kept left-to-right inside Arabic text, same colour and size as the number.
@@ -3767,20 +4546,40 @@ const saveHiddenAmounts = (accountKey, hidden) => {
   } catch { /* storage unavailable: the choice lasts until the page closes */ }
 };
 
-function Money({ value, currency = "USD", decimals = 3, sign }) {
+// CR-26: light/dark theme, saved on this browser per account: { [accountKey]: "dark" }.
+const THEME_KEY = "investaty_theme_v1";
+const readTheme = (accountKey) => {
+  if (!accountKey) return "light";
+  try { return JSON.parse(localStorage.getItem(THEME_KEY) || "{}")?.[accountKey] === "dark" ? "dark" : "light"; } catch { return "light"; }
+};
+const saveTheme = (accountKey, theme) => {
+  if (!accountKey) return;
+  try {
+    const map = JSON.parse(localStorage.getItem(THEME_KEY) || "{}") || {};
+    if (theme === "dark") map[accountKey] = "dark";
+    else delete map[accountKey];
+    localStorage.setItem(THEME_KEY, JSON.stringify(map));
+  } catch { /* storage unavailable: the choice lasts until the page closes */ }
+};
+
+function Money({ value, currency = "USD", decimals = 2, sign }) {
   const masked = useContext(MoneyMaskContext);
   if (masked) return <span dir="ltr" style={{ unicodeBidi:"isolate", whiteSpace:"nowrap" }}>{MONEY_MASK}</span>;
   const n = Number(value) || 0;
   const Icon = CURRENCY_ICONS[currency];
   const symbol = Icon ? <Icon/> : currencySymbol(currency);
   const gap = Icon || currencySymbol(currency).length > 1 ? "\u2009" : "";
+  // CR-26: "-" from callers and negative values both show as U+2212; a value that rounds to
+  // zero shows no sign.
+  const roundsToZero = formatMoneyNumber(n, decimals) === formatMoneyNumber(0, decimals);
+  const signText = sign === "-" ? MINUS : (sign ?? (n < 0 && !roundsToZero ? MINUS : ""));
   return (
-    <span dir="ltr" style={{ unicodeBidi:"isolate", whiteSpace:"nowrap" }}>
-      {sign ?? (n < 0 ? "-" : "")}{symbol}{gap}{formatMoneyNumber(n, decimals)}
+    <span dir="ltr" style={{ unicodeBidi:"isolate", whiteSpace:"nowrap", fontVariantNumeric:"tabular-nums" }}>
+      {signText}{symbol}{gap}{formatMoneyNumber(n, decimals)}
     </span>
   );
 }
-const fmtMoney = (v, { compact=false, currency="USD", decimals=3, sign } = {}) => <Money value={v} currency={currency} decimals={decimals} sign={sign}/>;
+const fmtMoney = (v, { compact=false, currency="USD", decimals=2, sign } = {}) => <Money value={v} currency={currency} decimals={decimals} sign={sign}/>;
 // The currency mark alone (icon, or text symbol/code), e.g. on a value/percent toggle.
 function CurrencyMark({ currency = "USD" }) {
   const Icon = CURRENCY_ICONS[currency];
@@ -3870,6 +4669,57 @@ const smartStatusColor = (status) => {
   if (status === "overdue") return T.negative;
   if (status === "defaulted") return T.negative;
   return T.textMuted;
+};
+// CR-26: the one Status column of the Transactions table. It joins the stored status, the
+// smart status (CR-07) and the remaining time: Scheduled · N days, Overdue · N days (1–90),
+// Defaulted · N days (91+), Collected, Deposited, Cancelled. Same rules, one cell.
+const transactionUnifiedStatus = (tx, t) => {
+  const muted = { color:T.textSecondary, bg:T.bgApp };
+  if (isCancelledTransaction(tx)) return { label:t.cancelled, ...muted, strike:true };
+  const smart = transactionSmartStatus(tx);
+  const smartNote = smart ? smartStatusText(smart, t) : "";
+  if (isCollectedTransaction(tx)) return { label:t.collected, color:T.positive, bg:T.positiveBg, title:smartNote };
+  if (isDepositedTransaction(tx)) return { label:t.deposited, color:"var(--teal)", bg:"var(--teal-bg)", title:smartNote };
+  if (isScheduledTransaction(tx)) {
+    const due = toDateOnly(tx?.dueDate || tx?.due_date);
+    if (!due) return { label:t.scheduled, color:T.info, bg:T.infoBg };
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const diff = Math.round((due - today) / 86400000);
+    if (smart === "defaulted") return { label:`${t.smartStatusDefaulted} · ${fillTemplate(t.daysCount, { n: -diff })}`, color:T.negative, bg:T.negativeBg, bold:true };
+    if (smart === "overdue") return { label:`${t.smartStatusOverdue} · ${fillTemplate(t.daysCount, { n: -diff })}`, color:T.negative, bg:T.negativeBg };
+    return { label:`${t.scheduled} · ${fillTemplate(t.daysCount, { n: Math.max(diff, 0) })}`, color:diff <= 7 ? T.warning : T.info, bg:diff <= 7 ? T.warningBg : T.infoBg };
+  }
+  const color = statusColor(tx?.status);
+  return { label:transactionStatusLabel(tx?.status, t) || "—", color, bg:tint(color, 12) };
+};
+// CR-26 item 6.4 (Prince approved; BA final list): the dates behind a status, only from the
+// stored due / deposited / collected dates; an empty one is left out. Steps follow the fixed
+// lifecycle order Due → Deposited → Collected into cash (or Cancelled), whatever the dates.
+const transactionDateSteps = (tx, t) => {
+  if (isCancelledTransaction(tx)) {
+    const due = tx?.dueDate || tx?.due_date;
+    return [...(due ? [{ key:"due", raw:due, text:fillTemplate(t.txDueOn, { d: formatDateDisplay(due) }) }] : []), { key:"cancelled", raw:null, text:t.txCancelledNote }];
+  }
+  const steps = [];
+  const due = tx?.dueDate || tx?.due_date;
+  if (due) steps.push({ key:"due", raw:due, text:fillTemplate(t.txDueOn, { d: formatDateDisplay(due) }) });
+  const done = isCollectedTransaction(tx) || isDepositedTransaction(tx);
+  if (done) {
+    const deposited = tx?.depositedAt || tx?.deposited_at;
+    const collected = tx?.collectedAt || tx?.collected_at;
+    if (deposited) steps.push({ key:"deposited", raw:deposited, text:fillTemplate(t.txDepositedOn, { d: formatDateDisplay(deposited) }) });
+    if (collected && isCollectedTransaction(tx)) steps.push({ key:"collected", raw:collected, text:fillTemplate(tx?.type === "expense" ? t.txPaidOn : t.txCollectedOn, { d: formatDateDisplay(collected) }) });
+    // BA: a Deposited row that can still be marked Collected shows that step as not reached.
+    // A CR-21 sale-profit row ends at Deposited (no Mark as Collected), so nothing follows.
+    if (!isCollectedTransaction(tx) && getTransactionActionAvailability(tx).canMarkCollected) {
+      steps.push({ key:"next", raw:null, pending:true, text:tx?.type === "expense" ? t.txNotPaidYet : t.txNotCollectedYet });
+    }
+  } else if (isScheduledTransaction(tx)) {
+    // A scheduled (also overdue / defaulted) row: deposit is the next step (BA final list).
+    steps.push({ key:"next", raw:null, pending:true, text:t.txNotDepositedYet });
+  }
+  return steps;
 };
 const portfolioCurrency = (db, portfolioId) => (visible(db?.portfolios||[]).find(p=>p.id===portfolioId)?.currency || "USD");
 const portfolioCurrentPrice = (db, portfolioId) => parseFloat(visible(db?.portfolios||[]).find(p=>p.id===portfolioId)?.current_price) || 0;
@@ -4052,7 +4902,7 @@ function useIsMobile(breakpoint = 1024) {
 // ═══════════════════════════════════════════════════════════════════════════════
 // DASHBOARD — KPI + Charts + Portfolio cards
 // ═══════════════════════════════════════════════════════════════════════════════
-function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInvestment }) {
+function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInvestment, onOpenPortfolios, onViewPortfolioInvestments }) {
   const { db, t, isRTL, font, selectedCountry, user } = useApp();
   // CR-25: hide money amounts (display only), remembered per account on this browser.
   const amountsAccountKey = user?.id || user?.email || "";
@@ -4146,6 +4996,8 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
 
   const goToTransactionsByStatus = (status) => {
     onNavigateTransactionsByStatus?.({
+      // CR-26 (BA): exactly the rows the card counts (income, that status, this year by its status date).
+      ids: annualIncomeTransactions.filter((tx) => getStrictIncomeStatus(tx) === status).map((tx) => String(tx.id)),
       status,
       startDate: currentYearStart,
       endDate: null,
@@ -4177,11 +5029,12 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
   const pieData = allocationData.map(d=>({ ...d, pct:totalAlloc>0?(d.value/totalAlloc)*100:0 }));
 
   // Upcoming: scheduled transactions sorted by dueDate
-  const upcoming = transactions
+  // CR-26 item 3.3: the card shows the first 5; its link opens exactly the rows it picks from.
+  const upcomingAll = transactions
     .filter(tx=>tx.status==="scheduled"&&tx.dueDate)
     .filter((tx)=>!hideLateCashFlow || !isLateRemainingTransaction(tx))
-    .sort((a,b)=>transactionRemainingDays(a)-transactionRemainingDays(b))
-    .slice(0, 7);
+    .sort((a,b)=>transactionRemainingDays(a)-transactionRemainingDays(b));
+  const upcoming = upcomingAll.slice(0, 5);
 
   // Funding source distribution chart + modal dataset
   const fundingDistribution = [...new Set([...(safeDb?.settings?.fundingSources || []), ...investments.flatMap((inv) => (inv.funding || []).map((f) => f.source).filter(Boolean))])]
@@ -4230,263 +5083,208 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
     setDashboardFundingLegendExpanded(false);
   }, [dashboardFundingLegendDataKey]);
 
+  // CR-26: a funding source opens its investments in place (one at a time).
+  const [openFundingSource, setOpenFundingSource] = useState("");
+  const [showAllFunding, setShowAllFunding] = useState(false);
+  const isMobileView = useIsMobile();
+  const cashInPortfolios = totalPortfolioValue - holdingsValue;
+  const totalIncomeValue = realizedIncomeTransactions.reduce((sum, tx)=>sum + toBaseAmount(safeDb, parseFloat(tx.amount)||0, portfolioCurrency(safeDb, tx.portfolioId), baseCurrency), 0);
+  const yearText = String(currentYear);
+  const card = { background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"16px", padding:"16px", minWidth:0 };
+  // CR-26 items 3.3–3.5: on a computer the three cards have one fixed height; each list
+  // scrolls inside its card and the link / button stays at the bottom. Phones: natural height.
+  const fixedCard = isMobileView ? card : { ...card, height:"420px", boxSizing:"border-box", display:"flex", flexDirection:"column" };
+  const cardList = isMobileView ? {} : { flex:1, minHeight:0, overflowY:"auto" };
+  const kpiLabel = { fontSize:"12px", color:T.textSecondary };
+  const kpiValue = { fontSize:"24px", fontWeight:700, color:T.textPrimary, marginTop:"2px" };
+  const kpiSub = { fontSize:"12px", color:T.textSecondary, marginTop:"4px" };
+  const h2 = { margin:0, fontSize:"16px", fontWeight:600, color:T.textPrimary };
+  const sub = { fontSize:"12px", color:T.textSecondary, margin:"2px 0 8px" };
+  const linkBtn = (color) => ({ background:"none", border:"none", padding:0, cursor:"pointer", color, fontWeight:600, fontSize:"12px", fontFamily:"inherit" });
+  const barRow = { display:"grid", gridTemplateColumns:"minmax(0,1.5fr) minmax(32px,0.8fr) 54px auto", gap:"8px", alignItems:"center", padding:"7px 6px", borderTop:`1px solid ${T.border}`, fontSize:"13px", color:T.textPrimary };
+  const Bar_ = ({ pct }) => <span style={{ height:"8px", borderRadius:"4px", background:T.track, overflow:"hidden", display:"block" }}><span style={{ display:"block", height:"100%", width:`${Math.max(0, Math.min(100, pct))}%`, borderRadius:"4px", background:T.bar }}/></span>;
+  const maxAlloc = Math.max(0, ...pieData.map((d) => d.value));
+  const fundingSorted = [...fundingDistribution].sort((a, b) => b.value - a.value);
+  const maxFunding = Math.max(0, ...fundingSorted.map((d) => d.value));
+  const flowChip = (tx) => {
+    if (isLateRemainingTransaction(tx)) return { bg:T.negativeBg, color:T.negative };
+    return transactionRemainingDays(tx) <= 7 ? { bg:T.warningBg, color:T.warning } : { bg:T.infoBg, color:T.info };
+  };
+  const openTransaction = (tx, investmentName) => {
+    if (!investmentName) return;
+    onNavigateTransactionsByInvestment?.({ transactionId: tx.id || "", investmentId: tx.investmentId || "", investmentName, portfolioId: tx.portfolioId || "", stamp: Date.now() });
+  };
+
   return (
     <MoneyMaskContext.Provider value={hideAmounts}>
-    <div dir={isRTL?"rtl":"ltr"} style={{ fontFamily:font }}>
+    <div dir={isRTL?"rtl":"ltr"} style={{ fontFamily:font, color:T.textPrimary }}>
       {/* Page title */}
-      <div style={{ marginBottom:"24px" }}>
-        <div style={{ fontSize:"0.75rem",color:T.textMuted,marginBottom:"4px" }}>{greeting}</div>
-        <div style={{ display:"flex", alignItems:"center", gap:"8px" }}>
-          <h2 style={{ margin:0,fontSize:"1.5rem",fontWeight:700,color:T.textPrimary }}>{t.dashboard}</h2>
-          {/* CR-25: the eye icon; an eye with a slash while amounts are hidden. */}
-          <button
-            type="button"
-            onClick={toggleHideAmounts}
-            data-icon-tooltip={hideAmounts ? t.showAmounts : t.hideAmounts}
-            aria-label={hideAmounts ? t.showAmounts : t.hideAmounts}
-            aria-pressed={hideAmounts}
-            style={{ background:"none", border:"none", cursor:"pointer", color:T.textMuted, padding:"4px", borderRadius:"6px", display:"flex" }}
-            onMouseEnter={(e) => { e.currentTarget.style.color = T.textPrimary; }}
-            onMouseLeave={(e) => { e.currentTarget.style.color = T.textMuted; }}
-          >
-            {hideAmounts ? <EyeOff size={18}/> : <Eye size={18}/>}
-          </button>
+      <div style={{ display:"flex", flexWrap:"wrap", justifyContent:"space-between", alignItems:"flex-end", gap:"12px" }}>
+        <div>
+          <div style={{ fontSize:"13px", color:T.textSecondary }}>{greeting}</div>
+          <div style={{ display:"flex", alignItems:"center", gap:"8px" }}>
+            {!isMobileView && <h1 style={{ margin:0, fontSize:"24px", fontWeight:700, color:T.textPrimary }}>{t.dashboard}</h1>}
+            {/* CR-25: the eye icon; an eye with a slash while amounts are hidden. */}
+            <button
+              type="button"
+              onClick={toggleHideAmounts}
+              data-icon-tooltip={hideAmounts ? t.showAmounts : t.hideAmounts}
+              aria-label={hideAmounts ? t.showAmounts : t.hideAmounts}
+              aria-pressed={hideAmounts}
+              style={{ width:"36px", height:"36px", border:`1px solid ${T.border}`, borderRadius:"10px", background:T.bgCard, color:T.textInk2, display:"flex", alignItems:"center", justifyContent:"center", cursor:"pointer" }}
+            >
+              {hideAmounts ? <EyeOff size={17}/> : <Eye size={17}/>}
+            </button>
+          </div>
         </div>
       </div>
 
-      {/* KPI Row */}
-      <SectionHeader title={t.portfolioOverview} />
-      <div style={{ display:"flex",gap:"14px",flexWrap:"wrap",marginBottom:"28px" }}>
-        <KPICard label={t.totalActivePrincipal} value={activePrincipal} valueDecimals={2} currency={baseCurrency} sub={`${activeInvestments.filter((inv)=>!isCashInvestment(inv)).length} ${t.activePositions}`} accent={T.info} icon={Wallet} />
-        <KPICard
-          label={t.totalPortfolioValue}
-          value={totalPortfolioValue}
-          valueDecimals={2}
-          currency={baseCurrency}
-          sub={<span data-icon-tooltip={`${t.totalPortfolioValue}: ${moneyText(totalPortfolioValue, { currency:baseCurrency, decimals:2 })} | ${t.totalActivePrincipal}: ${moneyText(activePrincipal, { currency:baseCurrency, decimals:2 })}`}>{isRTL ? "ⓘ" : <Info size={12} style={{ verticalAlign:"middle" }} />}</span>}
-          badge={{
-            // CR-19: visible text, so the amount goes through <Money> (icon, not the code).
-            // One span: the badge is a flex box with a gap, so separate pieces would get spaces.
-            text:<span>{`${portfolioDeltaPct>=0?"+":""}${portfolioDeltaPct.toFixed(2)}% (`}{fmtMoney(portfolioDeltaValue,{currency:baseCurrency, decimals:2, sign:portfolioDeltaValue>=0?"+":"-"})}{")"}</span>,
-            color:portfolioDeltaValue>=0?T.positive:T.negative,
-          }}
-          accent={portfolioDeltaValue>=0?T.positive:T.negative}
-          icon={TrendingUp}
-        />
-        <KPICard
-          label={t.totalAnnualIncomeYear.replace("{year}", isRTL ? currentYear.toLocaleString("ar-EG", { useGrouping:false }) : String(currentYear))}
-          value={totalAnnualIncome}
-          valueDecimals={2}
-          currency={baseCurrency}
-          sub={(
-            <div style={{ display:"flex", flexDirection:"column", gap:"2px", alignItems:isRTL?"flex-end":"flex-start" }}>
-              <button
-                type="button"
-                onClick={() => goToTransactionsByStatus("collected")}
-                style={{ background:"none", border:"none", padding:0, margin:0, cursor:"pointer", color:T.textMuted, fontSize:"0.72rem", textDecoration:"none", textAlign:isRTL?"right":"left" }}
-                onMouseEnter={(e) => { e.currentTarget.style.textDecoration = "underline"; }}
-                onMouseLeave={(e) => { e.currentTarget.style.textDecoration = "none"; }}
-              >
-                {totalCollectedCount} {t.collectedTransactions}
-              </button>
-              <button
-                type="button"
-                onClick={() => goToTransactionsByStatus("deposited")}
-                style={{ background:"none", border:"none", padding:0, margin:0, cursor:"pointer", color:T.textMuted, fontSize:"0.72rem", textDecoration:"none", textAlign:isRTL?"right":"left" }}
-                onMouseEnter={(e) => { e.currentTarget.style.textDecoration = "underline"; }}
-                onMouseLeave={(e) => { e.currentTarget.style.textDecoration = "none"; }}
-              >
-                {totalDepositedCount} {t.depositedTransactions}
-              </button>
-            </div>
-          )}
-          accent={T.positive}
-          icon={ArrowUpRight}
-          badge={{
-            text: `${achievedIncomePct.toFixed(2)}%`,
-            color: T.info,
-            icon: <span data-app-tooltip={t.achievedVsExpectedIncome}><Info size={12} /></span>,
-          }}
-        />
-        <KPICard
-          label={t.expectedAnnualIncomeYear.replace("{year}", isRTL ? currentYear.toLocaleString("ar-EG", { useGrouping:false }) : String(currentYear))}
-          value={expectedAnnualIncome}
-          valueDecimals={2}
-          currency={baseCurrency}
-          sub={<>{t.capitalGains}: {fmtMoney(expectedCapitalGains, { currency:baseCurrency, decimals:2 })}</>}
-          accent={T.warning}
-          icon={CalendarClock}
-          badge={{
-            text: `${expectedVsPrincipalPct.toFixed(2)}%`,
-            color: T.warning,
-            icon: <span data-app-tooltip={t.expectedVsPrincipalIncome}><Info size={12} /></span>,
-          }}
-        />
+      {/* KPI row: principal, value, year income, total income */}
+      <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(220px, 1fr))", gap:"12px", marginTop:"16px" }}>
+        <div style={card}>
+          <div style={kpiLabel}>{t.totalActivePrincipal}</div>
+          <div style={kpiValue}>{fmtMoney(activePrincipal, { currency:baseCurrency })}</div>
+          <div style={kpiSub}>{activeHoldings.length} {t.activePositions}</div>
+        </div>
+        <div style={card}>
+          <div style={kpiLabel}>{t.totalPortfolioValue}</div>
+          <div style={kpiValue}>{fmtMoney(totalPortfolioValue, { currency:baseCurrency })}</div>
+          <div style={{ display:"flex", flexWrap:"wrap", gap:"6px", alignItems:"center", marginTop:"4px", fontSize:"12px", color:T.textSecondary }}>
+            <span className="n" style={{ fontWeight:700, padding:"1px 6px", borderRadius:"6px", background:portfolioDeltaValue>=0?T.positiveBg:T.negativeBg, color:portfolioDeltaValue>=0?T.positive:T.negative }}>
+              {fmtMoney(portfolioDeltaValue, { currency:baseCurrency, sign:portfolioDeltaValue>=0?"+":"-" })} ({fmtPct(portfolioDeltaPct, { signed:true })})
+            </span>
+            <span>{t.inclCash} {fmtMoney(cashInPortfolios, { currency:baseCurrency })}</span>
+          </div>
+        </div>
+        <div style={card}>
+          <div style={kpiLabel}>{fillTemplate(t.incomeOfYear, { year: yearText })}</div>
+          <div style={{ display:"flex", alignItems:"baseline", gap:"6px", flexWrap:"wrap", marginTop:"2px" }}>
+            <span style={{ fontSize:"24px", fontWeight:700 }}>{fmtMoney(totalAnnualIncome, { currency:baseCurrency })}</span>
+            <span style={{ fontSize:"12px", color:T.textSecondary }}>{t.ofExpected} {fmtMoney(expectedAnnualIncome, { currency:baseCurrency })}</span>
+          </div>
+          <div role="meter" aria-label={t.achievedWord} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(achievedIncomePct)} style={{ height:"8px", borderRadius:"4px", background:T.track, marginTop:"8px", overflow:"hidden" }}>
+            <div style={{ height:"100%", width:`${Math.min(100, achievedIncomePct)}%`, borderRadius:"4px", background:T.bar }}/>
+          </div>
+          <div style={{ display:"flex", flexWrap:"wrap", gap:"4px 10px", marginTop:"6px", fontSize:"12px", color:T.textSecondary }}>
+            <span data-app-tooltip={t.achievedVsExpectedIncome}><b className="n" style={{ color:T.textPrimary }}>{fmtPct(achievedIncomePct)}</b> {t.achievedWord}</span>
+            <button type="button" onClick={() => goToTransactionsByStatus("collected")} style={linkBtn(T.positive)}>{fillTemplate(t.collectedCountLink, { n: totalCollectedCount })}</button>
+            <button type="button" onClick={() => goToTransactionsByStatus("deposited")} style={linkBtn(T.info)}>{fillTemplate(t.depositedCountLink, { n: totalDepositedCount })}</button>
+          </div>
+          <div style={{ marginTop:"4px", fontSize:"12px", color:T.textSecondary }} data-app-tooltip={t.expectedVsPrincipalIncome}>
+            {t.expectedEquals} <span className="n">{fmtPct(expectedVsPrincipalPct)}</span> {t.ofPrincipalShort} · {t.capitalGains} {fmtMoney(expectedCapitalGains, { currency:baseCurrency })}
+          </div>
+        </div>
         {/* CR-01: realized income only (deposited or collected), from day one, archived excluded, converted to the country currency. */}
-        <KPICard label={t.totalIncome} value={realizedIncomeTransactions.reduce((sum, tx)=>sum + toBaseAmount(safeDb, parseFloat(tx.amount)||0, portfolioCurrency(safeDb, tx.portfolioId), baseCurrency), 0)} valueDecimals={2} currency={baseCurrency} sub={`${realizedIncomeTransactions.length} ${t.payments}`} accent={T.info} icon={Landmark} />
+        <div style={card}>
+          <div style={kpiLabel}>{t.totalIncome}</div>
+          <div style={kpiValue}>{fmtMoney(totalIncomeValue, { currency:baseCurrency })}</div>
+          <div style={kpiSub}>{realizedIncomeTransactions.length} {t.payments}</div>
+        </div>
       </div>
 
-      {/* Charts row */}
-      <div style={{ display:"grid",gridTemplateColumns:"1fr 0.9fr 1.15fr",gap:"16px",marginBottom:"28px" }}>
-
-        {/* Donut allocation */}
-        <Card style={{ padding:"18px", maxHeight:"450px", overflowY:"auto", scrollbarWidth:"thin", scrollbarColor:`${T.border} transparent` }}>
-          <SectionHeader title={t.assetAllocation} />
-          {pieData.length === 0
-            ? <EmptyState text={t.noAllocation} />
-            : (
-              <div style={{ display:"flex",alignItems:"center",height:"180px" }}>
-                <ResponsiveContainer width="55%" height="100%">
-                  <PieChart>
-                    <Pie data={pieData} cx="50%" cy="50%" innerRadius={48} outerRadius={72} paddingAngle={3} dataKey="value" strokeWidth={0}>
-                      {pieData.map((_,i)=><Cell key={i} fill={T.chart[i%T.chart.length]}/>)}
-                    </Pie>
-                    <Tooltip formatter={(v)=>[fmtMoney(v, { currency:baseCurrency }), t.amount]} contentStyle={{ background:T.bgCard,border:`1px solid ${T.border}`,borderRadius:"8px",fontSize:"0.78rem" }}/>
-                  </PieChart>
-                </ResponsiveContainer>
-                <div style={{ flex:1,display:"flex",flexDirection:"column",gap:"6px" }}>
-                  {pieData.map((d,i)=>(
-                    <div key={d.name} style={{ display:"flex",alignItems:"center",gap:"7px" }}>
-                      <div style={{ width:"8px",height:"8px",borderRadius:"2px",background:T.chart[i%T.chart.length],flexShrink:0 }}/>
-                      <span data-app-tooltip={d.name} style={{ fontSize:"0.7rem",color:T.textSecondary,flex:1,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap" }}>{d.name}</span>
-                      <span style={{ fontSize:"0.68rem",color:T.textMuted }}>{d.pct.toFixed(3)}%</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )
-          }
-        </Card>
-
-        {/* Upcoming cash flow */}
-        <Card style={{ padding:"18px", height:"450px", overflow:"hidden" }}>
-          <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", gap:"10px", marginBottom:"12px" }}>
-            <button type="button" onClick={() => onNavigateTransactionsByInvestment?.({ sortBy:"remainingTime", sortDirection:"asc", stamp: Date.now() })} style={{ background:"none", border:"none", padding:0, margin:0, cursor:"pointer", color:T.textPrimary, fontSize:"0.9rem", fontWeight:700, fontFamily:"inherit", textAlign:isRTL?"right":"left" }}>{t.upcomingCashFlow}</button>
-            <label style={{ display:"inline-flex", alignItems:"center", gap:"6px", color:T.textMuted, fontSize:"0.72rem", fontWeight:600, whiteSpace:"nowrap" }}>
-              <input type="checkbox" checked={hideLateCashFlow} onChange={(e)=>setHideLateCashFlow(e.target.checked)} />
-              {t.hideLate || "Hide Late"}
-            </label>
+      {/* Cash flow, asset allocation, funding sources */}
+      <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(280px, 1fr))", gap:"12px", marginTop:"12px", alignItems:"start" }}>
+        <section aria-labelledby="dash-cf" style={fixedCard}>
+          <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", gap:"8px", marginBottom:"8px" }}>
+            <h2 id="dash-cf" style={h2}>{t.upcomingCashFlow}</h2>
+            <button type="button" onClick={() => setHideLateCashFlow((v) => !v)} aria-pressed={hideLateCashFlow}
+              style={{ height:"30px", padding:"0 10px", borderRadius:"999px", border:`1px solid ${hideLateCashFlow ? T.textPrimary : T.borderStrong}`, background:hideLateCashFlow ? T.textPrimary : T.bgCard, color:hideLateCashFlow ? T.bgCard : T.textInk2, fontSize:"12px", fontWeight:600, cursor:"pointer", fontFamily:"inherit", whiteSpace:"nowrap" }}>
+              {t.hideLate}
+            </button>
           </div>
+          <div style={cardList}>
           {upcoming.length === 0
             ? <EmptyState text={t.noScheduled} />
-            : (
-              <div style={{ display:"flex",flexDirection:"column",gap:"0" }}>
-                {upcoming.map((tx,i)=>{
-                  const today = new Date();
-                  const dueDateOnly = toDateOnly(tx?.dueDate || tx?.due_date);
-                  const depositedDateOnly = toDateOnly(tx?.depositedAt || tx?.deposited_at);
-                  const collectedDateOnly = toDateOnly(tx?.collectedAt || tx?.collected_at);
-                  const completionDateOnly = depositedDateOnly || collectedDateOnly;
-                  const duePassed = dueDateOnly ? dueDateOnly < new Date(today.getFullYear(), today.getMonth(), today.getDate()) : false;
-                  const isLate = duePassed && (!completionDateOnly || completionDateOnly > dueDateOnly);
-                  const badgeColor = remainingTimeBadgeColor(tx);
-                  const badgeLabel = formatTransactionRemainingTime(tx, t);
-                  const inv = (db.investments||[]).find(i=>i.id===tx.investmentId);
-                  const investmentName = inv?.name || tx.investmentName || "";
-                  return (
-                    <button
-                      key={tx.id||i}
-                      type="button"
-                      onClick={() => {
-                        if (!investmentName) return;
-                        onNavigateTransactionsByInvestment?.({
-                          transactionId: tx.id || "",
-                          investmentId: tx.investmentId || "",
-                          investmentName,
-                          portfolioId: tx.portfolioId || "",
-                          stamp: Date.now(),
-                        });
-                      }}
-                      style={{ display:"flex",alignItems:"center",justifyContent:"space-between",padding:"8px 0",borderBottom:i<upcoming.length-1?`1px solid ${T.border}`:"none", width:"100%", border:"none", background:"transparent", cursor:investmentName ? "pointer" : "default", textAlign:isRTL ? "right" : "left", fontFamily:"inherit" }}
-                    >
-                      <div style={{ minWidth:0 }}>
-                        <div style={{ fontSize:"0.8rem",fontWeight:500,color:T.textPrimary,marginBottom:"1px" }}>{tx.category}</div>
-                        <div style={{ fontSize:"0.7rem",color:T.textMuted }}>{inv?.name||"—"}</div>
-                      </div>
-                      <div style={{ display:"flex",alignItems:"center",gap:"8px" }}>
-                        <span style={{ fontSize:"0.85rem",fontWeight:600,color:T.positive }}>{fmtMoney(tx.amount,{currency:portfolioCurrency(db, tx.portfolioId), sign:"+"})}</span>
-                        <Chip color={badgeColor}>{badgeLabel}</Chip>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            )
-          }
-        </Card>
+            : upcoming.map((tx, i) => {
+              const inv = (db.investments||[]).find((x) => x.id === tx.investmentId);
+              const investmentName = inv?.name || tx.investmentName || "";
+              const chip = flowChip(tx);
+              return (
+                <button key={tx.id || i} type="button" className="dash-row" onClick={() => openTransaction(tx, investmentName)}
+                  style={{ display:"flex", justifyContent:"space-between", alignItems:"center", gap:"10px", width:"100%", padding:"9px 6px", border:"none", borderTop:`1px solid ${T.border}`, background:"transparent", color:"inherit", textAlign:"start", cursor:investmentName ? "pointer" : "default", borderRadius:"6px", fontFamily:"inherit" }}>
+                  <span style={{ minWidth:0 }}>
+                    <span style={{ display:"block", fontSize:"13px", fontWeight:600, color:T.textPrimary, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{investmentName || "—"}</span>
+                    <span style={{ display:"block", fontSize:"12px", color:T.textSecondary }}>{tx.category}</span>
+                  </span>
+                  <span style={{ display:"flex", alignItems:"center", gap:"8px", flex:"none" }}>
+                    <span style={{ fontSize:"13px", fontWeight:700, color:T.positive }}>{fmtMoney(tx.amount, { currency:portfolioCurrency(db, tx.portfolioId), sign:"+" })}</span>
+                    <span style={{ fontSize:"12px", fontWeight:600, padding:"2px 8px", borderRadius:"6px", whiteSpace:"nowrap", background:chip.bg, color:chip.color }}>{formatTransactionRemainingTime(tx, t)}</span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          <button type="button" onClick={() => onNavigateTransactionsByInvestment?.({ ids: upcomingAll.map((tx) => String(tx.id)), sortBy:"remainingTime", sortDirection:"asc", stamp: Date.now() })}
+            style={{ ...linkBtn(T.positive), display:"block", marginTop:"8px", fontSize:"13px", flex:"none", textAlign:"start" }}>{fillTemplate(t.allScheduledLinkN, { n: upcomingAll.length })}</button>
+        </section>
 
-        {/* Funding source distribution */}
-        <Card style={{ padding:"18px", maxHeight:"450px", overflowY:"auto", scrollbarWidth:"thin", scrollbarColor:`${T.border} transparent` }}>
-          <SectionHeader title={t.fundingSourcesDistribution} />
-          {fundingDistribution.length === 0
-            ? <EmptyState text={t.noFunding} />
-            : (
-              <div style={{ display:"grid", gap:"12px", gridTemplateColumns:"minmax(170px, 1fr)", alignItems:"start" }}>
-                <div style={{ display:"flex", gap:"12px", alignItems:"stretch", flexWrap:"wrap" }}>
-                  <div style={{ flex:"0 1 280px", minWidth:0, height:"190px" }}>
-                    {activeDashboardFundingDistribution.length ? (
-                      <ResponsiveContainer width="100%" height="100%">
-                        <PieChart>
-                          <Pie
-                            data={activeDashboardFundingDistribution}
-                            dataKey="value"
-                            nameKey="name"
-                            innerRadius={45}
-                            outerRadius={72}
-                            onClick={(_, idx) => setSourceModal(activeDashboardFundingDistribution[idx] || null)}
-                          >
-                            {activeDashboardFundingDistribution.map((entry) => <Cell key={entry.name} fill={entry.color} style={{ cursor:"pointer" }} />)}
-                          </Pie>
-                          <Tooltip formatter={(value, _name, props) => [`${moneyText(value, { currency:baseCurrency })} · ${props?.payload?.pct?.toFixed(3) || 0}%`, props?.payload?.name || ""]} />
-                        </PieChart>
-                      </ResponsiveContainer>
-                    ) : <EmptyState text={t.noFunding} />}
-                  </div>
-                  <div style={{ flex:"1 1 320px", minWidth:"min(250px, 100%)" }}>
-                    <FundingLegendGrid
-                      rows={fundingDistribution}
-                      currency={baseCurrency}
-                      textColor="#0f172a"
-                      valueColor="#020617"
-                      hiddenNames={hiddenDashboardFundingSources}
-                      onToggle={toggleDashboardFundingLegendItem}
-                      isExpanded={dashboardFundingLegendExpanded}
-                      onToggleExpand={() => setDashboardFundingLegendExpanded((prev) => !prev)}
-                      showAllLabel={t.showAll}
-                      showLessLabel={t.showLess}
-                      maxVisibleCount={7}
-                    />
-                  </div>
-                </div>
+        <section aria-labelledby="dash-al" style={fixedCard}>
+          <h2 id="dash-al" style={h2}>{t.assetAllocation}</h2>
+          <div style={sub}>{t.allocBySub} · {fillTemplate(t.typesCount, { n: pieData.length })}</div>
+          <div style={cardList}>
+          {pieData.length === 0
+            ? <EmptyState text={t.noAllocation} />
+            : pieData.map((d) => (
+              <div key={d.name} style={barRow} data-app-tooltip={`${d.name} · ${moneyText(d.value, { currency:baseCurrency })} · ${fmtPct(d.pct)}`}>
+                <span dir="auto" style={{ fontWeight:600, minWidth:0, overflowWrap:"anywhere", textAlign:"start" }}>{d.name}</span>
+                <Bar_ pct={maxAlloc > 0 ? (d.value / maxAlloc) * 100 : 0}/>
+                <span className="n" style={{ fontWeight:700, textAlign:"end" }}>{fmtPct(d.pct)}</span>
+                <span style={{ fontSize:"12px", color:T.textSecondary, textAlign:"end" }}>{fmtMoney(d.value, { currency:baseCurrency })}</span>
               </div>
-            )
-          }
-        </Card>
+            ))}
+          </div>
+        </section>
+
+        <section aria-labelledby="dash-fs" style={fixedCard}>
+          <h2 id="dash-fs" style={h2}>{t.fundingSourcesDistribution}</h2>
+          <div style={sub}>{fillTemplate(t.sourcesCount, { n: fundingSorted.length })} · {t.fundingClickSub}</div>
+          <div style={cardList}>
+          {fundingSorted.length === 0
+            ? <EmptyState text={t.noFunding} />
+            : (showAllFunding ? fundingSorted : fundingSorted.slice(0, 5)).map((row) => {
+              const open = openFundingSource === row.name;
+              return (
+                <div key={row.name} style={{ borderTop:`1px solid ${T.border}` }}>
+                  <button type="button" className="dash-row" onClick={() => setOpenFundingSource(open ? "" : row.name)} aria-expanded={open}
+                    data-app-tooltip={`${row.name} · ${moneyText(row.value, { currency:baseCurrency })} · ${fmtPct(row.pct)}`}
+                    style={{ ...barRow, borderTop:"none", width:"100%", border:"none", background:"transparent", cursor:"pointer", textAlign:"start", fontFamily:"inherit", borderRadius:"6px" }}>
+                    <span style={{ fontWeight:600, display:"flex", gap:"4px", minWidth:0, alignItems:"baseline" }}><span dir="auto" style={{ minWidth:0, overflowWrap:"anywhere", textAlign:"start" }}>{row.name}</span> <span style={{ color:T.textSecondary, fontWeight:400 }}>{open ? "▴" : "▾"}</span></span>
+                    <Bar_ pct={maxFunding > 0 ? (row.value / maxFunding) * 100 : 0}/>
+                    <span className="n" style={{ fontWeight:700, textAlign:"end" }}>{fmtPct(row.pct)}</span>
+                    <span style={{ fontSize:"12px", color:T.textSecondary, textAlign:"end" }}>{fmtMoney(row.value, { currency:baseCurrency })}</span>
+                  </button>
+                  {open && (
+                    <div style={{ margin:"0 6px 8px", padding:"6px 10px", borderRadius:"8px", background:T.surface2, display:"flex", flexDirection:"column", gap:"4px" }}>
+                      {row.investments.map((inv) => (
+                        <div key={inv.id} style={{ display:"flex", justifyContent:"space-between", gap:"8px", fontSize:"12px", color:T.textInk2 }}>
+                          <span style={{ minWidth:0, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{inv.name}</span>
+                          <span>{fmtMoney(inv.amount, { currency:inv.currency || baseCurrency })}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+          {fundingSorted.length > 5 && (
+            <button type="button" aria-expanded={showAllFunding} onClick={() => setShowAllFunding((v) => !v)}
+              style={{ ...linkBtn(T.positive), display:"block", marginTop:"8px", fontSize:"13px", flex:"none", textAlign:"start" }}>
+              {showAllFunding ? t.showLess : fillTemplate(t.showAllSources, { n: fundingSorted.length })}
+            </button>
+          )}
+        </section>
       </div>
 
-      {sourceModal && (
-        <Modal title={`${sourceModal.name} · ${t.activeInvestments}`} onClose={() => setSourceModal(null)} maxWidth="560px">
-          {sourceModal.investments.length ? (
-            <div style={{ display:"grid", gap:"10px" }}>
-              {sourceModal.investments.map((inv) => (
-                <div key={inv.id} style={{ padding:"10px 12px", border:`1px solid ${T.border}`, borderRadius:"10px", background:"#ffffff" }}>
-                  <div style={{ fontSize:"0.86rem", fontWeight:600, color:T.textPrimary }}>{inv.name}</div>
-                  <div style={{ fontSize:"0.78rem", color:T.textSecondary }}>{fmtMoney(inv.amount, { currency:inv.currency || baseCurrency })}</div>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <EmptyState text={t.noInvestments} />
-          )}
-        </Modal>
-      )}
-
       {/* Portfolio cards */}
-      <SectionHeader title={t.portfolioList} />
+      <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", margin:"24px 0 10px", gap:"8px" }}>
+        <h2 style={h2}>{t.portfolioList}</h2>
+        {onOpenPortfolios && <button type="button" onClick={onOpenPortfolios} style={{ ...linkBtn(T.positive), fontSize:"13px" }}>{t.allPortfoliosLink}</button>}
+      </div>
       {portfolios.length === 0
         ? <EmptyState text={t.noPortfolioData} />
         : (
-          <div style={{ display:"flex",gap:"14px",overflowX:"auto",paddingBottom:"8px",scrollbarWidth:"thin",scrollbarColor:`${T.border} transparent` }}>
+          <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fill, minmax(260px, 1fr))", gap:"12px" }}>
             {portfolios.map((p,i)=>{
               const pvInvs = inv_of_portfolio(db,p.id);
               const pActiveInvs = pvInvs.filter(isActiveInvestment);
@@ -4495,23 +5293,29 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
               const pRoi   = portfolioReturns(db, p.id).totalReturn;
               // CR-14: the share bar compares amounts in the same (country) currency.
               const pValueInBase = pActiveInvs.reduce((s,inv)=>s+toBaseAmount(safeDb, curVal(inv, db), p.currency || "USD", baseCurrency),0);
+              const share = totalAlloc>0 ? Math.min(100,(pValueInBase/totalAlloc)*100) : 0;
               const color  = p.color || T.chart[i%T.chart.length];
               return (
-                <Card key={p.id} hover style={{ minWidth:"195px",maxWidth:"220px",flexShrink:0,padding:"18px",borderTop:`3px solid ${color}` }}>
-                  <div style={{ display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:"12px" }}>
-                    <span style={{ fontSize:"0.7rem",fontWeight:600,color,textTransform:"uppercase",letterSpacing:"0.06em" }}>{p.type}</span>
-                    <Chip color={color}>{pvInvs.filter((inv)=>!isCashInvestment(inv)).length}</Chip>
+                <button key={p.id} type="button" onClick={() => onViewPortfolioInvestments?.(p)}
+                  style={{ ...card, display:"block", width:"100%", textAlign:"start", cursor:onViewPortfolioInvestments ? "pointer" : "default", color:"inherit", fontFamily:"inherit" }}>
+                  <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", gap:"8px" }}>
+                    <div style={{ display:"flex", alignItems:"center", gap:"8px", minWidth:0 }}>
+                      <span style={{ width:"10px", height:"10px", borderRadius:"3px", background:color, flex:"none" }}/>
+                      <TruncatedName text={p.name} style={{ fontSize:"16px", fontWeight:700, color:T.textPrimary }}/>
+                    </div>
+                    {p.type && <span style={{ fontSize:"12px", fontWeight:600, padding:"2px 8px", borderRadius:"6px", background:T.bgApp, color:T.textInk2, whiteSpace:"nowrap" }}>{p.type}</span>}
                   </div>
-                  <div style={{ fontSize:"1.3rem",fontWeight:700,color:T.textPrimary,marginBottom:"2px" }}>{fmtMoney(pValue,{compact:true,currency:p.currency||"USD"})}</div>
-                  <TruncatedName text={p.name} style={{ fontSize:"0.75rem",color:T.textMuted,marginBottom:"12px",textAlign:isRTL?"right":"left" }}/>
-                  <div style={{ height:"4px",background:T.bgApp,borderRadius:"100px",overflow:"hidden",marginBottom:"10px" }}>
-                    <div style={{ height:"100%",width:`${totalAlloc>0?Math.min(100,(pValueInBase/totalAlloc)*100):0}%`,background:color,borderRadius:"100px",transition:"width 0.8s ease" }}/>
+                  <div style={{ fontSize:"22px", fontWeight:700, marginTop:"10px", color:T.textPrimary }}>{fmtMoney(pValue,{currency:p.currency||"USD"})}</div>
+                  <div style={{ fontSize:"12px", color:T.textSecondary }}>{countPhrase(t.countInvestments, pvInvs.filter((inv)=>!isCashInvestment(inv)).length)}</div>
+                  <div style={{ display:"flex", alignItems:"center", gap:"8px", marginTop:"10px" }}>
+                    <div style={{ flex:1, height:"6px", borderRadius:"4px", background:T.track, overflow:"hidden" }}><div style={{ height:"100%", width:`${share}%`, borderRadius:"4px", background:color }}/></div>
+                    <span className="n" style={{ fontSize:"12px", color:T.textSecondary }}>{fmtPct(share)}</span>
                   </div>
-                  <div style={{ display:"flex",justifyContent:"space-between",alignItems:"center" }}>
-                    <span style={{ fontSize:"0.72rem",color:T.textMuted }}>{t.dominantRisk}: {p.risk}</span>
-                    <span style={{ fontSize:"0.72rem",fontWeight:600,color:pRoi>=0?T.positive:T.negative }}>{pRoi>=0?"+":""}{pRoi.toFixed(3)}%</span>
+                  <div style={{ display:"flex", justifyContent:"space-between", gap:"8px", marginTop:"10px", paddingTop:"10px", borderTop:`1px solid ${T.border}`, fontSize:"12px", color:T.textSecondary }}>
+                    <span>{t.dominantRisk} <b style={{ color:T.textInk2 }}>{p.risk || "—"}</b></span>
+                    <span>{t.totalReturn} <b className="n" style={{ color:pRoi>=0?T.positive:T.negative }}>{fmtPct(pRoi, { signed:true })}</b></span>
                   </div>
-                </Card>
+                </button>
               );
             })}
           </div>
@@ -4533,9 +5337,13 @@ function EmptyState({ text }) {
 // ═══════════════════════════════════════════════════════════════════════════════
 // PORTFOLIOS TAB
 // ═══════════════════════════════════════════════════════════════════════════════
-function PortfoliosTab({ onQuickAddInvestment, onViewInvestments }) {
+function PortfoliosTab({ onQuickAddInvestment, onViewInvestments, onOpenTradingPlans }) {
 
-  const { db, updateDb, addItem, archiveItem, unarchiveItem, hardDeleteItem, patchItem, t, isRTL, font, selectedCountry } = useApp();
+  const { db, rawDb, updateDb, addItem, archiveItem, unarchiveItem, hardDeleteItem, patchItem, t, isRTL, font, selectedCountry } = useApp();
+  // CR-26: the "⋯" menu, the delete dialog and the archive notice with Undo.
+  const [menuFor, setMenuFor] = useState(null);
+  const [deleteFor, setDeleteFor] = useState(null);
+  const [archiveNotice, setArchiveNotice] = useState(null);
   // CR-11: { portfolioId, status, items:[{ id, name, status, checked }] } after a portfolio becomes active again.
   const [reactivation, setReactivation] = useState(null);
   const [showModal, setShowModal] = useState(false);
@@ -4647,6 +5455,59 @@ function PortfoliosTab({ onQuickAddInvestment, onViewInvestments }) {
 
   const openView = (p) => { setForm({name:p.name,country:p.country || "",type:p.type,target:p.target||"",current_price:p.current_price??"",risk:p.risk,currency:p.currency,status:p.status||"Active",color:p.color||T.chart[0],notes:p.notes||""}); setEditItem(p); setModalMode("view"); setFormError(""); setInvalidFields({}); setShowModal(true); };
 
+  // CR-26: filter counts use the same rules as the list, so a count matches what its chip shows.
+  const portfolioMatchesBase = (p) => (!searchTerm.trim() || String(p.name || "").toLowerCase().includes(searchTerm.trim().toLowerCase())) && (!filterTarget || p.target === filterTarget);
+  const portfolioCountFor = (status) => allPortfolios.filter((p) => {
+    if (!portfolioMatchesBase(p)) return false;
+    if (!status) return !p.is_hidden;
+    if (status === ARCHIVED_FILTER) return Boolean(p.is_hidden);
+    return !p.is_hidden && p.status === status;
+  }).length;
+  const pfOutlineBtn = { height:"36px", padding:"0 14px", border:`1px solid ${T.borderStrong}`, borderRadius:"10px", background:T.bgCard, color:T.textPrimary, fontSize:"13px", fontWeight:600, cursor:"pointer", fontFamily:"inherit" };
+  const pfIconBtn = { width:"32px", height:"32px", border:`1px solid ${T.border}`, borderRadius:"8px", background:T.bgCard, color:T.textInk2, display:"flex", alignItems:"center", justifyContent:"center", cursor:"pointer", flex:"none", padding:0 };
+  // The "⋯" menu closes on a click outside it or on Esc.
+  const pfMenuRef = useRef(null);
+  useEffect(() => {
+    if (!menuFor) return undefined;
+    const onDown = (e) => { if (pfMenuRef.current && !pfMenuRef.current.contains(e.target) && !e.target.closest?.("[aria-haspopup='menu']")) setMenuFor(null); };
+    const onKey = (e) => { if (e.key === "Escape") { e.preventDefault(); setMenuFor(null); } };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey, true);
+    return () => { document.removeEventListener("mousedown", onDown); document.removeEventListener("keydown", onKey, true); };
+  }, [menuFor]);
+  // CR-26 (BA): archive keeps an exact copy of every item it touches, so Undo puts each one
+  // back exactly as it was (an item archived before stays archived). Undo lasts while the
+  // notice is open.
+  const archivePortfolio = (portfolio) => {
+    const source = rawDb || db;
+    const invIds = new Set((source?.investments || []).filter((inv) => inv.portfolioId === portfolio.id).map((inv) => inv.id));
+    const snapshot = {
+      portfolios: (source?.portfolios || []).filter((x) => x.id === portfolio.id),
+      investments: (source?.investments || []).filter((x) => x.portfolioId === portfolio.id),
+      transactions: (source?.transactions || []).filter((x) => x.portfolioId === portfolio.id || invIds.has(x.investmentId)),
+    };
+    archiveItem("portfolios", portfolio.id);
+    setArchiveNotice({ id: portfolio.id, name: portfolio.name || "—", snapshot, stamp: Date.now() });
+  };
+  const undoArchive = () => {
+    if (!archiveNotice) return;
+    const { snapshot } = archiveNotice;
+    updateDb((prev) => {
+      const next = { ...prev };
+      Object.entries(snapshot).forEach(([collection, items]) => {
+        const byId = new Map(items.map((item) => [item.id, item]));
+        next[collection] = (prev[collection] || []).map((item) => (byId.has(item.id) ? byId.get(item.id) : item));
+      });
+      return next;
+    });
+    setArchiveNotice(null);
+  };
+  useEffect(() => {
+    if (!archiveNotice) return undefined;
+    const timer = setTimeout(() => setArchiveNotice(null), 10000);
+    return () => clearTimeout(timer);
+  }, [archiveNotice]);
+
   const applyReactivation = () => {
     if (!reactivation) return;
     const chosen = new Set(reactivation.items.filter((item) => item.checked).map((item) => item.id));
@@ -4683,38 +5544,43 @@ function PortfoliosTab({ onQuickAddInvestment, onViewInvestments }) {
           </div>
         </Modal>
       )}
-      <div style={{ display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:"24px",gap:"10px",flexWrap:"wrap" }}>
+      <div style={{ display:"flex", flexWrap:"wrap", justifyContent:"space-between", alignItems:"flex-end", gap:"12px" }}>
         <div>
-          <h2 style={{ margin:0,fontSize:"1.4rem",fontWeight:700,color:T.textPrimary }}>{t.portfolios}</h2>
-          <div style={{ fontSize:"0.8rem",color:T.textMuted,marginTop:"2px" }}>{countPhrase(t.countPortfolios, allPortfolios.length)}</div>
+          <h1 style={{ margin:0, fontSize:"24px", fontWeight:700, color:T.textPrimary }}>{t.portfolios}</h1>
+          {/* CR-26: the count is the cards shown under the current filters. */}
+          <div style={{ fontSize:"13px", color:T.textSecondary }}>{countPhrase(t.countPortfolios, portfolios.length)}</div>
         </div>
-        <div style={{ display:"flex",alignItems:"center",gap:"8px",flexWrap:"wrap" }}>
-          <Btn size="sm" variant="secondary" onClick={()=>setCollapsedPortfolios(Object.fromEntries(portfolios.map((p)=>[p.id,false])))}>{t.expandAll}</Btn>
-          <Btn size="sm" variant="secondary" onClick={()=>setCollapsedPortfolios(Object.fromEntries(portfolios.map((p)=>[p.id,true])))}>{t.collapseAll}</Btn>
-          <div style={{ display:"flex",alignItems:"center",gap:"6px" }}>
-            <button onClick={()=>setSearchOpen((v)=>!v)} style={{ width:"34px",height:"34px",borderRadius:"8px",border:`1px solid ${T.border}`,background:T.bgCard,color:T.textSecondary,cursor:"pointer",display:"inline-flex",alignItems:"center",justifyContent:"center" }}>
-              <Search size={15} />
-            </button>
-            {searchOpen && (
-              <div style={{ width:"220px",maxWidth:"52vw" }}>
-                <Input value={searchTerm} onChange={(e)=>setSearchTerm(e.target.value)} isRTL={isRTL} placeholder={t.searchUsersPlaceholder} />
-              </div>
-            )}
-          </div>
-          <Btn icon={<Plus size={15}/>} onClick={()=>{setForm(EMPTY);setEditItem(null);setModalMode("create");setFormError("");setInvalidFields({});setShowModal(true);}}>{t.addPortfolio}</Btn>
+        <div style={{ display:"flex", flexWrap:"wrap", gap:"8px" }}>
+          <button type="button" onClick={()=>setCollapsedPortfolios(Object.fromEntries(portfolios.map((p)=>[p.id,false])))} style={pfOutlineBtn}>{t.expandAll}</button>
+          <button type="button" onClick={()=>setCollapsedPortfolios(Object.fromEntries(portfolios.map((p)=>[p.id,true])))} style={pfOutlineBtn}>{t.collapseAll}</button>
+          <button type="button" onClick={()=>{setForm(EMPTY);setEditItem(null);setModalMode("create");setFormError("");setInvalidFields({});setShowModal(true);}} style={{ height:"36px", padding:"0 16px", border:"none", borderRadius:"10px", background:T.primary, color:"#fff", fontSize:"13px", fontWeight:700, cursor:"pointer", display:"inline-flex", alignItems:"center", gap:"6px", fontFamily:"inherit" }}><Plus size={15}/>{t.addPortfolio}</button>
         </div>
       </div>
 
-      <div style={{ ...filterBarCss, justifyContent:isRTL?"flex-end":"flex-start" }}>
-        <div style={{ width:"220px", maxWidth:"100%" }}>
-          <Select value={filterStatus} onChange={e=>setFilterStatus(e.target.value)} options={[{ value:"", label:t.status }, ...statusOpts, { value:ARCHIVED_FILTER, label:t.archivedFilter }]} isRTL={isRTL} style={{ ...filterInputCss(isRTL), width:"100%", flex:"0 0 auto" }} />
+      <div style={{ display:"flex", flexWrap:"wrap", gap:"8px", alignItems:"center", marginTop:"16px", padding:"10px", background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"12px" }}>
+        <label style={{ flex:"0 1 240px", display:"flex", alignItems:"center", gap:"8px", height:"36px", padding:"0 10px", border:`1px solid ${T.borderStrong}`, borderRadius:"8px", color:T.textSecondary, minWidth:"160px" }}>
+          <Search size={15}/>
+          <input value={searchTerm} onChange={(e)=>setSearchTerm(e.target.value)} placeholder={t.searchPortfoliosPlaceholder} aria-label={t.searchPortfoliosPlaceholder} style={{ border:"none", outline:"none", flex:1, minWidth:0, fontSize:"13px", background:"transparent", color:T.textPrimary, fontFamily:"inherit" }}/>
+        </label>
+        <div className="pf-chips" style={{ display:"flex", gap:"6px", alignItems:"center", overflowX:"auto", maxWidth:"100%" }}>
+          {[{ value:"", label:t.allLabel }, ...statusOpts, { value:ARCHIVED_FILTER, label:t.archivedFilter }].map((opt) => {
+            const on = filterStatus === opt.value;
+            return (
+              <button key={opt.value || "all"} type="button" onClick={() => setFilterStatus(opt.value)} aria-pressed={on}
+                style={{ height:"32px", padding:"0 12px", borderRadius:"999px", border:`1px solid ${on ? T.textPrimary : T.borderStrong}`, background:on ? T.textPrimary : T.bgCard, color:on ? T.bgCard : T.textInk2, fontSize:"13px", fontWeight:600, cursor:"pointer", whiteSpace:"nowrap", flex:"none", fontFamily:"inherit" }}>
+                {opt.label} <span className="n">{portfolioCountFor(opt.value)}</span>
+              </button>
+            );
+          })}
         </div>
-        <div style={{ width:"220px", maxWidth:"100%" }}>
-          <Select value={filterTarget} onChange={e=>setFilterTarget(e.target.value)} options={[{ value:"", label:t.investmentTargets }, ...((db?.settings?.investmentTargets||[]).map((v)=>({value:v,label:v})))]} isRTL={isRTL} style={{ ...filterInputCss(isRTL), width:"100%", flex:"0 0 auto" }} />
-        </div>
+        <select value={filterTarget} onChange={(e)=>setFilterTarget(e.target.value)} aria-label={t.investmentTargets}
+          style={{ height:"36px", border:`1px solid ${T.borderStrong}`, borderRadius:"8px", padding:"0 10px", fontSize:"13px", background:T.bgCard, color:T.textPrimary, marginInlineStart:"auto", fontFamily:"inherit", maxWidth:"100%" }}>
+          <option value="">{t.investmentTargets}</option>
+          {(db?.settings?.investmentTargets||[]).map((v) => <option key={v} value={v}>{v}</option>)}
+        </select>
       </div>
 
-      <div style={{ display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(280px,1fr))",gap:"16px",alignItems:"start" }}>
+      <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fill, minmax(min(340px, 100%), 1fr))", gap:"12px", marginTop:"16px", alignItems:"start" }}>
         {portfolios.map((p,i) => {
           const invs = inv_of_portfolio(db,p.id);
           // CR-21 (BA): principal without the cash account; total value includes the cash balance.
@@ -4726,103 +5592,113 @@ function PortfoliosTab({ onQuickAddInvestment, onViewInvestments }) {
           const pIncome = txIncome(pIncomeTx);
           const currentYear = new Date().getFullYear();
           const pIncomeCurrentYear = txIncome(pIncomeTx.filter((tx) => isTransactionInYear(tx, currentYear)));
-          const yearLabel = t.incomeYearLabel.replace("{year}", isRTL ? currentYear.toLocaleString("ar-EG", { useGrouping:false }) : String(currentYear));
+          const yearLabel = t.incomeYearLabel.replace("{year}", String(currentYear));
           // CR-08: three returns; the total is the main one.
           const returns = portfolioReturns(db, p.id);
           const pRoi   = returns.totalReturn;
-          const pctText = (v) => `${v>=0?"+":""}${v.toFixed(3)}%`;
+          // CR-26: the amount behind the total return % (price gain + realized income), same parts as portfolioReturns.
+          const returnAmountRaw = (returns.value - returns.cost) + returns.realized;
+          const returnAmount = Number.isFinite(returnAmountRaw) ? returnAmountRaw : 0;
           const color  = p.color || T.chart[i%T.chart.length];
           const isCollapsed = Boolean(collapsedPortfolios[p.id]);
+          const cur = p.currency || "USD";
+          const nonCashCount = invs.filter((inv)=>!isCashInvestment(inv)).length;
+          const tile = { padding:"10px 12px", borderRadius:"10px", background:T.surface2, border:`1px solid ${T.border}`, minWidth:0 };
+          const tileLabel = { display:"block", fontSize:"12px", color:T.textSecondary };
+          const menuOpen = menuFor === p.id;
           return (
-            <Card key={p.id} style={{ overflow:"hidden",height:"fit-content",alignSelf:"start" }}>
-              <div style={{ height:"4px",background:`linear-gradient(90deg,${color},${color}80)` }}/>
-              <div style={{ padding:isCollapsed?"10px 14px":"18px" }}>
-                <div style={{ marginBottom:isCollapsed?"0":"12px" }}>
-                  <div style={{ display:"flex",justifyContent:"space-between",alignItems:"center",gap:"10px",marginBottom:"8px" }}>
-                    <button
-                                            onClick={()=>setCollapsedPortfolios((prev)=>({ ...prev, [p.id]: !Boolean(prev[p.id]) }))}
-                      style={{ display:"flex",alignItems:"center",gap:"7px",flex:"1 1 auto",minWidth:0,background:"none",border:"none",padding:0,cursor:"pointer" }}
-                    >
-                      <FolderOpen size={14} color={T.textMuted} style={{ flexShrink:0 }}/>
-                      {/* CR-25: a long name is cut before the icons, with the full name in a tooltip. */}
-                      <TruncatedName text={p.name} style={{ fontSize:"1rem",fontWeight:600,color:T.textPrimary,textAlign:isRTL?"right":"left" }}/>
-                    </button>
-                    <div style={{ display:"flex",gap:"4px",flexShrink:0 }}>
-                      <button data-icon-tooltip={t.viewDetails} onClick={()=>openView(p)} style={{ background:"none",border:"none",cursor:"pointer",color:T.textMuted,padding:"4px",borderRadius:"6px",display:"flex" }}
-                        onMouseEnter={e=>{e.currentTarget.style.background=T.bgApp; e.currentTarget.style.color=T.warning;}} onMouseLeave={e=>{e.currentTarget.style.background="none"; e.currentTarget.style.color=T.textMuted;}}>
-                        <Eye size={14}/>
-                      </button>
-                      <button onClick={()=>onQuickAddInvestment?.(p.id)} data-icon-tooltip={t.addInvestmentAction} style={{ background:"none",border:"none",cursor:"pointer",color:T.textMuted,padding:"4px",borderRadius:"6px",display:"flex" }} onMouseEnter={e=>e.currentTarget.style.color=T.emerald} onMouseLeave={e=>e.currentTarget.style.color=T.textMuted}><Plus size={14}/></button>
-                      <button onClick={()=>onViewInvestments?.(p)} data-icon-tooltip={t.investments} style={{ background:"none",border:"none",cursor:"pointer",color:T.textMuted,padding:"4px",borderRadius:"6px",display:"flex" }} onMouseEnter={e=>e.currentTarget.style.color=T.info} onMouseLeave={e=>e.currentTarget.style.color=T.textMuted}><ListTree size={14}/></button>
-                      <button onClick={()=>p.is_hidden?unarchiveItem("portfolios",p.id):archiveItem("portfolios",p.id)} data-icon-tooltip={p.is_hidden ? t.unarchive : t.archivePortfolio} style={{ background:"none",border:"none",cursor:"pointer",color:T.textMuted,padding:"4px",borderRadius:"6px",display:"flex" }} onMouseEnter={e=>e.currentTarget.style.color=T.warning} onMouseLeave={e=>e.currentTarget.style.color=T.textMuted}>{p.is_hidden?<Eye size={14}/>:<EyeOff size={14}/>}</button>
-                      <button data-icon-tooltip={t.deleteItem} onClick={()=>{ if(window.confirm(deleteConfirmMessage(db, t, "portfolios", p))) hardDeleteItem("portfolios",p.id); }} style={{ background:"none",border:"none",cursor:"pointer",color:T.textMuted,padding:"4px",borderRadius:"6px",display:"flex" }}
-                        onMouseEnter={e=>e.currentTarget.style.color=T.negative} onMouseLeave={e=>e.currentTarget.style.color=T.textMuted}>
-                        <Trash2 size={14}/>
-                      </button>
-                    </div>
-                  </div>
-                  <div style={{ display:"flex",gap:"6px",alignItems:"center",flexWrap:"wrap",paddingLeft:isRTL?0:"21px",paddingRight:isRTL?"21px":0 }}>
-                    <Chip color={color}>{p.type}</Chip>
-                    <Chip color={T.info}>{p.risk}</Chip>
-                    <Chip color={statusColor(p.status)}>{p.status || "—"}</Chip>
-                  </div>
-                </div>
-                {!isCollapsed && (<><div style={{ display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(130px,1fr))",gap:"10px",marginBottom:"14px" }}>                  <button
-                    onClick={() => onViewInvestments?.(p, { status: "Active" })}
-                    style={{ padding:"10px",background:T.bgApp,borderRadius:"8px",border:"none",cursor:"pointer",textAlign:isRTL?"right":"left" }}
-                    onMouseEnter={e=>{ e.currentTarget.style.background="#e2e8f0"; }}
-                    onMouseLeave={e=>{ e.currentTarget.style.background=T.bgApp; }}
-                  >
-                    <div style={{ fontSize:"0.68rem",color:T.textMuted,marginBottom:"3px" }}>{t.activeInvestmentValue}</div>
-                    <div style={{ fontSize:"0.95rem",fontWeight:600,color:T.info,textDecoration:"underline" }}>{fmtMoney(activePrincipal,{compact:true,currency:p.currency||"USD"})}</div>
-                  </button>
+            <article key={p.id} style={{ position:"relative", color:T.textPrimary, background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"16px", padding:"16px", minWidth:0 }}>
+              <div style={{ display:"flex", alignItems:"center", gap:"8px" }}>
+                <button type="button" onClick={()=>setCollapsedPortfolios((prev)=>({ ...prev, [p.id]: !Boolean(prev[p.id]) }))} aria-expanded={!isCollapsed}
+                  style={{ flex:1, minWidth:0, display:"flex", alignItems:"center", gap:"8px", padding:0, border:"none", background:"transparent", color:T.textPrimary, cursor:"pointer", textAlign:"start", fontFamily:"inherit" }}>
+                  <ChevronDown size={16} style={{ flex:"none", color:T.textSecondary, transform:isCollapsed ? (isRTL ? "rotate(90deg)" : "rotate(-90deg)") : "none", transition:"transform .15s" }}/>
+                  <span style={{ width:"10px", height:"10px", borderRadius:"3px", background:color, flex:"none" }}/>
+                  {/* CR-25: a long name is cut before the icons, with the full name in a tooltip. */}
+                  <TruncatedName text={p.name} style={{ fontSize:"16px", fontWeight:700, color:T.textPrimary }}/>
+                </button>
+                <button type="button" onClick={()=>onQuickAddInvestment?.(p.id)} aria-label={t.addInvestmentAction} data-icon-tooltip={t.addInvestmentAction} style={pfIconBtn}><Plus size={16}/></button>
+                <button type="button" onClick={() => setMenuFor(menuOpen ? null : p.id)} aria-label={t.morePortfolioActions} aria-haspopup="menu" aria-expanded={menuOpen} data-icon-tooltip={t.morePortfolioActions} style={pfIconBtn}><MoreVertical size={16} style={{ transform:"rotate(90deg)" }}/></button>
+              </div>
+              {menuOpen && (
+                <div role="menu" ref={pfMenuRef} style={{ position:"absolute", top:"54px", insetInlineEnd:"16px", zIndex:30, width:"210px", background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"12px", boxShadow:"0 12px 32px rgba(15,23,42,.18)", padding:"6px" }}>
                   {[
-                    { label:t.totalValue,  val:fmtMoney(totalValue,{compact:true,currency:p.currency||"USD"}) },
-                    {
-                      label:t.roi,
-                      val:pctText(pRoi),
-                      color:pRoi>=0?T.positive:T.negative,
-                      roiValue: fmtMoney(Number.isFinite(returns.value + returns.realized) ? (returns.value + returns.realized) : 0,{compact:true,currency:p.currency||"USD"}),
-                    },
-                    { label:t.positions,   val:invs.filter((inv)=>!isCashInvestment(inv)).length },
-                    { label:yearLabel, val:fmtMoney(pIncomeCurrentYear,{compact:true,currency:p.currency||"USD"}) },
-                    { label:t.totalIncome, val:fmtMoney(pIncome,{compact:true,currency:p.currency||"USD"}) },
-                  ].map(m=>(
-                    <div key={m.label} style={{ padding:"10px",background:T.bgApp,borderRadius:"8px" }}>
-                      {m.label === t.roi ? (
-                        <div style={{ display:"flex",flexDirection:"column",gap:"4px" }}>
-                          <div style={{ display:"flex",justifyContent:"space-between",alignItems:"center",gap:"8px" }}>
-                            <span style={{ fontSize:"0.68rem",color:T.textMuted }}>{t.totalReturn}:</span>
-                            <span style={{ fontSize:"1.05rem",fontWeight:700,color:m.color||T.textPrimary,whiteSpace:"nowrap" }}>{m.val}</span>
-                          </div>
-                          {[
-                            { label:t.priceReturn, value:returns.priceReturn },
-                            { label:t.incomeReturn, value:returns.incomeReturn },
-                          ].map((r) => (
-                            <div key={r.label} style={{ display:"flex",justifyContent:"space-between",alignItems:"center",gap:"8px" }}>
-                              <span style={{ fontSize:"0.64rem",color:T.textMuted }}>{r.label}:</span>
-                              <span style={{ fontSize:"0.72rem",fontWeight:600,color:r.value>=0?T.positive:T.negative,whiteSpace:"nowrap" }}>{pctText(r.value)}</span>
-                            </div>
-                          ))}
-                          <div style={{ fontSize:"0.72rem",fontWeight:500,color:T.textMuted,whiteSpace:"nowrap",textAlign:isRTL?"right":"left" }}>{m.roiValue || fmtMoney(0,{compact:true,currency:p.currency||"USD"})}</div>
-                        </div>
-                      ) : (
-                        <>
-                          <div style={{ fontSize:"0.68rem",color:T.textMuted,marginBottom:"3px" }}>{m.label}</div>
-                          <div style={{ fontSize:"0.95rem",fontWeight:600,color:m.color||T.textPrimary }}>{m.val}</div>
-                        </>
-                      )}
-                    </div>
+                    { label:t.viewDetails, run:() => openView(p) },
+                    { label:t.editInModal, run:() => { openView(p); setModalMode("edit"); } },
+                    { label:t.portfolioTradingPlan, run:() => onOpenTradingPlans?.(p) },
+                    { label:p.is_hidden ? t.unarchive : t.archivePortfolio, run:() => (p.is_hidden ? unarchiveItem("portfolios", p.id) : archivePortfolio(p)) },
+                    { label:t.deleteItem, run:() => setDeleteFor(p), danger:true },
+                  ].map((m) => (
+                    <button key={m.label} type="button" role="menuitem" className="dash-row" onClick={() => { setMenuFor(null); m.run(); }}
+                      style={{ display:"block", width:"100%", textAlign:"start", padding:"9px 10px", border:"none", borderRadius:"8px", background:"transparent", fontSize:"13px", fontWeight:600, color:m.danger ? T.negative : T.textPrimary, cursor:"pointer", fontFamily:"inherit" }}>{m.label}</button>
                   ))}
                 </div>
-                {p.notes && <div style={{ fontSize:"0.75rem",color:T.textMuted,fontStyle:"italic",marginBottom:"10px" }}>{p.notes}</div>}
-                </>) }
+              )}
+              <div style={{ display:"flex", flexWrap:"wrap", gap:"6px", alignItems:"center", marginTop:"8px" }}>
+                {p.type && <span style={{ fontSize:"12px", fontWeight:600, padding:"2px 8px", borderRadius:"6px", background:T.bgApp, color:T.textInk2 }}>{p.type}</span>}
+                {p.risk && <span style={{ display:"inline-flex", alignItems:"center", gap:"5px", fontSize:"12px", fontWeight:600, color:T.textInk2 }}><span style={{ width:"8px", height:"8px", borderRadius:"999px", background:T.info }}/>{p.risk}</span>}
+                <span style={{ fontSize:"12px", fontWeight:600, padding:"2px 8px", borderRadius:"6px", background:tint(statusColor(p.status), 12), color:statusColor(p.status) }}>{p.status || "—"}</span>
               </div>
-            </Card>
+              <div style={{ display:"flex", justifyContent:"space-between", alignItems:"baseline", gap:"8px", marginTop:"12px" }}>
+                <span style={{ minWidth:0 }}><span style={tileLabel}>{t.portfolioValueLabel}</span><span style={{ fontSize:"22px", fontWeight:700, color:T.textPrimary }}>{fmtMoney(totalValue,{currency:cur})}</span></span>
+                <span style={{ textAlign:"end" }}><span style={tileLabel}>{t.totalReturn}</span><span className="n" style={{ fontSize:"16px", fontWeight:700, color:pRoi>=0?T.positive:T.negative }}>{fmtPct(pRoi, { signed:true })}</span></span>
+              </div>
+              {!isCollapsed && (
+                <>
+                  <div style={{ display:"grid", gridTemplateColumns:"repeat(2, minmax(0, 1fr))", gap:"8px", marginTop:"12px" }}>
+                    <button type="button" onClick={() => onViewInvestments?.(p, { status: "Active" })} className="dash-row" style={{ ...tile, textAlign:"start", cursor:"pointer", color:"inherit", fontFamily:"inherit" }}>
+                      <span style={tileLabel}>{t.activeInvestmentValue}</span>
+                      <span style={{ fontSize:"15px", fontWeight:700, color:T.info }}>{fmtMoney(activePrincipal,{currency:cur})}</span>
+                    </button>
+                    <div style={tile}>
+                      <span style={tileLabel}>{t.returnAmountLabel}</span>
+                      <span style={{ fontSize:"15px", fontWeight:700, color:returnAmount>=0?T.positive:T.negative }}>{fmtMoney(returnAmount,{currency:cur, sign:returnAmount>0?"+":undefined})}</span>
+                    </div>
+                    <div style={{ ...tile, gridColumn:"span 2", display:"grid", gridTemplateColumns:"repeat(2, minmax(0, 1fr))", gap:"8px", fontSize:"13px" }}>
+                      <span style={{ display:"flex", justifyContent:"space-between", gap:"6px" }}><span style={{ color:T.textSecondary }}>{t.priceReturn}</span><b className="n" style={{ color:returns.priceReturn>=0?T.positive:T.negative }}>{fmtPct(returns.priceReturn, { signed:true })}</b></span>
+                      <span style={{ display:"flex", justifyContent:"space-between", gap:"6px" }}><span style={{ color:T.textSecondary }}>{t.incomeReturn}</span><b className="n" style={{ color:returns.incomeReturn>=0?T.positive:T.negative }}>{fmtPct(returns.incomeReturn, { signed:true })}</b></span>
+                    </div>
+                    <div style={{ gridColumn:"span 2", display:"grid", gridTemplateColumns:"repeat(3, minmax(0, 1fr))", gap:"8px" }}>
+                      <div style={tile}><span style={tileLabel}>{t.positions}</span><span className="n" style={{ fontSize:"15px", fontWeight:700 }}>{nonCashCount}</span></div>
+                      <div style={tile}><span style={tileLabel}>{yearLabel}</span><span style={{ fontSize:"15px", fontWeight:700 }}>{fmtMoney(pIncomeCurrentYear,{currency:cur})}</span></div>
+                      <div style={tile}><span style={tileLabel}>{t.totalIncome}</span><span style={{ fontSize:"15px", fontWeight:700 }}>{fmtMoney(pIncome,{currency:cur})}</span></div>
+                    </div>
+                  </div>
+                  {p.notes && <p style={{ margin:"10px 0 0", fontSize:"13px", color:T.textSecondary }}>{p.notes}</p>}
+                </>
+              )}
+              <button type="button" onClick={()=>onViewInvestments?.(p)} style={{ display:"flex", justifyContent:"space-between", alignItems:"center", width:"100%", marginTop:"12px", padding:"12px 0 0", border:"none", borderTop:`1px solid ${T.border}`, background:"transparent", fontSize:"13px", fontWeight:600, color:T.positive, cursor:"pointer", fontFamily:"inherit" }}>
+                <span>{fillTemplate(t.viewInvestmentsCount, { n: nonCashCount })}</span><span aria-hidden="true">{isRTL ? "←" : "→"}</span>
+              </button>
+            </article>
           );
         })}
-        {portfolios.length===0 && <EmptyState text={t.noPortfolioData}/>}
       </div>
+      {portfolios.length===0 && (
+        <div style={{ marginTop:"16px", border:`1px dashed ${T.borderStrong}`, borderRadius:"16px", padding:"28px", textAlign:"center", color:T.textPrimary }}>
+          <div style={{ fontSize:"14px", fontWeight:600 }}>{(searchTerm.trim() || filterTarget || filterStatus) ? t.noPortfoliosMatch : t.noPortfolioData}</div>
+          {(searchTerm.trim() || filterTarget || filterStatus) && <button type="button" onClick={() => { setSearchTerm(""); setFilterTarget(""); setFilterStatus(""); }} style={{ ...pfOutlineBtn, marginTop:"10px" }}>{t.clearFilters}</button>}
+        </div>
+      )}
+
+      {deleteFor && (
+        <Modal title={t.deletePortfolioTitle} onClose={() => setDeleteFor(null)} maxWidth="480px" closeOnEsc>
+          <div style={{ fontSize:"14px", color:T.textPrimary, lineHeight:1.6, whiteSpace:"pre-line" }}>{deleteConfirmMessage(db, t, "portfolios", deleteFor).replace(/\s*(This can't be undone\.|لا يمكن التراجع عن هذا\.)\s*$/, "")}</div>
+          <div style={{ fontSize:"13px", color:T.negative, marginTop:"8px", fontWeight:600 }}>{t.deleteCannotUndo}</div>
+          <div style={{ display:"flex", flexWrap:"wrap", justifyContent:"flex-end", gap:"8px", marginTop:"16px" }}>
+            <Btn variant="secondary" onClick={() => setDeleteFor(null)}>{t.cancel}</Btn>
+            {!deleteFor.is_hidden && <Btn variant="secondary" onClick={() => { const target = deleteFor; setDeleteFor(null); archivePortfolio(target); }}>{t.archiveInstead}</Btn>}
+            <button type="button" onClick={() => { hardDeleteItem("portfolios", deleteFor.id); setDeleteFor(null); }} style={{ padding:"8px 18px", border:"none", borderRadius:"8px", background:"#b91c1c", color:"#fff", fontSize:"0.85rem", fontWeight:600, cursor:"pointer", fontFamily:"inherit" }}>{t.deleteItem}</button>
+          </div>
+        </Modal>
+      )}
+
+      {archiveNotice && (
+        <div role="status" style={{ position:"fixed", bottom:"24px", insetInlineStart:"50%", transform:isRTL ? "translateX(50%)" : "translateX(-50%)", zIndex:500, display:"flex", alignItems:"center", gap:"12px", padding:"10px 14px", borderRadius:"12px", background:"#0f172a", color:"#f1f5f9", boxShadow:"0 12px 32px rgba(0,0,0,.3)", fontSize:"13px", maxWidth:"calc(100vw - 32px)" }}>
+          <span style={{ minWidth:0, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{fillTemplate(t.portfolioArchivedToast, { name: archiveNotice.name })}</span>
+          <button type="button" onClick={undoArchive} style={{ border:"none", background:"transparent", color:"#6ee7b7", fontWeight:700, cursor:"pointer", fontFamily:"inherit", fontSize:"13px" }}>{t.undoAction}</button>
+          <button type="button" onClick={() => setArchiveNotice(null)} aria-label={t.closeNotice} style={{ border:"none", background:"transparent", color:"#94a3b8", cursor:"pointer", display:"flex", padding:0 }}><X size={15}/></button>
+        </div>
+      )}
 
       {showModal && (
         <Modal title={modalMode==="create"?t.addPortfolio:`${t.view} ${t.portfolio}`} onClose={()=>{setShowModal(false);setEditItem(null);setModalMode("create");setFormError("");setInvalidFields({});}}>
@@ -4913,13 +5789,13 @@ const investmentToForm = (inv) => ({ portfolioId:inv.portfolioId,name:inv.name,q
 // What the Details tab shows that a transaction can change, as text (for the after-save note).
 const investmentDetailsSnapshot = (db, inv) => {
   if (!inv) return {};
-  const funding = parseFundingRows(inv.funding).map((row) => `${row.source || "—"}: ${num(row.amount).toFixed(3)}`).join(" · ");
-  if (isCashInvestment(inv)) return { balance: num(inv.quantity).toFixed(3), funding };
+  const funding = parseFundingRows(inv.funding).map((row) => `${row.source || "—"}: ${num(row.amount).toFixed(2)}`).join(" · ");
+  if (isCashInvestment(inv)) return { balance: num(inv.quantity).toFixed(2), funding };
   return {
     quantity: qtyText(inv.quantity),
-    purchasePrice: num(inv.purchasePrice).toFixed(2),
-    currentPrice: num(inv.inheritPrice ? portfolioCurrentPrice(db, inv.portfolioId) : inv.currentPrice).toFixed(2),
-    balance: (num(inv.quantity) * num(inv.purchasePrice)).toFixed(3),
+    purchasePrice: num(inv.purchasePrice).toFixed(priceDecimals(num(inv.purchasePrice))),
+    currentPrice: (() => { const v = num(inv.inheritPrice ? portfolioCurrentPrice(db, inv.portfolioId) : inv.currentPrice); return v.toFixed(priceDecimals(v)); })(),
+    balance: (num(inv.quantity) * num(inv.purchasePrice)).toFixed(2),
     status: String(inv.status || ""),
     funding,
   };
@@ -4971,7 +5847,7 @@ function QuickFilterChips({ options, value, onChange }) {
         return (
           <button key={option.key} type="button" onClick={() => onChange(option.key)} aria-pressed={active}
             style={{ display:"inline-flex", alignItems:"center", gap:"6px", padding:"4px 11px", borderRadius:"100px", cursor:"pointer", fontSize:"0.76rem", fontWeight:600,
-              border:`1px solid ${active ? color : T.border}`, background:active ? `${color}18` : T.bgCard, color:active ? color : T.textSecondary }}>
+              border:`1px solid ${active ? color : T.border}`, background:active ? `${tint(color, 9)}` : T.bgCard, color:active ? color : T.textSecondary }}>
             <span style={{ width:"7px", height:"7px", borderRadius:"50%", background:color }}/>
             {option.label}
             <span style={{ fontSize:"0.7rem", color:active ? color : T.textMuted }}>{option.count}</span>
@@ -5065,7 +5941,7 @@ function InvestmentLedgerPanel({ rows, currency, filter, onFilterChange, highlig
             const color = LEDGER_COLORS[row.kind];
             const highlighted = highlightIds.includes(row.id);
             const detail = row.source === "trade"
-              ? `${qtyText(row.quantity)} × ${fmtMoneyText(row.price, { currency, decimals:2 })}`
+              ? `${qtyText(row.quantity)} × ${fmtMoneyText(row.price, { currency, decimals:priceDecimals(row.price) })}`
               : [row.record.category, transactionStatusLabel(row.record.status, t)].filter(Boolean).join(" · ");
             return (
               <button key={row.key} type="button" onClick={() => onOpenRow?.(row)}
@@ -5074,7 +5950,7 @@ function InvestmentLedgerPanel({ rows, currency, filter, onFilterChange, highlig
                   opacity:row.cancelled ? 0.6 : 1, transition:"background 0.4s ease" }}
                 onMouseEnter={(e) => { if (!highlighted) e.currentTarget.style.background = T.bgApp; }}
                 onMouseLeave={(e) => { if (!highlighted) e.currentTarget.style.background = T.bgCard; }}>
-                <span style={{ minWidth:"62px", fontSize:"0.72rem", fontWeight:700, color, padding:"2px 8px", borderRadius:"100px", background:`${color}18`, textAlign:"center" }}>{labelOf[row.kind]}</span>
+                <span style={{ minWidth:"62px", fontSize:"0.72rem", fontWeight:700, color, padding:"2px 8px", borderRadius:"100px", background:`${tint(color, 9)}`, textAlign:"center" }}>{labelOf[row.kind]}</span>
                 <span style={{ fontSize:"0.76rem", color:T.textSecondary, minWidth:"78px" }} dir="ltr">{row.date || "—"}</span>
                 <span style={{ flex:"1 1 140px", minWidth:0, fontSize:"0.78rem", color:T.textPrimary, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>
                   {detail}
@@ -5225,7 +6101,7 @@ function SplitFundingTags({ funding = [], currency = "USD" }) {
   return (
     <div style={{ display:"flex", flexWrap:"wrap", gap:"6px" }}>
       {rows.map((item, idx) => (
-        <span key={`${item.source || "split"}-${idx}`} style={{ display:"inline-flex", alignItems:"center", gap:"6px", padding:"5px 9px", borderRadius:"999px", background:"rgba(16,185,129,0.12)", border:"1px solid rgba(16,185,129,0.22)", color:"#047857", fontSize:"0.76rem", fontWeight:700 }}>
+        <span key={`${item.source || "split"}-${idx}`} style={{ display:"inline-flex", alignItems:"center", gap:"6px", padding:"5px 9px", borderRadius:"999px", background:"color-mix(in srgb, var(--pos) 12%, transparent)", border:"1px solid color-mix(in srgb, var(--pos) 22%, transparent)", color:T.positive, fontSize:"0.76rem", fontWeight:700 }}>
           <span>{item.source || "—"}</span>
           <span style={{ color:T.textSecondary, fontWeight:600 }}>{item.amount ? fmtMoney(item.amount, { currency }) : "—"}</span>
         </span>
@@ -5686,7 +6562,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
           )}
         </div>
         <div style={{ display:"flex", alignItems:"center", gap:"8px", flexWrap:"wrap" }}>
-          <div style={{ display:"flex", alignItems:"center", gap:"6px", background:"#f8fafc", border:`1px solid ${T.border}`, borderRadius:"10px", padding:"4px 6px", overflow:"hidden" }}>
+          <div style={{ display:"flex", alignItems:"center", gap:"6px", background:T.surface2, border:`1px solid ${T.border}`, borderRadius:"10px", padding:"4px 6px", overflow:"hidden" }}>
             <button onClick={() => setSearchOpen((v) => { const next = !v; if (!next) setSearchTerm(""); return next; })} style={{ border:"none", background:"transparent", color:T.textSecondary, cursor:"pointer", display:"flex", padding:"4px" }}>
               <Search size={14} />
             </button>
@@ -5838,17 +6714,17 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
                             <td style={{ padding:"12px 14px",color:T.textSecondary,textAlign:isRTL?"right":"left" }}>{inv.startDate || inv.purchaseDate || "—"}</td>
                             <td style={{ padding:"12px 14px",color:T.textSecondary,textAlign:isRTL?"right":"left" }}>{inv.endDate || "—"}</td>
                             <td style={{ padding:"12px 14px",color:T.textSecondary,textAlign:isRTL?"right":"left" }}>{inv.investmentMethod || "—"}</td>
-                            <td style={{ padding:"12px 14px",color:T.textSecondary,textAlign:isRTL?"right":"left" }}>{fmtMoney(purchasePrice,{currency:portfolioCurrency(db, inv.portfolioId)})}</td>
+                            <td style={{ padding:"12px 14px",color:T.textSecondary,textAlign:isRTL?"right":"left" }}>{fmtMoney(purchasePrice,{currency:portfolioCurrency(db, inv.portfolioId), decimals:priceDecimals(purchasePrice)})}</td>
                             <td style={{ padding:"12px 14px",textAlign:isRTL?"right":"left" }}>
                               <span style={{ color:priceComparisonColor }}>
-                                {fmtMoney(currentUnitPrice,{currency:portfolioCurrency(db, inv.portfolioId)})}
+                                {fmtMoney(currentUnitPrice,{currency:portfolioCurrency(db, inv.portfolioId), decimals:priceDecimals(currentUnitPrice)})}
                                 {priceComparisonArrow ? ` ${priceComparisonArrow}` : ""}
                               </span>
                             </td>
                             <td style={{ padding:"12px 14px",color:T.textSecondary,textAlign:isRTL?"right":"left" }}>{fmtMoney(cbVal,{currency:portfolioCurrency(db, inv.portfolioId)})}</td>
                             <td style={{ padding:"12px 14px",fontWeight:600,color:T.textPrimary,textAlign:isRTL?"right":"left" }}>{fmtMoney(cvVal,{currency:portfolioCurrency(db, inv.portfolioId)})}</td>
                             <td style={{ padding:"12px 14px",textAlign:isRTL?"right":"left" }}>
-                              <span style={{ fontWeight:600,color:roiVal>=0?T.positive:T.negative }}>{roiVal>=0?"+":""}{roiVal.toFixed(3)}%</span>
+                              <span style={{ fontWeight:600,color:roiVal>=0?T.positive:T.negative }}>{fmtPct(roiVal, { signed:true })}</span>
                             </td>
                             <td style={{ padding:"12px 14px" }}>
                               <Chip color={riskColor(inv.risk)}>{inv.risk || "—"}</Chip>
@@ -5862,7 +6738,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
                                   onMouseEnter={e=>{e.currentTarget.style.background=T.bgApp; e.currentTarget.style.color=T.info;}} onMouseLeave={e=>{e.currentTarget.style.background="none"; e.currentTarget.style.color=T.textMuted;}}>
                                   <Eye size={13}/>
                                 </button>
-                                <button data-icon-tooltip={t.addTransactionAction} onClick={(e)=>openRowTypeMenu(e, inv)} aria-haspopup="menu" aria-expanded={rowTypeMenu?.inv?.id === inv.id} style={{ background:"none",border:"none",cursor:"pointer",color:T.emerald,padding:"4px",borderRadius:"6px",display:"flex" }} onMouseEnter={e=>e.currentTarget.style.color="#059669"} onMouseLeave={e=>e.currentTarget.style.color=T.emerald}><Plus size={13}/></button>
+                                <button data-icon-tooltip={t.addTransactionAction} onClick={(e)=>openRowTypeMenu(e, inv)} aria-haspopup="menu" aria-expanded={rowTypeMenu?.inv?.id === inv.id} style={{ background:"none",border:"none",cursor:"pointer",color:T.emerald,padding:"4px",borderRadius:"6px",display:"flex" }} onMouseEnter={e=>e.currentTarget.style.color=T.positive} onMouseLeave={e=>e.currentTarget.style.color=T.emerald}><Plus size={13}/></button>
                                 <button data-icon-tooltip={t.viewTransactions} onClick={()=>onViewTransactions?.(inv)} style={{ background:"none",border:"none",cursor:"pointer",color:T.textMuted,padding:"4px",borderRadius:"6px",display:"flex" }} onMouseEnter={e=>e.currentTarget.style.color=T.warning} onMouseLeave={e=>e.currentTarget.style.color=T.textMuted}><ListTree size={13}/></button>
                                 {!isCashInvestment(inv) && <button data-icon-tooltip={inv.is_hidden ? t.unarchive : t.archiveInvestment} onClick={()=>inv.is_hidden?unarchiveItem("investments",inv.id):archiveItem("investments",inv.id)} style={{ background:"none",border:"none",cursor:"pointer",color:T.textMuted,padding:"4px",borderRadius:"6px",display:"flex" }} onMouseEnter={e=>e.currentTarget.style.color=T.warning} onMouseLeave={e=>e.currentTarget.style.color=T.textMuted}>{inv.is_hidden?<Eye size={13}/>:<EyeOff size={13}/>}</button>}
                                 {!isCashInvestment(inv) && <button data-icon-tooltip={t.deleteItem} onClick={()=>{ if(window.confirm(deleteConfirmMessage(db, t, "investments", inv))) hardDeleteItem("investments",inv.id); }} style={{ background:"none",border:"none",cursor:"pointer",color:T.textMuted,padding:"4px",borderRadius:"6px",display:"flex" }}
@@ -5948,7 +6824,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
                   <ReadOnlyField label={t.quantity} value={form.quantity} previous={changedPrevious.quantity} />
                   <ReadOnlyField label={t.purchasePrice} value={form.purchasePrice} previous={changedPrevious.purchasePrice} />
                   <ReadOnlyField label={t.currentPrice} value={form.inheritPrice ? portfolioCurrentPrice(db, form.portfolioId) : form.currentPrice} previous={changedPrevious.currentPrice} />
-                  <ReadOnlyField label={t.balance} value={((Number(form.quantity)||0) * (Number(form.purchasePrice)||0)).toFixed(3)} previous={changedPrevious.balance} />
+                  <ReadOnlyField label={t.balance} value={((Number(form.quantity)||0) * (Number(form.purchasePrice)||0)).toFixed(2)} previous={changedPrevious.balance} />
                   <ReadOnlyField label={t.purchaseDate} value={form.purchaseDate} />
                   <ReadOnlyField label={t.startDate} value={form.startDate} />
                   <ReadOnlyField label={t.endDate} value={form.endDate} />
@@ -5986,7 +6862,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
                   <FormField label={t.purchasePrice} required><Input type="number" value={form.purchasePrice} readOnly={financialsLocked} onChange={e=>{f("purchasePrice")(e.target.value);setInvalidFields(prev=>({...prev,purchasePrice:false}));}} invalid={invalidFields.purchasePrice} isRTL={isRTL} placeholder="0.00" style={{ maxWidth:"164px", ...(financialsLocked ? { color:T.textSecondary } : {}) }}/></FormField>
                 </div>
                 <div style={{ flex:"0 1 176px", minWidth:"150px" }}>
-                  <FormField label={t.totalValue}><Input value={totalInvestmentValue.toFixed(3)} isRTL={isRTL} readOnly style={{ maxWidth:"176px", color:T.textSecondary }}/></FormField>
+                  <FormField label={t.totalValue}><Input value={totalInvestmentValue.toFixed(2)} isRTL={isRTL} readOnly style={{ maxWidth:"176px", color:T.textSecondary }}/></FormField>
                 </div>
                 <div style={{ flex:"0 1 320px", minWidth:"252px" }}>
                   <FormField label={t.currentPrice}>
@@ -6024,8 +6900,8 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
                     </div>
                   ))}
                   <Btn size="sm" variant="secondary" onClick={()=>setForm(prev=>({ ...prev, funding:[...prev.funding,{source:"",amount:""}] }))}>{t.addSplit}</Btn>
-                  <div style={{ padding:"8px", background:"#e2e8f0", borderRadius:"8px", color:T.textSecondary, fontSize:"0.8rem", fontWeight:600 }}>
-                    {t.totalSplitAmount}: {splitFundingTotal.toFixed(3)}
+                  <div style={{ padding:"8px", background:T.surface2, borderRadius:"8px", color:T.textSecondary, fontSize:"0.8rem", fontWeight:600 }}>
+                    {t.totalSplitAmount}: {splitFundingTotal.toFixed(2)}
                   </div>
                   {formError === t.splitFundingMismatchError && <div style={{ color:T.negative, fontSize:"0.78rem" }}>{formError}</div>}
                 </div>
@@ -6054,9 +6930,9 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
               <button
                 type="button"
                 onClick={()=>setShowHistoryModal(true)}
-                style={{ background:"#1e3a8a", border:"1px solid #1d4ed8", color:"#dbeafe", padding:"8px 12px", borderRadius:"8px", fontSize:"0.82rem", fontWeight:600, cursor:"pointer", transition:"background 0.15s ease" }}
-                onMouseEnter={(e)=>{ e.currentTarget.style.background = "#1d4ed8"; }}
-                onMouseLeave={(e)=>{ e.currentTarget.style.background = "#1e3a8a"; }}
+                style={{ background:T.infoBg, border:`1px solid color-mix(in srgb, ${T.info} 35%, transparent)`, color:T.info, padding:"8px 12px", borderRadius:"8px", fontSize:"0.82rem", fontWeight:600, cursor:"pointer", transition:"background 0.15s ease" }}
+                onMouseEnter={(e)=>{ e.currentTarget.style.background = tint(T.info, 22); }}
+                onMouseLeave={(e)=>{ e.currentTarget.style.background = T.infoBg; }}
               >
                 {t.viewPriceHistory || "View Price History"}
               </button>
@@ -6118,7 +6994,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
           onClose={() => { setShowHistoryModal(false); setHistoryEditingRowId(null); setHistoryDraft({}); setHistoryNotice(""); }}
         >
           {historyNotice && (
-            <div style={{ marginBottom:"10px", padding:"10px 12px", borderRadius:"8px", border:"1px solid rgba(245,158,11,0.4)", background:"rgba(245,158,11,0.12)", color:"#f59e0b", fontSize:"0.8rem" }}>
+            <div style={{ marginBottom:"10px", padding:"10px 12px", borderRadius:"8px", border:"1px solid color-mix(in srgb, var(--warn) 40%, transparent)", background:"color-mix(in srgb, var(--warn) 12%, transparent)", color:T.warning, fontSize:"0.8rem" }}>
               {historyNotice}
             </div>
           )}
@@ -6215,7 +7091,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
 }
 
 
-function PlanningUnitDashboard() {
+function PlanningUnitDashboard({ onOpenPlan } = {}) {
   const { db, isRTL, font, t } = useApp();
   const investments = visible(db?.investments || []);
   const portfolios = visible(db?.portfolios || []);
@@ -6227,7 +7103,8 @@ function PlanningUnitDashboard() {
   ), [portfolios]);
 
   const planRows = useMemo(() => investments
-    .filter((inv) => stockPortfolioIds.has(inv.portfolioId) && inv.tradingPlan)
+    // CR-26 (BA): a cash account is never part of the plan numbers.
+    .filter((inv) => stockPortfolioIds.has(inv.portfolioId) && inv.tradingPlan && !isCashInvestment(inv))
     .map((inv) => {
       const purchase = Number(inv.purchasePrice) || 0;
       const current = Number(inv.currentPrice) || purchase;
@@ -6268,10 +7145,32 @@ function PlanningUnitDashboard() {
     return { liquidity, potentialRoi, health };
   }, [planRows]);
 
-  if (!planRows.length) return <Card><div style={{ padding:"28px", textAlign:"center", color:"#4B5563" }}><div style={{ fontSize:"1.4rem", marginBottom:"6px" }}>◌</div>{t.noActivePlans}</div></Card>;
+  // ── CR-26 view. The numbers above are the old calculation, unchanged (BA item 10.1). ──
+  const isMobileHeader = useIsMobile();
+  const num2 = (v) => `${(Number(v) || 0) < 0 ? MINUS : ""}${formatMoneyNumber(v, 2)}`;
+  const price = (v) => formatMoneyNumber(v, priceDecimals(v));
+  const header = (
+    <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-end", gap:"12px", flexWrap:"wrap" }}>
+      <div>
+        {!isMobileHeader && <h1 style={{ margin:0, fontSize:"24px", fontWeight:700, color:T.textPrimary }}>{t.planningUnit}</h1>}
+        <div style={{ fontSize:"13px", color:T.textSecondary }}>{planRows.length ? countPhrase(t.puTracking, planRows.length) : t.puNoPlansYet}</div>
+      </div>
+      <Btn variant="secondary" onClick={() => onOpenPlan?.("")}>{t.stockAnalysis} {isRTL ? "←" : "→"}</Btn>
+    </div>
+  );
 
-  const EmptyPanel = ({ message, tone }) => <div style={{ border:`1px dashed ${tone}`, borderRadius:"12px", padding:"16px", color:"#4B5563", textAlign:"center", background:"#F8FAFC" }}>✓ {message}</div>;
-  const ZoneRow = ({ name, current, anchor, distance }) => <div style={{ padding:"12px 0", borderBottom:`1px solid ${T.border}`, display:"flex", flexDirection:"column", alignItems:isRTL ? "flex-end" : "flex-start", gap:"6px" }}><div style={{ color:"#111827", fontWeight:700, whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis", maxWidth:"100%" }}>{name}</div><div style={{ display:"flex", gap:"10px", fontSize:"0.84rem", flexWrap:"wrap" }}><span style={{ color:"#111827", fontWeight:700 }}>{fillMessage(t.zoneCurrent, { value: current.toFixed(2) })}</span><span style={{ color:"#4B5563" }}>{fillMessage(t.zoneLevel, { value: anchor.toFixed(2) })}</span><span style={{ color:"#4B5563" }}>{fillMessage(t.zoneAway, { value: Math.abs(distance).toFixed(2) })}</span></div></div>;
+  if (!planRows.length) {
+    return (
+      <div dir={isRTL?"rtl":"ltr"} style={{ fontFamily:font, color:T.textPrimary, minWidth:0 }}>
+        {header}
+        <div style={{ marginTop:"16px", background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"16px", padding:"40px 20px", textAlign:"center" }}>
+          <div style={{ fontSize:"16px", fontWeight:700 }}>{t.puEmptyTitle}</div>
+          <div style={{ fontSize:"13px", color:T.textSecondary, margin:"6px auto 16px", maxWidth:"460px" }}>{t.puEmptyBody}</div>
+          <Btn icon={<Plus size={14}/>} onClick={() => onOpenPlan?.("new")}>{t.puNewPlan}</Btn>
+        </div>
+      </div>
+    );
+  }
 
   const watchRows = planRows.filter((r) => r.nearSupport && r.supportAnchor > 0);
   const tpRows = planRows.filter((r) => r.nearTarget && r.targetAnchor?.price > 0);
@@ -6280,22 +7179,107 @@ function PlanningUnitDashboard() {
     const nearSupport = r.supportAnchor > 0 && r.current >= r.supportAnchor && ((r.current - r.supportAnchor) / r.supportAnchor) <= 0.02;
     return nearStopLoss || nearSupport;
   });
+  const healthyCount = planRows.filter((r) => r.current >= r.supportLow && r.supportLow > 0).length;
 
-  return <div dir={isRTL?"rtl":"ltr"} style={{fontFamily:font}}>
-    <h1 style={{ margin:"0 0 16px", fontSize:"1.9rem", fontWeight:800, color:"#111827" }}>{t.planningUnit}</h1>
-    <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))",gap:"12px",marginBottom:"18px"}}>
-      {[{k:t.plannedLiquidity,v:totals.liquidity.toFixed(2)},{k:t.potentialRoi,v:`${totals.potentialRoi.toFixed(2)}%`},{k:t.portfolioHealth,v:`${totals.health.toFixed(1)}%`}].map((m)=><div key={m.k} style={{background:"rgb(255, 255, 255)",color:"#1e3a8a",borderRadius:"14px",padding:"16px",border:"1px solid #CBD5E1",boxShadow:"0 1px 2px rgba(15,23,42,0.08)"}}><div style={{fontSize:"0.77rem",opacity:.95,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{m.k}</div><div style={{fontWeight:800,fontSize:"1.22rem",marginTop:"2px"}}>{m.v}</div></div>)}
+  const kpis = [
+    { key:"liq", label:t.puLiquidity, value:num2(totals.liquidity), color:T.textPrimary, note:t.puLiquidityNote },
+    { key:"roi", label:t.puAvgReturn, value:fmtPct(totals.potentialRoi, { signed:true }), color:totals.potentialRoi >= 0 ? T.positive : T.negative, note:t.puAvgReturnNote },
+    { key:"health", label:t.puHealth, value:fmtPct(totals.health), color:T.textPrimary, bar:totals.health, note:fillMessage(t.puHealthNote, { n: healthyCount, total: planRows.length }) },
+  ];
+
+  // Each line: the level, the current price and the distance, as the old ZoneRow showed them.
+  const zoneLine = (r, levelLabel, level, distance) => (
+    <button key={r.inv.id} type="button" className="dash-row" onClick={() => onOpenPlan?.(r.inv.id)}
+      aria-label={`${r.inv.name} · ${levelLabel} ${price(level)} · ${t.puNow} ${price(r.current)}`}
+      style={{ display:"grid", gridTemplateColumns:"minmax(0, 1fr) auto", gap:"4px 10px", width:"100%", padding:"10px 6px", border:"none", borderTop:`1px solid ${T.border}`, background:"transparent", color:"inherit", textAlign:"start", cursor:"pointer", fontFamily:"inherit", borderRadius:"6px" }}>
+      <span dir="auto" style={{ fontWeight:600, minWidth:0, overflowWrap:"anywhere", textAlign:"start" }}>{r.inv.name}</span>
+      <span className="n" style={{ fontWeight:700 }}>{fmtPct(Math.abs(distance))}</span>
+      <span style={{ fontSize:"12px", color:T.textSecondary }}>{levelLabel} <span className="n">{price(level)}</span> · {t.puNow} <span className="n">{price(r.current)}</span></span>
+      <span style={{ fontSize:"12px", color:T.textSecondary }}>{t.puDistance}</span>
+    </button>
+  );
+  const zones = [
+    { key:"support", title:t.watchlistNearSupport, rule:t.puRuleSupport, tone:T.info, toneBg:T.infoBg, empty:t.allClearSupport,
+      lines:watchRows.map((r) => zoneLine(r, t.planSupport, r.supportAnchor, ((r.current - r.supportAnchor) / r.supportAnchor) * 100)) },
+    { key:"targets", title:t.takeProfitNearTargets, rule:t.puRuleTargets, tone:T.positive, toneBg:T.positiveBg, empty:t.allClearTargets,
+      lines:tpRows.map((r) => zoneLine(r, t.puTarget, r.targetAnchor.price, ((r.targetAnchor.price - r.current) / r.targetAnchor.price) * 100)) },
+    { key:"danger", title:t.dangerZone, rule:t.puRuleDanger, tone:T.negative, toneBg:T.negativeBg, empty:t.allClearDanger,
+      lines:dangerRows.map((r) => (r.stopLoss > 0
+        ? zoneLine(r, t.puStopLoss, r.stopLoss, ((r.current - r.stopLoss) / r.stopLoss) * 100)
+        : zoneLine(r, t.planSupport, r.supportAnchor, ((r.current - r.supportAnchor) / r.supportAnchor) * 100))) },
+  ];
+
+  const dcaRows = planRows.filter((r) => r.pendingDca.length).map((r) => {
+    const allLevels = (r.plan.dcaLevels || []).filter((d) => String(d?.value ?? "").trim() !== "");
+    return {
+      r,
+      levels:fillMessage(t.puLevelsOf, { n: r.pendingDca.length, total: allLevels.length }),
+      prices:r.pendingDca.map((d) => price(computePlanPrice(r.purchase, d.mode || "percentage", d.value, "down"))).join(" · "),
+      amount:r.pendingDca.reduce((acc, d) => acc + (Number(d.allocation) || 0), 0),
+    };
+  });
+  const th = { textAlign:"start", padding:"8px 10px", fontSize:"12px", fontWeight:600, color:T.textSecondary, borderBottom:`1px solid ${T.borderStrong}`, whiteSpace:"nowrap" };
+  const td = { padding:"8px 10px", borderBottom:`1px solid ${T.border}`, fontSize:"13px" };
+
+  return (
+    <div dir={isRTL?"rtl":"ltr"} style={{ fontFamily:font, color:T.textPrimary, minWidth:0 }}>
+      {header}
+      <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(min(240px, 100%), 1fr))", gap:"12px", marginTop:"16px" }}>
+        {kpis.map((k) => (
+          <div key={k.key} style={{ background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"16px", padding:"16px", minWidth:0 }}>
+            <div style={{ fontSize:"13px", color:T.textSecondary }}>{k.label}</div>
+            <div className="n" style={{ fontSize:"24px", fontWeight:700, color:k.color, textAlign:"start" }}>{k.value}</div>
+            {k.bar !== undefined && <div style={{ height:"6px", borderRadius:"999px", background:"var(--track)", overflow:"hidden", margin:"6px 0" }}><div style={{ height:"100%", width:`${Math.max(0, Math.min(100, k.bar))}%`, background:"var(--bar)" }}/></div>}
+            <div style={{ fontSize:"12px", color:T.textSecondary }}>{k.note}</div>
+          </div>
+        ))}
+      </div>
+
+      <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(min(300px, 100%), 1fr))", gap:"12px", marginTop:"12px", alignItems:"start" }}>
+        {zones.map((z) => (
+          <section key={z.key} aria-label={z.title} style={{ background:T.bgCard, border:`1px solid ${T.border}`, borderTop:`3px solid ${z.tone}`, borderRadius:"16px", padding:"14px", minWidth:0 }}>
+            <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", gap:"8px" }}>
+              <div style={{ minWidth:0 }}>
+                <h2 style={{ margin:0, fontSize:"15px", fontWeight:700, color:T.textPrimary }}>{z.title}</h2>
+                <div style={{ fontSize:"12px", color:T.textSecondary }}>{z.rule}</div>
+              </div>
+              <span className="n" style={{ minWidth:"26px", height:"26px", padding:"0 8px", boxSizing:"border-box", borderRadius:"999px", background:z.toneBg, color:z.tone, fontWeight:700, fontSize:"13px", display:"inline-flex", alignItems:"center", justifyContent:"center" }}>{z.lines.length}</span>
+            </div>
+            <div style={{ marginTop:"8px" }}>
+              {z.lines.length ? z.lines : <div style={{ padding:"14px 6px", fontSize:"13px", color:T.textSecondary, borderTop:`1px solid ${T.border}` }}>✓ {z.empty}</div>}
+            </div>
+          </section>
+        ))}
+      </div>
+
+      <section aria-label={t.dcaActionTracker} style={{ marginTop:"12px", background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"16px", padding:"16px", minWidth:0 }}>
+        <h2 style={{ margin:0, fontSize:"16px", fontWeight:700, color:T.textPrimary }}>{t.puDcaTitle}</h2>
+        <div style={{ fontSize:"12px", color:T.textSecondary }}>{t.puDcaSub}</div>
+        {dcaRows.length ? (
+          <div style={{ overflowX:"auto", marginTop:"10px" }}>
+            <table style={{ width:"100%", borderCollapse:"collapse" }}>
+              <thead><tr><th style={th}>{t.stockColumn}</th><th style={th}>{t.puLevels}</th><th style={th}>{t.puLevel}</th><th style={th}>{t.currentPriceShort}</th><th style={{ ...th, textAlign:"end" }}>{t.puPlannedAmount}</th></tr></thead>
+              <tbody>
+                {dcaRows.map(({ r, levels, prices, amount }) => (
+                  <tr key={r.inv.id} className="dash-row" onClick={() => onOpenPlan?.(r.inv.id)} style={{ cursor:"pointer" }}>
+                    <td style={td}><button type="button" onClick={(e) => { e.stopPropagation(); onOpenPlan?.(r.inv.id); }} style={{ border:"none", background:"none", padding:0, color:T.textPrimary, fontWeight:600, cursor:"pointer", fontFamily:"inherit", textAlign:"start" }} dir="auto">{r.inv.name}</button></td>
+                    <td style={td}>{levels}</td>
+                    <td style={td} className="n">{prices}</td>
+                    <td style={td} className="n">{price(r.current)}</td>
+                    <td style={{ ...td, textAlign:"end", fontWeight:600 }} className="n">{num2(amount)}</td>
+                  </tr>
+                ))}
+                <tr style={{ background:T.surface2, fontWeight:700 }}>
+                  <td style={td} colSpan={4}>{t.totalLabel}</td>
+                  <td style={{ ...td, textAlign:"end" }} className="n">{num2(totals.liquidity)}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        ) : <div style={{ padding:"14px 4px", fontSize:"13px", color:T.textSecondary }}>✓ {t.puDcaNone}</div>}
+      </section>
     </div>
-    <div style={{display:"grid",gridTemplateColumns:"repeat(3,minmax(0,1fr))",gap:"14px"}}>
-      <section style={{ background:"#fff", border:"1px solid #E5E7EB", boxShadow:"0 1px 3px rgba(15,23,42,0.08)", borderRadius:"12px", padding:"14px" }}><h3 style={{ margin:"0 0 8px", color:"#312E81" }}>{t.watchlistNearSupport}</h3>{watchRows.length?watchRows.map((r)=><ZoneRow key={r.inv.id} name={r.inv.name} current={r.current} anchor={r.supportAnchor} distance={((r.current-r.supportAnchor)/r.supportAnchor)*100} />):<EmptyPanel tone="#C7D2FE" message={t.allClearSupport}/>}</section>
-      <section style={{ background:"#fff", border:"1px solid #E5E7EB", boxShadow:"0 1px 3px rgba(15,23,42,0.08)", borderRadius:"12px", padding:"14px" }}><h3 style={{ margin:"0 0 8px", color:"#166534" }}>{t.takeProfitNearTargets}</h3>{tpRows.length?tpRows.map((r)=><ZoneRow key={r.inv.id} name={r.inv.name} current={r.current} anchor={r.targetAnchor.price} distance={((r.targetAnchor.price-r.current)/r.targetAnchor.price)*100} />):<EmptyPanel tone="#BBF7D0" message={t.allClearTargets}/>}</section>
-      <section style={{ background:"#fff", border:"1px solid #E5E7EB", boxShadow:"0 1px 3px rgba(15,23,42,0.08)", borderRadius:"12px", padding:"14px" }}><h3 style={{ margin:"0 0 8px", color:"#9F1239" }}>{t.dangerZone}</h3>{dangerRows.length?dangerRows.map((r)=><ZoneRow key={r.inv.id} name={r.inv.name} current={r.current} anchor={r.stopLoss > 0 ? r.stopLoss : r.supportAnchor} distance={r.stopLoss > 0 ? ((r.current-r.stopLoss)/r.stopLoss)*100 : ((r.current-r.supportAnchor)/r.supportAnchor)*100} />):<EmptyPanel tone="#FECDD3" message={t.allClearDanger}/>}</section>
-    </div>
-    <section style={{marginTop:"14px", background:"#fff", border:"1px solid #E5E7EB", boxShadow:"0 1px 3px rgba(15,23,42,0.08)", borderRadius:"12px", padding:"14px"}}>
-      <h3 style={{marginTop:0,color:"#111827"}}>{t.dcaActionTracker}</h3>
-      <table style={{width:"100%",borderCollapse:"collapse",fontSize:"0.86rem"}}><thead><tr style={{ borderBottom:"1px solid #E5E7EB" }}><th style={{textAlign:isRTL?"right":"left",padding:"10px 8px",color:"#4B5563"}}>{t.stockColumn}</th><th style={{textAlign:isRTL?"right":"left",padding:"10px 8px",color:"#4B5563"}}>{t.triggeredLevels}</th><th style={{textAlign:isRTL?"right":"left",padding:"10px 8px",color:"#4B5563"}}>{t.currentPriceShort}</th></tr></thead><tbody>{planRows.filter((r)=>r.pendingDca.length).map((r)=><tr key={r.inv.id} style={{ borderBottom:"1px solid #F1F5F9" }}><td style={{padding:"11px 8px",color:"#111827",fontWeight:600}}>{r.inv.name}</td><td style={{padding:"11px 8px",color:"#4B5563"}}>{r.pendingDca.length}</td><td style={{padding:"11px 8px",color:"#111827",fontWeight:700}}>{r.current.toFixed(2)}</td></tr>)}</tbody></table>
-    </section>
-  </div>;
+  );
 }
 
 function hasActiveTradingPlan(plan) {
@@ -6309,13 +7293,15 @@ function hasActiveTradingPlan(plan) {
   return hasZones || hasDca || hasTp;
 }
 
-function StockAnalysisTab() {
+function StockAnalysisTab({ focusId, onFocusDone } = {}) {
   const { db, patchItem, t, isRTL, font } = useApp();
   const investments = visible(db?.investments || []);
   const portfolios = visible(db?.portfolios || []);
   const portfolioById = useMemo(() => new Map(portfolios.map((p) => [p.id, p])), [portfolios]);
   const planInvestments = useMemo(
     () => investments
+      // CR-26 (BA): a cash account never has or inherits a trading plan.
+      .filter((inv) => !isCashInvestment(inv))
       .filter((inv) => hasActiveTradingPlan(inv.tradingPlan) || hasActiveTradingPlan(portfolioById.get(inv.portfolioId)?.tradingPlan))
       .map((inv) => {
         const portfolioPlan = portfolioById.get(inv.portfolioId)?.tradingPlan;
@@ -6333,6 +7319,7 @@ function StockAnalysisTab() {
   const [filterStatus, setFilterStatus] = useState("");
   const [filterPortfolio, setFilterPortfolio] = useState("");
   const [filterMethod, setFilterMethod] = useState("");
+  const [searchText, setSearchText] = useState("");
   const [editingInv, setEditingInv] = useState(null);
   const [expandedPlanRow, setExpandedPlanRow] = useState(null);
   const [creationStep, setCreationStep] = useState(0);
@@ -6345,12 +7332,20 @@ function StockAnalysisTab() {
     [investments, selectedPortfolioId]
   );
 
-  const filteredInvestments = useMemo(() => planInvestments.filter((inv) => {
-    const statusMatch = !filterStatus || inv.status === filterStatus;
-    const portfolioMatch = !filterPortfolio || inv.portfolioId === filterPortfolio;
-    const methodMatch = !filterMethod || (inv.investmentMethod || "") === filterMethod;
-    return statusMatch && portfolioMatch && methodMatch;
-  }), [planInvestments, filterStatus, filterPortfolio, filterMethod]);
+  // CR-26 item 11: search, portfolio and method narrow the list; the status chips count
+  // within that list. Statuses compare without case, like the Dashboard.
+  const baseInvestments = useMemo(() => {
+    const q = searchText.trim().toLowerCase();
+    return planInvestments.filter((inv) => {
+      const searchMatch = !q || `${inv.name || ""} ${inv.symbol || ""}`.toLowerCase().includes(q);
+      const portfolioMatch = !filterPortfolio || inv.portfolioId === filterPortfolio;
+      const methodMatch = !filterMethod || (inv.investmentMethod || "") === filterMethod;
+      return searchMatch && portfolioMatch && methodMatch;
+    });
+  }, [planInvestments, searchText, filterPortfolio, filterMethod]);
+  const filteredInvestments = useMemo(() => baseInvestments.filter((inv) => (
+    !filterStatus || String(inv.status || "Active").trim().toLowerCase() === String(filterStatus).trim().toLowerCase()
+  )), [baseInvestments, filterStatus]);
 
   const closeCreationFlow = () => {
     setCreationStep(0);
@@ -6383,109 +7378,278 @@ function StockAnalysisTab() {
     setCreationStep(2);
   };
 
-  const handleDeletePlan = (inv) => {
-    if (!window.confirm(t.deletePlan || (isRTL ? "حذف الخطة" : "Delete Plan"))) return;
+  // CR-26 item 11: a designed confirm instead of window.confirm. A portfolio plan delete
+  // clears the portfolio's plan only; an investment plan delete clears that plan only.
+  const [confirmDelete, setConfirmDelete] = useState(null);
+  const [toast, setToast] = useState(null);
+  useEffect(() => {
+    if (!toast) return undefined;
+    const timer = setTimeout(() => setToast(null), 6000);
+    return () => clearTimeout(timer);
+  }, [toast]);
+  const runDeletePlan = (inv) => {
     if (inv.__planScope === "portfolio") {
       patchItem("portfolios", inv.portfolioId, { tradingPlan:null });
     } else {
       patchItem("investments", inv.id, { tradingPlan:null });
     }
     if (expandedPlanRow === inv.id) setExpandedPlanRow(null);
+    setConfirmDelete(null);
+    setToast(inv.__planScope === "portfolio"
+      ? fillMessage(t.tpDeletedPortfolio, { name: portfolioById.get(inv.portfolioId)?.name || "—" })
+      : fillMessage(t.tpDeleted, { name: inv.name || "—" }));
   };
 
+  // A Planning unit row opens its plan here; "new" opens the new-plan flow.
+  useEffect(() => {
+    if (!focusId) return;
+    if (focusId === "new") setCreationStep(1);
+    else if (planInvestments.some((inv) => inv.id === focusId)) {
+      setExpandedPlanRow(focusId);
+      setTimeout(() => document.getElementById(`tp-row-${focusId}`)?.scrollIntoView({ block:"center", behavior:"smooth" }), 80);
+    }
+    onFocusDone?.();
+  }, [focusId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const isMobileHeader = useIsMobile();
+  const isPhone = useIsMobile(760);
+  // An open plan stays the width of the visible table area, even when the table scrolls sideways.
+  const listRef = useRef(null);
+  const [listWidth, setListWidth] = useState(0);
+  useEffect(() => {
+    const el = listRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return undefined;
+    const ro = new ResizeObserver(() => setListWidth(el.clientWidth));
+    ro.observe(el);
+    setListWidth(el.clientWidth);
+    return () => ro.disconnect();
+  }, [isPhone, filteredInvestments.length > 0]);
+  const statusKey = (v) => String(v || "Active").trim().toLowerCase();
+  const chipList = [{ value:"", label:t.allLabel }, ...statusOpts];
+  const chipCount = (value) => (value ? baseInvestments.filter((inv) => statusKey(inv.status) === statusKey(value)).length : baseInvestments.length);
+  const hasFilters = Boolean(searchText.trim() || filterStatus || filterPortfolio || filterMethod);
+  const clearAll = () => { setSearchText(""); setFilterStatus(""); setFilterPortfolio(""); setFilterMethod(""); };
+  const pctFrom = (v, base) => (base ? ((v - base) / base) * 100 : 0);
+
+  // The plan's levels in prices, from the stored plan (the same helpers as the plan editor).
+  const planLevels = (inv) => {
+    const purchase = Number(inv.purchasePrice) || 0;
+    const plan = normalizeTradingPlan(inv.__effectiveTradingPlan || {}, purchase);
+    const has = (e) => String(e?.value ?? "").trim() !== "";
+    const at = (e, dir) => (has(e) ? computePlanPrice(purchase, e.mode || "fixed", e.value, dir) : null);
+    const supA = at(plan.supportFrom, "down"), supB = at(plan.supportTo, "down");
+    const sup = [supA, supB].filter((v) => v > 0);
+    return {
+      purchase,
+      current: Number(effectiveCurrentPrice(db, inv)) || 0,
+      stop: at(plan.stopLoss, "down"),
+      supLo: sup.length ? Math.min(...sup) : null,
+      supHi: sup.length ? Math.max(...sup) : null,
+      resFrom: at(plan.resistanceFrom, "up"),
+      dca: (plan.dcaLevels || []).filter(has).map((d) => ({ price:computePlanPrice(purchase, d.mode || "fixed", d.value, "down"), amount:Number(d.allocation) || 0, done:Boolean(d.executed) })),
+      targets: (plan.takeProfitTargets || []).filter(has).map((x) => ({ price:computePlanPrice(purchase, x.mode || "fixed", x.value, "up"), done:Boolean(x.executed) })),
+    };
+  };
+
+  const legend = [
+    { label:t.tpStopLoss, color:T.negative, round:false },
+    { label:t.planSupport, color:T.warning, round:false },
+    { label:t.planDca, color:T.info, round:false },
+    { label:t.tpPurchase, color:T.textMuted, round:false },
+    { label:t.currentPriceShort, color:T.textPrimary, round:true },
+    { label:t.tpTargets, color:T.positive, round:false },
+  ];
+
+  const renderPlanDetail = (inv) => {
+    const L = planLevels(inv);
+    const currency = portfolioCurrency(db, inv.portfolioId);
+    // Shown prices keep the currency symbol / icon (CR-19); tooltips and labels use the plain number.
+    const m = (v) => fmtMoney(v, { currency, decimals:priceDecimals(v) });
+    const mt = (v) => formatMoneyNumber(v, priceDecimals(v));
+    const pts = [L.stop, L.supLo, L.supHi, L.purchase, L.current, L.resFrom, ...L.dca.map((d) => d.price), ...L.targets.map((x) => x.price)].filter((v) => Number(v) > 0);
+    const lo = pts.length ? Math.min(...pts) * 0.97 : 0;
+    const hi = pts.length ? Math.max(...pts) * 1.03 : 1;
+    const pos = (v) => `${(((v - lo) / ((hi - lo) || 1)) * 100).toFixed(2)}%`;
+    const ticks = [
+      ...(L.stop > 0 ? [{ v:L.stop, color:T.negative, tip:t.tpStopLoss }] : []),
+      ...(L.purchase > 0 ? [{ v:L.purchase, color:T.textMuted, tip:t.tpPurchase }] : []),
+      ...L.dca.map((d) => ({ v:d.price, color:T.info, tip:t.planDca })),
+      ...L.targets.map((x) => ({ v:x.price, color:T.positive, tip:t.tpTarget })),
+    ];
+    const signed = (v) => fmtPct(pctFrom(v, L.purchase), { signed:true });
+    const groups = [
+      { title:t.tpStopLoss, color:T.negative, items:L.stop > 0 ? [{ price:m(L.stop), note:signed(L.stop) }] : [] },
+      { title:t.tpSupportZone, color:T.warning, items:L.supLo > 0 ? [{ price:L.supLo === L.supHi ? m(L.supLo) : <>{m(L.supLo)} – {m(L.supHi)}</>, note:"" }] : [] },
+      { title:t.tpDcaLevels, color:T.info, items:L.dca.map((d) => ({ price:m(d.price), note:d.done ? t.tpDone : <>{L.current <= d.price ? `${t.tpReached} · ` : ""}{d.amount ? m(d.amount) : ""}</> })) },
+      { title:t.tpResistanceFrom, color:T.textInk2, items:L.resFrom > 0 ? [{ price:m(L.resFrom), note:signed(L.resFrom) }] : [] },
+      { title:t.tpTargetsTitle, color:T.positive, items:L.targets.map((x, i) => ({ price:m(x.price), note:x.done ? t.tpDone : `${fillMessage(t.tpTargetN, { n: i + 1 })} · ${signed(x.price)}` })) },
+    ];
+    const portfolioName = portfolioById.get(inv.portfolioId)?.name || "—";
+    return (
+      <div style={{ padding:"14px 16px", background:T.surface2, display:"flex", flexDirection:"column", gap:"12px" }}>
+        <div style={{ fontSize:"12px", color:T.textSecondary }}>
+          {inv.__planScope === "portfolio" ? fillMessage(t.tpScopePortfolio, { name: portfolioName }) : t.tpScopeInvestment}
+        </div>
+        {pts.length > 1 && (
+          // The price ruler reads low → high from left to right in both languages.
+          <div dir="ltr" role="img" aria-label={fillMessage(t.tpRulerAria, { name: inv.name || "—", current: mt(L.current) })}>
+            <div style={{ position:"relative", height:"44px" }}>
+              <div style={{ position:"absolute", left:0, right:0, top:"20px", height:"4px", borderRadius:"999px", background:"var(--track)" }}/>
+              {L.supLo > 0 && <div style={{ position:"absolute", top:"16px", height:"12px", left:pos(L.supLo), width:`max(4px, calc(${pos(L.supHi)} - ${pos(L.supLo)}))`, background:tint(T.warning, 35), borderRadius:"4px" }}/>}
+              {ticks.map((k, i) => (
+                <span key={i} data-app-tooltip={`${k.tip} ${mt(k.v)}`} style={{ position:"absolute", top:"12px", left:pos(k.v), width:"3px", height:"20px", marginLeft:"-1.5px", background:k.color, borderRadius:"2px" }}/>
+              ))}
+              {L.current > 0 && <span data-app-tooltip={`${t.currentPriceShort} ${mt(L.current)}`} style={{ position:"absolute", top:"14px", left:pos(L.current), width:"16px", height:"16px", marginLeft:"-8px", background:T.textPrimary, border:`2px solid ${T.bgCard}`, borderRadius:"50%", boxSizing:"border-box" }}/>}
+            </div>
+            <div style={{ display:"flex", justifyContent:"space-between", fontSize:"11px", color:T.textSecondary }} className="n"><span>{m(lo)}</span><span>{m(hi)}</span></div>
+          </div>
+        )}
+        <div style={{ display:"flex", flexWrap:"wrap", gap:"10px 14px", fontSize:"12px", color:T.textSecondary }}>
+          {legend.map((g) => <span key={g.label} style={{ display:"inline-flex", alignItems:"center", gap:"6px" }}><span style={{ width:"10px", height:"10px", background:g.color, borderRadius:g.round ? "50%" : "2px" }}/>{g.label}</span>)}
+        </div>
+        <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(min(170px, 100%), 1fr))", gap:"10px" }}>
+          {groups.map((g) => (
+            <div key={g.title} style={{ background:T.bgCard, border:`1px solid ${T.border}`, borderTop:`3px solid ${g.color}`, borderRadius:"10px", padding:"10px" }}>
+              <div style={{ fontSize:"12px", fontWeight:700, color:T.textPrimary, marginBottom:"4px" }}>{g.title}</div>
+              {g.items.length ? g.items.map((it, i) => (
+                <div key={i} style={{ display:"flex", justifyContent:"space-between", gap:"8px", fontSize:"12px", padding:"2px 0" }}>
+                  <span className="n" style={{ fontWeight:600 }}>{it.price}</span>
+                  <span style={{ color:T.textSecondary }}>{it.note}</span>
+                </div>
+              )) : <div style={{ fontSize:"12px", color:T.textSecondary }}>—</div>}
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  };
+
+  const openEdit = (inv) => setEditingInv({ ...inv, tradingPlan: inv.__effectiveTradingPlan, __portfolioPlan: inv.__planScope === "portfolio", __portfolioId: inv.portfolioId });
+  const iconBtn = { width:"32px", height:"32px", border:`1px solid ${T.borderStrong}`, borderRadius:"8px", background:T.bgCard, color:T.textSecondary, display:"inline-flex", alignItems:"center", justifyContent:"center", cursor:"pointer" };
+  const rowActions = (inv) => (
+    <div style={{ display:"flex", gap:"6px" }}>
+      <button type="button" aria-label={`${t.tpEditPlan} ${inv.name || ""}`} data-icon-tooltip={t.tpEditPlan} onClick={(e) => { e.stopPropagation(); openEdit(inv); }} style={iconBtn}><Edit3 size={14}/></button>
+      <button type="button" aria-label={`${t.deletePlan} ${inv.name || ""}`} data-icon-tooltip={t.deletePlan} onClick={(e) => { e.stopPropagation(); setConfirmDelete(inv); }} style={{ ...iconBtn, color:T.negative }}><Trash2 size={14}/></button>
+    </div>
+  );
+  const scopeBadge = (inv) => inv.__planScope === "portfolio" && (
+    <span style={{ fontSize:"11px", fontWeight:600, padding:"1px 8px", borderRadius:"999px", background:T.infoBg, color:T.info, whiteSpace:"nowrap" }}>{t.tpPortfolioPlan}</span>
+  );
+  const th = { textAlign:"start", padding:"10px 12px", fontSize:"12px", fontWeight:600, color:T.textSecondary, borderBottom:`1px solid ${T.borderStrong}`, whiteSpace:"nowrap" };
+  const td = { padding:"10px 12px", fontSize:"13px", borderBottom:`1px solid ${T.border}`, whiteSpace:"nowrap" };
+
   return (
-    <div dir={isRTL ? "rtl" : "ltr"} style={{ fontFamily:font }}>
-      <div style={{ display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:"24px",gap:"12px",flexWrap:"wrap" }}>
+    <div dir={isRTL ? "rtl" : "ltr"} style={{ fontFamily:font, color:T.textPrimary, minWidth:0 }}>
+      <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-end", gap:"12px", flexWrap:"wrap" }}>
         <div>
-          <h2 style={{ margin:0,fontSize:"1.4rem",fontWeight:700,color:T.textPrimary }}>{t.stockAnalysis}</h2>
-          <div style={{ fontSize:"0.8rem",color:T.textMuted,marginTop:"2px" }}>{countPhrase(t.countInvestments, filteredInvestments.length)}</div>
+          {!isMobileHeader && <h1 style={{ margin:0, fontSize:"24px", fontWeight:700 }}>{t.stockAnalysis}</h1>}
+          <div style={{ fontSize:"13px", color:T.textSecondary }}>{countPhrase(t.countInvestments, filteredInvestments.length)}</div>
         </div>
-        <Btn icon={<Plus size={15}/>} onClick={() => setCreationStep(1)}>{t.addPlan}</Btn>
+        <Btn icon={<Plus size={15}/>} onClick={() => setCreationStep(1)}>{t.puNewPlanShort}</Btn>
       </div>
-      <div style={{ ...filterBarCss, justifyContent:"flex-start" }}>
-        <Select value={filterStatus} onChange={e=>setFilterStatus(e.target.value)} options={[{ value:"", label:t.investmentStatuses }, ...statusOpts]} isRTL={isRTL} style={{ ...filterInputCss(isRTL), flex:"0 0 auto", width:"fit-content", minWidth:"120px", maxWidth:"150px" }} />
-        <SearchableSingleSelect
-          options={portfolios.map((p)=>({ value:p.id, label:p.name }))}
-          value={filterPortfolio}
-          onChange={setFilterPortfolio}
-          placeholder={t.allPortfolios}
-          searchPlaceholder={t.allPortfolios}
-          font={font}
-          minWidth="220px"
-          variant="lightFilter"
-          isRTL={isRTL}
-        />
-        <Select value={filterMethod} onChange={e=>setFilterMethod(e.target.value)} options={[{ value:"", label:t.investmentMethod }, ...methodOpts]} isRTL={isRTL} style={{ ...filterInputCss(isRTL), flex:"0 0 auto", width:"fit-content", minWidth:"165px", maxWidth:"210px" }} />
+
+      <div style={{ display:"flex", flexWrap:"wrap", gap:"8px", alignItems:"center", marginTop:"14px" }}>
+        <div style={{ position:"relative", flex:"1 1 240px", maxWidth:"360px" }}>
+          <Search size={14} style={{ position:"absolute", insetInlineStart:"10px", top:"50%", transform:"translateY(-50%)", color:T.textMuted }}/>
+          <input type="search" value={searchText} onChange={(e) => setSearchText(e.target.value)} placeholder={t.tpSearch} aria-label={t.tpSearch}
+            style={{ width:"100%", boxSizing:"border-box", height:"36px", paddingInlineStart:"32px", paddingInlineEnd:"10px", border:`1px solid ${T.borderStrong}`, borderRadius:"8px", background:T.bgCard, color:T.textPrimary, fontFamily:"inherit", fontSize:"13px" }}/>
+        </div>
+        <SearchableSingleSelect options={portfolios.map((p)=>({ value:p.id, label:p.name }))} value={filterPortfolio} onChange={setFilterPortfolio}
+          placeholder={t.allPortfolios} searchPlaceholder={t.allPortfolios} font={font} minWidth="200px" variant="lightFilter" isRTL={isRTL}/>
+        <div style={{ flex:"0 1 200px", minWidth:"170px" }}><Select value={filterMethod} onChange={e=>setFilterMethod(e.target.value)} options={[{ value:"", label:t.investmentMethod }, ...methodOpts]} isRTL={isRTL}/></div>
+        {hasFilters && <button type="button" onClick={clearAll} style={{ border:"none", background:"none", color:T.primary, fontWeight:600, cursor:"pointer", fontFamily:"inherit", fontSize:"13px" }}>{t.clearFilters}</button>}
       </div>
-      <Card style={{ overflow:"hidden" }}>
-        <div className="overflow-x-auto">
-          <table style={{ width:"100%",minWidth:"1080px",borderCollapse:"collapse",fontSize:"0.85rem" }}>
-            <thead>
-              <tr style={{ background:T.bgApp }}>
-                {[
-                  { key:t.name, tip:t.name },
-                  { key:t.startDate, tip:t.startDate },
-                  { key:t.endDate, tip:t.endDate },
-                  { key:t.investmentMethod, tip:t.investmentMethod },
-                  { key:t.principal, tip:t.principal },
-                  { key:t.currentValue, tip:t.currentValue },
-                  { key:t.priceRoi, tip:t.priceRoi },
-                  { key:t.currentPrice, tip:t.currentPrice },
-                  { key:t.status, tip:t.status },
-                  { key:t.settings, tip:t.settings },
-                ].map((h,i)=><th key={i} data-app-tooltip={h.tip} style={{ padding:"10px 14px",textAlign:isRTL?"right":"left",fontSize:"0.7rem",fontWeight:600,color:T.textMuted,whiteSpace:"nowrap",borderBottom:`1px solid ${T.border}` }}>{h.key}</th>)}
-              </tr>
-            </thead>
-            <tbody>
-              {filteredInvestments.length === 0 && (
-                <tr><td colSpan={10} style={{ padding:"18px", textAlign:"center", color:T.textMuted }}>{t.noRecords}</td></tr>
-              )}
-              {filteredInvestments.map((inv) => {
-                const roiVal = roi(inv, db);
-                const planForView = inv.__effectiveTradingPlan;
-                const isExpanded = expandedPlanRow === inv.id;
-                return (
-                  <React.Fragment key={inv.id}>
-                  <tr style={{ borderBottom:`1px solid ${T.border}`, cursor:"pointer" }} onClick={() => setExpandedPlanRow(isExpanded ? null : inv.id)}>
-                    <td style={{ padding:"12px 14px",color:T.textPrimary,fontWeight:500 }}>{inv.name || "—"}</td>
-                    <td style={{ padding:"12px 14px",color:T.textSecondary }}>{inv.startDate || inv.purchaseDate || "—"}</td>
-                    <td style={{ padding:"12px 14px",color:T.textSecondary }}>{inv.endDate || "—"}</td>
-                    <td style={{ padding:"12px 14px",color:T.textSecondary }}>{inv.investmentMethod || "—"}</td>
-                    <td style={{ padding:"12px 14px",color:T.textSecondary }}>{fmtMoney(costBasis(inv), { currency:portfolioCurrency(db, inv.portfolioId) })}</td>
-                    <td style={{ padding:"12px 14px",color:T.textPrimary,fontWeight:600 }}>{fmtMoney(curVal(inv, db), { currency:portfolioCurrency(db, inv.portfolioId) })}</td>
-                    <td style={{ padding:"12px 14px" }}><span style={{ fontWeight:600,color:roiVal>=0?T.positive:T.negative }}>{roiVal>=0?"+":""}{roiVal.toFixed(3)}%</span></td>
-                    <td style={{ padding:"12px 14px",color:T.textSecondary }}>{fmtMoney(effectiveCurrentPrice(db, inv), { currency:portfolioCurrency(db, inv.portfolioId) })}</td>
-                    <td style={{ padding:"12px 14px" }}><Chip color={statusColor(inv.status)}>{inv.status}</Chip></td>
-                    <td style={{ padding:"12px 10px",textAlign:"right" }}>
-                      <div style={{ display:"flex",gap:"4px",justifyContent:"flex-end" }}>
-                        <button data-icon-tooltip={t.viewPlan} onClick={(e) => { e.stopPropagation(); setEditingInv({ ...inv, tradingPlan: planForView, __fromView:true, __portfolioPlan: inv.__planScope === "portfolio", __portfolioId: inv.portfolioId }); }} style={{ background:"none",border:"none",cursor:"pointer",color:T.info,padding:"4px",borderRadius:"6px",display:"flex" }}><Eye size={14}/></button>
-                        <button data-icon-tooltip={t.deletePlan} onClick={(e) => { e.stopPropagation(); handleDeletePlan(inv); }} style={{ background:"none",border:"none",cursor:"pointer",color:T.textMuted,padding:"4px",borderRadius:"6px",display:"flex" }} onMouseEnter={e=>e.currentTarget.style.color=T.negative} onMouseLeave={e=>e.currentTarget.style.color=T.textMuted}><Trash2 size={14}/></button>
-                      </div>
-                    </td>
-                  </tr>
-                  {isExpanded && (
-                    <tr>
-                      <td colSpan={10} style={{ padding:"0", background:T.bgApp }}>
-                        <div style={{ padding:"14px 16px" }}>
-                          <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))", gap:"10px" }}>
-                            <div style={{ background:"#f8fafc", border:"1px solid #e2e8f0", borderRadius:"10px", padding:"10px" }}>
-                              <TradingPlanInlineView investment={{ ...inv, tradingPlan: planForView }} />
-                            </div>
+      <div role="group" aria-label={t.status} style={{ display:"flex", flexWrap:"wrap", gap:"6px", marginTop:"10px" }}>
+        {chipList.map((c) => {
+          const on = statusKey(filterStatus || "") === statusKey(c.value || "") && Boolean(filterStatus) === Boolean(c.value);
+          return (
+            <button key={c.value || "all"} type="button" aria-pressed={on} onClick={() => setFilterStatus(c.value)}
+              style={{ display:"inline-flex", alignItems:"center", gap:"6px", height:"30px", padding:"0 12px", borderRadius:"999px", border:`1px solid ${on ? T.positive : T.borderStrong}`, background:on ? T.positiveBg : T.bgCard, color:on ? T.positive : T.textPrimary, fontWeight:600, fontSize:"12px", cursor:"pointer", fontFamily:"inherit" }}>
+              {c.label}<span className="n" style={{ color:on ? T.positive : T.textSecondary }}>{chipCount(c.value)}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      <div style={{ marginTop:"12px", background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"16px", overflow:"hidden" }}>
+        {filteredInvestments.length === 0 ? (
+          <div style={{ padding:"32px 16px", textAlign:"center", color:T.textSecondary, fontSize:"13px" }}>
+            {planInvestments.length ? t.tpNoRows : t.puEmptyTitle}
+            {hasFilters && <div style={{ marginTop:"8px" }}><Btn size="sm" variant="secondary" onClick={clearAll}>{t.clearFilters}</Btn></div>}
+          </div>
+        ) : isPhone ? (
+          <div>
+            {filteredInvestments.map((inv, i) => {
+              const open = expandedPlanRow === inv.id;
+              const currency = portfolioCurrency(db, inv.portfolioId);
+              const roiVal = roi(inv, db);
+              return (
+                <div key={inv.id} id={`tp-row-${inv.id}`} style={{ borderBottom:i < filteredInvestments.length - 1 ? `1px solid ${T.border}` : "none" }}>
+                  <div style={{ padding:"12px 14px", display:"flex", flexDirection:"column", gap:"6px" }}>
+                    <div style={{ display:"flex", justifyContent:"space-between", gap:"8px", alignItems:"flex-start" }}>
+                      <button type="button" aria-expanded={open} onClick={() => setExpandedPlanRow(open ? null : inv.id)} style={{ border:"none", background:"none", padding:0, color:T.textPrimary, cursor:"pointer", fontFamily:"inherit", textAlign:"start", minWidth:0 }}>
+                        <span dir="auto" style={{ fontWeight:700, overflowWrap:"anywhere" }}>{open ? "▾" : (isRTL ? "◂" : "▸")} {inv.name || "—"}</span>
+                      </button>
+                      {rowActions(inv)}
+                    </div>
+                    <div style={{ display:"flex", flexWrap:"wrap", gap:"6px", alignItems:"center", fontSize:"12px", color:T.textSecondary }}>
+                      <Chip color={statusColor(inv.status)}>{inv.status || "—"}</Chip>{scopeBadge(inv)}
+                      <span>{portfolioById.get(inv.portfolioId)?.name || "—"}</span>
+                    </div>
+                    <div style={{ display:"flex", justifyContent:"space-between", fontSize:"13px" }}>
+                      <span>{fmtMoney(effectiveCurrentPrice(db, inv), { currency, decimals:priceDecimals(effectiveCurrentPrice(db, inv)) })}</span>
+                      <span style={{ color:roiVal >= 0 ? T.positive : T.negative, fontWeight:600 }}>{fmtPct(roiVal, { signed:true })}</span>
+                    </div>
+                  </div>
+                  {open && renderPlanDetail(inv)}
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="overflow-x-auto" ref={listRef}>
+            <table style={{ width:"100%", minWidth:"860px", borderCollapse:"collapse" }}>
+              <thead><tr>
+                {[t.stockColumn, t.portfolio, t.investmentMethod, t.principal, t.currentValue, t.priceRoi, t.currentPriceShort, t.status, ""].map((h, i) => <th key={i} style={th}>{h}</th>)}
+              </tr></thead>
+              <tbody>
+                {filteredInvestments.map((inv) => {
+                  const roiVal = roi(inv, db);
+                  const open = expandedPlanRow === inv.id;
+                  const currency = portfolioCurrency(db, inv.portfolioId);
+                  return (
+                    <React.Fragment key={inv.id}>
+                      <tr id={`tp-row-${inv.id}`} className="dash-row" style={{ cursor:"pointer", background:open ? T.surface2 : "transparent" }} onClick={() => setExpandedPlanRow(open ? null : inv.id)}>
+                        <td style={{ ...td, whiteSpace:"normal", minWidth:"170px" }}>
+                          <div style={{ display:"flex", alignItems:"center", gap:"8px", flexWrap:"wrap" }}>
+                            <button type="button" aria-expanded={open} aria-label={`${open ? t.tpCollapse : t.tpExpand} ${inv.name || ""}`} onClick={(e) => { e.stopPropagation(); setExpandedPlanRow(open ? null : inv.id); }}
+                              style={{ border:"none", background:"none", padding:0, color:T.textSecondary, cursor:"pointer", width:"16px" }}>{open ? "▾" : (isRTL ? "◂" : "▸")}</button>
+                            <span dir="auto" style={{ fontWeight:600 }}>{inv.name || "—"}</span>{scopeBadge(inv)}
                           </div>
-                        </div>
-                      </td>
-                    </tr>
-                  )}
-                  </React.Fragment>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </Card>
+                        </td>
+                        <td style={td}>{portfolioById.get(inv.portfolioId)?.name || "—"}</td>
+                        <td style={td}>{inv.investmentMethod || "—"}</td>
+                        <td style={td}>{fmtMoney(costBasis(inv), { currency })}</td>
+                        <td style={td}>{fmtMoney(curVal(inv, db), { currency })}</td>
+                        <td style={{ ...td, color:roiVal >= 0 ? T.positive : T.negative, fontWeight:600 }} className="n">{fmtPct(roiVal, { signed:true })}</td>
+                        <td style={td}>{fmtMoney(effectiveCurrentPrice(db, inv), { currency, decimals:priceDecimals(effectiveCurrentPrice(db, inv)) })}</td>
+                        <td style={td}><Chip color={statusColor(inv.status)}>{inv.status || "—"}</Chip></td>
+                        <td style={td}>{rowActions(inv)}</td>
+                      </tr>
+                      {open && <tr><td colSpan={9} style={{ padding:0, borderBottom:`1px solid ${T.border}` }}><div style={{ position:"sticky", insetInlineStart:0, width:listWidth ? `${listWidth}px` : "100%" }}>{renderPlanDetail(inv)}</div></td></tr>}
+                    </React.Fragment>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
       {creationStep === 1 && (
-        <Modal title={isRTL ? "اختيار نطاق خطة التداول" : "Select Trading Plan Scope"} onClose={closeCreationFlow} maxWidth="560px">
-          <div style={{ display:"grid", gap:"16px" }}>
+        <Modal title={t.tpNewTitle} onClose={closeCreationFlow} maxWidth="560px">
+          <div style={{ display:"flex", flexDirection:"column", gap:"14px" }}>
+            <div style={{ fontSize:"12px", color:T.textSecondary }}>{t.tpStep1}</div>
             <FormField label={t.portfolios} required>
               <Select
                 value={selectedPortfolioId}
@@ -6504,13 +7668,35 @@ function StockAnalysisTab() {
                 isRTL={isRTL}
               />
             </FormField>
-            {selectionError && <div style={{ color:T.negative, fontSize:"0.82rem" }}>{selectionError}</div>}
-            <div style={{ display:"flex", justifyContent:"flex-end", gap:"8px", marginTop:"4px" }}>
-              <button type="button" onClick={closeCreationFlow} style={{ height:"36px", padding:"0 14px", borderRadius:"9px", border:`1px solid ${T.border}`, background:"#fff", color:T.textSecondary, cursor:"pointer" }}>{isRTL ? "إلغاء" : "Cancel"}</button>
-              <button type="button" onClick={startPlanDetails} style={{ height:"36px", padding:"0 16px", borderRadius:"9px", border:"none", background:T.textPrimary, color:"#fff", fontWeight:600, cursor:"pointer" }}>{isRTL ? "التالي" : "Next"}</button>
+            <div style={{ fontSize:"12px", color:T.textSecondary }}>
+              {!selectedPortfolioId ? t.tpHintPick : selectedInvestmentId
+                ? fillMessage(t.tpHintInvestment, { name: investments.find((inv) => inv.id === selectedInvestmentId)?.name || "—" })
+                : fillMessage(t.tpHintPortfolio, { name: portfolioById.get(selectedPortfolioId)?.name || "—" })}
+            </div>
+            {selectionError && <div role="alert" style={{ fontSize:"12px", color:T.negative }}>{selectionError}</div>}
+            <div style={{ display:"flex", justifyContent:"flex-end", gap:"8px" }}>
+              <Btn variant="secondary" onClick={closeCreationFlow}>{t.cancel}</Btn>
+              <Btn onClick={startPlanDetails}>{isRTL ? "التالي" : "Next"}</Btn>
             </div>
           </div>
         </Modal>
+      )}
+      {confirmDelete && (
+        <Modal title={confirmDelete.__planScope === "portfolio" ? fillMessage(t.tpDeletePortfolioTitle, { name: portfolioById.get(confirmDelete.portfolioId)?.name || "—" }) : fillMessage(t.tpDeleteTitle, { name: confirmDelete.name || "—" })} onClose={() => setConfirmDelete(null)} maxWidth="460px" closeOnEsc>
+          <div style={{ fontSize:"13px", color:T.textSecondary, lineHeight:1.7 }}>
+            {confirmDelete.__planScope === "portfolio" ? fillMessage(t.tpDeletePortfolioBody, { name: portfolioById.get(confirmDelete.portfolioId)?.name || "—" }) : t.tpDeleteInvestmentBody}
+          </div>
+          <div style={{ display:"flex", justifyContent:"flex-end", gap:"8px", marginTop:"16px" }}>
+            <Btn variant="secondary" onClick={() => setConfirmDelete(null)}>{t.cancel}</Btn>
+            <Btn variant="danger" onClick={() => runDeletePlan(confirmDelete)}>{t.delete}</Btn>
+          </div>
+        </Modal>
+      )}
+      {toast && (
+        <div role="status" style={{ position:"fixed", bottom:"20px", left:"50%", transform:"translateX(-50%)", zIndex:2000, display:"flex", alignItems:"center", gap:"12px", background:T.textPrimary, color:T.bgCard, padding:"10px 16px", borderRadius:"10px", fontSize:"13px", boxShadow:"0 8px 24px rgba(0,0,0,.18)" }}>
+          <span>{toast}</span>
+          <button type="button" aria-label={t.tpDismiss} onClick={() => setToast(null)} style={{ border:"none", background:"none", color:"inherit", cursor:"pointer" }}><X size={14}/></button>
+        </div>
       )}
       {editingInv && (
         <TradingPlanModal
@@ -6739,7 +7925,7 @@ function TradingPlanModal({ investment, onClose, onSave, mode = "edit" }) {
       <span>{label}</span>
       <span
         data-app-tooltip={info}
-        style={{ width:"15px", height:"15px", borderRadius:"999px", border:"1px solid #94a3b8", color:"#64748b", fontSize:"10px", display:"inline-flex", alignItems:"center", justifyContent:"center", cursor:"help", flexShrink:0 }}
+        style={{ width:"15px", height:"15px", borderRadius:"999px", border:`1px solid ${T.borderStrong}`, color:T.textMuted, fontSize:"10px", display:"inline-flex", alignItems:"center", justifyContent:"center", cursor:"help", flexShrink:0 }}
       >i</span>
     </span>
   );
@@ -6783,7 +7969,7 @@ function TradingPlanModal({ investment, onClose, onSave, mode = "edit" }) {
   );
 
   return (
-    <div className="fixed inset-0 z-[90] bg-gray-900/60 flex items-center justify-center p-6">
+    <div className="fixed inset-0 z-[300] bg-gray-900/60 flex items-center justify-center p-6">
       <div dir={isArabic ? "rtl" : "ltr"} className="w-full max-w-[1160px] max-h-[92vh] overflow-y-auto rounded-2xl bg-white border border-gray-200 p-6 md:p-8 shadow-2xl">
         <header className="flex items-center justify-between gap-4 mb-5">
           <h2 className="text-[20px] font-semibold text-gray-900">{`${labels.title} - ${namePart}${codePart ? ` - ${codePart}` : ""}`}</h2>
@@ -6923,22 +8109,6 @@ function TradingPlanModal({ investment, onClose, onSave, mode = "edit" }) {
   );
 }
 
-function TradingPlanInlineView({ investment }) {
-  const { isRTL, t: tr } = useApp();
-  const plan = normalizeTradingPlan(investment?.tradingPlan || {}, Number(investment?.purchasePrice) || 0);
-  const purchase = Number(investment?.purchasePrice) || 0;
-  const asPrice = (entry, direction) => computePlanPrice(purchase, entry?.mode || "fixed", entry?.value, direction).toFixed(2);
-  const sectionTitleStyle = { margin:"0 0 6px", fontSize:"0.78rem", color:"#334155", textTransform:"uppercase", letterSpacing:"0.04em", fontWeight:700 };
-  const itemStyle = { fontSize:"0.82rem", color:"#0f172a", lineHeight:1.6 };
-  return (
-    <div dir={isRTL ? "rtl" : "ltr"} style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))", gap:"10px" }}>
-      <div><h4 style={sectionTitleStyle}>{tr.planSupport}</h4><div style={itemStyle}>{fillMessage(tr.planFromTo, { from: asPrice(plan.supportFrom, "down"), to: asPrice(plan.supportTo, "down") })}</div></div>
-      <div><h4 style={sectionTitleStyle}>{tr.planResistance}</h4><div style={itemStyle}>{fillMessage(tr.planFromTo, { from: asPrice(plan.resistanceFrom, "up"), to: asPrice(plan.resistanceTo, "up") })}</div></div>
-      <div><h4 style={sectionTitleStyle}>{tr.planDca}</h4><div style={itemStyle}>{(plan.dcaLevels || []).filter((d) => String(d?.value || "").trim()).map((d, idx) => `L${idx + 1}: ${computePlanPrice(purchase, d.mode || "fixed", d.value, "down").toFixed(2)} (${d.allocation || 0}%)`).join(" | ") || "—"}</div></div>
-      <div><h4 style={sectionTitleStyle}>{tr.planExitStrategy}</h4><div style={itemStyle}>{(plan.takeProfitTargets || []).filter((t) => String(t?.value || "").trim()).map((t, idx) => `T${idx + 1}: ${computePlanPrice(purchase, t.mode || "fixed", t.value, "up").toFixed(2)} (${t.allocation || 0}%)`).join(" | ") || "—"}</div></div>
-    </div>
-  );
-}
 
 
 // Expanded row detail: funding breakdown + transaction ledger
@@ -6950,7 +8120,7 @@ function InvestmentDetailExpanded({ inv, txs, db }) {
   const ledger = isCashInvestment(inv) ? buildCashStatement(db, inv) : buildInvestmentLedger(db, inv);
   const ledgerLabels = { income:t.income, expense:t.expense, buy:t.buy, sell:t.sell, deposit:t.deposit, withdraw:t.withdraw, sale:t.saleProceeds, profit:t.collectedProfits };
   return (
-    <div style={{ padding:"16px 20px", background:"rgba(248,250,252,0.75)", borderTop:"1px solid rgba(148,163,184,0.22)" }}>
+    <div style={{ padding:"16px 20px", background:"rgba(248,250,252,0.75)", borderTop:"1px solid color-mix(in srgb, var(--muted) 22%, transparent)" }}>
       <div className="invest-exp-grid" style={{ width:"100%", display:"grid", gridTemplateColumns:"repeat(3, minmax(0, 1fr))", gap:"14px", alignItems:"start" }}>
         {/* Metrics */}
         <div>
@@ -6985,7 +8155,7 @@ function InvestmentDetailExpanded({ inv, txs, db }) {
                 {ledger.slice(0,6).map((row,i)=>(
                   <div key={row.key} style={{ display:"flex",justifyContent:"space-between",alignItems:"center",gap:"8px",padding:"7px 10px",borderBottom:i<Math.min(ledger.length,6)-1?`1px solid ${T.border}`:"none",fontSize:"0.74rem",opacity:row.cancelled?0.6:1 }}>
                     <div style={{ display:"flex",alignItems:"center",gap:"6px",minWidth:0 }}>
-                      <span style={{ fontSize:"0.64rem",fontWeight:700,color:LEDGER_COLORS[row.kind],padding:"1px 7px",borderRadius:"100px",background:`${LEDGER_COLORS[row.kind]}18`,whiteSpace:"nowrap" }}>{ledgerLabels[row.kind]}</span>
+                      <span style={{ fontSize:"0.64rem",fontWeight:700,color:LEDGER_COLORS[row.kind],padding:"1px 7px",borderRadius:"100px",background:`${tint(LEDGER_COLORS[row.kind], 9)}`,whiteSpace:"nowrap" }}>{ledgerLabels[row.kind]}</span>
                       {row.record?.category && row.source === "tx" && <span style={{ fontWeight:500,color:T.textPrimary,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap" }}>{row.record.category}</span>}
                       <span style={{ color:T.textMuted,fontSize:"0.66rem",whiteSpace:"nowrap" }} dir="ltr">{row.date}</span>
                     </div>
@@ -7147,7 +8317,7 @@ function TradeModal({ kind, trade = null, presetPortfolioId = "", presetInvestme
       const total = rows.reduce((sum, row) => sum + num(row.amount), 0);
       if (Math.abs(total - fundingTarget) > MONEY_TOLERANCE) {
         const template = kind === TRADE_KINDS.SELL ? t.fundingMustEqualCost : t.fundingMustEqualAmount;
-        setError(fillTemplate(template, { amount: fundingTarget.toFixed(3) }));
+        setError(fillTemplate(template, { amount: fundingTarget.toFixed(2) }));
         return;
       }
     }
@@ -7252,7 +8422,7 @@ function TradeModal({ kind, trade = null, presetPortfolioId = "", presetInvestme
             <FormField label={t.totalAmount} required>
               {form.mode === "ap"
                 ? <Input type="number" value={form.amount} onChange={(e) => set("amount")(e.target.value)} isRTL={isRTL}/>
-                : <Input value={amount ? amount.toFixed(3) : ""} isRTL={isRTL} readOnly style={{ color:T.textSecondary }}/>}
+                : <Input value={amount ? amount.toFixed(2) : ""} isRTL={isRTL} readOnly style={{ color:T.textSecondary }}/>}
             </FormField>
           </div>
         </>
@@ -7277,7 +8447,7 @@ function TradeModal({ kind, trade = null, presetPortfolioId = "", presetInvestme
             <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", gap:"8px" }}>
               <Btn size="sm" variant="secondary" icon={<Plus size={13}/>} onClick={() => { setFundingTouched(true); setForm((prev) => ({ ...prev, funding: [...(prev.funding || []), { source:"", amount:"" }] })); }}>{t.addFundingSource || "+"}</Btn>
               <span style={{ fontSize:"0.78rem", color: Math.abs(fundingSum - fundingTarget) > MONEY_TOLERANCE ? T.negative : T.textMuted }}>
-                {fundingSum.toFixed(3)} / {fundingTarget.toFixed(3)}
+                {fundingSum.toFixed(2)} / {fundingTarget.toFixed(2)}
               </span>
             </div>
           </div>
@@ -7472,7 +8642,7 @@ function TradesPanel({ onEditTrade, filters = EMPTY_TRADE_FILTERS, onFiltersChan
               <table style={{ width:"100%", minWidth:"900px", borderCollapse:"collapse", fontSize:"0.85rem" }}>
                 <thead>
                   <tr style={{ background:T.bgApp }}>
-                    {[t.date, t.portfolio, t.investment, t.tradeKind, t.quantity, t.price, t.totalAmount, t.realizedResult, ""].map((label, i) => (
+                    {[t.date, t.portfolio, t.investment, t.tradeKind, t.quantity, t.price, t.totalAmount, t.realizedResult, t.status, ""].map((label, i) => (
                       <th key={i} style={{ padding:"10px 14px", textAlign:isRTL ? "right" : "left", fontSize:"0.7rem", fontWeight:600, color:T.textMuted, borderBottom:`1px solid ${T.border}`, whiteSpace:"nowrap" }}>
                         {i === 0 ? (
                           // CR-22: the Date header sorts (first click newest first, then flips).
@@ -7493,7 +8663,7 @@ function TradesPanel({ onEditTrade, filters = EMPTY_TRADE_FILTERS, onFiltersChan
                     return (
                       <React.Fragment key={group.id || "none"}>
                         <tr>
-                          <td colSpan={9} style={{ padding:0, borderBottom:`1px solid ${T.border}` }}>
+                          <td colSpan={10} style={{ padding:0, borderBottom:`1px solid ${T.border}` }}>
                             {/* CR-23: group header, styled like the CR-20 portfolio headers; the whole row toggles. */}
                             <button type="button" onClick={() => toggleGroup(group.id)} aria-expanded={open} title={group.name}
                               onMouseEnter={(e) => { e.currentTarget.style.background = T.border; }}
@@ -7520,10 +8690,15 @@ function TradesPanel({ onEditTrade, filters = EMPTY_TRADE_FILTERS, onFiltersChan
                           {x.opening && <span style={{ marginInlineStart:"6px", fontSize:"0.7rem", color:T.textMuted }}>{t.openingTrade}</span>}
                         </td>
                         <td style={cell}>{num(x.quantity).toLocaleString("en-US", { maximumFractionDigits: 6 })}</td>
-                        <td style={cell}>{fmtMoney(num(x.price), { currency })}</td>
+                        <td style={cell}>{fmtMoney(num(x.price), { currency, decimals:priceDecimals(x.price) })}</td>
                         <td style={{ ...cell, fontWeight:600, color:T.textPrimary }}>{fmtMoney(num(x.amount), { currency })}</td>
                         <td style={{ ...cell, fontWeight:600, color: x.kind !== "sell" ? T.textMuted : (realized >= 0 ? T.positive : T.negative) }}>
                           {x.kind === "sell" ? fmtMoney(realized, { currency }) : "—"}
+                        </td>
+                        <td style={cell}>
+                          {/* CR-26 (BA): a trade is "Executed"; the tooltip has its execution date only. */}
+                          <span tabIndex={0} data-app-tooltip={x.date ? fillTemplate(t.txExecutedOn, { d: formatDateDisplay(x.date) || x.date }) : undefined}
+                            style={{ display:"inline-flex", alignItems:"center", minHeight:"24px", padding:"2px 10px", borderRadius:"6px", fontSize:"12px", fontWeight:600, whiteSpace:"nowrap", color:T.textInk2, background:T.bgApp, cursor:"default" }}>{t.txExecuted}</span>
                         </td>
                         <td style={{ padding:"11px 10px" }}>
                           <div style={{ display:"flex", gap:"3px", justifyContent:"flex-end" }}>
@@ -7789,27 +8964,22 @@ function TransactionFormModal({ request, onClose, onReturn, onSaved, fallbackInv
             />
             <ReadOnlyField label={t.amount} value={fmtMoney(Number(form.amount || 0), { currency:portfolioCurrency(db, form.portfolioId) })} />
             <ReadOnlyField label={t.portfolio} value={portfolios.find((p)=>p.id===form.portfolioId)?.name} />
-            <ReadOnlyField label={t.dueDate} value={formatDateDisplay(form.dueDate || editItem?.due_date) || t.pendingDate} />
-            <ReadOnlyField label={t.depositedDate} value={formatDateDisplay(form.depositedAt || editItem?.deposited_at) || t.pendingDate} />
-            <ReadOnlyField label={t.collectedDate} value={formatDateDisplay(form.collectedAt || editItem?.collected_at) || t.pendingDate} />
+            <ReadOnlyField label={t.dueDate} value={formatDateDisplay(form.dueDate || editItem?.due_date) || "—"} />
+            <ReadOnlyField label={t.depositedDate} value={formatDateDisplay(form.depositedAt || editItem?.deposited_at) || "—"} />
+            <ReadOnlyField label={t.collectedDate} value={formatDateDisplay(form.collectedAt || editItem?.collected_at) || "—"} />
             <ReadOnlyField label={t.notes} value={form.notes} />
-            <div style={{ gridColumn:"1 / -1", padding:"10px 12px", border:`1px solid ${T.border}`, borderRadius:"10px", background:T.bgApp }}>
+            {transactionDateSteps(editItem || form, t).length > 0 && <div style={{ gridColumn:"1 / -1", padding:"10px 12px", border:`1px solid ${T.border}`, borderRadius:"10px", background:T.bgApp }}>
               <div style={{ fontSize:"0.75rem", fontWeight:700, color:T.textSecondary, marginBottom:"8px" }}>{t.transactionTimeline}</div>
               <div style={{ display:"grid", gap:"8px" }}>
-                {[
-                  { label:transactionStatusLabel("Scheduled", t), value: formatDateDisplay(form.dueDate || editItem?.due_date) || "" },
-                  { label:transactionStatusLabel("Deposited", t), value: formatDateDisplay(form.depositedAt || editItem?.deposited_at) || "" },
-                  { label:transactionStatusLabel("Collected", t), value: formatDateDisplay(form.collectedAt || editItem?.collected_at) || "" },
-                ].map((stage) => (
-                  <div key={stage.label} style={{ display:"flex", justifyContent:"space-between", alignItems:"center", gap:"10px", fontSize:"0.8rem" }}>
-                    <span style={{ color:T.textMuted }}>{stage.label}</span>
-                    <span style={{ color:T.textPrimary, fontWeight: stage.value ? 700 : 500 }}>
-                      {stage.value ? stage.value : t.pendingDate}
-                    </span>
+                {/* CR-26 item 6.4: one step per stored date, oldest first; a scheduled row shows the next step as not reached yet. */}
+                {transactionDateSteps(editItem || form, t).map((stage) => (
+                  <div key={stage.key} style={{ display:"flex", alignItems:"center", gap:"10px", fontSize:"0.8rem" }}>
+                    <span aria-hidden="true" style={{ width:"10px", height:"10px", borderRadius:"999px", flex:"none", border:`2px solid ${stage.pending ? T.borderStrong : T.positive}`, background:stage.pending ? "transparent" : T.positive }}/>
+                    <span style={{ color:stage.pending ? T.textSecondary : T.textPrimary, fontWeight:stage.pending ? 500 : 600 }}>{stage.text}</span>
                   </div>
                 ))}
               </div>
-            </div>
+            </div>}
           </div>
         ) : (
           <>
@@ -7878,6 +9048,10 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
   const openTxForm = (request) => setTxForm({ key: Date.now() + Math.random(), ...request });
   const [filterPortfolio, setFilterPortfolio] = useState("");
   const [filterStatus, setFilterStatus] = useState("");
+  // CR-26 (BA): a Dashboard count link opens exactly the rows it counts (by id); a chip clears it.
+  const [filterIds, setFilterIds] = useState(null);
+  // CR-26 item 1.8 / 6.4: on a phone each transaction is a card with its dates and "Details".
+  const isMobileList = useIsMobile(760);
   const [filterInvestment, setFilterInvestment] = useState("");
   const [filterInvestmentMethod, setFilterInvestmentMethod] = useState("");
   const [filterSmartStatus, setFilterSmartStatus] = useState("");
@@ -7925,33 +9099,10 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
   const smartStatusOptions = smartStatusOptionsFor(t);
   const smartStatusLabel = (status) => smartStatusText(status, t);
   const getTransactionsSmartStatus = transactionSmartStatus;
-  const transactionStatusPalette = (tx) => {
-    const status = String(tx?.status || "").toLowerCase().trim();
-
-    if (status.includes("archiv") || status.includes("مؤرشف") || status.includes("مؤرش") || status.includes("archive")) {
-      return { color:"#64748b", bg:"rgba(100,116,139,0.16)", border:"rgba(100,116,139,0.35)" }; // Archived / مؤرشفة
-    }
-    if (status.includes("cancel") || status.includes("fail") || status.includes("ملغ") || status.includes("فشل")) {
-      return { color:"#ef4444", bg:"rgba(239,68,68,0.14)", border:"rgba(239,68,68,0.32)" }; // Cancelled / Failed
-    }
-    if (status.includes("collect") || status.includes("محصل") || status.includes("محصلة")) {
-      return { color:"#10b981", bg:"rgba(16,185,129,0.14)", border:"rgba(16,185,129,0.3)" }; // Collected
-    }
-    if (status.includes("deposit") || status.includes("مودع") || status.includes("مودعة")) {
-      return { color:"#06b6d4", bg:"rgba(6,182,212,0.14)", border:"rgba(6,182,212,0.3)" }; // Deposited
-    }
-    if (status.includes("schedule") || status.includes("مجدول") || status.includes("مجدولة")) {
-      return { color:"#f59e0b", bg:"rgba(245,158,11,0.15)", border:"rgba(245,158,11,0.34)" }; // Scheduled
-    }
-    if (status.includes("record") || status.includes("مسجل") || status.includes("مسجلة")) {
-      return { color:"#4f46e5", bg:"rgba(79,70,229,0.14)", border:"rgba(79,70,229,0.32)" }; // Recorded
-    }
-
-    const fallback = statusColor(tx?.status);
-    return { color:fallback, bg:`${fallback}15`, border:`${fallback}35` };
-  };
   const allTx = db?.transactions||[];
+  const filteredIdSet = filterIds ? new Set(filterIds) : null;
   const filtered = allTx.filter((tx) => {
+    if (filteredIdSet && !filteredIdSet.has(String(tx.id))) return false;
     const portfolioMatch = !filterPortfolio || tx.portfolioId===filterPortfolio;
     const statusMatch = (() => {
       if (filterStatus === ARCHIVED_FILTER) return Boolean(tx.is_hidden);
@@ -8160,6 +9311,8 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
       ? navigationFilter.dateField
       : "";
 
+    setFilterIds(Array.isArray(navigationFilter.ids) ? navigationFilter.ids.map(String) : null);
+    if (Array.isArray(navigationFilter.ids)) setActiveTxTab("income");
     setFilterPortfolio(navigationFilter.portfolioId ? String(navigationFilter.portfolioId) : "");
     if (navigationFilter.investmentId) {
       setFilterInvestment(String(navigationFilter.investmentId));
@@ -8206,7 +9359,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [filterPortfolio, filterStatus, filterInvestment, filterInvestmentMethod, filterSmartStatus, filterStartDate, filterEndDate, pageSize, sortConfig]);
+  }, [filterPortfolio, filterStatus, filterInvestment, filterInvestmentMethod, filterSmartStatus, filterStartDate, filterEndDate, pageSize, sortConfig, filterIds]);
 
   useEffect(() => {
     setGoToPageInput(String(safePage));
@@ -8311,9 +9464,18 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
           </button>
         ))}
       </div>
+      {filterIds && (
+        <div style={{ marginBottom:"12px" }}>
+          <span style={{ display:"inline-flex", alignItems:"center", gap:"8px", padding:"4px 6px 4px 12px", borderRadius:"100px", border:`1px solid color-mix(in srgb, ${T.info} 35%, transparent)`, background:T.infoBg, color:T.textPrimary, fontSize:"0.78rem", fontWeight:600 }}>
+            {fillMessage(t.dashboardLinkChip, { n: filterIds.length })}
+            <button type="button" onClick={() => setFilterIds(null)} aria-label={t.clearFilters} data-icon-tooltip={t.clearFilters}
+              style={{ display:"flex", background:"none", border:"none", cursor:"pointer", color:T.textMuted, padding:"2px" }}><X size={13}/></button>
+          </span>
+        </div>
+      )}
       {linkedInvestmentName && (
         <div style={{ marginBottom:"12px" }}>
-          <span style={{ display:"inline-flex", alignItems:"center", gap:"8px", padding:"4px 6px 4px 12px", borderRadius:"100px", border:`1px solid ${T.info}55`, background:`${T.info}12`, color:T.textPrimary, fontSize:"0.78rem", fontWeight:600 }}>
+          <span style={{ display:"inline-flex", alignItems:"center", gap:"8px", padding:"4px 6px 4px 12px", borderRadius:"100px", border:`1px solid color-mix(in srgb, ${T.info} 35%, transparent)`, background:T.infoBg, color:T.textPrimary, fontSize:"0.78rem", fontWeight:600 }}>
             {fillMessage(t.investmentFilterChip, { name: linkedInvestmentName })}
             <button type="button" onClick={clearLinkedInvestment} aria-label={t.clearInvestmentFilter} data-icon-tooltip={t.clearInvestmentFilter}
               style={{ display:"flex", background:"none", border:"none", cursor:"pointer", color:T.textMuted, padding:"2px" }}><X size={13}/></button>
@@ -8403,7 +9565,39 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
       <Card style={{ overflow:"visible" }}>
         {sorted.length===0
           ? <div style={{ padding:"32px" }}><EmptyState text={t.noRecords}/></div>
-          : (
+          : isMobileList ? (
+            <div>
+              {paginatedTransactions.map((tx, i) => {
+                const txRowId = tx?.id ?? `tx-card-${i}`;
+                const inv = visible(db?.investments||[]).find((item) => item.id === tx.investmentId);
+                const st = transactionUnifiedStatus(tx, t);
+                const steps = transactionDateSteps(tx, t);
+                return (
+                  <div key={txRowId} style={{ padding:"12px 14px", borderBottom:i < paginatedTransactions.length - 1 ? `1px solid ${T.border}` : "none", display:"flex", flexDirection:"column", gap:"6px" }}>
+                    <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", gap:"8px" }}>
+                      <div style={{ minWidth:0 }}>
+                        <div dir="auto" style={{ fontWeight:600, color:T.textPrimary, overflowWrap:"anywhere", textAlign:"start" }}>{inv?.name || tx.category || "—"}</div>
+                        <div style={{ fontSize:"12px", color:T.textSecondary }}>{tx.category || "—"} · <span className="n">{tx.date || "—"}</span></div>
+                      </div>
+                      <div style={{ fontWeight:700, color:tx.type==="income"?T.positive:T.negative, whiteSpace:"nowrap" }}>
+                        {fmtMoney(tx.amount,{currency:portfolioCurrency(db, tx.portfolioId), sign:tx.type==="income"?"+":"-"})}
+                      </div>
+                    </div>
+                    <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", gap:"8px", flexWrap:"wrap" }}>
+                      <span style={{ display:"inline-flex", alignItems:"center", minHeight:"24px", padding:"2px 10px", borderRadius:"6px", fontSize:"12px", fontWeight:st.bold ? 800 : 600, whiteSpace:"nowrap", color:st.color, background:st.bg, textDecoration:st.strike ? "line-through" : "none" }}>{st.label}</span>
+                      <div style={{ display:"flex", alignItems:"center", gap:"6px", position:"relative" }}>
+                        <Btn size="sm" variant="secondary" onClick={() => openView(tx)}>{t.txDetails}</Btn>
+                        <button type="button" aria-label={t.settings} onClick={(e)=>setOpenMenu(openMenu?.id===txRowId ? null : { id: txRowId, anchorEl: e.currentTarget })}
+                          style={{ width:"32px", height:"32px", border:`1px solid ${T.borderStrong}`, borderRadius:"8px", background:T.bgCard, color:T.textSecondary, display:"flex", alignItems:"center", justifyContent:"center", cursor:"pointer" }}><MoreVertical size={14}/></button>
+                        {openMenu?.id===txRowId && <TxActionMenu tx={tx} anchorEl={openMenu?.anchorEl} onClose={()=>setOpenMenu(null)} onMarkScheduled={markTransactionScheduled} onView={openView}/>}
+                      </div>
+                    </div>
+                    {steps.length > 0 && <div style={{ fontSize:"12px", color:T.textSecondary }}>{steps.map((s) => s.text).join(" · ")}</div>}
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
             <div className="overflow-x-auto">
             <table style={{ width:"100%",minWidth:"1040px",borderCollapse:"collapse",fontSize:"0.85rem" }}>
               <thead>
@@ -8415,9 +9609,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
                     { label:t.investment },
                     { label:t.amount },
                     { label:t.transactionType },
-                    { label:t.status },
-                    { label:t.smartStatusLabel },
-                    { label:t.remainingTime || "Remaining Time", sortKey:"remainingTime" },
+                    { label:t.status, sortKey:"remainingTime" },
                     { label:t.depositedDate, sortKey:"depositedAt" },
                     { label:t.collectedDate, sortKey:"collectedAt" },
                     { label:"" },
@@ -8456,30 +9648,14 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
                       <td style={{ padding:"11px 14px",textAlign:isRTL?"right":"left" }}><Chip color={tx.type==="income"?T.positive:T.negative}>{tx.type==="income"?t.income:t.expense}</Chip></td>
                       <td style={{ padding:"11px 14px",textAlign:isRTL?"right":"left" }}>
                         {(() => {
-                          const palette = transactionStatusPalette(tx);
+                          const st = transactionUnifiedStatus(tx, t);
+                          // BA: a cancelled row's tooltip says "Cancelled" only, with no date.
+                          const dateTip = isCancelledTransaction(tx) ? t.txCancelledNote : transactionDateSteps(tx, t).map((s) => s.text).concat(st.title ? [st.title] : []).join("\n");
                           return (
-                            <span style={{
-                              display:"inline-flex",
-                              alignItems:"center",
-                              justifyContent:"center",
-                              textAlign:"center",
-                              minHeight:"24px",
-                              padding:"3px 12px",
-                              borderRadius:"999px",
-                              fontSize:"0.72rem",
-                              fontWeight:600,
-                              whiteSpace:"nowrap",
-                              color:palette.color,
-                              background:palette.bg,
-                              border:`1px solid ${palette.border}`,
-                            }}>
-                              {transactionStatusLabel(tx.status, t)}
-                            </span>
+                            <span tabIndex={0} data-app-tooltip={dateTip || undefined} aria-label={dateTip ? `${st.label}. ${dateTip.replace(/\n/g, ". ")}` : undefined} style={{ cursor:"default", display:"inline-flex", alignItems:"center", minHeight:"24px", padding:"2px 10px", borderRadius:"6px", fontSize:"12px", fontWeight:st.bold ? 800 : 600, whiteSpace:"nowrap", color:st.color, background:st.bg, textDecoration:st.strike ? "line-through" : "none" }}>{st.label}</span>
                           );
                         })()}
                       </td>
-                      <td style={{ padding:"11px 14px",textAlign:isRTL?"right":"left" }}>{txSmartStatus ? <Chip color={smartStatusColor(txSmartStatus)}>{smartStatusLabel(txSmartStatus)}</Chip> : "—"}</td>
-                      <td style={{ padding:"11px 14px",textAlign:isRTL?"right":"left" }}><Chip color={remainingTimeBadgeColor(tx)}>{formatTransactionRemainingTime(tx, t)}</Chip></td>
                       <td style={{ padding:"11px 14px",color:T.textSecondary,textAlign:isRTL?"right":"left" }}>{formatDateDisplay(tx.depositedAt || tx.deposited_at) || "—"}</td>
                       <td style={{ padding:"11px 14px",color:T.textSecondary,textAlign:isRTL?"right":"left" }}>{formatDateDisplay(tx.collectedAt || tx.collected_at) || "—"}</td>
                       <td style={{ padding:"11px 10px",position:"relative" }} onClick={e=>e.stopPropagation()}>
@@ -8492,7 +9668,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
                             onMouseEnter={e=>{e.currentTarget.style.background=T.bgApp; e.currentTarget.style.color=T.warning;}} onMouseLeave={e=>{e.currentTarget.style.background="none"; e.currentTarget.style.color=T.textMuted;}}>
                             <MoreVertical size={13}/>
                           </button>
-                          {openMenu?.id===txRowId && <TxActionMenu tx={tx} anchorEl={openMenu?.anchorEl} onClose={()=>setOpenMenu(null)} onMarkScheduled={markTransactionScheduled}/>}
+                          {openMenu?.id===txRowId && <TxActionMenu tx={tx} anchorEl={openMenu?.anchorEl} onClose={()=>setOpenMenu(null)} onMarkScheduled={markTransactionScheduled} onView={openView}/>}
                         </div>
                       </td>
                     </tr>
@@ -8564,7 +9740,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
   );
 }
 
-function TxActionMenu({ tx, onClose, anchorEl, onMarkScheduled }) {
+function TxActionMenu({ tx, onClose, anchorEl, onMarkScheduled, onView }) {
   const { patchItem, archiveItem, unarchiveItem, hardDeleteItem, t, db, isRTL } = useApp();
   const ref = useRef(null);
   const [position, setPosition] = useState({ top:0, left:0, openUp:false });
@@ -8605,6 +9781,8 @@ function TxActionMenu({ tx, onClose, anchorEl, onMarkScheduled }) {
   const transactionActions = getTransactionActionAvailability(tx);
   const todayDate = todayIso();
   const actions = [
+    // CR-26 item 6.4: "View" is the first item for every transaction.
+    { label:t.view, icon:<Eye size={13}/>, color:T.textPrimary, show:Boolean(onView), action:()=>{ onClose(); onView?.(tx); } },
     {
       label: t.markDeposited || "Mark as Deposited",
       icon: <Wallet size={13}/>,
@@ -8738,29 +9916,55 @@ function SettingsTab() {
     db, rawDb, updateDb, t, isRTL, font, backupFiles, lastBackupAt, backupBusy, triggerBackup, restoreBackup, fetchBackups,
     selectedCountry, setSelectedCountry, previewState, enterBackupPreview,
   } = useApp();
+  const isMobileView = useIsMobile(760);
+  const isMobileHeader = useIsMobile();
   const [newItems, setNewItems] = useState({});
+  const [addErrors, setAddErrors] = useState({});
   const [editingItems, setEditingItems] = useState({});
   const [currencyError, setCurrencyError] = useState("");
   const [editingCurrency, setEditingCurrency] = useState(null);
   const [restoreCandidate, setRestoreCandidate] = useState(null);
+  // CR-26: a section list on the side; on mobile the list first, then the section with Back.
+  const [activeSection, setActiveSection] = useState(() => (typeof window !== "undefined" && window.innerWidth <= 760 ? "" : "portfolioTypes"));
+  const [confirmDelete, setConfirmDelete] = useState(null);
+  const [toast, setToast] = useState("");
 
-  const sections = [
-    { key:"portfolioTypes",        label:t.portfolioTypes,        icon:<FolderOpen size={15}/> },
-    { key:"investmentTargets",    label:t.investmentTargets,    icon:<Tag size={15}/> },
-    { key:"riskLevels",            label:t.riskLevels,            icon:<AlertCircle size={15}/> },
-    { key:"fundingSources",        label:t.fundingSources,        icon:<Wallet size={15}/> },
-    { key:"investmentMethods",    label:t.investmentMethods,    icon:<Landmark size={15}/> },
-    { key:"investmentStatuses",   label:t.investmentStatuses,   icon:<CheckCircle2 size={15}/> },
-    { key:"transactionStatuses",  label:t.transactionStatuses,  icon:<Layers size={15}/> },
-    { key:"transactionCategories", label:t.transactionCategories, icon:<Tag size={15}/> },
-    { key:"currencies",            label:t.currencies,            icon:<DollarSign size={15}/> },
-    { key:"countries",             label:t.countries,             icon:<Globe size={15}/> },
+  useEffect(() => {
+    if (!toast) return undefined;
+    const timer = setTimeout(() => setToast(""), 6000);
+    return () => clearTimeout(timer);
+  }, [toast]);
+
+  const listSections = [
+    { key:"portfolioTypes",        label:t.portfolioTypes,        desc:t.sdPortfolioTypes },
+    { key:"investmentTargets",     label:t.investmentTargets,     desc:t.sdInvestmentTargets },
+    { key:"riskLevels",            label:t.riskLevels,            desc:t.sdRiskLevels },
+    { key:"fundingSources",        label:t.fundingSources,        desc:t.sdFundingSources },
+    { key:"investmentMethods",     label:t.investmentMethods,     desc:t.sdInvestmentMethods },
+    { key:"investmentStatuses",    label:t.investmentStatuses,    desc:t.sdInvestmentStatuses },
+    { key:"transactionStatuses",   label:t.transactionStatuses,   desc:t.sdTransactionStatuses },
+    { key:"transactionCategories", label:t.transactionCategories, desc:t.sdTransactionCategories },
   ];
+  const otherSections = {
+    countries:{ label:t.countries, desc:t.sdCountries },
+    currencies:{ label:t.currencies, desc:t.sdCurrencies },
+    backup:{ label:t.backupTitle, desc:t.sdBackup },
+  };
+  const navGroups = [
+    { label:t.sgLists, items:listSections.map((s) => ({ key:s.key, label:s.label, count:(db?.settings?.[s.key] || []).length })) },
+    { label:t.sgCountries, items:[
+      { key:"countries", label:t.countries, count:(db?.settings?.countries || []).length },
+      { key:"currencies", label:t.currencies, count:(db?.settings?.currencies || []).length },
+    ] },
+    { label:t.sgData, items:[{ key:"backup", label:t.backupTitle, count:backupFiles.length }] },
+  ];
+  const usedText = (count) => fillMessage(t.sUsedIn, { c: countPhrase(t.countRecords, count) });
 
+  // CR-26 item 9.5: an empty or repeated name shows under the field instead of doing nothing.
   const addItem = (key) => {
     const val = (newItems[key]||"").trim();
-    if (!val) return;
-    if ((db.settings[key]||[]).includes(val)) return;
+    if (!val) { setAddErrors((p) => ({ ...p, [key]: t.sErrEmpty })); return; }
+    if ((db.settings[key]||[]).some((item) => sameSettingValue(item, val))) { setAddErrors((p) => ({ ...p, [key]: fillMessage(t.sErrExists, { value: val }) })); return; }
     updateDb(prev=>({
       ...prev,
       settings:{
@@ -8777,28 +9981,51 @@ function SettingsTab() {
     }));
     if (key === "countries" && !selectedCountry?.name) setSelectedCountry(val);
     setNewItems(p=>({...p,[key]:""}));
+    setAddErrors((p) => ({ ...p, [key]: "" }));
+    setToast(fillMessage(t.sToastAdded, { value: val }));
   };
 
-  // CR-09: no delete while the value is in use; otherwise delete after a confirmation.
-  const removeItem = (key, idx) => {
-    const value = (db?.settings?.[key] || [])[idx];
-    if (value === undefined) return;
-    if (key === "transactionStatuses" && CORE_TRANSACTION_STATUSES.some((core) => sameSettingValue(core, value))) {
-      window.alert(fillMessage(t.settingsCoreStatusLocked, { value }));
-      return;
-    }
-    // CR-21: "Investment Return" is a fixed funding source.
-    if (key === "fundingSources" && isInvestmentReturnSource(value)) {
-      window.alert(fillMessage(t.settingsFixedSourceLocked, { value }));
-      return;
-    }
+  // CR-09 / CR-21 / CR-25: the same rules as before decide when a value can't be deleted;
+  // CR-26 shows the reason on the dimmed button instead of an alert.
+  const listDeleteBlock = (key, value) => {
+    if (key === "transactionStatuses" && CORE_TRANSACTION_STATUSES.some((core) => sameSettingValue(core, value))) return t.sLockCore;
+    if (key === "fundingSources" && isInvestmentReturnSource(value)) return t.sLockFixed;
     const usedBy = countSettingUsage(rawDb, key, value);
-    if (usedBy > 0) {
-      window.alert(fillMessage(t.settingsValueInUse, { value, count: usedBy }));
-      return;
+    return usedBy > 0 ? usedText(usedBy) : "";
+  };
+  const askDelete = (kind, key, value) => setConfirmDelete({ kind, key, value });
+  const runDelete = () => {
+    const item = confirmDelete;
+    setConfirmDelete(null);
+    if (!item) return;
+    if (item.kind === "item") {
+      if (listDeleteBlock(item.key, item.value)) return;
+      updateDb(prev=>({ ...prev, settings:{ ...prev.settings, [item.key]:(prev.settings[item.key] || []).filter((v)=>v!==item.value) } }));
+    } else if (item.kind === "currency") {
+      if (currencyDeleteBlock(item.value)) return;
+      updateDb((prev) => {
+        const list = (prev.settings.currencies || []).filter((c) => c !== item.value);
+        const rates = { ...(prev.settings.currencyRates || {}) };
+        delete rates[item.value];
+        return { ...prev, settings: { ...prev.settings, currencies: list, currencyRates: rates } };
+      });
+      setCurrencyError("");
+    } else if (item.kind === "country") {
+      if (countryDeleteBlock(item.value)) return;
+      const countries = (db?.settings?.countries || []).filter((c) => c !== item.value);
+      const fallback = countries[0] || "";
+      updateDb((prev) => ({
+        ...prev,
+        settings: {
+          ...prev.settings,
+          countries:(prev.settings.countries || []).filter((c) => c !== item.value),
+          countryBaseCurrencies: Object.fromEntries(Object.entries(prev.settings.countryBaseCurrencies || {}).filter(([country]) => country !== item.value)),
+          defaultCountry: prev.settings.defaultCountry === item.value ? fallback : prev.settings.defaultCountry,
+        },
+      }));
+      if (selectedCountry?.name === item.value && fallback) setSelectedCountry(fallback);
     }
-    if (!window.confirm(fillMessage(t.settingsDeleteConfirm, { value }))) return;
-    updateDb(prev=>({ ...prev, settings:{ ...prev.settings, [key]:(prev.settings[key] || []).filter((item)=>item!==value) } }));
+    setToast(fillMessage(t.sToastDeleted, { value: item.value }));
   };
 
   // CR-25: up/down arrows reorder a Settings list (reports follow the new order). Only the
@@ -8817,6 +10044,7 @@ function SettingsTab() {
   const startEditItem = (key, idx, value) => {
     setEditingItems((prev) => ({ ...prev, [`${key}-${idx}`]: value }));
   };
+  const cancelEditItem = (editKey) => setEditingItems((prev) => { const out = { ...prev }; delete out[editKey]; return out; });
 
   const saveEditItem = (key, idx) => {
     const editKey = `${key}-${idx}`;
@@ -8824,20 +10052,14 @@ function SettingsTab() {
     if (!nextVal) return;
     if ((db?.settings?.[key] || []).some((item, i) => i !== idx && item === nextVal)) return;
     // CR-21: "Investment Return" can't be renamed, and no other source can take its name.
-    if (key === "fundingSources" && (isInvestmentReturnSource((db?.settings?.[key] || [])[idx]) || isInvestmentReturnSource(nextVal))) {
-      window.alert(fillMessage(t.settingsFixedSourceLocked, { value: INVESTMENT_RETURN_SOURCE }));
-      return;
-    }
+    if (key === "fundingSources" && (isInvestmentReturnSource((db?.settings?.[key] || [])[idx]) || isInvestmentReturnSource(nextVal))) return;
     updateDb((prev) => {
       const list = [...(prev.settings[key] || [])];
       list[idx] = nextVal;
       return { ...prev, settings: { ...prev.settings, [key]: list } };
     });
-    setEditingItems((prev) => {
-      const out = { ...prev };
-      delete out[editKey];
-      return out;
-    });
+    cancelEditItem(editKey);
+    setToast(fillMessage(t.sToastSaved, { value: nextVal }));
   };
 
   const baseCurrency = db?.settings?.baseCurrency || "USD";
@@ -8845,13 +10067,7 @@ function SettingsTab() {
   const countryBaseCurrencies = db?.settings?.countryBaseCurrencies || {};
   const getCountryBaseCurrency = (country) => countryBaseCurrencies[country] || baseCurrency;
   const setBaseCurrency = (value) => {
-    updateDb((prev) => ({
-      ...prev,
-      settings: {
-        ...prev.settings,
-        baseCurrency: value,
-      },
-    }));
+    updateDb((prev) => ({ ...prev, settings: { ...prev.settings, baseCurrency: value } }));
   };
   const setCurrencyRate = (currency, value) => {
     updateDb((prev) => ({
@@ -8867,10 +10083,7 @@ function SettingsTab() {
       ...prev,
       settings: {
         ...prev.settings,
-        countryBaseCurrencies: {
-          ...(prev.settings.countryBaseCurrencies || {}),
-          [country]: currency,
-        },
+        countryBaseCurrencies: { ...(prev.settings.countryBaseCurrencies || {}), [country]: currency },
       },
     }));
   };
@@ -8882,7 +10095,7 @@ function SettingsTab() {
     const current = (db?.settings?.currencies || [])[idx];
     if (!current) return;
     if ((db?.settings?.currencies || []).some((c, i) => i !== idx && c === nextName)) {
-      setCurrencyError("Currency already exists.");
+      setCurrencyError(fillMessage(t.sErrExists, { value: nextName }));
       return;
     }
     updateDb((prev) => {
@@ -8912,32 +10125,17 @@ function SettingsTab() {
     });
     setEditingCurrency(null);
     setCurrencyError("");
+    setToast(fillMessage(t.sToastSaved, { value: nextName }));
   };
 
-  const deleteCurrency = (currency) => {
-    if (currency === baseCurrency) {
-      setCurrencyError("Please assign another base currency before deleting this one.");
-      return;
-    }
-    const usedByCountry = Object.entries(countryBaseCurrencies).find(([, mappedCurrency]) => mappedCurrency === currency)?.[0];
-    if (usedByCountry) {
-      setCurrencyError(`Please change ${usedByCountry}'s base currency before deleting ${currency}.`);
-      return;
-    }
-    // CR-09: also blocked while any portfolio (any country, archived included) uses it.
+  // CR-09: the base currency, a country's base currency, or a currency any portfolio uses
+  // (any country, archived included) can't be deleted.
+  const currencyDeleteBlock = (currency) => {
+    if (currency === baseCurrency) return t.sLockBaseCurrency;
+    const usedByCountry = Object.entries(countryBaseCurrencies).find(([, mapped]) => mapped === currency)?.[0];
+    if (usedByCountry) return fillMessage(t.sLockCountryCurrency, { country: usedByCountry });
     const usedByPortfolios = countSettingUsage(rawDb, "currencies", currency);
-    if (usedByPortfolios > 0) {
-      window.alert(fillMessage(t.settingsValueInUse, { value: currency, count: usedByPortfolios }));
-      return;
-    }
-    if (!window.confirm(fillMessage(t.settingsDeleteConfirm, { value: currency }))) return;
-    updateDb((prev) => {
-      const list = (prev.settings.currencies || []).filter((c) => c !== currency);
-      const rates = { ...(prev.settings.currencyRates || {}) };
-      delete rates[currency];
-      return { ...prev, settings: { ...prev.settings, currencies: list, currencyRates: rates } };
-    });
-    setCurrencyError("");
+    return usedByPortfolios > 0 ? usedText(usedByPortfolios) : "";
   };
 
   const setDefaultCountry = (country) => {
@@ -8958,7 +10156,7 @@ function SettingsTab() {
       const countryBaseCurrencies = { ...(prev.settings.countryBaseCurrencies || {}) };
       countryBaseCurrencies[nextName] = countryBaseCurrencies[current] || prev.settings.baseCurrency || "USD";
       delete countryBaseCurrencies[current];
-      const next = {
+      return {
         ...prev,
         settings: {
           ...prev.settings,
@@ -8968,38 +10166,18 @@ function SettingsTab() {
         },
         portfolios: (prev.portfolios || []).map((p) => p.country === current ? { ...p, country: nextName } : p),
       };
-      return next;
     });
     if (selectedCountry?.name === current) setSelectedCountry(nextName);
-    setEditingItems((prev) => {
-      const out = { ...prev };
-      delete out[editKey];
-      return out;
-    });
+    cancelEditItem(editKey);
+    setToast(fillMessage(t.sToastSaved, { value: nextName }));
   };
 
-  const removeCountry = (idx) => {
-    const current = (db?.settings?.countries || [])[idx];
-    if (!current) return;
-    // CR-09: count portfolios in every country (archived included), not only the selected one.
-    const portfoliosInCountry = countSettingUsage(rawDb, "countries", current);
-    if (portfoliosInCountry > 0) {
-      window.alert(fillMessage(t.settingsCountryInUse, { value: current, count: portfoliosInCountry }));
-      return;
-    }
-    if (!window.confirm(fillMessage(t.settingsDeleteConfirm, { value: current }))) return;
-    const countries = (db?.settings?.countries || []).filter((_, i) => i !== idx);
-    const fallback = countries[0] || "";
-    updateDb((prev) => ({
-      ...prev,
-      settings: {
-        ...prev.settings,
-        countries,
-        countryBaseCurrencies: Object.fromEntries(Object.entries(prev.settings.countryBaseCurrencies || {}).filter(([country]) => country !== current)),
-        defaultCountry: prev.settings.defaultCountry === current ? fallback : prev.settings.defaultCountry,
-      },
-    }));
-    if (selectedCountry?.name === current && fallback) setSelectedCountry(fallback);
+  // CR-09 / CR-26 item 9.7: the default country waits until another one is the default; a
+  // country with portfolios (any, archived included) can't be deleted.
+  const countryDeleteBlock = (country) => {
+    if (country === (db?.settings?.defaultCountry || "")) return t.sLockDefaultCountry;
+    const portfoliosInCountry = countSettingUsage(rawDb, "countries", country);
+    return portfoliosInCountry > 0 ? usedText(portfoliosInCountry) : "";
   };
 
   const handleManualBackup = async () => {
@@ -9012,229 +10190,263 @@ function SettingsTab() {
     const ok = await restoreBackup(restoreCandidate);
     if (ok) {
       setRestoreCandidate(null);
-      window.alert(t.backupRestoreSuccess);
+      setToast(t.backupRestoreSuccess);
     }
   };
 
   const shownDate = lastBackupAt ? formatDateTimeDisplay(lastBackupAt) : t.backupNoDate;
-  const settingsGridStyle = {
-    display: "grid",
-    gridTemplateColumns: "repeat(auto-fit,minmax(280px,1fr))",
-    gap: "16px",
-    alignItems: "stretch",
+
+  // ── View ──
+  const iconBtn = (disabled) => ({ width:"30px", height:"30px", border:`1px solid ${T.border}`, borderRadius:"8px", background:T.bgCard, color:T.textSecondary, display:"flex", alignItems:"center", justifyContent:"center", cursor:disabled ? "not-allowed" : "pointer", opacity:disabled ? 0.4 : 1, flex:"none", padding:0 });
+  const inputStyle = { height:"36px", padding:"0 10px", background:T.bgInput, border:`1px solid ${T.borderStrong}`, borderRadius:"6px", color:T.textPrimary, fontSize:"13px", outline:"none", fontFamily:font, minWidth:0, boxSizing:"border-box" };
+  const rowStyle = { display:"flex", alignItems:"center", gap:"8px", padding:"10px 4px", borderTop:`1px solid ${T.border}`, flexWrap:"wrap" };
+  const deleteButton = (block, label, onClick) => (
+    <button type="button" disabled={Boolean(block)} onClick={block ? undefined : onClick} aria-label={block ? `${label} · ${block}` : label} title={block ? fillMessage(t.sCantDelete, { why: block }) : label}
+      style={{ ...iconBtn(Boolean(block)), color:T.negative }}><Trash2 size={14}/></button>
+  );
+  const editButtons = (isEditing, onSave, onCancel, onStart, startDisabled, label) => (isEditing ? (
+    <>
+      <button type="button" onClick={onSave} aria-label={t.save} title={t.save} style={{ ...iconBtn(false), color:T.positive }}><Check size={14}/></button>
+      <button type="button" onClick={onCancel} aria-label={t.cancel} title={t.cancel} style={iconBtn(false)}><X size={14}/></button>
+    </>
+  ) : (
+    <button type="button" disabled={startDisabled} onClick={startDisabled ? undefined : onStart} aria-label={`${t.edit} ${label}`} title={startDisabled ? t.sLockFixed : t.edit} style={iconBtn(startDisabled)}><Edit3 size={14}/></button>
+  ));
+  const addRow = (key, label) => (
+    <div style={{ marginTop:"12px" }}>
+      <div style={{ display:"flex", gap:"8px" }}>
+        <input value={newItems[key]||""} onChange={(e) => { setNewItems((p) => ({ ...p, [key]:e.target.value })); setAddErrors((p) => ({ ...p, [key]:"" })); }}
+          onKeyDown={(e) => e.key === "Enter" && addItem(key)} placeholder={fillMessage(t.addItemPlaceholder, { label })} dir="auto"
+          aria-invalid={Boolean(addErrors[key])} aria-describedby={addErrors[key] ? `add-err-${key}` : undefined}
+          style={{ ...inputStyle, flex:1, borderColor:addErrors[key] ? T.negative : T.borderStrong }}/>
+        <Btn onClick={() => addItem(key)} icon={<Plus size={14}/>}>{t.sAdd}</Btn>
+      </div>
+      {addErrors[key] && <div id={`add-err-${key}`} role="alert" style={{ marginTop:"6px", fontSize:"12px", color:T.negative }}>{addErrors[key]}</div>}
+    </div>
+  );
+
+  const renderList = (key, label) => {
+    const list = db?.settings?.[key] || [];
+    const ordered = REORDERABLE_SETTINGS.has(key);
+    return (
+      <>
+        {ordered && <div style={{ fontSize:"12px", color:T.textSecondary, marginBottom:"6px" }}>{t.sOrderHint}</div>}
+        {list.length === 0 && <div style={{ padding:"12px 4px", fontSize:"13px", color:T.textSecondary }}>{t.noItemsYet}</div>}
+        {list.map((item, i) => {
+          const editKey = `${key}-${i}`;
+          const isEditing = Object.prototype.hasOwnProperty.call(editingItems, editKey);
+          const isCore = key === "transactionStatuses" && CORE_TRANSACTION_STATUSES.some((core) => sameSettingValue(core, item));
+          const isFixed = key === "fundingSources" && isInvestmentReturnSource(item);
+          const usedBy = countSettingUsage(rawDb, key, item);
+          const note = [isFixed ? t.sLockFixed : isCore ? t.sLockCore : "", usedBy > 0 ? usedText(usedBy) : t.sNotUsed].filter(Boolean).join(" · ");
+          const block = listDeleteBlock(key, item);
+          return (
+            <div key={`${item}-${i}`} style={rowStyle}>
+              <div style={{ flex:"1 1 160px", minWidth:0 }}>
+                {isEditing ? (
+                  <input value={editingItems[editKey]} onChange={(e) => setEditingItems((prev) => ({ ...prev, [editKey]:e.target.value }))}
+                    onKeyDown={(e) => { if (e.key === "Enter") saveEditItem(key, i); if (e.key === "Escape") cancelEditItem(editKey); }} dir="auto" aria-label={`${t.edit} ${item}`}
+                    style={{ ...inputStyle, width:"100%" }} autoFocus/>
+                ) : (
+                  <>
+                    <div dir="auto" style={{ fontSize:"14px", fontWeight:600, color:T.textPrimary, overflowWrap:"anywhere", textAlign:"start" }}>{item}</div>
+                    <div style={{ fontSize:"12px", color:T.textSecondary }}>{note}</div>
+                  </>
+                )}
+              </div>
+              <div style={{ display:"flex", alignItems:"center", gap:"6px" }}>
+                {ordered && !isEditing && [[-1, t.moveUp, <ChevronUp size={14}/>], [1, t.moveDown, <ChevronDown size={14}/>]].map(([step, moveLabel, icon]) => {
+                  const blocked = step < 0 ? i === 0 : i === list.length - 1;
+                  return (
+                    <button key={step} type="button" onClick={() => !blocked && moveItem(key, i, step)} disabled={blocked} aria-label={`${moveLabel}: ${item}`} title={blocked ? undefined : moveLabel} style={iconBtn(blocked)}>{icon}</button>
+                  );
+                })}
+                {editButtons(isEditing, () => saveEditItem(key, i), () => cancelEditItem(editKey), () => startEditItem(key, i, item), isFixed, item)}
+                {!isEditing && deleteButton(block, `${t.delete} ${item}`, () => askDelete("item", key, item))}
+              </div>
+            </div>
+          );
+        })}
+        {addRow(key, label)}
+      </>
+    );
   };
 
-  return (
-    <div dir={isRTL?"rtl":"ltr"} style={{ fontFamily:font }}>
-      <div style={{ marginBottom:"24px" }}>
-        <h2 style={{ margin:0,fontSize:"1.4rem",fontWeight:700,color:T.textPrimary }}>{t.settingsTitle}</h2>
-        <div style={{ fontSize:"0.82rem",color:T.textMuted,marginTop:"4px" }}>{t.settingsDesc}</div>
-      </div>
-
-      <div style={settingsGridStyle}>
-        {sections.map(({ key, label, icon }) => (
-          <Card key={key} hover style={{ padding:"14px" }}>
-            <div style={{ display:"flex",alignItems:"center",gap:"8px",marginBottom:"12px" }}>
-              <div style={{ width:"28px",height:"28px",borderRadius:"7px",background:T.emeraldBg,display:"flex",alignItems:"center",justifyContent:"center",color:T.emerald,flexShrink:0 }}>{icon}</div>
-              <h4 style={{ margin:0,fontSize:"0.82rem",fontWeight:600,color:T.textPrimary }}>{label}</h4>
+  const renderCountries = () => (
+    <>
+      {(db?.settings?.countries || []).map((country, i) => {
+        const editKey = `countries-${i}`;
+        const isEditing = Object.prototype.hasOwnProperty.call(editingItems, editKey);
+        const isDefault = country === (db?.settings?.defaultCountry || "");
+        const usedBy = countSettingUsage(rawDb, "countries", country);
+        return (
+          <div key={`${country}-${i}`} style={rowStyle}>
+            <div style={{ flex:"1 1 160px", minWidth:0 }}>
+              {isEditing ? (
+                <input value={editingItems[editKey]} onChange={(e) => setEditingItems((prev) => ({ ...prev, [editKey]:e.target.value }))}
+                  onKeyDown={(e) => { if (e.key === "Enter") renameCountry(i); if (e.key === "Escape") cancelEditItem(editKey); }} dir="auto" style={{ ...inputStyle, width:"100%" }} autoFocus/>
+              ) : (
+                <>
+                  <div style={{ display:"flex", alignItems:"center", gap:"6px", flexWrap:"wrap" }}>
+                    <span dir="auto" style={{ fontSize:"14px", fontWeight:600, color:T.textPrimary }}>{country}</span>
+                    {isDefault && <span style={{ fontSize:"11px", fontWeight:700, padding:"1px 8px", borderRadius:"999px", background:T.positiveBg, color:T.positive }}>{t.defaultBadge}</span>}
+                  </div>
+                  <div style={{ fontSize:"12px", color:T.textSecondary }}>{usedBy > 0 ? usedText(usedBy) : t.sNotUsed}</div>
+                </>
+              )}
             </div>
-
-            {key === "countries" ? (
-              <>
-                <div style={{ display:"grid",gap:"8px",marginBottom:"12px" }}>
-                  {(db?.settings?.countries||[]).map((country, i) => {
-                    const editKey = `countries-${i}`;
-                    const isEditing = Object.prototype.hasOwnProperty.call(editingItems, editKey);
-                    const isDefault = country === (db?.settings?.defaultCountry || "");
-                    return (
-                      <div key={`${country}-${i}`} style={{ display:"flex", alignItems:"center", justifyContent:"space-between", gap:"8px", padding:"8px 10px", border:`1px solid ${isDefault ? T.emerald : T.border}`, borderRadius:"9px", background:isDefault ? "rgba(16,185,129,0.12)" : "#f8fafc", color:T.textPrimary }}>
-                        <div style={{ display:"grid", gap:"6px", minWidth:0, flex:1 }}>
-                          <div style={{ display:"flex",alignItems:"center",gap:"6px" }}>
-                            {isEditing ? (
-                              <input value={editingItems[editKey]} onChange={(e)=>setEditingItems((prev)=>({ ...prev, [editKey]:e.target.value }))} onKeyDown={(e)=>e.key==="Enter"&&renameCountry(i)} style={{ width:"140px", padding:"4px 6px", background:T.bgInput, border:`1px solid ${T.border}`, borderRadius:"6px", color:T.textPrimary, fontSize:"0.75rem" }} />
-                            ) : (
-                              <span style={{ fontSize:"0.78rem", fontWeight:600, color:T.textPrimary }}>{country}</span>
-                            )}
-                            {isDefault && <span style={{ fontSize:"0.68rem", color:T.emerald, fontWeight:700, letterSpacing:"0.05em" }}>{t.defaultBadge}</span>}
-                          </div>
-                          <div style={{ display:"flex", alignItems:"center", gap:"8px", minWidth:0, flexWrap:"nowrap" }}>
-                            <span style={{ fontSize:"0.68rem", color:T.textMuted, fontWeight:600, whiteSpace:"nowrap" }}>{t.countryBaseCurrency}</span>
-                            <div style={{ width:"78px", flexShrink:0 }}>
-                              <Select
-                                value={getCountryBaseCurrency(country)}
-                                onChange={(e) => setCountryBaseCurrency(country, e.target.value)}
-                                options={db?.settings?.currencies || []}
-                                isRTL={isRTL}
-                                style={{ minHeight:"34px", padding:"6px 8px", fontSize:"0.75rem", textAlign:"center" }}
-                              />
-                            </div>
-                            <Btn
-                              size="sm"
-                              variant="secondary"
-                              disabled={isDefault}
-                              onClick={() => !isDefault && setDefaultCountry(country)}
-                              style={{ minHeight:"34px", padding:"0 12px", fontSize:"0.72rem", whiteSpace:"nowrap" }}
-                            >
-                              {t.setAsDefault}
-                            </Btn>
-                          </div>
-                        </div>
-                        <div style={{ display:"flex",alignItems:"center",gap:"6px" }}>
-                          {isEditing ? (
-                            <>
-                              <button onClick={()=>renameCountry(i)} style={{ border:"none", background:"none", color:T.positive, cursor:"pointer", display:"flex" }}><Check size={13}/></button>
-                              <button onClick={()=>setEditingItems((prev)=>{ const out={...prev}; delete out[editKey]; return out; })} style={{ border:"none", background:"none", color:T.textMuted, cursor:"pointer", display:"flex" }}><X size={13}/></button>
-                            </>
-                          ) : (
-                            <button onClick={()=>startEditItem("countries", i, country)} style={{ border:"none", background:"none", color:T.textSecondary, cursor:"pointer", display:"flex" }}><Edit3 size={13}/></button>
-                          )}
-                          <button onClick={()=>removeCountry(i)} style={{ border:"none", background:"none", color:T.negative, cursor:"pointer", display:"flex" }}><Trash2 size={13}/></button>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </>
-            ) : key === "currencies" ? (
-              <>
-                <div style={{ marginBottom:"10px" }}>
-                  <Select value={baseCurrency} onChange={(e)=>setBaseCurrency(e.target.value)} options={(db?.settings?.currencies||[]).map((c)=>({ value:c, label:fillMessage(t.baseCurrencyOption, { code:c }) }))} isRTL={isRTL} />
-                </div>
-                {currencyError && <div style={{ marginBottom:"8px", fontSize:"0.75rem", color:T.negative }}>{currencyError}</div>}
-                <div style={{ display:"grid",gap:"8px",marginBottom:"12px" }}>
-                  {(db?.settings?.currencies||[]).map((currency, i) => {
-                    const isBase = currency === baseCurrency;
-                    const isEditing = editingCurrency?.index === i;
-                    return (
-                      <div key={`${currency}-${i}`} style={{ display:"flex", alignItems:"center", justifyContent:"space-between", gap:"8px", padding:"8px 10px", border:`1px solid ${isBase ? T.emerald : T.border}`, borderRadius:"9px", background:isBase ? "rgba(16,185,129,0.12)" : "#f8fafc", color:T.textPrimary }}>
-                        <div style={{ display:"flex", alignItems:"center", gap:"6px", minWidth:0 }}>
-                          {isEditing ? (
-                            <input value={editingCurrency.value} onChange={(e)=>setEditingCurrency({ index:i, value:e.target.value })} style={{ width:"90px", padding:"4px 6px", background:T.bgInput, border:`1px solid ${T.border}`, borderRadius:"6px", color:T.textPrimary, fontSize:"0.75rem" }} />
-                          ) : (
-                            <span style={{ fontSize:"0.78rem", fontWeight:600, color:T.textPrimary }}>{currency}</span>
-                          )}
-                          {isBase && <span style={{ fontSize:"0.68rem", color:T.emerald, fontWeight:700, letterSpacing:"0.05em" }}>{t.baseBadge}</span>}
-                        </div>
-                        <div style={{ display:"flex", alignItems:"center", gap:"6px" }}>
-                          <span style={{ fontSize:"0.7rem", color:T.textMuted, fontWeight:600 }}>1 USD =</span>
-                          <input type="number" min="0" step="0.0001" value={currencyRates[currency] ?? ""} onChange={(e)=>setCurrencyRate(currency, e.target.value)} style={{ width:"102px", padding:"5px 8px", background:T.bgInput, border:`1px solid ${T.border}`, borderRadius:"6px", color:T.textPrimary, fontSize:"0.76rem" }} />
-                          {isEditing ? (
-                            <>
-                              <button onClick={()=>renameCurrency(i)} style={{ border:"none", background:"none", color:T.positive, cursor:"pointer", display:"flex" }}><Check size={13}/></button>
-                              <button onClick={()=>setEditingCurrency(null)} style={{ border:"none", background:"none", color:T.textMuted, cursor:"pointer", display:"flex" }}><X size={13}/></button>
-                            </>
-                          ) : (
-                            <button onClick={()=>{setEditingCurrency({ index:i, value:currency }); setCurrencyError("");}} style={{ border:"none", background:"none", color:T.textSecondary, cursor:"pointer", display:"flex" }}><Edit3 size={13}/></button>
-                          )}
-                          <button onClick={()=>deleteCurrency(currency)} style={{ border:"none", background:"none", color:T.negative, cursor:"pointer", display:"flex" }}><Trash2 size={13}/></button>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </>
-            ) : (
-              <>
-                <div style={{ display:"flex",flexWrap:"wrap",gap:"6px",marginBottom:"12px",minHeight:"28px" }}>
-                  {(db?.settings?.[key]||[]).map((item,i)=>{
-                    const editKey = `${key}-${i}`;
-                    const isEditing = Object.prototype.hasOwnProperty.call(editingItems, editKey);
-                    return (
-                      <span key={i} style={{ display:"inline-flex",alignItems:"center",gap:"4px",padding:"3px 10px", background:T.bgApp,border:`1px solid ${T.border}`,borderRadius:"100px", fontSize:"0.76rem",fontWeight:500,color:T.textSecondary }}>
-                        {isEditing ? (
-                          <input
-                            value={editingItems[editKey]}
-                            onChange={(e)=>setEditingItems((prev)=>({ ...prev, [editKey]:e.target.value }))}
-                            onKeyDown={(e)=>e.key==="Enter"&&saveEditItem(key,i)}
-                            style={{ width:"98px", padding:"3px 6px", border:`1px solid ${T.border}`, borderRadius:"6px", background:"#ffffff", color:T.textPrimary, fontSize:"0.72rem" }}
-                          />
-                        ) : item}
-                        {isEditing ? (
-                          <>
-                            <button onClick={()=>saveEditItem(key,i)} style={{ background:"none",border:"none",cursor:"pointer",color:T.positive,padding:"0",lineHeight:1,display:"flex" }}><Check size={11}/></button>
-                            <button onClick={()=>setEditingItems((prev)=>{ const out={...prev}; delete out[editKey]; return out; })} style={{ background:"none",border:"none",cursor:"pointer",color:T.textMuted,padding:"0",lineHeight:1,display:"flex" }}><X size={11}/></button>
-                          </>
-                        ) : (
-                          <>
-                            {REORDERABLE_SETTINGS.has(key) && [[-1, t.moveUp, <ChevronUp size={12}/>], [1, t.moveDown, <ChevronDown size={12}/>]].map(([step, label, icon]) => {
-                              const blocked = step < 0 ? i === 0 : i === (db?.settings?.[key] || []).length - 1;
-                              return (
-                                <button key={step} type="button" onClick={()=>!blocked && moveItem(key,i,step)} disabled={blocked} aria-label={label} data-icon-tooltip={blocked ? undefined : label}
-                                  style={{ background:"none",border:"none",cursor:blocked?"default":"pointer",color:T.textMuted,opacity:blocked?0.3:1,padding:"0",lineHeight:1,display:"flex" }}>{icon}</button>
-                              );
-                            })}
-                            <button onClick={()=>startEditItem(key,i,item)} style={{ background:"none",border:"none",cursor:"pointer",color:T.textMuted,padding:"0",lineHeight:1,display:"flex" }}><Edit3 size={11}/></button>
-                          </>
-                        )}
-                        <button onClick={()=>removeItem(key,i)} style={{ background:"none",border:"none",cursor:"pointer",color:T.negative,padding:"0",lineHeight:1,display:"flex" }}><Trash2 size={11}/></button>
-                      </span>
-                    );
-                  })}
-                  {(db?.settings?.[key]||[]).length===0 && <span style={{ fontSize:"0.74rem",color:T.textMuted,fontStyle:"italic" }}>{t.noItemsYet}</span>}
-                </div>
-              </>
-            )}
-
-            <div style={{ display:"flex",gap:"6px" }}>
-              <input value={newItems[key]||""} onChange={e=>setNewItems(p=>({...p,[key]:e.target.value}))}
-                onKeyDown={e=>e.key==="Enter"&&addItem(key)}
-                placeholder={fillMessage(t.addItemPlaceholder, { label })} dir={isRTL?"rtl":"ltr"}
-                style={{ flex:1,padding:"7px 10px",background:T.bgInput,border:`1px solid ${T.border}`,borderRadius:"7px",color:T.textPrimary,fontSize:"0.82rem",outline:"none",fontFamily:font }}
-              />
-              <button onClick={()=>addItem(key)} style={{ padding:"7px 12px",background:T.emerald,border:"none",borderRadius:"7px",color:"#fff",cursor:"pointer",display:"flex",alignItems:"center" }}>
-                <Plus size={14}/>
-              </button>
+            <label style={{ display:"flex", alignItems:"center", gap:"6px", fontSize:"12px", color:T.textSecondary, fontWeight:600 }}>
+              {t.countryBaseCurrency}
+              <select value={getCountryBaseCurrency(country)} onChange={(e) => setCountryBaseCurrency(country, e.target.value)} style={{ ...inputStyle, height:"32px", width:"88px" }}>
+                {(db?.settings?.currencies || []).map((c) => <option key={c} value={c}>{c}</option>)}
+              </select>
+            </label>
+            {!isDefault && <Btn size="sm" variant="secondary" onClick={() => setDefaultCountry(country)}>{t.setAsDefault}</Btn>}
+            <div style={{ display:"flex", alignItems:"center", gap:"6px" }}>
+              {editButtons(isEditing, () => renameCountry(i), () => cancelEditItem(editKey), () => startEditItem("countries", i, country), false, country)}
+              {!isEditing && deleteButton(countryDeleteBlock(country), `${t.delete} ${country}`, () => askDelete("country", "countries", country))}
             </div>
-          </Card>
-        ))}
-        <Card hover style={{ padding:"14px", display:"flex", flexDirection:"column" }}>
-          <div style={{ display:"flex",alignItems:"center",gap:"8px",marginBottom:"10px" }}>
-            <div style={{ width:"28px",height:"28px",borderRadius:"7px",background:T.emeraldBg,display:"flex",alignItems:"center",justifyContent:"center",color:T.emerald,flexShrink:0 }}>
-              <RefreshCw size={15}/>
-            </div>
-            <div style={{ minWidth:0,flex:1 }}>
-              <h4 style={{ margin:0,fontSize:"0.82rem",fontWeight:600,color:T.textPrimary }}>{t.backupTitle}</h4>
-              <div style={{ fontSize:"0.74rem",color:T.textMuted,marginTop:"2px" }}>{t.backupInfo}: <strong style={{ color:T.textSecondary }}>{shownDate}</strong></div>
-            </div>
-            <Btn onClick={handleManualBackup} disabled={backupBusy || previewState.active} icon={<RefreshCw size={14} />}>{t.backupNow}</Btn>
           </div>
-          <div style={{ display:"grid",gap:"8px" }}>
-            {backupFiles.length === 0 && (
-              <div style={{ fontSize:"0.74rem",color:T.textMuted,fontStyle:"italic" }}>{t.backupNoItems}</div>
-            )}
-            {backupFiles.map((backup) => (
-              <div key={backup.id} style={{ display:"flex",alignItems:"center",justifyContent:"space-between",gap:"8px",padding:"8px 10px",border:`1px solid ${T.border}`,borderRadius:"9px",background:T.bgApp }}>
-                <div style={{ display:"flex",flexDirection:"column",gap:"2px",minWidth:0 }}>
-                  <span style={{ fontSize:"0.78rem",color:T.textPrimary,fontWeight:500,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap" }}>{backup.name}</span>
-                  <span style={{ fontSize:"0.72rem",color:T.textMuted }}><span dir="ltr">{formatDateTimeDisplay(backup.createdTime)}</span></span>
-                </div>
-                <div style={{ display:"flex", alignItems:"center", gap:"4px" }}>
-                  <button data-icon-tooltip={t.backupPreview} onClick={() => enterBackupPreview(backup)} style={{ border:"none",background:"none",cursor:"pointer",color:T.info,display:"flex",padding:"3px",borderRadius:"6px" }}>
-                    <Eye size={14} />
-                  </button>
-                  <button data-icon-tooltip={t.restoreBackupAction} onClick={() => setRestoreCandidate(backup)} style={{ border:"none",background:"none",cursor:"pointer",color:T.emerald,display:"flex",padding:"3px",borderRadius:"6px" }}>
-                    <RotateCcw size={14} />
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        </Card>
-      </div>
+        );
+      })}
+      {addRow("countries", t.countries)}
+    </>
+  );
 
-      {/* DB info card */}
-      <Card style={{ marginTop:"20px",padding:"16px 20px" }}>
-        <div style={{ display:"flex",alignItems:"center",gap:"10px" }}>
-          <CheckCircle2 size={16} color={T.positive}/>
-          <span style={{ fontSize:"0.82rem",color:T.textSecondary }}>
-            {t.dataStorage}: <strong style={{ color:T.textPrimary }} dir="ltr">{DB_RELATIVE_PATH}</strong> {t.onYourGoogleDrive}
-          </span>
+  const renderCurrencies = () => (
+    <>
+      <label style={{ display:"flex", flexDirection:"column", gap:"4px", fontSize:"12px", fontWeight:600, color:T.textSecondary, marginBottom:"10px", maxWidth:"280px" }}>
+        {t.sAppBaseCurrency}
+        <select value={baseCurrency} onChange={(e) => setBaseCurrency(e.target.value)} style={inputStyle}>
+          {(db?.settings?.currencies || []).map((c) => <option key={c} value={c}>{fillMessage(t.baseCurrencyOption, { code:c })}</option>)}
+        </select>
+      </label>
+      {(db?.settings?.currencies || []).map((currency, i) => {
+        const isBase = currency === baseCurrency;
+        const isEditing = editingCurrency?.index === i;
+        return (
+          <div key={`${currency}-${i}`} style={rowStyle}>
+            <div style={{ flex:"1 1 120px", minWidth:0, display:"flex", alignItems:"center", gap:"6px" }}>
+              {isEditing ? (
+                <input value={editingCurrency.value} onChange={(e) => setEditingCurrency({ index:i, value:e.target.value })}
+                  onKeyDown={(e) => { if (e.key === "Enter") renameCurrency(i); if (e.key === "Escape") setEditingCurrency(null); }} style={{ ...inputStyle, width:"110px" }} autoFocus/>
+              ) : <span className="n" style={{ fontSize:"14px", fontWeight:600, color:T.textPrimary }}>{currency}</span>}
+              {isBase && <span style={{ fontSize:"11px", fontWeight:700, padding:"1px 8px", borderRadius:"999px", background:T.positiveBg, color:T.positive }}>{t.baseBadge}</span>}
+            </div>
+            <label style={{ display:"flex", alignItems:"center", gap:"6px", fontSize:"12px", color:T.textSecondary, fontWeight:600 }}>
+              <span className="n">1 USD =</span>
+              <input type="number" min="0" step="0.0001" value={currencyRates[currency] ?? ""} onChange={(e) => setCurrencyRate(currency, e.target.value)} className="n" style={{ ...inputStyle, height:"32px", width:"110px" }}/>
+            </label>
+            <div style={{ display:"flex", alignItems:"center", gap:"6px" }}>
+              {editButtons(isEditing, () => renameCurrency(i), () => { setEditingCurrency(null); setCurrencyError(""); }, () => { setEditingCurrency({ index:i, value:currency }); setCurrencyError(""); }, false, currency)}
+              {!isEditing && deleteButton(currencyDeleteBlock(currency), `${t.delete} ${currency}`, () => askDelete("currency", "currencies", currency))}
+            </div>
+            {isEditing && currencyError && <div role="alert" style={{ flexBasis:"100%", fontSize:"12px", color:T.negative }}>{currencyError}</div>}
+          </div>
+        );
+      })}
+      {addRow("currencies", t.currencies)}
+    </>
+  );
+
+  const renderBackup = () => (
+    <>
+      <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", gap:"10px", flexWrap:"wrap", padding:"12px", borderRadius:"12px", background:T.surface2, marginBottom:"8px" }}>
+        <div>
+          <div style={{ fontSize:"12px", color:T.textSecondary }}>{t.backupInfo}</div>
+          <div className="n" style={{ fontSize:"15px", fontWeight:700, color:T.textPrimary, textAlign:"start" }}>{shownDate}</div>
         </div>
-      </Card>
+        <Btn onClick={handleManualBackup} disabled={backupBusy || previewState.active} icon={<RefreshCw size={14}/>}>{t.backupNow}</Btn>
+      </div>
+      {backupFiles.length === 0 && <div style={{ padding:"12px 4px", fontSize:"13px", color:T.textSecondary }}>{t.backupNoItems}</div>}
+      {backupFiles.map((backup) => (
+        <div key={backup.id} style={rowStyle}>
+          <div style={{ flex:"1 1 180px", minWidth:0 }}>
+            <div style={{ fontSize:"13px", fontWeight:600, color:T.textPrimary, overflowWrap:"anywhere" }} dir="ltr">{backup.name}</div>
+            <div className="n" style={{ fontSize:"12px", color:T.textSecondary, textAlign:"start" }}>{formatDateTimeDisplay(backup.createdTime)}</div>
+          </div>
+          <div style={{ display:"flex", gap:"6px" }}>
+            <Btn size="sm" variant="secondary" onClick={() => enterBackupPreview(backup)} icon={<Eye size={13}/>}>{t.backupPreview}</Btn>
+            <Btn size="sm" variant="secondary" onClick={() => setRestoreCandidate(backup)} icon={<RotateCcw size={13}/>}>{t.restoreBackupAction}</Btn>
+          </div>
+        </div>
+      ))}
+      <div style={{ display:"flex", alignItems:"center", gap:"8px", marginTop:"12px", fontSize:"12px", color:T.textSecondary }}>
+        <CheckCircle2 size={14} color={T.positive} aria-hidden="true"/>
+        <span>{t.dataStorage}: <strong style={{ color:T.textPrimary }} dir="ltr">{DB_RELATIVE_PATH}</strong> {t.onYourGoogleDrive}</span>
+      </div>
+    </>
+  );
+
+  const listMeta = listSections.find((s) => s.key === activeSection);
+  const current = listMeta || (otherSections[activeSection] ? { key:activeSection, ...otherSections[activeSection] } : null);
+  const panelBody = !current ? null
+    : listMeta ? renderList(listMeta.key, listMeta.label)
+    : activeSection === "countries" ? renderCountries()
+    : activeSection === "currencies" ? renderCurrencies()
+    : renderBackup();
+
+  const navCard = (
+    <nav aria-label={t.sSections} style={{ background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"16px", padding:"10px", alignSelf:"start" }}>
+      {navGroups.map((group) => (
+        <div key={group.label} style={{ marginBottom:"8px" }}>
+          <div style={{ fontSize:"11px", fontWeight:700, color:T.textSecondary, padding:"6px 8px", textTransform:"uppercase", letterSpacing:"0.04em" }}>{group.label}</div>
+          {group.items.map((item) => {
+            const on = activeSection === item.key;
+            return (
+              <button key={item.key} type="button" aria-current={on ? "page" : undefined} onClick={() => { setActiveSection(item.key); setEditingCurrency(null); setCurrencyError(""); }}
+                style={{ display:"flex", alignItems:"center", justifyContent:"space-between", gap:"8px", width:"100%", minHeight:"38px", padding:"0 10px", border:"none", borderRadius:"8px", background:on ? T.positiveBg : "transparent", color:on ? T.positive : T.textPrimary, fontSize:"13px", fontWeight:on ? 700 : 500, cursor:"pointer", textAlign:"start", fontFamily:"inherit" }}>
+                <span style={{ minWidth:0 }}>{item.label}</span>
+                <span className="n" style={{ fontSize:"12px", color:on ? T.positive : T.textSecondary }}>{item.count}</span>
+              </button>
+            );
+          })}
+        </div>
+      ))}
+    </nav>
+  );
+
+  const panel = current && (
+    <section aria-label={current.label} style={{ background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"16px", padding:"16px", minWidth:0 }}>
+      {isMobileView && (
+        <button type="button" onClick={() => setActiveSection("")} style={{ display:"inline-flex", alignItems:"center", gap:"4px", border:"none", background:"none", color:T.positive, fontSize:"13px", fontWeight:700, cursor:"pointer", padding:0, marginBottom:"8px", fontFamily:"inherit" }}>
+          {isRTL ? <ChevronRight size={15}/> : <ChevronLeft size={15}/>}{t.settingsTitle}
+        </button>
+      )}
+      <h2 style={{ margin:0, fontSize:"18px", fontWeight:700, color:T.textPrimary }}>{current.label}</h2>
+      <div style={{ fontSize:"13px", color:T.textSecondary, marginBottom:"10px" }}>{current.desc}</div>
+      {panelBody}
+    </section>
+  );
+
+  return (
+    <div dir={isRTL?"rtl":"ltr"} style={{ fontFamily:font, color:T.textPrimary, minWidth:0 }}>
+      {!isMobileHeader && <h1 style={{ margin:0, fontSize:"24px", fontWeight:700, color:T.textPrimary }}>{t.settingsTitle}</h1>}
+      <div style={{ fontSize:"13px", color:T.textSecondary, marginBottom:"16px" }}>{t.settingsDesc}</div>
+
+      {isMobileView
+        ? (current ? panel : navCard)
+        : (
+          <div style={{ display:"grid", gridTemplateColumns:"240px minmax(0, 1fr)", gap:"16px", alignItems:"start" }}>
+            {navCard}
+            {panel}
+          </div>
+        )}
+
+      {confirmDelete && (
+        <Modal title={fillMessage(t.settingsDeleteConfirm, { value: confirmDelete.value })} onClose={() => setConfirmDelete(null)} maxWidth="440px" closeOnEsc>
+          <p style={{ margin:"0 0 16px", fontSize:"14px", color:T.textInk2 }}>{t.sDeleteBody}</p>
+          <div style={{ display:"flex", justifyContent:"flex-end", gap:"8px" }}>
+            <Btn variant="secondary" onClick={() => setConfirmDelete(null)}>{t.cancel}</Btn>
+            <Btn variant="danger" onClick={runDelete}>{t.delete}</Btn>
+          </div>
+        </Modal>
+      )}
 
       {restoreCandidate && (
-        <Modal title={t.backupTitle} onClose={() => setRestoreCandidate(null)} maxWidth="420px">
-          <p style={{ margin:"0 0 16px",fontSize:"0.84rem",color:T.textSecondary }}>{t.backupRestoreConfirm}</p>
+        <Modal title={t.sRestoreTitle} onClose={() => setRestoreCandidate(null)} maxWidth="440px" closeOnEsc>
+          <p style={{ margin:"0 0 6px", fontSize:"14px", color:T.textInk2 }}>{t.backupRestoreConfirm}</p>
+          <p className="n" style={{ margin:"0 0 16px", fontSize:"12px", color:T.textSecondary, textAlign:"start" }}>{restoreCandidate.name} · {formatDateTimeDisplay(restoreCandidate.createdTime)}</p>
           <div style={{ display:"flex",justifyContent:"flex-end",gap:"8px" }}>
             <Btn variant="secondary" onClick={() => setRestoreCandidate(null)}>{t.cancel}</Btn>
             <Btn onClick={confirmRestore}>{t.restoreBackupAction}</Btn>
@@ -9242,20 +10454,13 @@ function SettingsTab() {
         </Modal>
       )}
 
+      {toast && (
+        <div role="status" style={{ position:"fixed", bottom:"20px", insetInlineStart:"50%", transform:isRTL ? "translateX(50%)" : "translateX(-50%)", zIndex:400, maxWidth:"min(520px, calc(100vw - 32px))", display:"flex", alignItems:"center", gap:"12px", padding:"10px 14px", borderRadius:"10px", background:T.textPrimary, color:T.bgCard, boxShadow:"0 12px 32px rgba(15,23,42,.25)", fontSize:"13px", fontWeight:600 }}>
+          <span dir="auto" style={{ flex:1, minWidth:0 }}>{toast}</span>
+          <button type="button" onClick={() => setToast("")} aria-label={t.closeNotice} style={{ background:"none", border:"none", color:"inherit", cursor:"pointer", display:"flex", padding:"2px" }}><X size={14}/></button>
+        </div>
+      )}
     </div>
-  );
-}
-
-function AccordionSection({ title, icon, children }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <Card style={{ padding:"0", overflow:"hidden", marginBottom:"14px", background:"#111c33", border:"1px solid rgba(148,163,184,0.24)" }}>
-      <button onClick={()=>setOpen((v)=>!v)} style={{ width:"100%", display:"flex", alignItems:"center", justifyContent:"space-between", background:"rgba(15,23,42,0.92)", border:"none", color:"#e2e8f0", padding:"13px 16px", cursor:"pointer", fontWeight:600, fontSize:"0.84rem" }}>
-        <span style={{ display:"flex", alignItems:"center", gap:"8px" }}>{icon}{title}</span>
-        <ChevronDown size={16} style={{ transform:open?"rotate(180deg)":"rotate(0deg)", transition:"transform 0.2s" }}/>
-      </button>
-      {open && <div style={{ padding:"14px" }}>{children}</div>}
-    </Card>
   );
 }
 
@@ -9278,32 +10483,32 @@ function SearchableSingleSelect({ options, value, onChange, placeholder, searchP
 
   const palette = (variant === "light" || variant === "lightFilter")
     ? {
-      buttonBg: "#ffffff",
+      buttonBg: T.bgCard,
       buttonColor: T.textPrimary,
-      buttonBorder: "1px solid rgba(148,163,184,0.46)",
-      panelBg: "#ffffff",
-      panelBorder: "1px solid rgba(148,163,184,0.3)",
+      buttonBorder: "1px solid color-mix(in srgb, var(--muted) 46%, transparent)",
+      panelBg: T.bgCard,
+      panelBorder: "1px solid color-mix(in srgb, var(--muted) 30%, transparent)",
       inputColor: T.textPrimary,
       muted: T.textSecondary,
       optionColor: T.textSecondary,
       selectedOptionColor: T.textPrimary,
       shadow: "0 8px 24px rgba(15,23,42,0.12)",
-      divider: "1px solid rgba(148,163,184,0.18)",
-      optionHoverBg: "rgba(15,23,42,0.05)",
+      divider: "1px solid color-mix(in srgb, var(--muted) 18%, transparent)",
+      optionHoverBg: "color-mix(in srgb, var(--muted) 12%, transparent)",
     }
     : {
       buttonBg: "#111c33",
       buttonColor: "#e2e8f0",
-      buttonBorder: "1px solid rgba(148,163,184,0.32)",
+      buttonBorder: "1px solid color-mix(in srgb, var(--muted) 32%, transparent)",
       panelBg: "#0b1220",
-      panelBorder: "1px solid rgba(148,163,184,0.3)",
+      panelBorder: "1px solid color-mix(in srgb, var(--muted) 30%, transparent)",
       inputColor: "#e2e8f0",
       muted: "#94a3b8",
       optionColor: "#cbd5e1",
       selectedOptionColor: "#f8fafc",
       shadow: "0 8px 30px rgba(2,6,23,0.6)",
-      divider: "1px solid rgba(148,163,184,0.18)",
-      optionHoverBg: "rgba(148,163,184,0.14)",
+      divider: "1px solid color-mix(in srgb, var(--muted) 18%, transparent)",
+      optionHoverBg: "color-mix(in srgb, var(--muted) 14%, transparent)",
     };
 
   return (
@@ -9314,7 +10519,7 @@ function SearchableSingleSelect({ options, value, onChange, placeholder, searchP
       </button>
       {open && (
         <div style={{ position:"absolute", top:"calc(100% + 6px)", left:0, right:0, border:palette.panelBorder, borderRadius:"10px", background:palette.panelBg, zIndex:30, padding:"10px", boxShadow:palette.shadow }}>
-          <div style={{ display:"flex", alignItems:"center", gap:"6px", border:"1px solid rgba(148,163,184,0.25)", borderRadius:"8px", padding:"6px 8px", marginBottom:"8px", color:palette.muted }}>
+          <div style={{ display:"flex", alignItems:"center", gap:"6px", border:"1px solid color-mix(in srgb, var(--muted) 25%, transparent)", borderRadius:"8px", padding:"6px 8px", marginBottom:"8px", color:palette.muted }}>
             <Search size={14} />
             <input value={query} onChange={(e)=>setQuery(e.target.value)} placeholder={searchPlaceholder} style={{ flex:1, border:"none", outline:"none", background:"transparent", color:palette.inputColor, fontSize:"0.78rem", fontFamily:font, textAlign:isRTL?"right":"left" }} />
           </div>
@@ -9344,210 +10549,6 @@ function SearchableSingleSelect({ options, value, onChange, placeholder, searchP
   );
 }
 
-function SearchableMultiYearSelect({ options, selectedYears, onChange, t, font, isRTL = false }) {
-  const noMatchesText = t?.noMatches || "No matches";
-  const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState("");
-  const ref = useRef(null);
-
-  useEffect(() => {
-    const onDoc = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
-    document.addEventListener("mousedown", onDoc);
-    return () => document.removeEventListener("mousedown", onDoc);
-  }, []);
-
-  const filtered = options.filter((year) => String(year).toLowerCase().includes(query.toLowerCase()));
-  const allSelected = selectedYears.length === 0;
-
-  return (
-    <div ref={ref} style={{ position:"relative", minWidth:"260px" }}>
-      <button onClick={()=>setOpen((v)=>!v)} style={{ width:"100%", display:"flex", alignItems:"center", justifyContent:"space-between", gap:"8px", padding:"9px 10px", border:"1px solid rgba(148,163,184,0.32)", borderRadius:"8px", background:"#111c33", color:"#e2e8f0", fontFamily:font, fontSize:"0.8rem", cursor:"pointer" }}>
-        <span style={{ whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis" }}>
-          {allSelected ? t.allYears : selectedYears.join(", ")}
-        </span>
-        <ChevronDown size={14} style={{ transform:open?"rotate(180deg)":"rotate(0deg)", transition:"transform 0.2s" }} />
-      </button>
-      {open && (
-        <div style={{ position:"absolute", top:"calc(100% + 6px)", left:0, right:0, border:"1px solid rgba(148,163,184,0.3)", borderRadius:"10px", background:"#0b1220", zIndex:30, padding:"10px", boxShadow:"0 8px 30px rgba(2,6,23,0.6)" }}>
-          <div style={{ display:"flex", alignItems:"center", gap:"6px", border:"1px solid rgba(148,163,184,0.25)", borderRadius:"8px", padding:"6px 8px", marginBottom:"8px", color:"#94a3b8" }}>
-            <Search size={14} />
-            <input value={query} onChange={(e)=>setQuery(e.target.value)} placeholder={t.yearFilter} style={{ flex:1, border:"none", outline:"none", background:"transparent", color:"#e2e8f0", fontSize:"0.78rem", fontFamily:font, textAlign:isRTL?"right":"left" }} />
-          </div>
-          <label style={{ display:"flex", alignItems:"center", gap:"8px", padding:"6px 4px", color:"#e2e8f0", fontSize:"0.78rem", cursor:"pointer" }}>
-            <input type="checkbox" checked={allSelected} onChange={()=>onChange([])} />
-            {t.allYears}
-          </label>
-          <div style={{ maxHeight:"180px", overflowY:"auto", borderTop:"1px solid rgba(148,163,184,0.18)", marginTop:"6px", paddingTop:"6px" }}>
-            {filtered.map((year) => {
-              const key = String(year);
-              const checked = selectedYears.includes(key);
-              return (
-                <label key={key} style={{ display:"flex", alignItems:"center", gap:"8px", padding:"6px 4px", color:"#cbd5e1", fontSize:"0.78rem", cursor:"pointer" }}>
-                  <input type="checkbox" checked={checked} onChange={() => {
-                    onChange(checked ? selectedYears.filter((y)=>y!==key) : [...selectedYears, key]);
-                  }} />
-                  {key}
-                </label>
-              );
-            })}
-            {!filtered.length && <div style={{ color:"#64748b", fontSize:"0.75rem", padding:"8px 4px" }}>{noMatchesText}</div>}
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function LegendList({ rows, currency = "USD", textColor = "#cbd5e1", valueColor = "#f8fafc" }) {
-  return (
-    <div style={{ display:"grid", gap:"8px", minWidth:"190px" }}>
-      {rows.map((row) => (
-        <div key={row.name} style={{ display:"grid", gridTemplateColumns:"14px 1fr auto", gap:"8px", alignItems:"center", fontSize:"0.76rem", color:textColor }}>
-          <span style={{ width:"10px", height:"10px", borderRadius:"999px", background:row.color }} />
-          <span>{row.name}</span>
-          <span style={{ color:valueColor, fontWeight:600 }}>{fmtMoney(row.value, { currency })} ({row.pct.toFixed(3)}%)</span>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-
-function FundingLegendGrid({ rows, currency = "USD", textColor = "#dbeafe", valueColor = "#bfdbfe", hiddenNames = new Set(), onToggle = () => {}, isExpanded = false, onToggleExpand = () => {}, showAllLabel = "Show all", showLessLabel = "Show less", maxVisibleCount = 6 }) {
-  const { isRTL } = useApp();
-  const visibleRows = isExpanded ? rows : rows.slice(0, maxVisibleCount);
-  const hasMore = rows.length > maxVisibleCount;
-
-  return (
-    <div style={{ width:"100%", minWidth:0 }}>
-      <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(min(220px, 100%), 1fr))", gap:"8px 12px", alignItems:"start" }}>
-        {visibleRows.map((row) => {
-          const isHidden = hiddenNames.has(row.name);
-          return (
-            <button
-              key={row.name}
-              type="button"
-              onClick={() => onToggle(row.name)}
-              style={{
-                display:"grid",
-                gridTemplateColumns:"14px minmax(0, 1fr)",
-                gap:"8px",
-                alignItems:"center",
-                width:"100%",
-                border:"none",
-                background:"transparent",
-                padding:"4px 6px",
-                borderRadius:"8px",
-                cursor:"pointer",
-                fontSize:"0.76rem",
-                color:textColor,
-                opacity:isHidden ? 0.45 : 1,
-                textDecoration:isHidden ? "line-through" : "none",
-                textAlign:isRTL?"right":"left",
-              }}
-            >
-              <span style={{ width:"10px", height:"10px", borderRadius:"999px", background:row.color }} />
-              {/* The amount moves under the name when the card is too narrow for both. */}
-              <span style={{ display:"flex", flexWrap:"wrap", alignItems:"center", columnGap:"8px", minWidth:0 }}>
-                {/* dir="auto": a name is cut at its own end ("Personal Sav…"), also in the Arabic UI. */}
-                <span dir="auto" data-app-tooltip={row.name} style={{ flex:"1 1 90px", minWidth:0, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap", textAlign:isRTL?"right":"left" }}>{row.name}</span>
-                <span style={{ color:valueColor, fontWeight:600, whiteSpace:"nowrap", marginInlineStart:"auto" }}>{fmtMoney(row.value, { currency })} ({row.pct.toFixed(3)}%)</span>
-              </span>
-            </button>
-          );
-        })}
-      </div>
-      {hasMore && (
-        <button
-          type="button"
-          onClick={(e) => { e.preventDefault(); onToggleExpand(); }}
-          style={{ marginTop:"8px", border:"none", background:"transparent", color:"#93c5fd", cursor:"pointer", fontSize:"0.78rem", padding:0, textDecoration:"underline" }}
-        >
-          {isExpanded ? showLessLabel : `+ ${showAllLabel}`}
-        </button>
-      )}
-    </div>
-  );
-}
-
-function StatisticsMatrixTable({ title, headers, rows, currency = "USD", colorizeNumeric = false }) {
-  const { isRTL } = useApp();
-  return (
-    <div style={{ overflowX:"auto" }}>
-      <table style={{ width:"100%", borderCollapse:"collapse", fontSize:"0.8rem" }}>
-        <thead>
-          <tr style={{ background:"rgba(15,23,42,0.85)" }}>
-            {headers.map((h) => (
-              <th key={h} style={{ padding:"10px 12px", borderBottom:"1px solid rgba(148,163,184,0.24)", color:"#94a3b8", fontWeight:700, textAlign:isRTL?"right":"left", whiteSpace:"nowrap" }}>{h}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row, idx) => {
-            const isTotal = row.isTotal;
-            return (
-              <tr key={row.key || idx} style={{ background:isTotal?"rgba(16,185,129,0.16)":(idx % 2 ? "rgba(148,163,184,0.07)" : "transparent") }}>
-                {row.values.map((cell, ci) => {
-                  const isValueColumn = ci > 0;
-                  const tone = colorizeNumeric && isValueColumn && typeof cell === "number"
-                    ? (cell > 0 ? "#22c55e" : cell < 0 ? "#ef4444" : "#f8fafc")
-                    : (isTotal ? "#f8fafc" : "#cbd5e1");
-                  return (
-                  <td key={`${row.key||idx}-${ci}`} style={{ padding:"10px 12px", borderTop:"1px solid rgba(148,163,184,0.16)", color:tone, fontWeight:isTotal?700:500, whiteSpace:"nowrap", textAlign:isRTL?"right":"left" }}>
-                    {typeof cell === "number" ? fmtMoney(cell, { currency }) : cell}
-                  </td>
-                );})}
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-function FundingSourceBreakdownTable({ rows, currency, onOpenInvestments }) {
-  const { isRTL, t } = useApp();
-  return (
-    <div style={{ overflowX:"auto" }}>
-      <table style={{ width:"100%", borderCollapse:"collapse", fontSize:"0.8rem" }}>
-        <thead>
-          <tr style={{ background:"rgba(15,23,42,0.85)" }}>
-            <th style={{ padding:"10px 12px", borderBottom:"1px solid rgba(148,163,184,0.24)", color:"#94a3b8", textAlign:isRTL?"right":"left" }}><span style={{ display:"inline-flex", alignItems:"center", gap:"6px" }}><Landmark size={14}/>{t.sourceName}</span></th>
-            <th style={{ padding:"10px 12px", borderBottom:"1px solid rgba(148,163,184,0.24)", color:"#94a3b8", textAlign:isRTL?"right":"left" }}><span style={{ display:"inline-flex", alignItems:"center", gap:"6px" }}><CircleDollarSign size={14}/>{t.totalAllocatedAmount}</span></th>
-            <th style={{ padding:"10px 12px", borderBottom:"1px solid rgba(148,163,184,0.24)", color:"#94a3b8", textAlign:isRTL?"right":"left" }}><span style={{ display:"inline-flex", alignItems:"center", gap:"6px" }}><ListTree size={14}/>{t.investmentsList}</span></th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row, idx) => (
-            <tr key={row.source} style={{ background:idx % 2 ? "rgba(148,163,184,0.07)" : "transparent" }}>
-              <td style={{ padding:"10px 12px", borderTop:"1px solid rgba(148,163,184,0.16)", color:"#f8fafc", fontWeight:600, textAlign:isRTL?"right":"left" }}>{row.source}</td>
-              <td style={{ padding:"10px 12px", borderTop:"1px solid rgba(148,163,184,0.16)", color:"#cbd5e1", textAlign:isRTL?"right":"left" }}>{fmtMoney(row.total, { currency })}</td>
-              <td style={{ padding:"10px 12px", borderTop:"1px solid rgba(148,163,184,0.16)", color:"#cbd5e1", textAlign:isRTL?"right":"left" }}>
-                <button
-                  type="button"
-                  onClick={() => onOpenInvestments?.(row)}
-                  style={{
-                    background:"none",
-                    border:"none",
-                    padding:0,
-                    color:"#7dd3fc",
-                    cursor:"pointer",
-                    fontSize:"0.8rem",
-                    fontWeight:600,
-                    textDecoration:"underline",
-                  }}
-                >
-                  {`View ${row.breakdown?.length || 0} Investments`}
-                </button>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
 
 function StatisticsTab() {
   const { db, t, isRTL, font, selectedCountry } = useApp();
@@ -9557,9 +10558,20 @@ function StatisticsTab() {
   const [selectedInvestmentId, setSelectedInvestmentId] = useState("");
   const [selectedInvestmentMethod, setSelectedInvestmentMethod] = useState("");
   const [filterTarget, setFilterTarget] = useState("");
-  const [fundingInvestmentsModal, setFundingInvestmentsModal] = useState(null);
-  const [fundingLegendExpanded, setFundingLegendExpanded] = useState(false);
-  const [hiddenFundingSources, setHiddenFundingSources] = useState(() => new Set());
+  // CR-26: each card shows a chart or a table; the funding source opens in place.
+  const [statsView, setStatsView] = useState({});
+  const [moreFiltersOpen, setMoreFiltersOpen] = useState(false);
+  const [openStatsFunding, setOpenStatsFunding] = useState("");
+  const moreFiltersRef = useRef(null);
+  const isMobileView = useIsMobile(760);
+  useEffect(() => {
+    if (!moreFiltersOpen) return undefined;
+    const onDown = (e) => { if (moreFiltersRef.current && !moreFiltersRef.current.contains(e.target)) setMoreFiltersOpen(false); };
+    const onKey = (e) => { if (e.key === "Escape") setMoreFiltersOpen(false); };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => { document.removeEventListener("mousedown", onDown); document.removeEventListener("keydown", onKey); };
+  }, [moreFiltersOpen]);
 
   const investments = visible(db?.investments || []);
   const transactions = visible(db?.transactions || []);
@@ -9571,7 +10583,8 @@ function StatisticsTab() {
 
   const portfolioByIdForFilters = new Map((db?.portfolios||[]).map((p)=>[p.id,p]));
   const filteredInvestments = investments.filter((inv) => {
-    if (selectedInvestmentStatus && inv.status !== selectedInvestmentStatus) return false;
+    // QA S2: statuses compare without case ("active" = "Active"), like the Dashboard's isActiveInvestment.
+    if (selectedInvestmentStatus && String(inv.status || "Active").trim().toLowerCase() !== String(selectedInvestmentStatus).trim().toLowerCase()) return false;
     if (selectedPortfolioId && inv.portfolioId !== selectedPortfolioId) return false;
     if (selectedInvestmentId && inv.id !== selectedInvestmentId) return false;
     if (selectedInvestmentMethod && (inv.investmentMethod || "") !== selectedInvestmentMethod) return false;
@@ -9751,347 +10764,426 @@ function StatisticsTab() {
     return { source, total, breakdown };
   }).filter((row) => row.total > 0).sort((a,b)=>b.total-a.total);
 
-  const fundingChartTotal = fundingRows.reduce((sum, row) => sum + row.total, 0);
-  const fundingChartData = fundingRows.filter((row) => row.total > 0).map((row, idx) => ({ ...row, pct:fundingChartTotal ? (row.total / fundingChartTotal) * 100 : 0, color:T.chart[idx % T.chart.length], name:row.source, value:row.total }));
-  const fundingLegendDataKey = fundingChartData.map((row) => row.name).join("|");
-  const activeFundingChartData = fundingChartData.filter((row) => !hiddenFundingSources.has(row.name));
-  const toggleFundingLegendItem = (name) => {
-    setHiddenFundingSources((prev) => {
-      const next = new Set(prev);
-      if (next.has(name)) next.delete(name);
-      else next.add(name);
-      return next;
-    });
-  };
-
-  useEffect(() => {
-    setHiddenFundingSources((prev) => {
-      const valid = new Set(fundingChartData.map((row) => row.name));
-      const next = new Set([...prev].filter((name) => valid.has(name)));
-      if (next.size === prev.size) return prev;
-      return next;
-    });
-    setFundingLegendExpanded((prev) => (prev ? false : prev));
-  }, [fundingLegendDataKey]);
-
-  // CR-10: the two charts use the same risk columns as the tables under them (the
-  // Settings risk levels, in their order, plus Unspecified). Colours run from green for
-  // the lowest level to red for the highest; Unspecified is grey.
+  // ── CR-26 Statistics view. Every number below comes from the calculations above, unchanged,
+  // except the monthly chart's cancelled rule (BA, part ثانيًا item 7). ──
+  const isMobileHeader = useIsMobile();
+  // CR-10: risk colours run from green (lowest level) to red (highest); Unspecified is grey.
   const RISK_SCALE = ["#16a34a", "#65a30d", "#ca8a04", "#ea580c", "#dc2626", "#9f1239"];
   const riskChartColor = (index) => {
-    if (riskColumns[index] === UNSPECIFIED_RISK) return "#94a3b8";
+    if (riskColumns[index] === UNSPECIFIED_RISK) return "var(--muted)";
     const last = Math.max(riskLevels.length - 1, 1);
     return RISK_SCALE[Math.round((index / last) * (RISK_SCALE.length - 1))];
   };
-  const riskChartRows = (values) => riskColumns
-    .map((_, index) => ({ name:riskHeaderLabels[index], value:Number(values[index]) || 0, color:riskChartColor(index) }))
-    .filter((row) => row.value > 0);
+  const isZeroAmount = (v) => formatMoneyNumber(v, 2) === formatMoneyNumber(0, 2);
+  const plain = (v) => `${(Number(v) || 0) < 0 && !isZeroAmount(v) ? MINUS : ""}${formatMoneyNumber(v, 2)}`;
+  const signedNum = (v) => { const n = Number(v) || 0; return `${isZeroAmount(n) ? "" : (n > 0 ? "+" : MINUS)}${formatMoneyNumber(n, 2)}`; };
+  const iso = (s) => `⁦${s}⁩`;
+  const curText = currencySymbol(primaryCurrency);
+  const toBase = (tx) => toBaseAmount(db, parseFloat(tx.amount) || 0, portfolioCurrency(db, tx.portfolioId), primaryCurrency);
 
-  const riskCapitalData = riskChartRows(riskValues(capitalByRisk));
-  const riskCapitalTotal = riskCapitalData.reduce((s,d)=>s+d.value,0);
-  riskCapitalData.forEach((row) => { row.pct = riskCapitalTotal ? (row.value/riskCapitalTotal)*100 : 0; });
+  // The period: the chosen years, or every year when none is chosen ("All years").
+  const yearSet = new Set(selectedYears.map(Number));
+  const inPeriod = (value) => {
+    if (!value) return false;
+    const d = new Date(value);
+    if (Number.isNaN(d.getTime())) return false;
+    return !selectedYears.length || yearSet.has(d.getFullYear());
+  };
+  const periodText = selectedYears.length ? [...selectedYears].sort().join(isRTL ? "، " : ", ") : t.allYears;
+  const periodSub = fillTemplate(t.stPeriod, { p: periodText });
 
-  const riskProfitChartData = riskChartRows(riskProfitTotals);
-  const riskProfitTotal = riskProfitChartData.reduce((s,d)=>s+d.value,0);
-  riskProfitChartData.forEach((row) => { row.pct = riskProfitTotal ? (row.value/riskProfitTotal)*100 : 0; });
+  // KPI 1 (BA): the Dashboard's active principal, cash left out (CR-21), under this page's filters.
+  const statsActivePrincipal = filteredInvestments
+    .filter((inv) => isActiveInvestment(inv) && !isCashInvestment(inv))
+    .reduce((sum, inv) => sum + toBaseAmount(db, costBasis(inv), portfolioCurrency(db, inv.portfolioId), primaryCurrency), 0);
+  // KPI 2 (BA): the year-income card's rules on the chosen years. Realized = collected or
+  // deposited, by that date; expected = every income not cancelled, by its status date.
+  const realizedDate = (tx) => {
+    const st = realizedIncomeStatus(tx);
+    if (st === "collected") return tx?.collectedAt || tx?.collected_at || null;
+    if (st === "deposited") return tx?.depositedAt || tx?.deposited_at || null;
+    return null;
+  };
+  const periodRealized = filteredTransactions
+    .filter((tx) => tx.type === "income" && inPeriod(realizedDate(tx)))
+    .reduce((sum, tx) => sum + toBase(tx), 0);
+  const periodExpected = filteredTransactions
+    .filter((tx) => tx.type === "income" && !isCancelledTransaction(tx)
+      && (isCollectedTransaction(tx) || isDepositedTransaction(tx) || isScheduledTransaction(tx))
+      && inPeriod(txStatusDate(tx)))
+    .reduce((sum, tx) => sum + toBase(tx), 0);
+  const periodAchievedPct = periodExpected > 0 ? (periodRealized / periodExpected) * 100 : 0;
+  // KPI 3 (BA): the loss-analysis table's total for the chosen years, unchanged.
+  const periodPriceChange = sumNumbers(lossTotals);
 
+  // Monthly profits: the old monthly figure, split into realized (collected/deposited) and
+  // expected (the rest). CR-26 (BA): cancelled in any spelling is left out.
   const monthLabels = isRTL
     ? ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"]
-    : ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-  const selectedMonthlyYears = selectedYears.length ? selectedYears.map(Number).filter(Number.isFinite) : yearlyRows;
-  const selectedMonthlyYearSet = new Set(selectedMonthlyYears);
-  const selectedMonthlyPeriodLabel = selectedYears.length ? selectedYears.join(", ") : t.allYears;
-  const monthlyProfitTotals = Array(12).fill(0);
+    : ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  const monthShort = isRTL ? monthLabels : ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const selectedMonthlyYearSet = new Set(selectedYears.length ? selectedYears.map(Number).filter(Number.isFinite) : yearlyRows);
+  const monthRealized = Array(12).fill(0);
+  const monthExpected = Array(12).fill(0);
   filteredTransactions.forEach((tx) => {
-    if (tx.type !== "income" || tx.status === "cancelled") return;
+    if (tx.type !== "income" || isCancelledTransaction(tx)) return;
     const parsed = new Date(statusAttributionDate(tx) || tx.date || tx.created_at || Date.now());
     if (Number.isNaN(parsed.getTime()) || !selectedMonthlyYearSet.has(parsed.getFullYear())) return;
-    monthlyProfitTotals[parsed.getMonth()] += toBaseAmount(db, parseFloat(tx.amount) || 0, portfolioCurrency(db, tx.portfolioId), primaryCurrency);
+    const amount = toBase(tx);
+    if (isCollectedTransaction(tx) || isDepositedTransaction(tx)) monthRealized[parsed.getMonth()] += amount;
+    else monthExpected[parsed.getMonth()] += amount;
   });
-  const monthlyProfitData = monthlyProfitTotals.map((value, idx) => ({ month:monthLabels[idx], value }));
-  const hasMonthlyProfitData = monthlyProfitData.some((row) => row.value > 0);
-  const monthlyProfitRows = monthlyProfitData.map((row, idx) => ({ key:`monthly-profit-${idx}`, values:[row.month, row.value] }));
-  monthlyProfitRows.push({ key:"monthly-profit-total", isTotal:true, values:[t.totalLabel, monthlyProfitTotals.reduce((sum, value) => sum + value, 0)] });
+  const monthTotals = monthRealized.map((r, i) => r + monthExpected[i]);
+  const monthGrandTotal = sumNumbers(monthTotals);
+  const monthMax = Math.max(...monthTotals, 1);
+  const rawStep = monthMax / 4;
+  const stepPow = 10 ** Math.floor(Math.log10(rawStep));
+  const monthStep = ([1, 2, 2.5, 5, 10].find((m) => m * stepPow >= rawStep) || 10) * stepPow;
+  const monthTop = monthStep * 4;
+  const CHART_H = 200;
+
+  // Bar rows: largest share gets the full width; rows with nothing are left out.
+  const barRows = (rows) => {
+    const total = rows.reduce((sum, r) => sum + r.value, 0);
+    const max = Math.max(...rows.map((r) => r.value), 1);
+    return rows.filter((r) => r.value > 0).map((r) => ({ ...r, pct: total ? (r.value / total) * 100 : 0, w: `${((r.value / max) * 100).toFixed(2)}%` }));
+  };
+  const riskProfitBars = barRows(riskColumns.map((_, i) => ({ name:riskHeaderLabels[i], dot:riskChartColor(i), value:riskProfitTotals[i] || 0 })));
+  const scheduledGroupKey = statusGroupKey("scheduled");
+  const statusBars = barRows(statusGroups.map((group, i) => ({ name:group.label, value:statusTotals[i] || 0, striped:group.key === scheduledGroupKey })));
+  const capitalValues = riskValues(capitalByRisk);
+  const capitalTotal = sumNumbers(capitalValues);
+  const capitalBars = barRows(riskColumns.map((_, i) => ({ name:riskHeaderLabels[i], dot:riskChartColor(i), value:capitalValues[i] || 0 })));
+  const allocationBars = barRows(allocationData.map((row) => ({ name:row.name, value:row.value })));
+  const priceMax = Math.max(...lossTotals.map((v) => Math.abs(v || 0)), 1);
+  const fundingTotal = fundingRows.reduce((sum, row) => sum + row.total, 0);
+  const fundingBars = barRows(fundingRows.map((row) => ({ name:row.source, value:row.total, breakdown:row.breakdown })));
+
+  const barCols = isMobileView ? "minmax(0, 1fr) minmax(40px, 1fr) 58px 84px" : "minmax(0, 1.1fr) minmax(60px, 1.6fr) 60px 96px";
+  const emptyChart = <div style={{ padding:"28px 0", textAlign:"center", color:T.textSecondary, fontSize:"13px" }}>{t.noAllocation}</div>;
+  const nameCell = (name, dot) => (
+    <span style={{ display:"flex", alignItems:"center", gap:"6px", fontWeight:600, minWidth:0 }}>
+      {dot && <span style={{ width:"8px", height:"8px", borderRadius:"999px", background:dot, flex:"none" }}/>}
+      <span dir="auto" style={{ minWidth:0, overflowWrap:"anywhere", textAlign:"start" }}>{name}</span>
+    </span>
+  );
+  const barTrack = (w, striped) => (
+    <span style={{ height:"10px", borderRadius:"4px", background:"var(--track)", overflow:"hidden", display:"flex" }}>
+      <span className={striped ? "st-exp" : undefined} style={{ display:"block", height:"100%", width:w, borderRadius:"4px", background:"var(--bar)" }}/>
+    </span>
+  );
+  const renderBars = (rows) => (rows.length ? (
+    <div style={{ marginTop:"10px" }}>
+      {rows.map((b) => (
+        <div key={b.name} title={`${b.name} · ${plain(b.value)} ${curText} · ${fmtPct(b.pct)}`} style={{ display:"grid", gridTemplateColumns:barCols, gap:"10px", alignItems:"center", padding:"8px 4px", borderTop:`1px solid ${T.border}`, fontSize:"13px" }}>
+          {nameCell(b.name, b.dot)}
+          {barTrack(b.w, b.striped)}
+          <span className="n" style={{ fontWeight:700, textAlign:"end" }}>{fmtPct(b.pct)}</span>
+          <span className="n" style={{ fontSize:"12px", color:T.textSecondary, textAlign:"end" }}>{plain(b.value)}</span>
+        </div>
+      ))}
+    </div>
+  ) : emptyChart);
+
+  // Tables: the first column is a label, the rest are numbers (end-aligned, tabular).
+  const numCell = (v, color) => ({ v, num:true, color });
+  const shareCell = (part, whole) => numCell(fmtPct(whole ? (part / whole) * 100 : 0));
+  const renderTable = (head, rows) => (
+    <div style={{ overflowX:"auto", marginTop:"10px" }}>
+      <table style={{ width:"100%", borderCollapse:"collapse", fontSize:"13px" }}>
+        <thead>
+          <tr>{head.map((h, i) => <th key={i} style={{ fontSize:"12px", fontWeight:600, color:T.textSecondary, padding:"8px 10px", borderBottom:`1px solid ${T.borderStrong}`, whiteSpace:"nowrap", textAlign:i ? "end" : "start" }}>{h}</th>)}</tr>
+        </thead>
+        <tbody>
+          {rows.map((row, ri) => (
+            <tr key={ri} style={{ background:row.total ? T.surface2 : "transparent", fontWeight:row.total ? 700 : 400 }}>
+              {row.cells.map((c, ci) => (
+                <td key={ci} className={c.num ? "n" : undefined} dir={c.num ? undefined : "auto"} style={{ padding:"8px 10px", borderBottom:`1px solid ${T.border}`, textAlign:c.num ? "end" : "start", color:c.color || T.textPrimary }}>{c.v}</td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+  const fromMatrix = (rows, signed = false) => rows.map((row) => ({
+    total:row.isTotal,
+    cells:row.values.map((v, i) => {
+      if (i === 0) return { v };
+      if (typeof v !== "number") return numCell(v);
+      return signed ? numCell(signedNum(v), v > 0 ? T.positive : v < 0 ? T.negative : undefined) : numCell(plain(v));
+    }),
+  }));
+
+  const monthlyChart = (
+    <div>
+      <div style={{ display:"flex", gap:"16px", fontSize:"12px", color:T.textInk2, marginTop:"10px" }}>
+        <span style={{ display:"inline-flex", alignItems:"center", gap:"6px" }}><span style={{ width:"12px", height:"12px", borderRadius:"3px", background:"var(--bar)" }}/>{t.stRealized}</span>
+        <span style={{ display:"inline-flex", alignItems:"center", gap:"6px" }}><span className="st-exp" style={{ width:"12px", height:"12px", borderRadius:"3px" }}/>{t.stExpected}</span>
+      </div>
+      <div style={{ position:"relative", height:`${CHART_H}px`, marginTop:"10px", paddingInlineStart:"52px" }}>
+        {[0, 1, 2, 3, 4].map((g) => (
+          <div key={g} style={{ position:"absolute", insetInline:0, bottom:`${((g * monthStep) / monthTop) * CHART_H}px`, display:"flex", alignItems:"center", gap:"6px", pointerEvents:"none" }}>
+            <span className="n" style={{ width:"46px", fontSize:"11px", color:T.textSecondary, textAlign:"end" }}>{(g * monthStep).toLocaleString("en-US")}</span>
+            <span style={{ flex:1, borderTop:`1px solid ${T.border}` }}/>
+          </div>
+        ))}
+        <div style={{ position:"relative", height:"100%", display:"flex", alignItems:"flex-end", gap:isMobileView ? "3px" : "6px" }}>
+          {monthLabels.map((full, i) => {
+            const r = monthRealized[i];
+            const e = monthExpected[i];
+            return (
+              <div key={full} className="st-mc" tabIndex={0} aria-label={`${full}: ${t.stRealized} ${plain(r)} · ${t.stExpected} ${plain(e)}`}
+                style={{ flex:1, height:"100%", display:"flex", flexDirection:"column", justifyContent:"flex-end", alignItems:"center", minWidth:0 }}>
+                <div className="st-tip" style={{ insetInlineStart:i < 3 ? 0 : i > 8 ? "auto" : undefined, insetInlineEnd:i > 8 ? 0 : undefined, transform:i < 3 || i > 8 ? "none" : undefined }}>
+                  <b>{full}</b><br/>{t.stRealized}: <span className="n">{plain(r)}</span><br/>{t.stExpected}: <span className="n">{plain(e)}</span><br/>{t.totalLabel}: <span className="n">{plain(r + e)}</span>
+                </div>
+                <div style={{ width:"min(100%, 36px)", display:"flex", flexDirection:"column", gap:r && e ? "2px" : 0 }}>
+                  <div className={e ? "st-exp" : undefined} style={{ height:`${(e / monthTop) * CHART_H}px`, borderRadius:"4px 4px 0 0" }}/>
+                  <div style={{ height:`${(r / monthTop) * CHART_H}px`, background:"var(--bar)", borderRadius:e ? 0 : "4px 4px 0 0" }}/>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+      <div style={{ display:"flex", gap:isMobileView ? "3px" : "6px", paddingInlineStart:"52px", marginTop:"6px" }}>
+        {monthShort.map((m, i) => <span key={m} className={isMobileView ? "n" : undefined} style={{ flex:1, minWidth:0, textAlign:"center", fontSize:"11px", color:T.textSecondary, overflow:"hidden" }}>{isMobileView ? i + 1 : m}</span>)}
+      </div>
+    </div>
+  );
+
+  const priceChart = (
+    <div style={{ marginTop:"10px" }}>
+      {riskColumns.map((column, i) => {
+        const v = lossTotals[i] || 0;
+        if (column === UNSPECIFIED_RISK && !v) return null;
+        return (
+          <div key={column} title={`${riskHeaderLabels[i]} · ${signedNum(v)} ${curText}`} style={{ display:"grid", gridTemplateColumns:isMobileView ? "minmax(0, 1fr) minmax(80px, 1.6fr) 88px" : "minmax(0, 1fr) minmax(120px, 2fr) 96px", gap:"10px", alignItems:"center", padding:"8px 4px", borderTop:`1px solid ${T.border}`, fontSize:"13px" }}>
+            {nameCell(riskHeaderLabels[i], riskChartColor(i))}
+            <span style={{ direction:"ltr", display:"flex", height:"10px" }}>
+              <span style={{ flex:1, display:"flex", justifyContent:"flex-end", borderRight:`1px solid ${T.borderStrong}` }}><span style={{ width:v < 0 ? `${(-v / priceMax) * 100}%` : "0%", background:"var(--bar-neg)", borderRadius:"4px 0 0 4px" }}/></span>
+              <span style={{ flex:1, display:"flex" }}><span style={{ width:v > 0 ? `${(v / priceMax) * 100}%` : "0%", background:"var(--bar)", borderRadius:"0 4px 4px 0" }}/></span>
+            </span>
+            <span className="n" style={{ fontWeight:700, textAlign:"end", color:v > 0 ? T.positive : v < 0 ? T.negative : T.textSecondary }}>{signedNum(v)}</span>
+          </div>
+        );
+      })}
+      <div style={{ display:"flex", justifyContent:"space-between", direction:"ltr", fontSize:"11px", color:T.textSecondary, marginTop:"6px", padding:"0 4px" }}><span>{t.stLoss}</span><span>{t.stGain}</span></div>
+    </div>
+  );
+
+  // BA (part ثانيًا item 4): a funding source opens its investments in place.
+  const fundingChart = (fundingBars.length ? (
+    <div style={{ marginTop:"10px" }}>
+      {fundingBars.map((f) => {
+        const open = openStatsFunding === f.name;
+        return (
+          <div key={f.name} style={{ borderTop:`1px solid ${T.border}` }}>
+            <button type="button" className="dash-row" onClick={() => setOpenStatsFunding(open ? "" : f.name)} aria-expanded={open}
+              title={`${f.name} · ${plain(f.value)} ${curText} · ${fmtPct(f.pct)}`}
+              style={{ display:"grid", gridTemplateColumns:barCols, gap:"10px", alignItems:"center", width:"100%", padding:"7px 4px", border:"none", background:"transparent", color:"inherit", textAlign:"start", cursor:"pointer", borderRadius:"6px", fontSize:"13px", fontFamily:"inherit" }}>
+              <span style={{ fontWeight:600, minWidth:0, display:"flex", gap:"4px", alignItems:"baseline" }}>
+                <span dir="auto" style={{ minWidth:0, overflowWrap:"anywhere", textAlign:"start" }}>{f.name}</span>
+                <span aria-hidden="true" style={{ color:T.textSecondary, fontWeight:400 }}>{open ? "▴" : "▾"}</span>
+              </span>
+              {barTrack(f.w)}
+              <span className="n" style={{ fontWeight:700, textAlign:"end" }}>{fmtPct(f.pct)}</span>
+              <span className="n" style={{ fontSize:"12px", color:T.textSecondary, textAlign:"end" }}>{plain(f.value)}</span>
+            </button>
+            {open && (
+              <div style={{ margin:"0 4px 8px", padding:"6px 10px", borderRadius:"8px", background:T.surface2, display:"flex", flexDirection:"column", gap:"4px" }}>
+                {(f.breakdown || []).map((item, idx) => (
+                  <div key={`${item.investment}-${idx}`} style={{ display:"flex", justifyContent:"space-between", gap:"8px", fontSize:"12px", color:T.textInk2 }}>
+                    <span dir="auto" style={{ minWidth:0, overflowWrap:"anywhere" }}>{item.investment}</span>
+                    <span className="n">{plain(item.amount)}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  ) : <div style={{ padding:"28px 0", textAlign:"center", color:T.textSecondary, fontSize:"13px" }}>{t.noFunding}</div>);
+
+  const totalRowLabel = { v:t.totalLabel };
+  const sections = [
+    {
+      id:"monthly", full:true, title:t.stMonthlyProfits,
+      sub:`${periodSub} · ${fillTemplate(t.stPeriodTotal, { v: iso(plain(monthGrandTotal)) })}`,
+      chart:monthlyChart,
+      table:renderTable([t.month, t.stRealized, t.stExpected, t.totalLabel], [
+        ...monthLabels.map((m, i) => ({ cells:[{ v:m }, numCell(plain(monthRealized[i])), numCell(plain(monthExpected[i])), numCell(plain(monthTotals[i]))] })),
+        { total:true, cells:[totalRowLabel, numCell(plain(sumNumbers(monthRealized))), numCell(plain(sumNumbers(monthExpected))), numCell(plain(monthGrandTotal))] },
+      ]),
+    },
+    {
+      id:"incRisk", title:t.stProfitsByRisk, sub:periodSub,
+      chart:renderBars(riskProfitBars),
+      table:renderTable([t.yearLabel, ...riskHeaderLabels, t.totalLabel], fromMatrix(riskProfitRows)),
+    },
+    {
+      id:"incStatus", title:t.stProfitsByStatus, sub:`${periodSub} · ${t.stStatusDateNote}`,
+      chart:renderBars(statusBars),
+      table:renderTable([t.yearLabel, ...statusGroups.map((group) => group.label), t.totalLabel], fromMatrix(statusRows)),
+    },
+    {
+      id:"capital", title:t.stCapitalByRisk, sub:t.stCapitalSub,
+      chart:renderBars(capitalBars),
+      table:renderTable([t.stRisk, t.stCapital, t.stShare], [
+        ...riskColumns.map((_, i) => ({ cells:[{ v:riskHeaderLabels[i] }, numCell(plain(capitalValues[i] || 0)), shareCell(capitalValues[i] || 0, capitalTotal)] })),
+        { total:true, cells:[totalRowLabel, numCell(plain(capitalTotal)), numCell(fmtPct(capitalTotal ? 100 : 0))] },
+      ]),
+    },
+    {
+      id:"allocation", title:t.assetAllocation, sub:t.stAllocationSub,
+      chart:renderBars(allocationBars),
+      table:renderTable([t.stType, t.stValue, t.stShare], [
+        ...allocationData.map((row) => ({ cells:[{ v:row.name }, numCell(plain(row.value)), shareCell(row.value, allocationTotal)] })),
+        { total:true, cells:[totalRowLabel, numCell(plain(allocationTotal)), numCell(fmtPct(allocationTotal ? 100 : 0))] },
+      ]),
+    },
+    {
+      id:"price", title:t.stPriceByRisk,
+      sub:`${periodSub} · ${fillTemplate(t.stPeriodNet, { v: iso(signedNum(periodPriceChange)) })}`,
+      chart:priceChart,
+      table:renderTable([t.yearLabel, ...riskHeaderLabels, t.totalLabel], fromMatrix(lossRows, true)),
+    },
+    {
+      id:"funding", title:t.stFundingTitle, sub:fillTemplate(t.stFundingSub, { n: fundingRows.length }),
+      chart:fundingChart,
+      table:renderTable([t.stSource, t.amount, t.stShare, t.stInvestments], [
+        ...fundingRows.map((row) => ({ cells:[{ v:row.source }, numCell(plain(row.total)), shareCell(row.total, fundingTotal), numCell(String(row.breakdown?.length || 0))] })),
+        { total:true, cells:[totalRowLabel, numCell(plain(fundingTotal)), numCell(fmtPct(fundingTotal ? 100 : 0)), numCell(String(fundingRows.reduce((sum, row) => sum + (row.breakdown?.length || 0), 0)))] },
+      ]),
+    },
+  ];
+
+  // Filters: years as buttons; the rest inside "More filters", each active one as a chip.
+  const filterDefs = [
+    { key:"status", label:t.investmentStatuses, value:selectedInvestmentStatus, set:setSelectedInvestmentStatus, options:investmentStatuses.map((status) => ({ value:status, label:status })) },
+    {
+      key:"portfolio", label:t.portfolio, value:selectedPortfolioId,
+      set:(next) => {
+        setSelectedPortfolioId(next);
+        if (next && selectedInvestmentId) {
+          const selected = investments.find((inv) => inv.id === selectedInvestmentId);
+          if (selected && selected.portfolioId !== next) setSelectedInvestmentId("");
+        }
+      },
+      options:portfolios.map((portfolio) => ({ value:portfolio.id, label:portfolio.name })),
+    },
+    { key:"investment", label:t.investment, value:selectedInvestmentId, set:setSelectedInvestmentId, options:investments.filter((inv) => !selectedPortfolioId || inv.portfolioId === selectedPortfolioId).map((inv) => ({ value:inv.id, label:inv.name })) },
+    { key:"method", label:t.investmentMethod, value:selectedInvestmentMethod, set:setSelectedInvestmentMethod, options:investmentMethodOpts },
+    { key:"target", label:t.investmentTargets, value:filterTarget, set:setFilterTarget, options:(db?.settings?.investmentTargets || []).map((v) => ({ value:v, label:v })) },
+  ];
+  const activeFilters = filterDefs.filter((f) => f.value);
+  const clearAllFilters = () => { filterDefs.forEach((f) => { if (f.value) f.set(""); }); setMoreFiltersOpen(false); };
+  const toggleYear = (year) => setSelectedYears((prev) => (prev.includes(year) ? prev.filter((y) => y !== year) : [...prev, year]));
+  const yearChipStyle = (on) => ({ height:"32px", padding:"0 12px", borderRadius:"999px", border:`1px solid ${on ? T.textPrimary : T.borderStrong}`, background:on ? T.textPrimary : T.bgCard, color:on ? T.bgCard : T.textPrimary, fontSize:"13px", fontWeight:600, cursor:"pointer", fontFamily:"inherit" });
+
+  const kpis = [
+    { key:"principal", label:t.totalActivePrincipal, value:fmtMoney(statsActivePrincipal, { currency:primaryCurrency }), sub:t.stCashExcluded, color:T.textPrimary },
+    {
+      key:"income", label:`${t.stIncomeInPeriod} · ${periodText}`, value:fmtMoney(periodRealized, { currency:primaryCurrency }),
+      // QA S1: the expected amount keeps the currency symbol / icon (CR-19), so it is a <Money>.
+      sub:(() => { const [before, rest = ""] = String(t.stIncomeSub).split("{e}"); return <>{before}{fmtMoney(periodExpected, { currency:primaryCurrency })}{rest.replace("{p}", fmtPct(periodAchievedPct))}</>; })(), color:T.textPrimary,
+    },
+    {
+      key:"price", label:`${t.stPriceChange} · ${periodText}`,
+      value:fmtMoney(periodPriceChange, { currency:primaryCurrency, sign:isZeroAmount(periodPriceChange) ? undefined : (periodPriceChange > 0 ? "+" : "-") }),
+      sub:t.stPriceChangeSub, color:periodPriceChange > 0 && !isZeroAmount(periodPriceChange) ? T.positive : periodPriceChange < 0 && !isZeroAmount(periodPriceChange) ? T.negative : T.textPrimary,
+    },
+  ];
 
   return (
-    <div dir={isRTL?"rtl":"ltr"} style={{ fontFamily:font, background:"#0f172a", borderRadius:"14px", padding:"16px" }}>
-      <div style={{ marginBottom:"18px", display:"flex", justifyContent:"space-between", gap:"6px", alignItems:"flex-start", flexWrap:"wrap" }}>
-        <div style={{ minWidth:"120px" }}>
-          <h2 style={{ margin:0, fontSize:"1.45rem", color:"#f8fafc" }}>{t.statistics}</h2>
-          <div style={{ marginTop:"4px", fontSize:"0.82rem", color:"#94a3b8" }}>{t.statisticsCenter}</div>
-        </div>
-        <div style={{ display:"flex", alignItems:"flex-end", justifyContent:"flex-start", gap:"8px", flexWrap:"wrap", marginInlineStart:isRTL?0:"8px", marginInlineEnd:isRTL?"8px":0, flex:"1 1 760px" }}>
-          <div>
-            <label style={{ display:"block", marginBottom:"6px", fontSize:"0.74rem", color:"#94a3b8" }}>{t.yearFilter}</label>
-            <SearchableMultiYearSelect options={yearlyRows} selectedYears={selectedYears} onChange={setSelectedYears} t={t} font={font} isRTL={isRTL} />
-          </div>
-          <div>
-            <label style={{ display:"block", marginBottom:"6px", fontSize:"0.74rem", color:"#94a3b8" }}>{t.investmentStatuses}</label>
-            <SearchableSingleSelect
-              options={investmentStatuses.map((status)=>({ value:status, label:status }))}
-              value={selectedInvestmentStatus}
-              onChange={setSelectedInvestmentStatus}
-              placeholder={t.investmentStatuses}
-              searchPlaceholder={t.searchUsersPlaceholder}
-              font={font}
-              minWidth="220px"
-              variant="statsFilter"
-              isRTL={isRTL}
-            />
-          </div>
-          <div>
-            <label style={{ display:"block", marginBottom:"6px", fontSize:"0.74rem", color:"#94a3b8" }}>{t.investment}</label>
-            <SearchableSingleSelect
-              options={investments
-                .filter((inv) => !selectedPortfolioId || inv.portfolioId === selectedPortfolioId)
-                .map((inv)=>({ value:inv.id, label:inv.name }))}
-              value={selectedInvestmentId}
-              onChange={setSelectedInvestmentId}
-              placeholder={t.filterByInvestment}
-              searchPlaceholder={t.filterByInvestment}
-              font={font}
-              minWidth="220px"
-              variant="statsFilter"
-              isRTL={isRTL}
-            />
-          </div>
-          <div>
-            <label style={{ display:"block", marginBottom:"6px", fontSize:"0.74rem", color:"#94a3b8" }}>{t.portfolio}</label>
-            <SearchableSingleSelect
-              options={portfolios.map((portfolio)=>({ value:portfolio.id, label:portfolio.name }))}
-              value={selectedPortfolioId}
-              onChange={(next)=>{
-                setSelectedPortfolioId(next);
-                if (next && selectedInvestmentId) {
-                  const selected = investments.find((inv) => inv.id === selectedInvestmentId);
-                  if (selected && selected.portfolioId !== next) setSelectedInvestmentId("");
-                }
-              }}
-              placeholder={t.allPortfolios}
-              searchPlaceholder={t.allPortfolios}
-              font={font}
-              minWidth="220px"
-              variant="statsFilter"
-              isRTL={isRTL}
-            />
-          </div>
-          <div>
-            <label style={{ display:"block", marginBottom:"6px", fontSize:"0.74rem", color:"#94a3b8" }}>{t.investmentMethod}</label>
-            <SearchableSingleSelect
-              options={investmentMethodOpts}
-              value={selectedInvestmentMethod}
-              onChange={setSelectedInvestmentMethod}
-              placeholder={t.investmentMethod}
-              searchPlaceholder={t.investmentMethod}
-              font={font}
-              minWidth="220px"
-              variant="statsFilter"
-              isRTL={isRTL}
-            />
-          </div>
-          <div>
-            <label style={{ display:"block", marginBottom:"6px", fontSize:"0.74rem", color:"#94a3b8" }}>{t.investmentTargets}</label>
-            <SearchableSingleSelect
-              options={(db?.settings?.investmentTargets||[]).map((v)=>({ value:v, label:v }))}
-              value={filterTarget}
-              onChange={setFilterTarget}
-              placeholder={t.investmentTargets}
-              searchPlaceholder={t.investmentTargets}
-              font={font}
-              minWidth="220px"
-              variant="statsFilter"
-              isRTL={isRTL}
-            />
-          </div>
-        </div>
-      </div>
+    <div dir={isRTL?"rtl":"ltr"} style={{ fontFamily:font, color:T.textPrimary, minWidth:0 }}>
+      {!isMobileHeader && <h1 style={{ margin:0, fontSize:"24px", fontWeight:700, color:T.textPrimary }}>{t.statistics}</h1>}
+      <div style={{ fontSize:"13px", color:T.textSecondary, display:"flex", alignItems:"center", gap:"4px" }}>{t.stAmountsIn} <CurrencyMark currency={primaryCurrency}/></div>
 
-      <div style={{ display:"grid", gap:"14px", gridTemplateColumns:"repeat(auto-fit, minmax(300px, 1fr))", marginBottom:"16px" }}>
-        <Card style={{ padding:"14px", background:"#111c33", border:"1px solid rgba(148,163,184,0.24)" }}>
-          <h3 style={{ margin:"0 0 10px", color:"#f8fafc", fontSize:"0.88rem" }}>{t.assetAllocation}</h3>
-          <div style={{ display:"flex", gap:"10px", alignItems:"center", flexWrap:"wrap" }}>
-            <div style={{ flex:"1 1 180px", height:"220px" }}>
-              {allocationChartData.length ? (
-                <ResponsiveContainer width="100%" height="100%">
-                  <PieChart>
-                    <Pie data={allocationChartData} dataKey="value" nameKey="name" innerRadius={45} outerRadius={78}>
-                      {allocationChartData.map((entry) => <Cell key={entry.name} fill={entry.color} />)}
-                    </Pie>
-                    <Tooltip formatter={(value) => fmtMoney(value, { currency:primaryCurrency })} />
-                  </PieChart>
-                </ResponsiveContainer>
-              ) : <div style={{ display:"grid", placeItems:"center", height:"100%", color:"#64748b" }}>{t.noAllocation}</div>}
-            </div>
-            <LegendList rows={allocationChartData} currency={primaryCurrency} textColor="#dbeafe" valueColor="#bfdbfe" />
-          </div>
-        </Card>
-
-        <Card style={{ padding:"14px", background:"#111c33", border:"1px solid rgba(148,163,184,0.24)" }}>
-          <h3 style={{ margin:"0 0 10px", color:"#f8fafc", fontSize:"0.88rem" }}>{t.investmentVolumeRiskMatrix}</h3>
-          <div style={{ display:"flex", gap:"10px", alignItems:"center", flexWrap:"wrap" }}>
-            <div style={{ flex:"1 1 180px", height:"220px" }}>
-              {riskCapitalData.length ? (
-                <ResponsiveContainer width="100%" height="100%">
-                  <PieChart>
-                    <Pie data={riskCapitalData} dataKey="value" nameKey="name" innerRadius={45} outerRadius={78}>
-                      {riskCapitalData.map((entry) => <Cell key={entry.name} fill={entry.color} />)}
-                    </Pie>
-                    <Tooltip formatter={(value) => fmtMoney(value, { currency:primaryCurrency })} />
-                  </PieChart>
-                </ResponsiveContainer>
-              ) : <div style={{ display:"grid", placeItems:"center", height:"100%", color:"#64748b" }}>{t.noAllocation}</div>}
-            </div>
-            <LegendList rows={riskCapitalData} currency={primaryCurrency} />
-          </div>
-        </Card>
-
-        <Card style={{ padding:"14px", background:"#111c33", border:"1px solid rgba(148,163,184,0.24)" }}>
-          <h3 style={{ margin:"0 0 10px", color:"#f8fafc", fontSize:"0.88rem" }}>{t.annualProfitsByRiskLevel}</h3>
-          <div style={{ display:"flex", gap:"10px", alignItems:"center", flexWrap:"wrap" }}>
-            <div style={{ flex:"1 1 180px", height:"220px" }}>
-              {riskProfitChartData.length ? (
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={riskProfitChartData}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.2)" />
-                    <XAxis dataKey="name" stroke="#94a3b8" tick={{ fill:"#94a3b8", fontSize:11 }} />
-                    <YAxis stroke="#94a3b8" tick={{ fill:"#94a3b8", fontSize:11 }} />
-                    <Tooltip formatter={(value) => fmtMoney(value, { currency:primaryCurrency })} />
-                    <Bar dataKey="value" radius={[6,6,0,0]}>
-                      {riskProfitChartData.map((entry) => <Cell key={entry.name} fill={entry.color} />)}
-                    </Bar>
-                  </BarChart>
-                </ResponsiveContainer>
-              ) : <div style={{ display:"grid", placeItems:"center", height:"100%", color:"#64748b" }}>{t.noAllocation}</div>}
-            </div>
-            <LegendList rows={riskProfitChartData} currency={primaryCurrency} />
-          </div>
-        </Card>
-
-        <Card style={{ padding:"14px", background:"#111c33", border:"1px solid rgba(148,163,184,0.24)" }}>
-          <h3 style={{ margin:"0 0 10px", color:"#f8fafc", fontSize:"0.88rem" }}>{t.totalProfitsPerMonth} · {selectedMonthlyPeriodLabel}</h3>
-          <div style={{ height:"240px" }}>
-            {hasMonthlyProfitData ? (
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={monthlyProfitData}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.2)" />
-                  <XAxis dataKey="month" stroke="#94a3b8" tick={{ fill:"#94a3b8", fontSize:11 }} />
-                  <YAxis stroke="#94a3b8" tick={{ fill:"#94a3b8", fontSize:11 }} />
-                  <Tooltip formatter={(value) => fmtMoney(value, { currency:primaryCurrency })} />
-                  <Bar dataKey="value" fill={T.emerald} radius={[6,6,0,0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            ) : <div style={{ display:"grid", placeItems:"center", height:"100%", color:"#64748b" }}>{t.noAllocation}</div>}
-          </div>
-        </Card>
-
-        <Card style={{ padding:"14px", background:"#111c33", border:"1px solid rgba(148,163,184,0.24)" }}>
-          <h3 style={{ margin:"0 0 10px", color:"#f8fafc", fontSize:"0.88rem" }}>{t.fundingSourcesDistribution}</h3>
-          <div style={{ display:"grid", gap:"10px", gridTemplateColumns:"minmax(210px, 1fr)", alignItems:"start" }}>
-            <div style={{ display:"flex", gap:"10px", alignItems:"stretch", flexWrap:"wrap" }}>
-              <div style={{ flex:"0 1 320px", minWidth:"210px", height:"220px" }}>
-                {fundingChartData.length ? (
-                  activeFundingChartData.length ? (
-                    <ResponsiveContainer width="100%" height="100%">
-                      <PieChart>
-                        <Pie data={activeFundingChartData} dataKey="value" nameKey="name" innerRadius={45} outerRadius={78}>
-                          {activeFundingChartData.map((entry) => <Cell key={entry.name} fill={entry.color} />)}
-                        </Pie>
-                        <Tooltip formatter={(value) => fmtMoney(value, { currency:primaryCurrency })} />
-                      </PieChart>
-                    </ResponsiveContainer>
-                  ) : <div style={{ display:"grid", placeItems:"center", height:"100%", color:"#64748b" }}>{t.noFunding}</div>
-                ) : <div style={{ display:"grid", placeItems:"center", height:"100%", color:"#64748b" }}>{t.noFunding}</div>}
-              </div>
-              <div style={{ flex:"1 1 320px", minWidth:"min(250px, 100%)" }}>
-                <FundingLegendGrid
-                  rows={fundingChartData}
-                  currency={primaryCurrency}
-                  textColor="#dbeafe"
-                  valueColor="#bfdbfe"
-                  hiddenNames={hiddenFundingSources}
-                  onToggle={toggleFundingLegendItem}
-                  isExpanded={fundingLegendExpanded}
-                  onToggleExpand={() => setFundingLegendExpanded((prev) => !prev)}
-                  showAllLabel={t.showAll}
-                  showLessLabel={t.showLess}
-                />
-              </div>
-            </div>
-          </div>
-        </Card>
-      </div>
-
-      <AccordionSection title={t.investmentVolumeRiskMatrix} icon={<PieChartIcon size={14} color="#94a3b8" />}>
-        <StatisticsMatrixTable
-          currency={primaryCurrency}
-          headers={[t.totalCapitalLabel, ...riskHeaderLabels, t.grandTotalLabel]}
-          rows={capitalRows}
-        />
-      </AccordionSection>
-
-      <AccordionSection title={t.annualProfitsByRiskLevel} icon={<BarChart2 size={14} color="#94a3b8" />}>
-        <StatisticsMatrixTable
-          currency={primaryCurrency}
-          headers={[t.yearLabel, ...riskHeaderLabels, t.totalLabel]}
-          rows={riskProfitRows}
-        />
-      </AccordionSection>
-
-      <AccordionSection title={t.annualProfitsByStatus} icon={<Layers size={14} color="#94a3b8" />}>
-        <StatisticsMatrixTable
-          currency={primaryCurrency}
-          headers={[t.yearLabel, ...statusGroups.map((group) => group.label), t.totalLabel]}
-          rows={statusRows}
-        />
-      </AccordionSection>
-
-      <AccordionSection title={`${t.totalProfitsPerMonth} · ${selectedMonthlyPeriodLabel}`} icon={<BarChart2 size={14} color="#94a3b8" />}>
-        <StatisticsMatrixTable
-          currency={primaryCurrency}
-          headers={[t.month, t.totalProfits]}
-          rows={monthlyProfitRows}
-        />
-      </AccordionSection>
-
-      <AccordionSection title={t.lossAnalysisMatrix} icon={<ArrowDownRight size={14} color="#94a3b8" />}>
-        <StatisticsMatrixTable
-          currency={primaryCurrency}
-          colorizeNumeric
-          headers={[t.yearLabel, ...riskHeaderLabels, t.totalLabel]}
-          rows={lossRows}
-        />
-      </AccordionSection>
-
-      <AccordionSection title={t.fundingSourceBreakdown} icon={<Landmark size={14} color="#94a3b8" />}>
-        <FundingSourceBreakdownTable rows={fundingRows} currency={primaryCurrency} onOpenInvestments={setFundingInvestmentsModal} />
-      </AccordionSection>
-
-      {fundingInvestmentsModal && (
-        <Modal
-          title={`${fundingInvestmentsModal.source} Investments`}
-          onClose={() => setFundingInvestmentsModal(null)}
-          maxWidth="560px"
-        >
-          {(fundingInvestmentsModal.breakdown || []).length ? (
-            <div style={{ display:"grid", gap:"8px" }}>
-              {fundingInvestmentsModal.breakdown.map((item, idx) => (
-                <div key={`${fundingInvestmentsModal.source}-${item.investment}-${idx}`} style={{ display:"flex", justifyContent:"space-between", gap:"8px", padding:"10px", border:"1px solid rgba(148,163,184,0.25)", borderRadius:"8px", background:"rgba(15,23,42,0.6)" }}>
-                  <span style={{ color:"#e2e8f0", fontSize:"0.8rem", fontWeight:600 }}>{item.investment}</span>
-                  <span style={{ color:"#bfdbfe", fontSize:"0.78rem" }}>{fmtMoney(item.amount, { currency:primaryCurrency })}</span>
-                </div>
+      <div ref={moreFiltersRef} style={{ position:"relative", display:"flex", flexWrap:"wrap", gap:"8px", alignItems:"center", marginTop:"16px", padding:"10px", background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"12px" }}>
+        <span style={{ fontSize:"13px", fontWeight:600, color:T.textSecondary }}>{t.yearLabel}</span>
+        <button type="button" aria-pressed={!selectedYears.length} onClick={() => setSelectedYears([])} style={yearChipStyle(!selectedYears.length)}>{t.allYears}</button>
+        {yearlyRows.map((year) => {
+          const on = selectedYears.includes(String(year));
+          return <button key={year} type="button" aria-pressed={on} onClick={() => toggleYear(String(year))} className="n" style={yearChipStyle(on)}>{year}</button>;
+        })}
+        <span aria-hidden="true" style={{ width:"1px", height:"24px", background:T.borderStrong, margin:"0 4px" }}/>
+        <button type="button" onClick={() => setMoreFiltersOpen((v) => !v)} aria-expanded={moreFiltersOpen}
+          style={{ height:"32px", padding:"0 12px", borderRadius:"8px", border:`1px solid ${T.borderStrong}`, background:T.bgCard, color:T.textPrimary, fontSize:"13px", fontWeight:600, cursor:"pointer", display:"inline-flex", alignItems:"center", gap:"6px", fontFamily:"inherit" }}>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>
+          {t.stMoreFilters}
+          {activeFilters.length > 0 && <span className="n" style={{ minWidth:"18px", height:"18px", padding:"0 5px", boxSizing:"border-box", borderRadius:"999px", background:T.primary, color:"#fff", fontSize:"11px", display:"inline-flex", alignItems:"center", justifyContent:"center" }}>{activeFilters.length}</span>}
+        </button>
+        {activeFilters.map((f) => {
+          const shown = f.options.find((o) => String(o.value) === String(f.value))?.label || f.value;
+          return (
+            <button key={f.key} type="button" onClick={() => f.set("")} aria-label={fillTemplate(t.stRemoveFilter, { f: f.label })}
+              style={{ height:"28px", padding:"0 10px", borderRadius:"999px", border:`1px solid ${T.borderStrong}`, background:T.surface2, color:T.textInk2, fontSize:"12px", fontWeight:600, cursor:"pointer", fontFamily:"inherit", maxWidth:"100%", overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>
+              {f.label}: <span dir="auto">{shown}</span> ✕
+            </button>
+          );
+        })}
+        {activeFilters.length > 0 && (
+          <button type="button" onClick={clearAllFilters} style={{ height:"28px", padding:"0 8px", border:"none", background:"transparent", color:T.positive, fontSize:"12px", fontWeight:700, cursor:"pointer", fontFamily:"inherit" }}>{t.clearFilters}</button>
+        )}
+        {moreFiltersOpen && (
+          <div role="dialog" aria-label={t.stMoreFilters} style={{ position:"absolute", top:"calc(100% + 6px)", insetInlineStart:0, zIndex:10, width:"min(640px, 100%)", boxSizing:"border-box", background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"12px", boxShadow:"0 12px 32px rgba(15,23,42,.16)", padding:"14px" }}>
+            <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fill, minmax(180px, 1fr))", gap:"10px" }}>
+              {filterDefs.map((f) => (
+                <label key={f.key} style={{ display:"flex", flexDirection:"column", gap:"4px", fontSize:"12px", fontWeight:600, color:T.textSecondary }}>
+                  {f.label}
+                  <select value={f.value} onChange={(e) => f.set(e.target.value)} style={{ height:"36px", border:`1px solid ${T.borderStrong}`, borderRadius:"6px", padding:"0 8px", fontSize:"13px", background:T.bgCard, color:T.textPrimary, fontFamily:"inherit", minWidth:0 }}>
+                    <option value="">{t.allLabel}</option>
+                    {f.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                  </select>
+                </label>
               ))}
-              <div style={{ display:"flex", justifyContent:"space-between", gap:"8px", padding:"10px", border:"1px solid rgba(56,189,248,0.45)", borderRadius:"8px", background:"rgba(15,23,42,0.9)", fontWeight:700 }}>
-                <span style={{ color:"#e2e8f0", fontSize:"0.82rem" }}>{t.totalLabel}</span>
-                <span style={{ color:"#7dd3fc", fontSize:"0.8rem" }}>
-                  {fmtMoney((fundingInvestmentsModal.breakdown || []).reduce((sum, item) => sum + (Number(item.amount) || 0), 0), { currency:primaryCurrency })}
-                </span>
-              </div>
             </div>
-          ) : (
-            <EmptyState text={t.noInvestments} />
-          )}
-        </Modal>
-      )}
+            <div style={{ display:"flex", gap:"8px", marginTop:"12px" }}>
+              <Btn onClick={() => setMoreFiltersOpen(false)}>{t.stDone}</Btn>
+              <Btn variant="secondary" onClick={clearAllFilters}>{t.clearFilters}</Btn>
+            </div>
+          </div>
+        )}
+      </div>
+
+      <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(min(240px, 100%), 1fr))", gap:"12px", marginTop:"16px" }}>
+        {kpis.map((k) => (
+          <div key={k.key} style={{ background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"16px", padding:"16px", minWidth:0 }}>
+            <div style={{ fontSize:"13px", color:T.textSecondary }}>{k.label}</div>
+            <div style={{ fontSize:"24px", fontWeight:700, color:k.color }}>{k.value}</div>
+            <div style={{ fontSize:"12px", color:T.textSecondary }}>{k.sub}</div>
+          </div>
+        ))}
+      </div>
+
+      <div style={{ display:"grid", gridTemplateColumns:isMobileView ? "minmax(0, 1fr)" : "repeat(auto-fit, minmax(min(440px, 100%), 1fr))", gap:"12px", marginTop:"12px", alignItems:"start" }}>
+        {sections.map((sec) => {
+          const view = statsView[sec.id] || "chart";
+          return (
+            <section key={sec.id} aria-label={sec.title} style={{ gridColumn:!isMobileView && sec.full ? "1 / -1" : "auto", background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"16px", padding:"16px", minWidth:0 }}>
+              <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", gap:"8px" }}>
+                <div style={{ minWidth:0 }}>
+                  <h2 style={{ margin:0, fontSize:"16px", fontWeight:600, color:T.textPrimary }}>{sec.title}</h2>
+                  <div style={{ fontSize:"12px", color:T.textSecondary }}>{sec.sub}</div>
+                </div>
+                <div role="group" aria-label={t.stViewAs} style={{ display:"flex", gap:"2px", padding:"2px", borderRadius:"8px", background:T.bgApp, flex:"none" }}>
+                  {[["chart", t.stChart], ["table", t.stTable]].map(([k, label]) => {
+                    const on = view === k;
+                    return (
+                      <button key={k} type="button" aria-pressed={on} onClick={() => setStatsView((prev) => ({ ...prev, [sec.id]: k }))}
+                        style={{ height:"28px", padding:"0 10px", border:"none", borderRadius:"6px", fontSize:"12px", fontWeight:600, cursor:"pointer", fontFamily:"inherit", background:on ? T.bgCard : "transparent", color:on ? T.textPrimary : T.textSecondary, boxShadow:on ? "0 1px 2px rgba(15,23,42,.12)" : "none" }}>{label}</button>
+                    );
+                  })}
+                </div>
+              </div>
+              {view === "chart" ? sec.chart : sec.table}
+            </section>
+          );
+        })}
+      </div>
     </div>
   );
 }
@@ -10108,15 +11200,15 @@ function EmergencyUsersPanel() {
     if (!ok) { setFailed(true); setBusy(false); }
   };
   return (
-    <div dir={isRTL ? "rtl" : "ltr"} style={{ fontFamily:font, maxWidth:"640px" }}>
-      <h2 style={{ margin:"0 0 16px",fontSize:"1.4rem",fontWeight:700,color:T.textPrimary }}>{t.usersPermissions}</h2>
-      <div style={{ padding:"18px 20px",background:T.bgCard,border:"1px solid rgba(245,158,11,0.45)",borderRadius:"12px",display:"flex",flexDirection:"column",gap:"12px" }}>
-        <div style={{ display:"flex",alignItems:"center",gap:"8px",color:T.warning,fontWeight:700,fontSize:"0.9rem" }}>
-          <AlertCircle size={16}/>{t.emergencyUsersUnavailable}
-        </div>
-        <div style={{ fontSize:"0.8rem",color:T.textSecondary }}>{t.emergencyTurnOffHint}</div>
-        {failed && <div role="alert" style={{ fontSize:"0.8rem",color:T.negative }}>{t.emergencyTurnOffFailed}</div>}
-        <div><Btn variant="danger" onClick={turnOff} disabled={busy}>{t.emergencyTurnOff}</Btn></div>
+    <div dir={isRTL ? "rtl" : "ltr"} style={{ fontFamily:font, color:T.textPrimary, minWidth:0 }}>
+      <h1 style={{ margin:0, fontSize:"24px", fontWeight:700, color:T.textPrimary }}>{t.usersPermissions}</h1>
+      <div style={{ fontSize:"13px", color:T.textSecondary }}>{t.usersPermissionsDesc}</div>
+      <div style={{ marginTop:"16px", background:T.bgCard, border:`1px solid ${T.warning}`, borderRadius:"16px", padding:"32px 20px", textAlign:"center" }}>
+        <AlertCircle size={36} color={T.warning} aria-hidden="true" style={{ display:"inline-block" }}/>
+        <div role="status" style={{ fontSize:"16px", fontWeight:700, marginTop:"8px", color:T.textPrimary }}>{t.emergencyUsersUnavailable}</div>
+        {failed && <div role="alert" style={{ fontSize:"13px", color:T.negative, marginTop:"8px" }}>{t.emergencyTurnOffFailed}</div>}
+        <div style={{ marginTop:"16px" }}><Btn onClick={turnOff} disabled={busy}>{t.emergencyTurnOff}</Btn></div>
+        <div style={{ fontSize:"12px", color:T.textSecondary, margin:"8px auto 0", maxWidth:"420px" }}>{t.emergencyTurnOffHint}</div>
       </div>
     </div>
   );
@@ -10125,17 +11217,27 @@ function EmergencyUsersPanel() {
 function UserManagementTab() {
   const { usersConfig, updateUserEntry, deleteUserEntry, restoreUserEntry, rolePermissions, currentRole, user, isRTL, font, t } = useApp();
   const users = usersConfig?.users || [];
+  const isMobileView = useIsMobile(760);
+  const isMobileHeader = useIsMobile();
   // CR-16 part 2: the signed-in user acts only on users with a lower role, never on their own row.
   // The context spreads the auth state, so the signed-in user is `user` (there is no `auth` key).
-  const actor = { email: String(user?.email || "").toLowerCase(), role: currentRole };
+  const myEmail = String(user?.email || "").toLowerCase();
+  const actor = { email: myEmail, role: currentRole };
   const canActOn = (entry) => !isOwnerEntry(entry) && canActOnUser(actor, entry);
   const [updatingEmail, setUpdatingEmail] = useState(null);
-  // CR-16 part 4: the role the Owner picked for each deleted user before restoring them.
-  const [restoreRoles, setRestoreRoles] = useState({});
-  const [searchOpen, setSearchOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
   const [currentPage, setCurrentPage] = useState(1);
+  // CR-26: delete and restore go through a designed confirm; every action ends in a message.
+  const [dialog, setDialog] = useState(null);
+  const [toast, setToast] = useState(null);
   const pageSize = 50;
+
+  useEffect(() => {
+    if (!toast) return undefined;
+    const timer = setTimeout(() => setToast(null), 6000);
+    return () => clearTimeout(timer);
+  }, [toast]);
 
   // CR-16: everything below comes from the single permissions table (src/lib/permissions.js).
   const canDelete = rolePermissions.deleteUser;
@@ -10143,6 +11245,13 @@ function UserManagementTab() {
   const canBlock = rolePermissions.block;
   const canUnblock = rolePermissions.unblock;
   const canRestore = rolePermissions.restoreUser;
+
+  const statusOf = (entry) => String(entry?.status || (entry?.blocked ? "blocked" : "active")).toLowerCase();
+  const formatName = (entry) => {
+    if (entry?.name) return entry.name;
+    const emailPrefix = String(entry?.email || "").split("@")[0] || "user";
+    return emailPrefix.replace(/[._-]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+  };
 
   // CR-16 part 2: the picker always shows the current role, even when it can't be given
   // (then it is listed first, and picking it changes nothing).
@@ -10152,78 +11261,59 @@ function UserManagementTab() {
     return assignable.includes(current) ? assignable : [current, ...assignable];
   };
 
-  // CR-16 part 4: a deleted user can only be restored (Owner), never blocked or re-roled.
-  const handleRestore = async (entry) => {
-    if (!canRestore || !isDeletedEntry(entry) || !canActOn(entry)) return;
-    const role = restoreRoles[entry.email] || "Member";
-    if (!rolePermissions.assignableRoles.includes(role)) return;
-    if (!window.confirm(fillMessage(t.restoreUserConfirm, { email: entry.email, role: roleLabel(role, t) }))) return;
+  // Runs one server action. The table only changes when the server saved it (the functions
+  // reload the list on success); a failure shows the error and leaves the table as it was.
+  const runAction = async (entry, action, successText) => {
     setUpdatingEmail(entry.email);
+    let ok = false;
     try {
-      await restoreUserEntry(entry.email, role);
+      ok = await action();
     } catch (error) {
-      console.log("[RBAC] handleRestore error:", error);
+      console.log("[RBAC] user action error:", error);
+      ok = false;
     } finally {
       setUpdatingEmail(null);
     }
+    setToast(ok ? { kind:"ok", text:successText } : { kind:"error", text:t.uActionFailed });
+    return ok;
   };
 
-  const handleToggleBlock = async (entry) => {
-    const status = String(entry?.status || (entry?.blocked ? "blocked" : "active")).toLowerCase();
+  const handleToggleBlock = (entry) => {
+    const status = statusOf(entry);
     if (!canActOn(entry) || isDeletedEntry(entry)) return;
-
-    if (status === "blocked") {
-      if (!canUnblock) return;
-    } else if (!canBlock) {
-      return;
-    }
-
+    if (status === "blocked" ? !canUnblock : !canBlock) return;
     const nextStatus = status === "blocked" ? "active" : "blocked";
-    setUpdatingEmail(entry.email);
-    try {
-      await updateUserEntry(entry.email, { status: nextStatus, blocked: nextStatus === "blocked" });
-    } catch (error) {
-      console.log("[RBAC] handleToggleBlock error:", error);
-    } finally {
-      setUpdatingEmail(null);
-    }
+    const name = formatName(entry);
+    runAction(entry, () => updateUserEntry(entry.email, { status: nextStatus, blocked: nextStatus === "blocked" }),
+      fillMessage(nextStatus === "blocked" ? t.uToastBlocked : t.uToastUnblocked, { name }));
   };
 
-  const handleRoleChange = async (entry, role) => {
+  const handleRoleChange = (entry, role) => {
     if (!canActOn(entry) || isDeletedEntry(entry)) return;
     if (!rolePermissions.assignableRoles.includes(role) || role === normalizeRole(entry.role)) return;
-
-    setUpdatingEmail(entry.email);
-    try {
-      await updateUserEntry(entry.email, { role });
-    } catch (error) {
-      console.log("[RBAC] handleRoleChange error:", error);
-    } finally {
-      setUpdatingEmail(null);
-    }
+    runAction(entry, () => updateUserEntry(entry.email, { role }), fillMessage(t.uToastRole, { name: formatName(entry), role: roleLabel(role, t) }));
   };
 
-  const handleDelete = async (entry) => {
-    if (!canDelete || !canActOn(entry) || isDeletedEntry(entry)) return;
-
-    setUpdatingEmail(entry.email);
-    try {
-      await deleteUserEntry(entry.email);
-    } catch (error) {
-      console.log("[RBAC] handleDelete error:", error);
-    } finally {
-      setUpdatingEmail(null);
-    }
+  const confirmDelete = async () => {
+    const entry = dialog?.entry;
+    setDialog(null);
+    if (!entry || !canDelete || !canActOn(entry) || isDeletedEntry(entry)) return;
+    await runAction(entry, () => deleteUserEntry(entry.email), fillMessage(t.uToastDeleted, { name: formatName(entry) }));
   };
 
-  const formatName = (entry) => {
-    if (entry?.name) return entry.name;
-    const emailPrefix = String(entry?.email || "").split("@")[0] || "user";
-    return emailPrefix.replace(/[._-]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+  // CR-16 part 4: a deleted user can only be restored (Owner), never blocked or re-roled.
+  const confirmRestore = async () => {
+    const entry = dialog?.entry;
+    const role = dialog?.role || "Member";
+    setDialog(null);
+    if (!entry || !canRestore || !isDeletedEntry(entry) || !canActOn(entry)) return;
+    if (!rolePermissions.assignableRoles.includes(role)) return;
+    await runAction(entry, () => restoreUserEntry(entry.email, role), fillMessage(t.uToastRestored, { name: formatName(entry), role: roleLabel(role, t) }));
   };
 
   const normalizedSearch = searchTerm.trim().toLowerCase();
   const filteredUsers = users.filter((entry) => {
+    if (statusFilter !== "all" && statusOf(entry) !== statusFilter) return false;
     if (!normalizedSearch) return true;
     const email = String(entry?.email || "").toLowerCase();
     const fullName = formatName(entry).toLowerCase();
@@ -10235,152 +11325,187 @@ function UserManagementTab() {
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [normalizedSearch]);
+  }, [normalizedSearch, statusFilter]);
 
   useEffect(() => {
     if (currentPage > totalPages) setCurrentPage(totalPages);
   }, [currentPage, totalPages]);
 
+  // CR-26 (BA): status filters with counts that match what each one shows.
+  const statusChips = [
+    { key:"all", label:t.allLabel, count:users.length },
+    ...["active", "paused", "blocked", "deleted"].map((key) => ({ key, label:userStatusLabel(key, t), count:users.filter((entry) => statusOf(entry) === key).length })),
+  ];
+  const chipStyle = (on) => ({ height:"32px", padding:"0 12px", borderRadius:"999px", border:`1px solid ${on ? T.textPrimary : T.borderStrong}`, background:on ? T.textPrimary : T.bgCard, color:on ? T.bgCard : T.textPrimary, fontSize:"13px", fontWeight:600, cursor:"pointer", whiteSpace:"nowrap", fontFamily:"inherit" });
+  const statusTone = { active:[T.positive, T.positiveBg], paused:[T.warning, T.warningBg], blocked:[T.negative, T.negativeBg], deleted:[T.textSecondary, T.bgApp] };
+  const AVATAR_TONES = ["var(--teal)", "var(--info)", "var(--pos)", "var(--warn)", "var(--neg)", "var(--muted)"];
+  const avatarTone = (email) => AVATAR_TONES[[...String(email || "")].reduce((sum, ch) => sum + ch.charCodeAt(0), 0) % AVATAR_TONES.length];
+  const smallBtn = { height:"32px", padding:"0 12px", border:`1px solid ${T.borderStrong}`, borderRadius:"8px", background:T.bgCard, color:T.textPrimary, fontSize:"12px", fontWeight:600, cursor:"pointer", whiteSpace:"nowrap", fontFamily:"inherit" };
+  const selectStyle = { height:"32px", minWidth:"120px", border:`1px solid ${T.borderStrong}`, borderRadius:"6px", padding:"0 8px", fontSize:"13px", background:T.bgCard, color:T.textPrimary, fontFamily:"inherit" };
+
+  // The parts of one user, shared by the table row and the mobile card.
+  const describe = (entry) => {
+    const status = statusOf(entry);
+    const blocked = status === "blocked";
+    const deleted = status === "deleted";
+    const isMe = String(entry.email || "").toLowerCase() === myEmail;
+    // CR-16 part 2 / CR-26 item 8.4: the Owner rows, your own row and rows with your role or
+    // higher are locked, with the reason instead of the buttons.
+    const locked = !canActOn(entry);
+    const lockWhy = isMe ? t.uLockSelf : isOwnerEntry(entry) ? roleLabel("Owner", t) : t.uLockRank;
+    const isUpdating = updatingEmail === entry.email;
+    const name = formatName(entry);
+    const [stColor, stBg] = statusTone[status] || [T.textSecondary, T.bgApp];
+    const canRowBlock = !locked && !deleted && (blocked ? canUnblock : canBlock);
+    const canRowRole = !locked && !deleted && canAssignRole;
+    return {
+      key:entry.email,
+      who:(
+        <div style={{ display:"flex", alignItems:"center", gap:"10px", minWidth:0 }}>
+          <span aria-hidden="true" style={{ width:"32px", height:"32px", borderRadius:"999px", background:tint(avatarTone(entry.email), 18), color:avatarTone(entry.email), display:"flex", alignItems:"center", justifyContent:"center", fontSize:"13px", fontWeight:700, flex:"none" }}>{name.trim().charAt(0).toUpperCase()}</span>
+          <span style={{ minWidth:0 }}>
+            <span dir="auto" style={{ display:"block", fontWeight:600, color:T.textPrimary, overflowWrap:"anywhere" }}>{name} {isMe && <span style={{ fontSize:"12px", fontWeight:600, color:T.textSecondary }}>{t.uYou}</span>}</span>
+            <span className="n" style={{ display:"block", fontSize:"12px", color:T.textSecondary, textAlign:"start", whiteSpace:"normal", overflowWrap:"anywhere" }}>{entry.email}</span>
+          </span>
+        </div>
+      ),
+      last:<span className="n" style={{ color:T.textInk2 }}>{entry.lastLogin ? String(entry.lastLogin).replace("T", " ").slice(0, 16) : t.uNever}</span>,
+      role:canRowRole ? (
+        <select value={normalizeRole(entry.role)} onChange={(e) => handleRoleChange(entry, e.target.value)} disabled={isUpdating}
+          aria-label={fillMessage(t.uRoleOf, { name })} style={selectStyle}>
+          {getRoleOptions(entry).map((role) => <option key={role} value={role}>{roleLabel(role, t)}</option>)}
+        </select>
+      ) : <span style={{ fontWeight:600, color:T.textPrimary }}>{roleLabel(entry.role || "Member", t)}</span>,
+      status:(
+        <span style={{ display:"inline-flex", alignItems:"center", gap:"6px", fontSize:"12px", fontWeight:600, padding:"3px 10px", borderRadius:"999px", background:stBg, color:stColor, whiteSpace:"nowrap" }}>
+          <span style={{ width:"6px", height:"6px", borderRadius:"999px", background:"currentColor" }}/>{userStatusLabel(status, t)}
+        </span>
+      ),
+      actions:locked ? (
+        <span title={lockWhy} style={{ display:"inline-flex", alignItems:"center", gap:"6px", fontSize:"12px", color:T.textSecondary }}><Lock size={14} aria-hidden="true"/>{lockWhy}</span>
+      ) : deleted ? (
+        canRestore
+          ? <button type="button" disabled={isUpdating} onClick={() => setDialog({ kind:"restore", entry, role:"Member" })} style={{ ...smallBtn, border:"none", background:T.primary, color:"#fff", fontWeight:700 }}>{t.restoreUser}</button>
+          : <span style={{ color:T.textSecondary }}>—</span>
+      ) : (
+        <div style={{ display:"flex", gap:"6px", alignItems:"center" }}>
+          {canRowBlock && <button type="button" disabled={isUpdating} onClick={() => handleToggleBlock(entry)} style={smallBtn}>{blocked ? t.unblock : t.block}</button>}
+          {canDelete && (
+            <button type="button" disabled={isUpdating} onClick={() => setDialog({ kind:"delete", entry })} aria-label={fillMessage(t.uDeleteAria, { name })} data-icon-tooltip={fillMessage(t.uDeleteAria, { name })}
+              style={{ ...smallBtn, width:"32px", padding:0, color:T.negative, display:"flex", alignItems:"center", justifyContent:"center" }}><Trash2 size={15}/></button>
+          )}
+          {!canRowBlock && !canDelete && <span style={{ color:T.textSecondary }}>—</span>}
+        </div>
+      ),
+    };
+  };
+  const rows = paginatedUsers.map(describe);
+  const th = { textAlign:"start", padding:"10px 14px", color:T.textSecondary, fontWeight:600, fontSize:"12px", borderBottom:`1px solid ${T.borderStrong}`, whiteSpace:"nowrap" };
+  const td = { padding:"10px 14px", borderBottom:`1px solid ${T.border}`, verticalAlign:"middle" };
+  const dialogName = dialog ? formatName(dialog.entry) : "";
+
   return (
-    <div dir={isRTL ? "rtl" : "ltr"} style={{ fontFamily:font }}>
-      <div style={{ marginBottom:"16px", display:"flex", justifyContent:"space-between", alignItems:"center", gap:"10px", flexWrap:"wrap" }}>
-        <div>
-          <h2 style={{ margin:0, fontSize:"1.4rem", fontWeight:700, color:T.textPrimary }}>{t.usersPermissions}</h2>
-          <p style={{ margin:"4px 0 0", color:T.textSecondary, fontSize:"0.82rem" }}>{t.usersPermissionsDesc}</p>
-        </div>
-        <div className="relative z-10 flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 overflow-hidden">
-          <button onClick={() => setSearchOpen((v) => { const next = !v; if (!next) setSearchTerm(""); return next; })} style={{ border:"none", background:"transparent", color:T.textSecondary, cursor:"pointer", display:"flex", padding:"4px" }}>
-            <Search size={14} />
-          </button>
-          <input
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            onFocus={() => setSearchOpen(true)}
-            placeholder={t.searchUsersPlaceholder}
-            className={`bg-transparent text-sm outline-none transition-all duration-300 ease-in-out ${searchOpen ? "w-56 opacity-100 px-1" : "w-0 opacity-0 px-0"}`}
-            style={{ color:T.textPrimary, textAlign:isRTL ? "right" : "left" }}
-          />
+    <div dir={isRTL ? "rtl" : "ltr"} style={{ fontFamily:font, color:T.textPrimary, minWidth:0 }}>
+      {!isMobileHeader && <h1 style={{ margin:0, fontSize:"24px", fontWeight:700, color:T.textPrimary }}>{t.usersPermissions}</h1>}
+      <div style={{ fontSize:"13px", color:T.textSecondary }}>{t.usersPermissionsDesc}</div>
+
+      <div style={{ display:"flex", flexWrap:"wrap", gap:"8px", alignItems:"center", marginTop:"16px", padding:"10px", background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"12px" }}>
+        <label style={{ flex:"0 1 280px", minWidth:0, display:"flex", alignItems:"center", gap:"8px", height:"36px", padding:"0 10px", border:`1px solid ${T.borderStrong}`, borderRadius:"6px", color:T.textSecondary, boxSizing:"border-box" }}>
+          <Search size={15} aria-hidden="true"/>
+          <input value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} placeholder={t.searchUsersPlaceholder} aria-label={t.searchUsersPlaceholder}
+            style={{ border:"none", outline:"none", flex:1, minWidth:0, fontSize:"13px", background:"transparent", color:T.textPrimary, fontFamily:"inherit" }}/>
+        </label>
+        <div style={{ display:"flex", gap:"8px", overflowX:"auto", maxWidth:"100%" }}>
+          {statusChips.map((chip) => (
+            <button key={chip.key} type="button" aria-pressed={statusFilter === chip.key} onClick={() => setStatusFilter(chip.key)} style={chipStyle(statusFilter === chip.key)}>
+              {chip.label} <span className="n">{chip.count}</span>
+            </button>
+          ))}
         </div>
       </div>
 
-      <Card style={{ padding:0, overflow:"hidden" }}>
-        <table style={{ width:"100%", borderCollapse:"collapse", fontSize:"0.82rem" }}>
-          <thead>
-            <tr style={{ background:"#f8fafc", borderBottom:`1px solid ${T.border}` }}>
-              <th style={{ textAlign:isRTL?"right":"left", padding:"12px 14px", color:T.textSecondary, fontWeight:600 }}>{t.usersName}</th>
-              <th style={{ textAlign:isRTL?"right":"left", padding:"12px 14px", color:T.textSecondary, fontWeight:600 }}>{t.usersEmail}</th>
-              <th style={{ textAlign:isRTL?"right":"left", padding:"12px 14px", color:T.textSecondary, fontWeight:600 }}>{t.usersLastLogin}</th>
-              <th style={{ textAlign:isRTL?"right":"left", padding:"12px 14px", color:T.textSecondary, fontWeight:600 }}>{t.usersRole}</th>
-              <th style={{ textAlign:isRTL?"right":"left", padding:"12px 14px", color:T.textSecondary, fontWeight:600 }}>{t.usersStatus}</th>
-              <th style={{ textAlign:isRTL?"right":"left", padding:"12px 14px", color:T.textSecondary, fontWeight:600 }}>{t.usersActions}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {paginatedUsers.map((entry, index) => {
-              // CR-16 part 2: the Owner row, your own row and rows with your role or higher are
-              // locked: no actions are shown on them, like the Owner row.
-              const rowLocked = !canActOn(entry);
-              const status = String(entry.status || (entry.blocked ? "blocked" : "active")).toLowerCase();
-              const blocked = status === "blocked";
-              const isUpdating = updatingEmail === entry.email;
-              const canRowBlock = !rowLocked && ((blocked && canUnblock) || (!blocked && canBlock));
-              const rowRoleOptions = getRoleOptions(entry);
-              const canRowAssignRole = !rowLocked && canAssignRole && rolePermissions.assignableRoles.length > 0;
-              const statusColorMap = { active: T.positive, blocked: T.negative, paused: T.warning, deleted: "#475569" };
-
-              return (
-                <tr key={`${entry.email}-${index}`} style={{ borderBottom:`1px solid ${T.border}` }}>
-                  <td style={{ padding:"12px 14px", color:T.textPrimary, fontWeight:600 }}>{formatName(entry)}</td>
-                  <td style={{ padding:"12px 14px", color:T.textSecondary }}>{entry.email}</td>
-                  <td style={{ padding:"12px 14px", color:T.textSecondary }}>{entry.lastLogin || "—"}</td>
-                  <td style={{ padding:"12px 14px", color:T.textPrimary }}>{roleLabel(entry.role || "Member", t)}</td>
-                  <td style={{ padding:"12px 14px" }}>
-                    <Chip color={statusColorMap[status] || T.textMuted}>{userStatusLabel(status, t)}</Chip>
-                  </td>
-                  <td style={{ padding:"12px 14px" }}>
-                    {!rowLocked && status === "deleted" && (
-                      canRestore ? (
-                        <div style={{ display:"flex", gap:"8px", flexWrap:"nowrap", alignItems:"center" }}>
-                          <Select
-                            value={restoreRoles[entry.email] || "Member"}
-                            onChange={(e) => setRestoreRoles((prev) => ({ ...prev, [entry.email]: e.target.value }))}
-                            options={rolePermissions.assignableRoles.map((role) => ({ value:role, label:roleLabel(role, t) }))}
-                            isRTL={isRTL}
-                            disabled={isUpdating}
-                            style={{ minWidth:"112px" }}
-                          />
-                          <Btn
-                            size="sm"
-                            disabled={isUpdating}
-                            onClick={() => handleRestore(entry)}
-                            icon={<RotateCcw size={13} />}
-                            style={{ padding:"5px 10px", background:"#2563eb", color:"#ffffff", border:"1px solid transparent", whiteSpace:"nowrap" }}
-                          >
-                            {t.restoreUser}
-                          </Btn>
-                        </div>
-                      ) : <span style={{ color:T.textMuted }}>—</span>
-                    )}
-                    {!rowLocked && status !== "deleted" && (
-                      <div style={{ display:"flex", gap:"8px", flexWrap:"nowrap", alignItems:"center" }}>
-                        <Select
-                          value={normalizeRole(entry.role)}
-                          onChange={(e) => handleRoleChange(entry, e.target.value)}
-                          options={rowRoleOptions.map((role) => ({ value:role, label:roleLabel(role, t) }))}
-                          isRTL={isRTL}
-                          disabled={!canRowAssignRole || isUpdating}
-                          style={{ minWidth:"112px" }}
-                        />
-                        <Btn
-                          size="sm"
-                          disabled={!canRowBlock || isUpdating}
-                          onClick={() => handleToggleBlock(entry)}
-                          icon={blocked ? <Unlock size={13} /> : <Lock size={13} />}
-                          style={{
-                            padding:"5px 10px",
-                            background: blocked ? "#16a34a" : "#f97316",
-                            color:"#ffffff",
-                            border:"1px solid transparent",
-                            whiteSpace:"nowrap",
-                          }}
-                        >
-                          {blocked ? t.unblock : t.block}
-                        </Btn>                        
-                        {canDelete && (
-                          <Btn
-                            size="sm"
-                            disabled={isUpdating}
-                            onClick={() => handleDelete(entry)}
-                            icon={<Trash2 size={13} />}
-                            style={{
-                              padding:"5px 10px",
-                              background:"#dc2626",
-                              color:"#ffffff",
-                              border:"1px solid transparent",
-                              whiteSpace:"nowrap",
-                            }}
-                          >
-                            {t.delete}
-                          </Btn>
-                        )}
-                      </div>
-                    )}
-                  </td>
+      <div style={{ marginTop:"12px", background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"16px", overflow:"hidden" }}>
+        {isMobileView ? (
+          <div>
+            {rows.map((r) => (
+              <div key={r.key} style={{ padding:"12px 14px", borderBottom:`1px solid ${T.border}`, display:"flex", flexDirection:"column", gap:"8px" }}>
+                <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", gap:"8px" }}>{r.who}{r.status}</div>
+                <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", gap:"8px", fontSize:"12px", color:T.textSecondary }}>
+                  <span>{t.usersLastLogin}: {r.last}</span>
+                </div>
+                <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", gap:"8px", flexWrap:"wrap" }}>{r.role}{r.actions}</div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div style={{ overflowX:"auto" }}>
+            <table style={{ width:"100%", borderCollapse:"collapse", fontSize:"13px" }}>
+              <thead>
+                <tr>
+                  <th style={th}>{t.uUser}</th>
+                  <th style={th}>{t.usersLastLogin}</th>
+                  <th style={th}>{t.usersRole}</th>
+                  <th style={th}>{t.usersStatus}</th>
+                  <th style={th}>{t.usersActions}</th>
                 </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </Card>
-
-      <div style={{ marginTop:"12px", display:"flex", justifyContent:"space-between", alignItems:"center", flexWrap:"wrap", gap:"10px", color:T.textSecondary, fontSize:"0.8rem" }}>
-        <span>{t.showingResults} {filteredUsers.length === 0 ? 0 : (safePage - 1) * pageSize + 1}-{Math.min(safePage * pageSize, filteredUsers.length)} {t.ofLabel} {filteredUsers.length}</span>
-        <div style={{ display:"flex", alignItems:"center", gap:"8px" }}>
-          <Btn size="sm" variant="secondary" disabled={safePage <= 1} onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}>{t.previous}</Btn>
-          <span>{t.pageLabel} {safePage} / {totalPages}</span>
-          <Btn size="sm" variant="secondary" disabled={safePage >= totalPages} onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}>{t.next}</Btn>
+              </thead>
+              <tbody>
+                {rows.map((r) => (
+                  <tr key={r.key} className="dash-row">
+                    <td style={td}>{r.who}</td>
+                    <td style={td}>{r.last}</td>
+                    <td style={td}>{r.role}</td>
+                    <td style={td}>{r.status}</td>
+                    <td style={td}>{r.actions}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {rows.length === 0 && <div style={{ padding:"28px", textAlign:"center", fontSize:"14px", fontWeight:600, color:T.textPrimary }}>{t.uEmpty}</div>}
+        <div style={{ display:"flex", flexWrap:"wrap", justifyContent:"space-between", alignItems:"center", gap:"8px", padding:"10px 14px", fontSize:"12px", color:T.textSecondary }}>
+          <span>{fillMessage(t.uShowing, { n: filteredUsers.length, total: users.length })}</span>
+          <span style={{ display:"flex", alignItems:"center", gap:"8px" }}>
+            <Btn size="sm" variant="secondary" disabled={safePage <= 1} onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}>{t.previous}</Btn>
+            <span className="n">{safePage} / {totalPages}</span>
+            <Btn size="sm" variant="secondary" disabled={safePage >= totalPages} onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}>{t.next}</Btn>
+          </span>
         </div>
       </div>
+      <p style={{ margin:"10px 0 0", fontSize:"12px", color:T.textSecondary }}>{t.uRule}</p>
+
+      {dialog?.kind === "delete" && (
+        <Modal title={fillMessage(t.uDeleteTitle, { name: dialogName })} onClose={() => setDialog(null)} maxWidth="460px" closeOnEsc>
+          <p style={{ margin:"0 0 16px", fontSize:"14px", color:T.textInk2 }}>{t.uDeleteBody}</p>
+          <div style={{ display:"flex", gap:"8px", justifyContent:"flex-end" }}>
+            <Btn variant="secondary" onClick={() => setDialog(null)}>{t.cancel}</Btn>
+            <Btn variant="danger" onClick={confirmDelete}>{t.delete}</Btn>
+          </div>
+        </Modal>
+      )}
+      {dialog?.kind === "restore" && (
+        <Modal title={fillMessage(t.uRestoreTitle, { name: dialogName })} onClose={() => setDialog(null)} maxWidth="460px" closeOnEsc>
+          <p style={{ margin:"0 0 12px", fontSize:"14px", color:T.textInk2 }}>{t.uRestoreBody}</p>
+          <label style={{ display:"flex", flexDirection:"column", gap:"4px", fontSize:"12px", fontWeight:600, color:T.textSecondary, marginBottom:"16px" }}>
+            {t.uRestoreAs}
+            {/* CR-16 part 4: the roles the Owner can give; Owner itself is never offered. */}
+            <select value={dialog.role} onChange={(e) => setDialog((prev) => ({ ...prev, role:e.target.value }))} style={{ ...selectStyle, height:"36px" }}>
+              {rolePermissions.assignableRoles.filter((role) => role !== "Owner").map((role) => <option key={role} value={role}>{roleLabel(role, t)}</option>)}
+            </select>
+          </label>
+          <div style={{ display:"flex", gap:"8px", justifyContent:"flex-end" }}>
+            <Btn variant="secondary" onClick={() => setDialog(null)}>{t.cancel}</Btn>
+            <Btn onClick={confirmRestore}>{t.restoreUser}</Btn>
+          </div>
+        </Modal>
+      )}
+      {toast && (
+        <div role={toast.kind === "error" ? "alert" : "status"} style={{ position:"fixed", bottom:"20px", insetInlineStart:"50%", transform:isRTL ? "translateX(50%)" : "translateX(-50%)", zIndex:400, maxWidth:"min(520px, calc(100vw - 32px))", display:"flex", alignItems:"center", gap:"12px", padding:"10px 14px", borderRadius:"10px", background:toast.kind === "error" ? T.negativeBg : T.textPrimary, color:toast.kind === "error" ? T.negative : T.bgCard, border:toast.kind === "error" ? `1px solid ${T.negative}` : "none", boxShadow:"0 12px 32px rgba(15,23,42,.25)", fontSize:"13px", fontWeight:600 }}>
+          <span style={{ flex:1, minWidth:0 }}>{toast.text}</span>
+          <button type="button" onClick={() => setToast(null)} aria-label={t.closeNotice} style={{ background:"none", border:"none", color:"inherit", cursor:"pointer", display:"flex", padding:"2px" }}><X size={14}/></button>
+        </div>
+      )}
     </div>
   );
 }
@@ -10406,6 +11531,7 @@ function MainApp() {
   const [txNavigationFilter, setTxNavigationFilter] = useState(null);
   const [smartBackVisible, setSmartBackVisible] = useState(false);
   const [investmentNavigationFilter, setInvestmentNavigationFilter] = useState(null);
+  const [planFocusId, setPlanFocusId] = useState("");
   const [showPortfolioBackInInvestments, setShowPortfolioBackInInvestments] = useState(false);
   const mainRef = useRef(null);
   const isMobile = useIsMobile();
@@ -10494,6 +11620,9 @@ function MainApp() {
       investmentId: filter?.investmentId || "",
       investmentName: filter?.investmentName || "",
       portfolioId: filter?.portfolioId || "",
+      // CR-26 item 3.3: "All scheduled transactions (N)" opens exactly those N rows, by time left.
+      ...(Array.isArray(filter?.ids) ? { ids: filter.ids } : {}),
+      ...(filter?.sortBy ? { sortBy: filter.sortBy, sortDirection: filter.sortDirection } : {}),
       stamp: Date.now(),
     });
     setSmartBackVisible(false);
@@ -10516,12 +11645,12 @@ function MainApp() {
   };
 
   const tabs = {
-    dashboard:    <Dashboard onNavigateTransactionsByStatus={(filter) => { setTxNavigationFilter(filter); setActiveTab("transactions"); }} onNavigateTransactionsByInvestment={goToTransactionsFromDashboardCashFlow} />,
-    planningDashboard: <PlanningUnitDashboard />,
-    portfolios:   <PortfoliosTab onQuickAddInvestment={quickAddInvestment} onViewInvestments={goToInvestmentsForPortfolio} />,
+    dashboard:    <Dashboard onNavigateTransactionsByStatus={(filter) => { setTxNavigationFilter(filter); setActiveTab("transactions"); }} onNavigateTransactionsByInvestment={goToTransactionsFromDashboardCashFlow} onOpenPortfolios={() => setActiveTab("portfolios")} onViewPortfolioInvestments={goToInvestmentsForPortfolio} />,
+    planningDashboard: <PlanningUnitDashboard onOpenPlan={(id) => { setPlanFocusId(id || ""); setActiveTab("stockAnalysis"); }} />,
+    portfolios:   <PortfoliosTab onQuickAddInvestment={quickAddInvestment} onViewInvestments={goToInvestmentsForPortfolio} onOpenTradingPlans={() => setActiveTab("stockAnalysis")} />,
     investments:  <InvestmentsTab onQuickAddTransaction={quickAddTransaction} onViewTransactions={goToTransactionsForInvestment} modalPrefill={investmentPrefill} navigationFilter={investmentNavigationFilter} onModalPrefillConsumed={() => setInvestmentPrefill(null)} showPortfolioBack={showPortfolioBackInInvestments || sessionStorage.getItem("investments_from_portfolio_link_v1") === "1"} onPortfolioBack={handlePortfolioBackFromInvestments} />,
     transactions: <TransactionsTab showSmartBack={smartBackVisible} onSmartBack={handleSmartBack} onBackToDashboard={() => setActiveTab("dashboard")} navigationFilter={txNavigationFilter} modalPrefill={transactionPrefill} />,
-    stockAnalysis: <StockAnalysisTab />,
+    stockAnalysis: <StockAnalysisTab focusId={planFocusId} onFocusDone={() => setPlanFocusId("")} />,
     statistics:   <StatisticsTab />,
     users:        canManageUsers ? (emergencyActive ? <EmergencyUsersPanel /> : <UserManagementTab />) : <Dashboard />,
     settings:     <SettingsTab />,
@@ -10570,7 +11699,7 @@ function MainApp() {
         * { box-sizing: border-box; }
         ::-webkit-scrollbar { width: 5px; height: 5px; }
         ::-webkit-scrollbar-track { background: transparent; }
-        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+        ::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 10px; }
         html, body, #root { height: 100%; }
         body { margin: 0; overflow: hidden; }
         @media (max-width: 1100px) {
@@ -10595,14 +11724,12 @@ function MainApp() {
         flexDirection:"column"
       }}>
         {emergencyActive && (
-          <div role="status" style={{ position:"sticky",top:0,zIndex:50,marginBottom:"16px",padding:"10px 16px",background:"#fef3c7",border:"1px solid rgba(245,158,11,0.6)",borderRadius:"8px",color:"#92400e",fontSize:"0.8rem",fontWeight:600,display:"flex",alignItems:"center",gap:"8px" }}>
+          <div role="status" style={{ position:"sticky",top:0,zIndex:50,marginBottom:"16px",padding:"10px 16px",background:"#fef3c7",border:"1px solid color-mix(in srgb, var(--warn) 60%, transparent)",borderRadius:"8px",color:"#92400e",fontSize:"0.8rem",fontWeight:600,display:"flex",alignItems:"center",gap:"8px" }}>
             <AlertCircle size={15} style={{ flexShrink:0 }}/>{t.emergencyBanner}
           </div>
         )}
         {isMobile && (
-          <button onClick={()=>setMobileSidebarOpen(true)} className="mb-4 inline-flex w-fit items-center gap-2 rounded-md border border-slate-700 bg-white px-3 py-2 text-sm" style={{ color:"#000" }}>
-            <Menu size={15}/> Menu
-          </button>
+          <MobileHeader title={({ dashboard:t.dashboard, portfolios:t.portfolios, investments:t.investments, transactions:t.transactions, planningDashboard:t.planningUnit, stockAnalysis:t.stockAnalysis, statistics:t.statistics, users:t.usersPermissions, settings:t.settings })[activeTab] || "Investaty"} onOpenMenu={() => setMobileSidebarOpen(true)}/>
         )}
         {activeTab === "transactions" && smartBackVisible && (
           <div style={{ marginBottom:"12px" }}>
@@ -10610,17 +11737,17 @@ function MainApp() {
           </div>
         )}
         {sessionNotice && (
-          <div style={{ marginBottom:"16px",padding:"10px 16px",background:"rgba(245,158,11,0.12)",border:"1px solid rgba(245,158,11,0.35)",borderRadius:"8px",color:T.warning,fontSize:"0.8rem",display:"flex",alignItems:"center",gap:"8px" }}>
+          <div style={{ marginBottom:"16px",padding:"10px 16px",background:"color-mix(in srgb, var(--warn) 12%, transparent)",border:"1px solid color-mix(in srgb, var(--warn) 35%, transparent)",borderRadius:"8px",color:T.warning,fontSize:"0.8rem",display:"flex",alignItems:"center",gap:"8px" }}>
             <AlertCircle size={14}/>{t.sessionExpiredSecurity}
           </div>
         )}
         {syncError && (
-          <div style={{ marginBottom:"16px",padding:"10px 16px",background:"rgba(239,68,68,0.08)",border:"1px solid rgba(239,68,68,0.2)",borderRadius:"8px",color:T.negative,fontSize:"0.8rem",display:"flex",alignItems:"center",gap:"8px" }}>
+          <div style={{ marginBottom:"16px",padding:"10px 16px",background:"color-mix(in srgb, var(--neg) 8%, transparent)",border:"1px solid color-mix(in srgb, var(--neg) 20%, transparent)",borderRadius:"8px",color:T.negative,fontSize:"0.8rem",display:"flex",alignItems:"center",gap:"8px" }}>
             <AlertCircle size={14}/>{translateSyncError(syncError, t)}
           </div>
         )}
         {statusMigrationNotice && (
-          <div role="status" style={{ marginBottom:"16px",padding:"12px 16px",background:"rgba(6,182,212,0.08)",border:"1px solid rgba(6,182,212,0.3)",borderRadius:"8px",color:T.textPrimary,fontSize:"0.8rem",display:"flex",alignItems:"flex-start",gap:"10px" }}>
+          <div role="status" style={{ marginBottom:"16px",padding:"12px 16px",background:"color-mix(in srgb, var(--info) 8%, transparent)",border:"1px solid color-mix(in srgb, var(--info) 30%, transparent)",borderRadius:"8px",color:T.textPrimary,fontSize:"0.8rem",display:"flex",alignItems:"flex-start",gap:"10px" }}>
             <AlertCircle size={15} style={{ color:T.info,flexShrink:0,marginTop:"2px" }}/>
             <div style={{ flex:1 }}>
               <div style={{ fontWeight:700,marginBottom:"4px" }}>{t.statusMigrationTitle}</div>
@@ -10706,15 +11833,28 @@ function GlobalTooltipHost() {
     };
 
     const hide = () => setTooltip((prev) => ({ ...prev, visible:false }));
+    // CR-26: a focused element with data-app-tooltip shows its tooltip under it (keyboard users).
+    const focusIn = (event) => {
+      const target = event.target?.closest?.("[data-app-tooltip]");
+      if (!target) return;
+      const text = resolveTooltipText(target);
+      if (!text) return;
+      const rect = target.getBoundingClientRect();
+      setTooltip({ visible:true, text, x:Math.min(rect.left, window.innerWidth - 330), y:rect.bottom + 6 });
+    };
 
     window.addEventListener("mouseover", show, true);
     window.addEventListener("mousemove", move, true);
     window.addEventListener("scroll", hide, true);
+    window.addEventListener("focusin", focusIn, true);
+    window.addEventListener("focusout", hide, true);
 
     return () => {
       window.removeEventListener("mouseover", show, true);
       window.removeEventListener("mousemove", move, true);
       window.removeEventListener("scroll", hide, true);
+      window.removeEventListener("focusin", focusIn, true);
+      window.removeEventListener("focusout", hide, true);
     };
   }, []);
 
@@ -10729,14 +11869,14 @@ function GlobalTooltipHost() {
       maxWidth:"320px",
       background:"rgba(15,23,42,0.96)",
       color:"#f8fafc",
-      border:"1px solid rgba(148,163,184,0.35)",
+      border:"1px solid color-mix(in srgb, var(--muted) 35%, transparent)",
       borderRadius:"8px",
       padding:"6px 8px",
       fontSize:"0.72rem",
       lineHeight:1.25,
       boxShadow:"0 8px 28px rgba(2,6,23,0.38)",
       pointerEvents:"none",
-      whiteSpace:"normal",
+      whiteSpace:"pre-line",
       wordBreak:"break-word",
     }}>
       {tooltip.text}
@@ -10807,6 +11947,8 @@ function EmergencyPage() {
 function AppContent() {
   const { user, token, dbLoading, db, t, usersConfigReady, userSyncDone, syncError, emergencyOffer } = useApp();
   const [screen, setScreen] = useState("loading");
+  // CR-26 item 12: the app opens when the loading screen has counted to 100.
+  const [loaderDone, setLoaderDone] = useState(false);
   // CR-03: if loading the data failed (e.g. the safety backup before the migration), say why
   // instead of spinning forever.
   const loadFailedMessage = !dbLoading && !db && userSyncDone ? translateSyncError(syncError, t) : null;
@@ -10821,14 +11963,15 @@ function AppContent() {
       return;
     }
     if (!usersConfigReady || !userSyncDone || dbLoading || !db) {
+      setLoaderDone(false);
       setScreen("loading");
       return;
     }
-    setScreen("main");
-  }, [user?.id, token, usersConfigReady, userSyncDone, dbLoading, db, emergencyOffer]);
+    setScreen(loaderDone ? "main" : "loading");
+  }, [user?.id, token, usersConfigReady, userSyncDone, dbLoading, db, emergencyOffer, loaderDone]);
 
   if (screen === "login") return <LoginPage/>;
   if (screen === "emergency") return <EmergencyPage/>;
   if (screen === "main") return <MainApp/>;
-  return <LoadingScreen message={loadFailedMessage||t?.loading||"LOADING..."}/>;
+  return <LoadingScreen message={loadFailedMessage} failed={Boolean(loadFailedMessage)} onFinished={() => setLoaderDone(true)}/>;
 }

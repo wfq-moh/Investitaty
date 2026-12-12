@@ -381,6 +381,21 @@ const TRANSLATIONS = {
     transactionLedger: "Transaction Ledger",
     archiveInvestment: "Archive Investment",
     archivePortfolio: "Archive Portfolio",
+    // CR-26: Portfolios
+    portfolioTradingPlan: "Portfolio trading plan",
+    archiveInstead: "Archive instead",
+    deletePortfolioTitle: "Delete portfolio?",
+    deleteCannotUndo: "This can't be undone.",
+    portfolioArchivedToast: "“{name}” archived",
+    undoAction: "Undo",
+    closeNotice: "Close",
+    searchPortfoliosPlaceholder: "Search portfolios…",
+    portfolioValueLabel: "Value",
+    returnAmountLabel: "Return amount",
+    viewInvestmentsCount: "View investments ({n})",
+    noPortfoliosMatch: "No portfolios match these filters.",
+    clearFilters: "Clear filters",
+    morePortfolioActions: "More actions",
     settingsTitle: "Settings & Lookup Categories",
     settingsDesc: "Manage dropdown options used across all forms",
     portfolioTypes: "Portfolio Types",
@@ -911,6 +926,21 @@ const TRANSLATIONS = {
     transactionLedger: "سجل المعاملات",
     archiveInvestment: "أرشفة الاستثمار",
     archivePortfolio: "أرشفة المحفظة",
+    // CR-26: Portfolios
+    portfolioTradingPlan: "خطة تداول المحفظة",
+    archiveInstead: "أرشفة بدلًا منه",
+    deletePortfolioTitle: "حذف المحفظة؟",
+    deleteCannotUndo: "لا يمكن التراجع عن الحذف.",
+    portfolioArchivedToast: "تمت أرشفة «{name}»",
+    undoAction: "تراجع",
+    closeNotice: "إغلاق",
+    searchPortfoliosPlaceholder: "ابحث في المحافظ…",
+    portfolioValueLabel: "القيمة",
+    returnAmountLabel: "قيمة العائد",
+    viewInvestmentsCount: "عرض الاستثمارات ({n})",
+    noPortfoliosMatch: "لا توجد محافظ تطابق هذه الفلاتر.",
+    clearFilters: "مسح الفلاتر",
+    morePortfolioActions: "إجراءات أخرى",
     settingsTitle: "الإعدادات وفئات القوائم",
     settingsDesc: "إدارة خيارات القوائم المنسدلة المستخدمة في جميع النماذج",
     portfolioTypes: "أنواع المحافظ",
@@ -1258,6 +1288,10 @@ const T = {
   fontMono:  "'JetBrains Mono', 'Fira Code', 'Courier New', monospace",
   fontAr:    "'Cairo', 'Noto Kufi Arabic', 'Segoe UI', sans-serif",
 };
+
+// CR-26: a see-through version of any colour, hex or CSS variable ("${color}18" only works
+// with hex, and the theme colours are variables now).
+const tint = (color, pct) => `color-mix(in srgb, ${color} ${pct}%, transparent)`;
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // CONTEXT
@@ -3035,7 +3069,7 @@ function Chip({ children, color = T.emerald }) {
     <span style={{
       display:"inline-flex",alignItems:"center",padding:"2px 10px",
       borderRadius:"100px",fontSize:"0.7rem",fontWeight:500,
-      background:`${color}15`,border:`1px solid ${color}35`,color,
+      background:`${tint(color, 8)}`,border:`1px solid ${tint(color, 21)}`,color,
       letterSpacing:"0.02em",
     }}>{children}</span>
   );
@@ -3268,7 +3302,7 @@ function KPICard({ label, value, sub, trend, accent = T.emerald, icon: Icon_, cu
       <div style={{ display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:"12px" }}>
         <span style={{ fontSize:"0.75rem",fontWeight:500,color:T.textSecondary }}>{label}</span>
         {Icon_ && (
-          <div style={{ width:"34px",height:"34px",borderRadius:"8px",background:`${accent}15`,display:"flex",alignItems:"center",justifyContent:"center" }}>
+          <div style={{ width:"34px",height:"34px",borderRadius:"8px",background:`${tint(accent, 8)}`,display:"flex",alignItems:"center",justifyContent:"center" }}>
             <Icon_ size={16} color={accent} />
           </div>
         )}
@@ -4703,9 +4737,13 @@ function EmptyState({ text }) {
 // ═══════════════════════════════════════════════════════════════════════════════
 // PORTFOLIOS TAB
 // ═══════════════════════════════════════════════════════════════════════════════
-function PortfoliosTab({ onQuickAddInvestment, onViewInvestments }) {
+function PortfoliosTab({ onQuickAddInvestment, onViewInvestments, onOpenTradingPlans }) {
 
-  const { db, updateDb, addItem, archiveItem, unarchiveItem, hardDeleteItem, patchItem, t, isRTL, font, selectedCountry } = useApp();
+  const { db, rawDb, updateDb, addItem, archiveItem, unarchiveItem, hardDeleteItem, patchItem, t, isRTL, font, selectedCountry } = useApp();
+  // CR-26: the "⋯" menu, the delete dialog and the archive notice with Undo.
+  const [menuFor, setMenuFor] = useState(null);
+  const [deleteFor, setDeleteFor] = useState(null);
+  const [archiveNotice, setArchiveNotice] = useState(null);
   // CR-11: { portfolioId, status, items:[{ id, name, status, checked }] } after a portfolio becomes active again.
   const [reactivation, setReactivation] = useState(null);
   const [showModal, setShowModal] = useState(false);
@@ -4817,6 +4855,59 @@ function PortfoliosTab({ onQuickAddInvestment, onViewInvestments }) {
 
   const openView = (p) => { setForm({name:p.name,country:p.country || "",type:p.type,target:p.target||"",current_price:p.current_price??"",risk:p.risk,currency:p.currency,status:p.status||"Active",color:p.color||T.chart[0],notes:p.notes||""}); setEditItem(p); setModalMode("view"); setFormError(""); setInvalidFields({}); setShowModal(true); };
 
+  // CR-26: filter counts use the same rules as the list, so a count matches what its chip shows.
+  const portfolioMatchesBase = (p) => (!searchTerm.trim() || String(p.name || "").toLowerCase().includes(searchTerm.trim().toLowerCase())) && (!filterTarget || p.target === filterTarget);
+  const portfolioCountFor = (status) => allPortfolios.filter((p) => {
+    if (!portfolioMatchesBase(p)) return false;
+    if (!status) return !p.is_hidden;
+    if (status === ARCHIVED_FILTER) return Boolean(p.is_hidden);
+    return !p.is_hidden && p.status === status;
+  }).length;
+  const pfOutlineBtn = { height:"36px", padding:"0 14px", border:`1px solid ${T.borderStrong}`, borderRadius:"10px", background:T.bgCard, color:T.textPrimary, fontSize:"13px", fontWeight:600, cursor:"pointer", fontFamily:"inherit" };
+  const pfIconBtn = { width:"32px", height:"32px", border:`1px solid ${T.border}`, borderRadius:"8px", background:T.bgCard, color:T.textInk2, display:"flex", alignItems:"center", justifyContent:"center", cursor:"pointer", flex:"none", padding:0 };
+  // The "⋯" menu closes on a click outside it or on Esc.
+  const pfMenuRef = useRef(null);
+  useEffect(() => {
+    if (!menuFor) return undefined;
+    const onDown = (e) => { if (pfMenuRef.current && !pfMenuRef.current.contains(e.target) && !e.target.closest?.("[aria-haspopup='menu']")) setMenuFor(null); };
+    const onKey = (e) => { if (e.key === "Escape") { e.preventDefault(); setMenuFor(null); } };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey, true);
+    return () => { document.removeEventListener("mousedown", onDown); document.removeEventListener("keydown", onKey, true); };
+  }, [menuFor]);
+  // CR-26 (BA): archive keeps an exact copy of every item it touches, so Undo puts each one
+  // back exactly as it was (an item archived before stays archived). Undo lasts while the
+  // notice is open.
+  const archivePortfolio = (portfolio) => {
+    const source = rawDb || db;
+    const invIds = new Set((source?.investments || []).filter((inv) => inv.portfolioId === portfolio.id).map((inv) => inv.id));
+    const snapshot = {
+      portfolios: (source?.portfolios || []).filter((x) => x.id === portfolio.id),
+      investments: (source?.investments || []).filter((x) => x.portfolioId === portfolio.id),
+      transactions: (source?.transactions || []).filter((x) => x.portfolioId === portfolio.id || invIds.has(x.investmentId)),
+    };
+    archiveItem("portfolios", portfolio.id);
+    setArchiveNotice({ id: portfolio.id, name: portfolio.name || "—", snapshot, stamp: Date.now() });
+  };
+  const undoArchive = () => {
+    if (!archiveNotice) return;
+    const { snapshot } = archiveNotice;
+    updateDb((prev) => {
+      const next = { ...prev };
+      Object.entries(snapshot).forEach(([collection, items]) => {
+        const byId = new Map(items.map((item) => [item.id, item]));
+        next[collection] = (prev[collection] || []).map((item) => (byId.has(item.id) ? byId.get(item.id) : item));
+      });
+      return next;
+    });
+    setArchiveNotice(null);
+  };
+  useEffect(() => {
+    if (!archiveNotice) return undefined;
+    const timer = setTimeout(() => setArchiveNotice(null), 10000);
+    return () => clearTimeout(timer);
+  }, [archiveNotice]);
+
   const applyReactivation = () => {
     if (!reactivation) return;
     const chosen = new Set(reactivation.items.filter((item) => item.checked).map((item) => item.id));
@@ -4853,38 +4944,43 @@ function PortfoliosTab({ onQuickAddInvestment, onViewInvestments }) {
           </div>
         </Modal>
       )}
-      <div style={{ display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:"24px",gap:"10px",flexWrap:"wrap" }}>
+      <div style={{ display:"flex", flexWrap:"wrap", justifyContent:"space-between", alignItems:"flex-end", gap:"12px" }}>
         <div>
-          <h2 style={{ margin:0,fontSize:"1.4rem",fontWeight:700,color:T.textPrimary }}>{t.portfolios}</h2>
-          <div style={{ fontSize:"0.8rem",color:T.textMuted,marginTop:"2px" }}>{countPhrase(t.countPortfolios, allPortfolios.length)}</div>
+          <h1 style={{ margin:0, fontSize:"24px", fontWeight:700, color:T.textPrimary }}>{t.portfolios}</h1>
+          {/* CR-26: the count is the cards shown under the current filters. */}
+          <div style={{ fontSize:"13px", color:T.textSecondary }}>{countPhrase(t.countPortfolios, portfolios.length)}</div>
         </div>
-        <div style={{ display:"flex",alignItems:"center",gap:"8px",flexWrap:"wrap" }}>
-          <Btn size="sm" variant="secondary" onClick={()=>setCollapsedPortfolios(Object.fromEntries(portfolios.map((p)=>[p.id,false])))}>{t.expandAll}</Btn>
-          <Btn size="sm" variant="secondary" onClick={()=>setCollapsedPortfolios(Object.fromEntries(portfolios.map((p)=>[p.id,true])))}>{t.collapseAll}</Btn>
-          <div style={{ display:"flex",alignItems:"center",gap:"6px" }}>
-            <button onClick={()=>setSearchOpen((v)=>!v)} style={{ width:"34px",height:"34px",borderRadius:"8px",border:`1px solid ${T.border}`,background:T.bgCard,color:T.textSecondary,cursor:"pointer",display:"inline-flex",alignItems:"center",justifyContent:"center" }}>
-              <Search size={15} />
-            </button>
-            {searchOpen && (
-              <div style={{ width:"220px",maxWidth:"52vw" }}>
-                <Input value={searchTerm} onChange={(e)=>setSearchTerm(e.target.value)} isRTL={isRTL} placeholder={t.searchUsersPlaceholder} />
-              </div>
-            )}
-          </div>
-          <Btn icon={<Plus size={15}/>} onClick={()=>{setForm(EMPTY);setEditItem(null);setModalMode("create");setFormError("");setInvalidFields({});setShowModal(true);}}>{t.addPortfolio}</Btn>
+        <div style={{ display:"flex", flexWrap:"wrap", gap:"8px" }}>
+          <button type="button" onClick={()=>setCollapsedPortfolios(Object.fromEntries(portfolios.map((p)=>[p.id,false])))} style={pfOutlineBtn}>{t.expandAll}</button>
+          <button type="button" onClick={()=>setCollapsedPortfolios(Object.fromEntries(portfolios.map((p)=>[p.id,true])))} style={pfOutlineBtn}>{t.collapseAll}</button>
+          <button type="button" onClick={()=>{setForm(EMPTY);setEditItem(null);setModalMode("create");setFormError("");setInvalidFields({});setShowModal(true);}} style={{ height:"36px", padding:"0 16px", border:"none", borderRadius:"10px", background:T.primary, color:"#fff", fontSize:"13px", fontWeight:700, cursor:"pointer", display:"inline-flex", alignItems:"center", gap:"6px", fontFamily:"inherit" }}><Plus size={15}/>{t.addPortfolio}</button>
         </div>
       </div>
 
-      <div style={{ ...filterBarCss, justifyContent:isRTL?"flex-end":"flex-start" }}>
-        <div style={{ width:"220px", maxWidth:"100%" }}>
-          <Select value={filterStatus} onChange={e=>setFilterStatus(e.target.value)} options={[{ value:"", label:t.status }, ...statusOpts, { value:ARCHIVED_FILTER, label:t.archivedFilter }]} isRTL={isRTL} style={{ ...filterInputCss(isRTL), width:"100%", flex:"0 0 auto" }} />
+      <div style={{ display:"flex", flexWrap:"wrap", gap:"8px", alignItems:"center", marginTop:"16px", padding:"10px", background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"12px" }}>
+        <label style={{ flex:"0 1 240px", display:"flex", alignItems:"center", gap:"8px", height:"36px", padding:"0 10px", border:`1px solid ${T.borderStrong}`, borderRadius:"8px", color:T.textSecondary, minWidth:"160px" }}>
+          <Search size={15}/>
+          <input value={searchTerm} onChange={(e)=>setSearchTerm(e.target.value)} placeholder={t.searchPortfoliosPlaceholder} aria-label={t.searchPortfoliosPlaceholder} style={{ border:"none", outline:"none", flex:1, minWidth:0, fontSize:"13px", background:"transparent", color:T.textPrimary, fontFamily:"inherit" }}/>
+        </label>
+        <div className="pf-chips" style={{ display:"flex", gap:"6px", alignItems:"center", overflowX:"auto", maxWidth:"100%" }}>
+          {[{ value:"", label:t.allLabel }, ...statusOpts, { value:ARCHIVED_FILTER, label:t.archivedFilter }].map((opt) => {
+            const on = filterStatus === opt.value;
+            return (
+              <button key={opt.value || "all"} type="button" onClick={() => setFilterStatus(opt.value)} aria-pressed={on}
+                style={{ height:"32px", padding:"0 12px", borderRadius:"999px", border:`1px solid ${on ? T.textPrimary : T.borderStrong}`, background:on ? T.textPrimary : T.bgCard, color:on ? T.bgCard : T.textInk2, fontSize:"13px", fontWeight:600, cursor:"pointer", whiteSpace:"nowrap", flex:"none", fontFamily:"inherit" }}>
+                {opt.label} <span className="n">{portfolioCountFor(opt.value)}</span>
+              </button>
+            );
+          })}
         </div>
-        <div style={{ width:"220px", maxWidth:"100%" }}>
-          <Select value={filterTarget} onChange={e=>setFilterTarget(e.target.value)} options={[{ value:"", label:t.investmentTargets }, ...((db?.settings?.investmentTargets||[]).map((v)=>({value:v,label:v})))]} isRTL={isRTL} style={{ ...filterInputCss(isRTL), width:"100%", flex:"0 0 auto" }} />
-        </div>
+        <select value={filterTarget} onChange={(e)=>setFilterTarget(e.target.value)} aria-label={t.investmentTargets}
+          style={{ height:"36px", border:`1px solid ${T.borderStrong}`, borderRadius:"8px", padding:"0 10px", fontSize:"13px", background:T.bgCard, color:T.textPrimary, marginInlineStart:"auto", fontFamily:"inherit", maxWidth:"100%" }}>
+          <option value="">{t.investmentTargets}</option>
+          {(db?.settings?.investmentTargets||[]).map((v) => <option key={v} value={v}>{v}</option>)}
+        </select>
       </div>
 
-      <div style={{ display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(280px,1fr))",gap:"16px",alignItems:"start" }}>
+      <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fill, minmax(min(340px, 100%), 1fr))", gap:"12px", marginTop:"16px", alignItems:"start" }}>
         {portfolios.map((p,i) => {
           const invs = inv_of_portfolio(db,p.id);
           // CR-21 (BA): principal without the cash account; total value includes the cash balance.
@@ -4896,103 +4992,113 @@ function PortfoliosTab({ onQuickAddInvestment, onViewInvestments }) {
           const pIncome = txIncome(pIncomeTx);
           const currentYear = new Date().getFullYear();
           const pIncomeCurrentYear = txIncome(pIncomeTx.filter((tx) => isTransactionInYear(tx, currentYear)));
-          const yearLabel = t.incomeYearLabel.replace("{year}", isRTL ? currentYear.toLocaleString("ar-EG", { useGrouping:false }) : String(currentYear));
+          const yearLabel = t.incomeYearLabel.replace("{year}", String(currentYear));
           // CR-08: three returns; the total is the main one.
           const returns = portfolioReturns(db, p.id);
           const pRoi   = returns.totalReturn;
-          const pctText = (v) => fmtPct(v, { signed:true });
+          // CR-26: the amount behind the total return % (price gain + realized income), same parts as portfolioReturns.
+          const returnAmountRaw = (returns.value - returns.cost) + returns.realized;
+          const returnAmount = Number.isFinite(returnAmountRaw) ? returnAmountRaw : 0;
           const color  = p.color || T.chart[i%T.chart.length];
           const isCollapsed = Boolean(collapsedPortfolios[p.id]);
+          const cur = p.currency || "USD";
+          const nonCashCount = invs.filter((inv)=>!isCashInvestment(inv)).length;
+          const tile = { padding:"10px 12px", borderRadius:"10px", background:T.surface2, border:`1px solid ${T.border}`, minWidth:0 };
+          const tileLabel = { display:"block", fontSize:"12px", color:T.textSecondary };
+          const menuOpen = menuFor === p.id;
           return (
-            <Card key={p.id} style={{ overflow:"hidden",height:"fit-content",alignSelf:"start" }}>
-              <div style={{ height:"4px",background:`linear-gradient(90deg,${color},${color}80)` }}/>
-              <div style={{ padding:isCollapsed?"10px 14px":"18px" }}>
-                <div style={{ marginBottom:isCollapsed?"0":"12px" }}>
-                  <div style={{ display:"flex",justifyContent:"space-between",alignItems:"center",gap:"10px",marginBottom:"8px" }}>
-                    <button
-                                            onClick={()=>setCollapsedPortfolios((prev)=>({ ...prev, [p.id]: !Boolean(prev[p.id]) }))}
-                      style={{ display:"flex",alignItems:"center",gap:"7px",flex:"1 1 auto",minWidth:0,background:"none",border:"none",padding:0,cursor:"pointer" }}
-                    >
-                      <FolderOpen size={14} color={T.textMuted} style={{ flexShrink:0 }}/>
-                      {/* CR-25: a long name is cut before the icons, with the full name in a tooltip. */}
-                      <TruncatedName text={p.name} style={{ fontSize:"1rem",fontWeight:600,color:T.textPrimary,textAlign:isRTL?"right":"left" }}/>
-                    </button>
-                    <div style={{ display:"flex",gap:"4px",flexShrink:0 }}>
-                      <button data-icon-tooltip={t.viewDetails} onClick={()=>openView(p)} style={{ background:"none",border:"none",cursor:"pointer",color:T.textMuted,padding:"4px",borderRadius:"6px",display:"flex" }}
-                        onMouseEnter={e=>{e.currentTarget.style.background=T.bgApp; e.currentTarget.style.color=T.warning;}} onMouseLeave={e=>{e.currentTarget.style.background="none"; e.currentTarget.style.color=T.textMuted;}}>
-                        <Eye size={14}/>
-                      </button>
-                      <button onClick={()=>onQuickAddInvestment?.(p.id)} data-icon-tooltip={t.addInvestmentAction} style={{ background:"none",border:"none",cursor:"pointer",color:T.textMuted,padding:"4px",borderRadius:"6px",display:"flex" }} onMouseEnter={e=>e.currentTarget.style.color=T.emerald} onMouseLeave={e=>e.currentTarget.style.color=T.textMuted}><Plus size={14}/></button>
-                      <button onClick={()=>onViewInvestments?.(p)} data-icon-tooltip={t.investments} style={{ background:"none",border:"none",cursor:"pointer",color:T.textMuted,padding:"4px",borderRadius:"6px",display:"flex" }} onMouseEnter={e=>e.currentTarget.style.color=T.info} onMouseLeave={e=>e.currentTarget.style.color=T.textMuted}><ListTree size={14}/></button>
-                      <button onClick={()=>p.is_hidden?unarchiveItem("portfolios",p.id):archiveItem("portfolios",p.id)} data-icon-tooltip={p.is_hidden ? t.unarchive : t.archivePortfolio} style={{ background:"none",border:"none",cursor:"pointer",color:T.textMuted,padding:"4px",borderRadius:"6px",display:"flex" }} onMouseEnter={e=>e.currentTarget.style.color=T.warning} onMouseLeave={e=>e.currentTarget.style.color=T.textMuted}>{p.is_hidden?<Eye size={14}/>:<EyeOff size={14}/>}</button>
-                      <button data-icon-tooltip={t.deleteItem} onClick={()=>{ if(window.confirm(deleteConfirmMessage(db, t, "portfolios", p))) hardDeleteItem("portfolios",p.id); }} style={{ background:"none",border:"none",cursor:"pointer",color:T.textMuted,padding:"4px",borderRadius:"6px",display:"flex" }}
-                        onMouseEnter={e=>e.currentTarget.style.color=T.negative} onMouseLeave={e=>e.currentTarget.style.color=T.textMuted}>
-                        <Trash2 size={14}/>
-                      </button>
-                    </div>
-                  </div>
-                  <div style={{ display:"flex",gap:"6px",alignItems:"center",flexWrap:"wrap",paddingLeft:isRTL?0:"21px",paddingRight:isRTL?"21px":0 }}>
-                    <Chip color={color}>{p.type}</Chip>
-                    <Chip color={T.info}>{p.risk}</Chip>
-                    <Chip color={statusColor(p.status)}>{p.status || "—"}</Chip>
-                  </div>
-                </div>
-                {!isCollapsed && (<><div style={{ display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(130px,1fr))",gap:"10px",marginBottom:"14px" }}>                  <button
-                    onClick={() => onViewInvestments?.(p, { status: "Active" })}
-                    style={{ padding:"10px",background:T.bgApp,borderRadius:"8px",border:"none",cursor:"pointer",textAlign:isRTL?"right":"left" }}
-                    onMouseEnter={e=>{ e.currentTarget.style.background="#e2e8f0"; }}
-                    onMouseLeave={e=>{ e.currentTarget.style.background=T.bgApp; }}
-                  >
-                    <div style={{ fontSize:"0.68rem",color:T.textMuted,marginBottom:"3px" }}>{t.activeInvestmentValue}</div>
-                    <div style={{ fontSize:"0.95rem",fontWeight:600,color:T.info,textDecoration:"underline" }}>{fmtMoney(activePrincipal,{compact:true,currency:p.currency||"USD"})}</div>
-                  </button>
+            <article key={p.id} style={{ position:"relative", color:T.textPrimary, background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"16px", padding:"16px", minWidth:0 }}>
+              <div style={{ display:"flex", alignItems:"center", gap:"8px" }}>
+                <button type="button" onClick={()=>setCollapsedPortfolios((prev)=>({ ...prev, [p.id]: !Boolean(prev[p.id]) }))} aria-expanded={!isCollapsed}
+                  style={{ flex:1, minWidth:0, display:"flex", alignItems:"center", gap:"8px", padding:0, border:"none", background:"transparent", color:T.textPrimary, cursor:"pointer", textAlign:"start", fontFamily:"inherit" }}>
+                  <ChevronDown size={16} style={{ flex:"none", color:T.textSecondary, transform:isCollapsed ? (isRTL ? "rotate(90deg)" : "rotate(-90deg)") : "none", transition:"transform .15s" }}/>
+                  <span style={{ width:"10px", height:"10px", borderRadius:"3px", background:color, flex:"none" }}/>
+                  {/* CR-25: a long name is cut before the icons, with the full name in a tooltip. */}
+                  <TruncatedName text={p.name} style={{ fontSize:"16px", fontWeight:700, color:T.textPrimary }}/>
+                </button>
+                <button type="button" onClick={()=>onQuickAddInvestment?.(p.id)} aria-label={t.addInvestmentAction} data-icon-tooltip={t.addInvestmentAction} style={pfIconBtn}><Plus size={16}/></button>
+                <button type="button" onClick={() => setMenuFor(menuOpen ? null : p.id)} aria-label={t.morePortfolioActions} aria-haspopup="menu" aria-expanded={menuOpen} data-icon-tooltip={t.morePortfolioActions} style={pfIconBtn}><MoreVertical size={16} style={{ transform:"rotate(90deg)" }}/></button>
+              </div>
+              {menuOpen && (
+                <div role="menu" ref={pfMenuRef} style={{ position:"absolute", top:"54px", insetInlineEnd:"16px", zIndex:30, width:"210px", background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"12px", boxShadow:"0 12px 32px rgba(15,23,42,.18)", padding:"6px" }}>
                   {[
-                    { label:t.totalValue,  val:fmtMoney(totalValue,{compact:true,currency:p.currency||"USD"}) },
-                    {
-                      label:t.roi,
-                      val:pctText(pRoi),
-                      color:pRoi>=0?T.positive:T.negative,
-                      roiValue: fmtMoney(Number.isFinite(returns.value + returns.realized) ? (returns.value + returns.realized) : 0,{compact:true,currency:p.currency||"USD"}),
-                    },
-                    { label:t.positions,   val:invs.filter((inv)=>!isCashInvestment(inv)).length },
-                    { label:yearLabel, val:fmtMoney(pIncomeCurrentYear,{compact:true,currency:p.currency||"USD"}) },
-                    { label:t.totalIncome, val:fmtMoney(pIncome,{compact:true,currency:p.currency||"USD"}) },
-                  ].map(m=>(
-                    <div key={m.label} style={{ padding:"10px",background:T.bgApp,borderRadius:"8px" }}>
-                      {m.label === t.roi ? (
-                        <div style={{ display:"flex",flexDirection:"column",gap:"4px" }}>
-                          <div style={{ display:"flex",justifyContent:"space-between",alignItems:"center",gap:"8px" }}>
-                            <span style={{ fontSize:"0.68rem",color:T.textMuted }}>{t.totalReturn}:</span>
-                            <span style={{ fontSize:"1.05rem",fontWeight:700,color:m.color||T.textPrimary,whiteSpace:"nowrap" }}>{m.val}</span>
-                          </div>
-                          {[
-                            { label:t.priceReturn, value:returns.priceReturn },
-                            { label:t.incomeReturn, value:returns.incomeReturn },
-                          ].map((r) => (
-                            <div key={r.label} style={{ display:"flex",justifyContent:"space-between",alignItems:"center",gap:"8px" }}>
-                              <span style={{ fontSize:"0.64rem",color:T.textMuted }}>{r.label}:</span>
-                              <span style={{ fontSize:"0.72rem",fontWeight:600,color:r.value>=0?T.positive:T.negative,whiteSpace:"nowrap" }}>{pctText(r.value)}</span>
-                            </div>
-                          ))}
-                          <div style={{ fontSize:"0.72rem",fontWeight:500,color:T.textMuted,whiteSpace:"nowrap",textAlign:isRTL?"right":"left" }}>{m.roiValue || fmtMoney(0,{compact:true,currency:p.currency||"USD"})}</div>
-                        </div>
-                      ) : (
-                        <>
-                          <div style={{ fontSize:"0.68rem",color:T.textMuted,marginBottom:"3px" }}>{m.label}</div>
-                          <div style={{ fontSize:"0.95rem",fontWeight:600,color:m.color||T.textPrimary }}>{m.val}</div>
-                        </>
-                      )}
-                    </div>
+                    { label:t.viewDetails, run:() => openView(p) },
+                    { label:t.editInModal, run:() => { openView(p); setModalMode("edit"); } },
+                    { label:t.portfolioTradingPlan, run:() => onOpenTradingPlans?.(p) },
+                    { label:p.is_hidden ? t.unarchive : t.archivePortfolio, run:() => (p.is_hidden ? unarchiveItem("portfolios", p.id) : archivePortfolio(p)) },
+                    { label:t.deleteItem, run:() => setDeleteFor(p), danger:true },
+                  ].map((m) => (
+                    <button key={m.label} type="button" role="menuitem" className="dash-row" onClick={() => { setMenuFor(null); m.run(); }}
+                      style={{ display:"block", width:"100%", textAlign:"start", padding:"9px 10px", border:"none", borderRadius:"8px", background:"transparent", fontSize:"13px", fontWeight:600, color:m.danger ? T.negative : T.textPrimary, cursor:"pointer", fontFamily:"inherit" }}>{m.label}</button>
                   ))}
                 </div>
-                {p.notes && <div style={{ fontSize:"0.75rem",color:T.textMuted,fontStyle:"italic",marginBottom:"10px" }}>{p.notes}</div>}
-                </>) }
+              )}
+              <div style={{ display:"flex", flexWrap:"wrap", gap:"6px", alignItems:"center", marginTop:"8px" }}>
+                {p.type && <span style={{ fontSize:"12px", fontWeight:600, padding:"2px 8px", borderRadius:"6px", background:T.bgApp, color:T.textInk2 }}>{p.type}</span>}
+                {p.risk && <span style={{ display:"inline-flex", alignItems:"center", gap:"5px", fontSize:"12px", fontWeight:600, color:T.textInk2 }}><span style={{ width:"8px", height:"8px", borderRadius:"999px", background:T.info }}/>{p.risk}</span>}
+                <span style={{ fontSize:"12px", fontWeight:600, padding:"2px 8px", borderRadius:"6px", background:tint(statusColor(p.status), 12), color:statusColor(p.status) }}>{p.status || "—"}</span>
               </div>
-            </Card>
+              <div style={{ display:"flex", justifyContent:"space-between", alignItems:"baseline", gap:"8px", marginTop:"12px" }}>
+                <span style={{ minWidth:0 }}><span style={tileLabel}>{t.portfolioValueLabel}</span><span style={{ fontSize:"22px", fontWeight:700, color:T.textPrimary }}>{fmtMoney(totalValue,{currency:cur})}</span></span>
+                <span style={{ textAlign:"end" }}><span style={tileLabel}>{t.totalReturn}</span><span className="n" style={{ fontSize:"16px", fontWeight:700, color:pRoi>=0?T.positive:T.negative }}>{fmtPct(pRoi, { signed:true })}</span></span>
+              </div>
+              {!isCollapsed && (
+                <>
+                  <div style={{ display:"grid", gridTemplateColumns:"repeat(2, minmax(0, 1fr))", gap:"8px", marginTop:"12px" }}>
+                    <button type="button" onClick={() => onViewInvestments?.(p, { status: "Active" })} className="dash-row" style={{ ...tile, textAlign:"start", cursor:"pointer", color:"inherit", fontFamily:"inherit" }}>
+                      <span style={tileLabel}>{t.activeInvestmentValue}</span>
+                      <span style={{ fontSize:"15px", fontWeight:700, color:T.info }}>{fmtMoney(activePrincipal,{currency:cur})}</span>
+                    </button>
+                    <div style={tile}>
+                      <span style={tileLabel}>{t.returnAmountLabel}</span>
+                      <span style={{ fontSize:"15px", fontWeight:700, color:returnAmount>=0?T.positive:T.negative }}>{fmtMoney(returnAmount,{currency:cur, sign:returnAmount>0?"+":undefined})}</span>
+                    </div>
+                    <div style={{ ...tile, gridColumn:"span 2", display:"grid", gridTemplateColumns:"repeat(2, minmax(0, 1fr))", gap:"8px", fontSize:"13px" }}>
+                      <span style={{ display:"flex", justifyContent:"space-between", gap:"6px" }}><span style={{ color:T.textSecondary }}>{t.priceReturn}</span><b className="n" style={{ color:returns.priceReturn>=0?T.positive:T.negative }}>{fmtPct(returns.priceReturn, { signed:true })}</b></span>
+                      <span style={{ display:"flex", justifyContent:"space-between", gap:"6px" }}><span style={{ color:T.textSecondary }}>{t.incomeReturn}</span><b className="n" style={{ color:returns.incomeReturn>=0?T.positive:T.negative }}>{fmtPct(returns.incomeReturn, { signed:true })}</b></span>
+                    </div>
+                    <div style={{ gridColumn:"span 2", display:"grid", gridTemplateColumns:"repeat(3, minmax(0, 1fr))", gap:"8px" }}>
+                      <div style={tile}><span style={tileLabel}>{t.positions}</span><span className="n" style={{ fontSize:"15px", fontWeight:700 }}>{nonCashCount}</span></div>
+                      <div style={tile}><span style={tileLabel}>{yearLabel}</span><span style={{ fontSize:"15px", fontWeight:700 }}>{fmtMoney(pIncomeCurrentYear,{currency:cur})}</span></div>
+                      <div style={tile}><span style={tileLabel}>{t.totalIncome}</span><span style={{ fontSize:"15px", fontWeight:700 }}>{fmtMoney(pIncome,{currency:cur})}</span></div>
+                    </div>
+                  </div>
+                  {p.notes && <p style={{ margin:"10px 0 0", fontSize:"13px", color:T.textSecondary }}>{p.notes}</p>}
+                </>
+              )}
+              <button type="button" onClick={()=>onViewInvestments?.(p)} style={{ display:"flex", justifyContent:"space-between", alignItems:"center", width:"100%", marginTop:"12px", padding:"12px 0 0", border:"none", borderTop:`1px solid ${T.border}`, background:"transparent", fontSize:"13px", fontWeight:600, color:T.positive, cursor:"pointer", fontFamily:"inherit" }}>
+                <span>{fillTemplate(t.viewInvestmentsCount, { n: nonCashCount })}</span><span aria-hidden="true">{isRTL ? "←" : "→"}</span>
+              </button>
+            </article>
           );
         })}
-        {portfolios.length===0 && <EmptyState text={t.noPortfolioData}/>}
       </div>
+      {portfolios.length===0 && (
+        <div style={{ marginTop:"16px", border:`1px dashed ${T.borderStrong}`, borderRadius:"16px", padding:"28px", textAlign:"center", color:T.textPrimary }}>
+          <div style={{ fontSize:"14px", fontWeight:600 }}>{(searchTerm.trim() || filterTarget || filterStatus) ? t.noPortfoliosMatch : t.noPortfolioData}</div>
+          {(searchTerm.trim() || filterTarget || filterStatus) && <button type="button" onClick={() => { setSearchTerm(""); setFilterTarget(""); setFilterStatus(""); }} style={{ ...pfOutlineBtn, marginTop:"10px" }}>{t.clearFilters}</button>}
+        </div>
+      )}
+
+      {deleteFor && (
+        <Modal title={t.deletePortfolioTitle} onClose={() => setDeleteFor(null)} maxWidth="480px" closeOnEsc>
+          <div style={{ fontSize:"14px", color:T.textPrimary, lineHeight:1.6, whiteSpace:"pre-line" }}>{deleteConfirmMessage(db, t, "portfolios", deleteFor)}</div>
+          <div style={{ fontSize:"13px", color:T.negative, marginTop:"8px", fontWeight:600 }}>{t.deleteCannotUndo}</div>
+          <div style={{ display:"flex", flexWrap:"wrap", justifyContent:"flex-end", gap:"8px", marginTop:"16px" }}>
+            <Btn variant="secondary" onClick={() => setDeleteFor(null)}>{t.cancel}</Btn>
+            {!deleteFor.is_hidden && <Btn variant="secondary" onClick={() => { const target = deleteFor; setDeleteFor(null); archivePortfolio(target); }}>{t.archiveInstead}</Btn>}
+            <button type="button" onClick={() => { hardDeleteItem("portfolios", deleteFor.id); setDeleteFor(null); }} style={{ padding:"8px 18px", border:"none", borderRadius:"8px", background:"#b91c1c", color:"#fff", fontSize:"0.85rem", fontWeight:600, cursor:"pointer", fontFamily:"inherit" }}>{t.deleteItem}</button>
+          </div>
+        </Modal>
+      )}
+
+      {archiveNotice && (
+        <div role="status" style={{ position:"fixed", bottom:"24px", insetInlineStart:"50%", transform:isRTL ? "translateX(50%)" : "translateX(-50%)", zIndex:500, display:"flex", alignItems:"center", gap:"12px", padding:"10px 14px", borderRadius:"12px", background:"#0f172a", color:"#f1f5f9", boxShadow:"0 12px 32px rgba(0,0,0,.3)", fontSize:"13px", maxWidth:"calc(100vw - 32px)" }}>
+          <span style={{ minWidth:0, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{fillTemplate(t.portfolioArchivedToast, { name: archiveNotice.name })}</span>
+          <button type="button" onClick={undoArchive} style={{ border:"none", background:"transparent", color:"#6ee7b7", fontWeight:700, cursor:"pointer", fontFamily:"inherit", fontSize:"13px" }}>{t.undoAction}</button>
+          <button type="button" onClick={() => setArchiveNotice(null)} aria-label={t.closeNotice} style={{ border:"none", background:"transparent", color:"#94a3b8", cursor:"pointer", display:"flex", padding:0 }}><X size={15}/></button>
+        </div>
+      )}
 
       {showModal && (
         <Modal title={modalMode==="create"?t.addPortfolio:`${t.view} ${t.portfolio}`} onClose={()=>{setShowModal(false);setEditItem(null);setModalMode("create");setFormError("");setInvalidFields({});}}>
@@ -5141,7 +5247,7 @@ function QuickFilterChips({ options, value, onChange }) {
         return (
           <button key={option.key} type="button" onClick={() => onChange(option.key)} aria-pressed={active}
             style={{ display:"inline-flex", alignItems:"center", gap:"6px", padding:"4px 11px", borderRadius:"100px", cursor:"pointer", fontSize:"0.76rem", fontWeight:600,
-              border:`1px solid ${active ? color : T.border}`, background:active ? `${color}18` : T.bgCard, color:active ? color : T.textSecondary }}>
+              border:`1px solid ${active ? color : T.border}`, background:active ? `${tint(color, 9)}` : T.bgCard, color:active ? color : T.textSecondary }}>
             <span style={{ width:"7px", height:"7px", borderRadius:"50%", background:color }}/>
             {option.label}
             <span style={{ fontSize:"0.7rem", color:active ? color : T.textMuted }}>{option.count}</span>
@@ -5244,7 +5350,7 @@ function InvestmentLedgerPanel({ rows, currency, filter, onFilterChange, highlig
                   opacity:row.cancelled ? 0.6 : 1, transition:"background 0.4s ease" }}
                 onMouseEnter={(e) => { if (!highlighted) e.currentTarget.style.background = T.bgApp; }}
                 onMouseLeave={(e) => { if (!highlighted) e.currentTarget.style.background = T.bgCard; }}>
-                <span style={{ minWidth:"62px", fontSize:"0.72rem", fontWeight:700, color, padding:"2px 8px", borderRadius:"100px", background:`${color}18`, textAlign:"center" }}>{labelOf[row.kind]}</span>
+                <span style={{ minWidth:"62px", fontSize:"0.72rem", fontWeight:700, color, padding:"2px 8px", borderRadius:"100px", background:`${tint(color, 9)}`, textAlign:"center" }}>{labelOf[row.kind]}</span>
                 <span style={{ fontSize:"0.76rem", color:T.textSecondary, minWidth:"78px" }} dir="ltr">{row.date || "—"}</span>
                 <span style={{ flex:"1 1 140px", minWidth:0, fontSize:"0.78rem", color:T.textPrimary, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>
                   {detail}
@@ -7155,7 +7261,7 @@ function InvestmentDetailExpanded({ inv, txs, db }) {
                 {ledger.slice(0,6).map((row,i)=>(
                   <div key={row.key} style={{ display:"flex",justifyContent:"space-between",alignItems:"center",gap:"8px",padding:"7px 10px",borderBottom:i<Math.min(ledger.length,6)-1?`1px solid ${T.border}`:"none",fontSize:"0.74rem",opacity:row.cancelled?0.6:1 }}>
                     <div style={{ display:"flex",alignItems:"center",gap:"6px",minWidth:0 }}>
-                      <span style={{ fontSize:"0.64rem",fontWeight:700,color:LEDGER_COLORS[row.kind],padding:"1px 7px",borderRadius:"100px",background:`${LEDGER_COLORS[row.kind]}18`,whiteSpace:"nowrap" }}>{ledgerLabels[row.kind]}</span>
+                      <span style={{ fontSize:"0.64rem",fontWeight:700,color:LEDGER_COLORS[row.kind],padding:"1px 7px",borderRadius:"100px",background:`${tint(LEDGER_COLORS[row.kind], 9)}`,whiteSpace:"nowrap" }}>{ledgerLabels[row.kind]}</span>
                       {row.record?.category && row.source === "tx" && <span style={{ fontWeight:500,color:T.textPrimary,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap" }}>{row.record.category}</span>}
                       <span style={{ color:T.textMuted,fontSize:"0.66rem",whiteSpace:"nowrap" }} dir="ltr">{row.date}</span>
                     </div>
@@ -8118,7 +8224,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
     }
 
     const fallback = statusColor(tx?.status);
-    return { color:fallback, bg:`${fallback}15`, border:`${fallback}35` };
+    return { color:fallback, bg:`${tint(fallback, 8)}`, border:`${tint(fallback, 21)}` };
   };
   const allTx = db?.transactions||[];
   const filtered = allTx.filter((tx) => {
@@ -10688,7 +10794,7 @@ function MainApp() {
   const tabs = {
     dashboard:    <Dashboard onNavigateTransactionsByStatus={(filter) => { setTxNavigationFilter(filter); setActiveTab("transactions"); }} onNavigateTransactionsByInvestment={goToTransactionsFromDashboardCashFlow} onOpenPortfolios={() => setActiveTab("portfolios")} onViewPortfolioInvestments={goToInvestmentsForPortfolio} />,
     planningDashboard: <PlanningUnitDashboard />,
-    portfolios:   <PortfoliosTab onQuickAddInvestment={quickAddInvestment} onViewInvestments={goToInvestmentsForPortfolio} />,
+    portfolios:   <PortfoliosTab onQuickAddInvestment={quickAddInvestment} onViewInvestments={goToInvestmentsForPortfolio} onOpenTradingPlans={() => setActiveTab("stockAnalysis")} />,
     investments:  <InvestmentsTab onQuickAddTransaction={quickAddTransaction} onViewTransactions={goToTransactionsForInvestment} modalPrefill={investmentPrefill} navigationFilter={investmentNavigationFilter} onModalPrefillConsumed={() => setInvestmentPrefill(null)} showPortfolioBack={showPortfolioBackInInvestments || sessionStorage.getItem("investments_from_portfolio_link_v1") === "1"} onPortfolioBack={handlePortfolioBackFromInvestments} />,
     transactions: <TransactionsTab showSmartBack={smartBackVisible} onSmartBack={handleSmartBack} onBackToDashboard={() => setActiveTab("dashboard")} navigationFilter={txNavigationFilter} modalPrefill={transactionPrefill} />,
     stockAnalysis: <StockAnalysisTab />,

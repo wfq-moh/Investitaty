@@ -213,6 +213,42 @@ const TRANSLATIONS = {
     annualProfitsByRiskLevel: "Annual Profits by Risk Level",
     annualProfitsByStatus: "Annual Profits by Transaction Status",
     totalProfitsPerMonth: "Total Profits per Month",
+    stAmountsIn: "All amounts in",
+    stMoreFilters: "More filters",
+    stDone: "Done",
+    stRemoveFilter: "Remove filter: {f}",
+    stViewAs: "View as",
+    stChart: "Chart",
+    stTable: "Table",
+    stRealized: "Realized",
+    stExpected: "Expected",
+    stLoss: "← Loss",
+    stGain: "Gain →",
+    stCashExcluded: "Cash excluded",
+    stIncomeInPeriod: "Income in period",
+    stIncomeSub: "Realized, of expected {e} · {p}",
+    stPriceChange: "Price change",
+    stPriceChangeSub: "Versus purchase price, by year",
+    stPeriod: "Period: {p}",
+    stPeriodTotal: "total {v}",
+    stPeriodNet: "net {v}",
+    stMonthlyProfits: "Monthly profits",
+    stProfitsByRisk: "Profits by risk level",
+    stProfitsByStatus: "Profits by status",
+    stStatusDateNote: "year follows the status date",
+    stCapitalByRisk: "Capital by risk level",
+    stCapitalSub: "At cost · cash excluded",
+    stAllocationSub: "Current value by portfolio type",
+    stPriceByRisk: "Price change by risk level",
+    stFundingTitle: "Funding sources",
+    stFundingSub: "{n} sources · click a source to see its investments",
+    stRisk: "Risk",
+    stCapital: "Capital",
+    stShare: "Share",
+    stType: "Type",
+    stValue: "Value",
+    stSource: "Source",
+    stInvestments: "Investments",
     totalProfits: "Total Profits",
     lossAnalysisMatrix: "Capital Profits/Loss Analysis Matrix",
     assetAllocationOverview: "Asset Allocation Overview",
@@ -767,6 +803,42 @@ const TRANSLATIONS = {
     annualProfitsByRiskLevel: "الأرباح السنوية حسب المخاطرة",
     annualProfitsByStatus: "الأرباح السنوية حسب حالة المعاملة",
     totalProfitsPerMonth: "مجمل الأرباح بالشهر",
+    stAmountsIn: "كل المبالغ بـ",
+    stMoreFilters: "فلاتر أكثر",
+    stDone: "تم",
+    stRemoveFilter: "إزالة الفلتر: {f}",
+    stViewAs: "طريقة العرض",
+    stChart: "رسم",
+    stTable: "جدول",
+    stRealized: "محقق",
+    stExpected: "متوقع",
+    stLoss: "← خسارة",
+    stGain: "ربح →",
+    stCashExcluded: "دون النقد",
+    stIncomeInPeriod: "دخل الفترة",
+    stIncomeSub: "المحقق من المتوقع {e} · {p}",
+    stPriceChange: "تغيّر السعر",
+    stPriceChangeSub: "مقارنة بسعر الشراء، حسب السنة",
+    stPeriod: "الفترة: {p}",
+    stPeriodTotal: "الإجمالي {v}",
+    stPeriodNet: "الصافي {v}",
+    stMonthlyProfits: "الأرباح الشهرية",
+    stProfitsByRisk: "الأرباح حسب المخاطرة",
+    stProfitsByStatus: "الأرباح حسب الحالة",
+    stStatusDateNote: "السنة حسب تاريخ الحالة",
+    stCapitalByRisk: "رأس المال حسب المخاطرة",
+    stCapitalSub: "بالتكلفة · دون النقد",
+    stAllocationSub: "القيمة الحالية حسب نوع المحفظة",
+    stPriceByRisk: "تغيّر السعر حسب المخاطرة",
+    stFundingTitle: "مصادر التمويل",
+    stFundingSub: "{n} مصادر · اضغط على المصدر لعرض استثماراته",
+    stRisk: "المخاطرة",
+    stCapital: "رأس المال",
+    stShare: "النسبة",
+    stType: "النوع",
+    stValue: "القيمة",
+    stSource: "المصدر",
+    stInvestments: "الاستثمارات",
     totalProfits: "مجمل الأرباح",
     lossAnalysisMatrix: "مصفوفة تحليل أرباح/خسائر رأس المال",
     assetAllocationOverview: "نظرة توزيع الأصول",
@@ -9526,19 +9598,6 @@ function SettingsTab() {
   );
 }
 
-function AccordionSection({ title, icon, children }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <Card style={{ padding:"0", overflow:"hidden", marginBottom:"14px", background:"#111c33", border:"1px solid color-mix(in srgb, var(--muted) 24%, transparent)" }}>
-      <button onClick={()=>setOpen((v)=>!v)} style={{ width:"100%", display:"flex", alignItems:"center", justifyContent:"space-between", background:"rgba(15,23,42,0.92)", border:"none", color:"#e2e8f0", padding:"13px 16px", cursor:"pointer", fontWeight:600, fontSize:"0.84rem" }}>
-        <span style={{ display:"flex", alignItems:"center", gap:"8px" }}>{icon}{title}</span>
-        <ChevronDown size={16} style={{ transform:open?"rotate(180deg)":"rotate(0deg)", transition:"transform 0.2s" }}/>
-      </button>
-      {open && <div style={{ padding:"14px" }}>{children}</div>}
-    </Card>
-  );
-}
-
 function SearchableSingleSelect({ options, value, onChange, placeholder, searchPlaceholder, font, minWidth = "220px", variant = "dark", isRTL = false }) {
   const { t: tr } = useApp();
   const noMatchesText = tr?.noMatches || "No matches";
@@ -9624,210 +9683,6 @@ function SearchableSingleSelect({ options, value, onChange, placeholder, searchP
   );
 }
 
-function SearchableMultiYearSelect({ options, selectedYears, onChange, t, font, isRTL = false }) {
-  const noMatchesText = t?.noMatches || "No matches";
-  const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState("");
-  const ref = useRef(null);
-
-  useEffect(() => {
-    const onDoc = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
-    document.addEventListener("mousedown", onDoc);
-    return () => document.removeEventListener("mousedown", onDoc);
-  }, []);
-
-  const filtered = options.filter((year) => String(year).toLowerCase().includes(query.toLowerCase()));
-  const allSelected = selectedYears.length === 0;
-
-  return (
-    <div ref={ref} style={{ position:"relative", minWidth:"260px" }}>
-      <button onClick={()=>setOpen((v)=>!v)} style={{ width:"100%", display:"flex", alignItems:"center", justifyContent:"space-between", gap:"8px", padding:"9px 10px", border:"1px solid color-mix(in srgb, var(--muted) 32%, transparent)", borderRadius:"8px", background:"#111c33", color:"#e2e8f0", fontFamily:font, fontSize:"0.8rem", cursor:"pointer" }}>
-        <span style={{ whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis" }}>
-          {allSelected ? t.allYears : selectedYears.join(", ")}
-        </span>
-        <ChevronDown size={14} style={{ transform:open?"rotate(180deg)":"rotate(0deg)", transition:"transform 0.2s" }} />
-      </button>
-      {open && (
-        <div style={{ position:"absolute", top:"calc(100% + 6px)", left:0, right:0, border:"1px solid color-mix(in srgb, var(--muted) 30%, transparent)", borderRadius:"10px", background:"#0b1220", zIndex:30, padding:"10px", boxShadow:"0 8px 30px rgba(2,6,23,0.6)" }}>
-          <div style={{ display:"flex", alignItems:"center", gap:"6px", border:"1px solid color-mix(in srgb, var(--muted) 25%, transparent)", borderRadius:"8px", padding:"6px 8px", marginBottom:"8px", color:"#94a3b8" }}>
-            <Search size={14} />
-            <input value={query} onChange={(e)=>setQuery(e.target.value)} placeholder={t.yearFilter} style={{ flex:1, border:"none", outline:"none", background:"transparent", color:"#e2e8f0", fontSize:"0.78rem", fontFamily:font, textAlign:isRTL?"right":"left" }} />
-          </div>
-          <label style={{ display:"flex", alignItems:"center", gap:"8px", padding:"6px 4px", color:"#e2e8f0", fontSize:"0.78rem", cursor:"pointer" }}>
-            <input type="checkbox" checked={allSelected} onChange={()=>onChange([])} />
-            {t.allYears}
-          </label>
-          <div style={{ maxHeight:"180px", overflowY:"auto", borderTop:"1px solid color-mix(in srgb, var(--muted) 18%, transparent)", marginTop:"6px", paddingTop:"6px" }}>
-            {filtered.map((year) => {
-              const key = String(year);
-              const checked = selectedYears.includes(key);
-              return (
-                <label key={key} style={{ display:"flex", alignItems:"center", gap:"8px", padding:"6px 4px", color:"#cbd5e1", fontSize:"0.78rem", cursor:"pointer" }}>
-                  <input type="checkbox" checked={checked} onChange={() => {
-                    onChange(checked ? selectedYears.filter((y)=>y!==key) : [...selectedYears, key]);
-                  }} />
-                  {key}
-                </label>
-              );
-            })}
-            {!filtered.length && <div style={{ color:"#64748b", fontSize:"0.75rem", padding:"8px 4px" }}>{noMatchesText}</div>}
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function LegendList({ rows, currency = "USD", textColor = "#cbd5e1", valueColor = "#f8fafc" }) {
-  return (
-    <div style={{ display:"grid", gap:"8px", minWidth:"190px" }}>
-      {rows.map((row) => (
-        <div key={row.name} style={{ display:"grid", gridTemplateColumns:"14px 1fr auto", gap:"8px", alignItems:"center", fontSize:"0.76rem", color:textColor }}>
-          <span style={{ width:"10px", height:"10px", borderRadius:"999px", background:row.color }} />
-          <span>{row.name}</span>
-          <span style={{ color:valueColor, fontWeight:600 }}>{fmtMoney(row.value, { currency })} ({fmtPct(row.pct)})</span>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-
-function FundingLegendGrid({ rows, currency = "USD", textColor = "#dbeafe", valueColor = "#bfdbfe", hiddenNames = new Set(), onToggle = () => {}, isExpanded = false, onToggleExpand = () => {}, showAllLabel = "Show all", showLessLabel = "Show less", maxVisibleCount = 6 }) {
-  const { isRTL } = useApp();
-  const visibleRows = isExpanded ? rows : rows.slice(0, maxVisibleCount);
-  const hasMore = rows.length > maxVisibleCount;
-
-  return (
-    <div style={{ width:"100%", minWidth:0 }}>
-      <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(min(220px, 100%), 1fr))", gap:"8px 12px", alignItems:"start" }}>
-        {visibleRows.map((row) => {
-          const isHidden = hiddenNames.has(row.name);
-          return (
-            <button
-              key={row.name}
-              type="button"
-              onClick={() => onToggle(row.name)}
-              style={{
-                display:"grid",
-                gridTemplateColumns:"14px minmax(0, 1fr)",
-                gap:"8px",
-                alignItems:"center",
-                width:"100%",
-                border:"none",
-                background:"transparent",
-                padding:"4px 6px",
-                borderRadius:"8px",
-                cursor:"pointer",
-                fontSize:"0.76rem",
-                color:textColor,
-                opacity:isHidden ? 0.45 : 1,
-                textDecoration:isHidden ? "line-through" : "none",
-                textAlign:isRTL?"right":"left",
-              }}
-            >
-              <span style={{ width:"10px", height:"10px", borderRadius:"999px", background:row.color }} />
-              {/* The amount moves under the name when the card is too narrow for both. */}
-              <span style={{ display:"flex", flexWrap:"wrap", alignItems:"center", columnGap:"8px", minWidth:0 }}>
-                {/* dir="auto": a name is cut at its own end ("Personal Sav…"), also in the Arabic UI. */}
-                <span dir="auto" data-app-tooltip={row.name} style={{ flex:"1 1 90px", minWidth:0, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap", textAlign:isRTL?"right":"left" }}>{row.name}</span>
-                <span style={{ color:valueColor, fontWeight:600, whiteSpace:"nowrap", marginInlineStart:"auto" }}>{fmtMoney(row.value, { currency })} ({fmtPct(row.pct)})</span>
-              </span>
-            </button>
-          );
-        })}
-      </div>
-      {hasMore && (
-        <button
-          type="button"
-          onClick={(e) => { e.preventDefault(); onToggleExpand(); }}
-          style={{ marginTop:"8px", border:"none", background:"transparent", color:"#93c5fd", cursor:"pointer", fontSize:"0.78rem", padding:0, textDecoration:"underline" }}
-        >
-          {isExpanded ? showLessLabel : `+ ${showAllLabel}`}
-        </button>
-      )}
-    </div>
-  );
-}
-
-function StatisticsMatrixTable({ title, headers, rows, currency = "USD", colorizeNumeric = false }) {
-  const { isRTL } = useApp();
-  return (
-    <div style={{ overflowX:"auto" }}>
-      <table style={{ width:"100%", borderCollapse:"collapse", fontSize:"0.8rem" }}>
-        <thead>
-          <tr style={{ background:"rgba(15,23,42,0.85)" }}>
-            {headers.map((h) => (
-              <th key={h} style={{ padding:"10px 12px", borderBottom:"1px solid color-mix(in srgb, var(--muted) 24%, transparent)", color:"#94a3b8", fontWeight:700, textAlign:isRTL?"right":"left", whiteSpace:"nowrap" }}>{h}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row, idx) => {
-            const isTotal = row.isTotal;
-            return (
-              <tr key={row.key || idx} style={{ background:isTotal?"color-mix(in srgb, var(--pos) 16%, transparent)":(idx % 2 ? "color-mix(in srgb, var(--muted) 7%, transparent)" : "transparent") }}>
-                {row.values.map((cell, ci) => {
-                  const isValueColumn = ci > 0;
-                  const tone = colorizeNumeric && isValueColumn && typeof cell === "number"
-                    ? (cell > 0 ? "#22c55e" : cell < 0 ? "#ef4444" : "#f8fafc")
-                    : (isTotal ? "#f8fafc" : "#cbd5e1");
-                  return (
-                  <td key={`${row.key||idx}-${ci}`} style={{ padding:"10px 12px", borderTop:"1px solid color-mix(in srgb, var(--muted) 16%, transparent)", color:tone, fontWeight:isTotal?700:500, whiteSpace:"nowrap", textAlign:isRTL?"right":"left" }}>
-                    {typeof cell === "number" ? fmtMoney(cell, { currency }) : cell}
-                  </td>
-                );})}
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-function FundingSourceBreakdownTable({ rows, currency, onOpenInvestments }) {
-  const { isRTL, t } = useApp();
-  return (
-    <div style={{ overflowX:"auto" }}>
-      <table style={{ width:"100%", borderCollapse:"collapse", fontSize:"0.8rem" }}>
-        <thead>
-          <tr style={{ background:"rgba(15,23,42,0.85)" }}>
-            <th style={{ padding:"10px 12px", borderBottom:"1px solid color-mix(in srgb, var(--muted) 24%, transparent)", color:"#94a3b8", textAlign:isRTL?"right":"left" }}><span style={{ display:"inline-flex", alignItems:"center", gap:"6px" }}><Landmark size={14}/>{t.sourceName}</span></th>
-            <th style={{ padding:"10px 12px", borderBottom:"1px solid color-mix(in srgb, var(--muted) 24%, transparent)", color:"#94a3b8", textAlign:isRTL?"right":"left" }}><span style={{ display:"inline-flex", alignItems:"center", gap:"6px" }}><CircleDollarSign size={14}/>{t.totalAllocatedAmount}</span></th>
-            <th style={{ padding:"10px 12px", borderBottom:"1px solid color-mix(in srgb, var(--muted) 24%, transparent)", color:"#94a3b8", textAlign:isRTL?"right":"left" }}><span style={{ display:"inline-flex", alignItems:"center", gap:"6px" }}><ListTree size={14}/>{t.investmentsList}</span></th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row, idx) => (
-            <tr key={row.source} style={{ background:idx % 2 ? "color-mix(in srgb, var(--muted) 7%, transparent)" : "transparent" }}>
-              <td style={{ padding:"10px 12px", borderTop:"1px solid color-mix(in srgb, var(--muted) 16%, transparent)", color:"#f8fafc", fontWeight:600, textAlign:isRTL?"right":"left" }}>{row.source}</td>
-              <td style={{ padding:"10px 12px", borderTop:"1px solid color-mix(in srgb, var(--muted) 16%, transparent)", color:"#cbd5e1", textAlign:isRTL?"right":"left" }}>{fmtMoney(row.total, { currency })}</td>
-              <td style={{ padding:"10px 12px", borderTop:"1px solid color-mix(in srgb, var(--muted) 16%, transparent)", color:"#cbd5e1", textAlign:isRTL?"right":"left" }}>
-                <button
-                  type="button"
-                  onClick={() => onOpenInvestments?.(row)}
-                  style={{
-                    background:"none",
-                    border:"none",
-                    padding:0,
-                    color:"#7dd3fc",
-                    cursor:"pointer",
-                    fontSize:"0.8rem",
-                    fontWeight:600,
-                    textDecoration:"underline",
-                  }}
-                >
-                  {`View ${row.breakdown?.length || 0} Investments`}
-                </button>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
 
 function StatisticsTab() {
   const { db, t, isRTL, font, selectedCountry } = useApp();
@@ -9837,9 +9692,20 @@ function StatisticsTab() {
   const [selectedInvestmentId, setSelectedInvestmentId] = useState("");
   const [selectedInvestmentMethod, setSelectedInvestmentMethod] = useState("");
   const [filterTarget, setFilterTarget] = useState("");
-  const [fundingInvestmentsModal, setFundingInvestmentsModal] = useState(null);
-  const [fundingLegendExpanded, setFundingLegendExpanded] = useState(false);
-  const [hiddenFundingSources, setHiddenFundingSources] = useState(() => new Set());
+  // CR-26: each card shows a chart or a table; the funding source opens in place.
+  const [statsView, setStatsView] = useState({});
+  const [moreFiltersOpen, setMoreFiltersOpen] = useState(false);
+  const [openStatsFunding, setOpenStatsFunding] = useState("");
+  const moreFiltersRef = useRef(null);
+  const isMobileView = useIsMobile(760);
+  useEffect(() => {
+    if (!moreFiltersOpen) return undefined;
+    const onDown = (e) => { if (moreFiltersRef.current && !moreFiltersRef.current.contains(e.target)) setMoreFiltersOpen(false); };
+    const onKey = (e) => { if (e.key === "Escape") setMoreFiltersOpen(false); };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => { document.removeEventListener("mousedown", onDown); document.removeEventListener("keydown", onKey); };
+  }, [moreFiltersOpen]);
 
   const investments = visible(db?.investments || []);
   const transactions = visible(db?.transactions || []);
@@ -10031,347 +9897,425 @@ function StatisticsTab() {
     return { source, total, breakdown };
   }).filter((row) => row.total > 0).sort((a,b)=>b.total-a.total);
 
-  const fundingChartTotal = fundingRows.reduce((sum, row) => sum + row.total, 0);
-  const fundingChartData = fundingRows.filter((row) => row.total > 0).map((row, idx) => ({ ...row, pct:fundingChartTotal ? (row.total / fundingChartTotal) * 100 : 0, color:T.chart[idx % T.chart.length], name:row.source, value:row.total }));
-  const fundingLegendDataKey = fundingChartData.map((row) => row.name).join("|");
-  const activeFundingChartData = fundingChartData.filter((row) => !hiddenFundingSources.has(row.name));
-  const toggleFundingLegendItem = (name) => {
-    setHiddenFundingSources((prev) => {
-      const next = new Set(prev);
-      if (next.has(name)) next.delete(name);
-      else next.add(name);
-      return next;
-    });
-  };
-
-  useEffect(() => {
-    setHiddenFundingSources((prev) => {
-      const valid = new Set(fundingChartData.map((row) => row.name));
-      const next = new Set([...prev].filter((name) => valid.has(name)));
-      if (next.size === prev.size) return prev;
-      return next;
-    });
-    setFundingLegendExpanded((prev) => (prev ? false : prev));
-  }, [fundingLegendDataKey]);
-
-  // CR-10: the two charts use the same risk columns as the tables under them (the
-  // Settings risk levels, in their order, plus Unspecified). Colours run from green for
-  // the lowest level to red for the highest; Unspecified is grey.
+  // ── CR-26 Statistics view. Every number below comes from the calculations above, unchanged,
+  // except the monthly chart's cancelled rule (BA, part ثانيًا item 7). ──
+  const isMobileHeader = useIsMobile();
+  // CR-10: risk colours run from green (lowest level) to red (highest); Unspecified is grey.
   const RISK_SCALE = ["#16a34a", "#65a30d", "#ca8a04", "#ea580c", "#dc2626", "#9f1239"];
   const riskChartColor = (index) => {
-    if (riskColumns[index] === UNSPECIFIED_RISK) return "#94a3b8";
+    if (riskColumns[index] === UNSPECIFIED_RISK) return "var(--muted)";
     const last = Math.max(riskLevels.length - 1, 1);
     return RISK_SCALE[Math.round((index / last) * (RISK_SCALE.length - 1))];
   };
-  const riskChartRows = (values) => riskColumns
-    .map((_, index) => ({ name:riskHeaderLabels[index], value:Number(values[index]) || 0, color:riskChartColor(index) }))
-    .filter((row) => row.value > 0);
+  const isZeroAmount = (v) => formatMoneyNumber(v, 2) === formatMoneyNumber(0, 2);
+  const plain = (v) => `${(Number(v) || 0) < 0 && !isZeroAmount(v) ? MINUS : ""}${formatMoneyNumber(v, 2)}`;
+  const signedNum = (v) => { const n = Number(v) || 0; return `${isZeroAmount(n) ? "" : (n > 0 ? "+" : MINUS)}${formatMoneyNumber(n, 2)}`; };
+  const iso = (s) => `⁦${s}⁩`;
+  const curText = currencySymbol(primaryCurrency);
+  const toBase = (tx) => toBaseAmount(db, parseFloat(tx.amount) || 0, portfolioCurrency(db, tx.portfolioId), primaryCurrency);
 
-  const riskCapitalData = riskChartRows(riskValues(capitalByRisk));
-  const riskCapitalTotal = riskCapitalData.reduce((s,d)=>s+d.value,0);
-  riskCapitalData.forEach((row) => { row.pct = riskCapitalTotal ? (row.value/riskCapitalTotal)*100 : 0; });
+  // The period: the chosen years, or every year when none is chosen ("All years").
+  const yearSet = new Set(selectedYears.map(Number));
+  const inPeriod = (value) => {
+    if (!value) return false;
+    const d = new Date(value);
+    if (Number.isNaN(d.getTime())) return false;
+    return !selectedYears.length || yearSet.has(d.getFullYear());
+  };
+  const periodText = selectedYears.length ? [...selectedYears].sort().join(isRTL ? "، " : ", ") : t.allYears;
+  const periodSub = fillTemplate(t.stPeriod, { p: periodText });
 
-  const riskProfitChartData = riskChartRows(riskProfitTotals);
-  const riskProfitTotal = riskProfitChartData.reduce((s,d)=>s+d.value,0);
-  riskProfitChartData.forEach((row) => { row.pct = riskProfitTotal ? (row.value/riskProfitTotal)*100 : 0; });
+  // KPI 1 (BA): the Dashboard's active principal, cash left out (CR-21), under this page's filters.
+  const statsActivePrincipal = filteredInvestments
+    .filter((inv) => isActiveInvestment(inv) && !isCashInvestment(inv))
+    .reduce((sum, inv) => sum + toBaseAmount(db, costBasis(inv), portfolioCurrency(db, inv.portfolioId), primaryCurrency), 0);
+  // KPI 2 (BA): the year-income card's rules on the chosen years. Realized = collected or
+  // deposited, by that date; expected = every income not cancelled, by its status date.
+  const realizedDate = (tx) => {
+    const st = realizedIncomeStatus(tx);
+    if (st === "collected") return tx?.collectedAt || tx?.collected_at || null;
+    if (st === "deposited") return tx?.depositedAt || tx?.deposited_at || null;
+    return null;
+  };
+  const periodRealized = filteredTransactions
+    .filter((tx) => tx.type === "income" && inPeriod(realizedDate(tx)))
+    .reduce((sum, tx) => sum + toBase(tx), 0);
+  const periodExpected = filteredTransactions
+    .filter((tx) => tx.type === "income" && !isCancelledTransaction(tx)
+      && (isCollectedTransaction(tx) || isDepositedTransaction(tx) || isScheduledTransaction(tx))
+      && inPeriod(txStatusDate(tx)))
+    .reduce((sum, tx) => sum + toBase(tx), 0);
+  const periodAchievedPct = periodExpected > 0 ? (periodRealized / periodExpected) * 100 : 0;
+  // KPI 3 (BA): the loss-analysis table's total for the chosen years, unchanged.
+  const periodPriceChange = sumNumbers(lossTotals);
 
+  // Monthly profits: the old monthly figure, split into realized (collected/deposited) and
+  // expected (the rest). CR-26 (BA): cancelled in any spelling is left out.
   const monthLabels = isRTL
     ? ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"]
-    : ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-  const selectedMonthlyYears = selectedYears.length ? selectedYears.map(Number).filter(Number.isFinite) : yearlyRows;
-  const selectedMonthlyYearSet = new Set(selectedMonthlyYears);
-  const selectedMonthlyPeriodLabel = selectedYears.length ? selectedYears.join(", ") : t.allYears;
-  const monthlyProfitTotals = Array(12).fill(0);
+    : ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  const monthShort = isRTL ? monthLabels : ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const selectedMonthlyYearSet = new Set(selectedYears.length ? selectedYears.map(Number).filter(Number.isFinite) : yearlyRows);
+  const monthRealized = Array(12).fill(0);
+  const monthExpected = Array(12).fill(0);
   filteredTransactions.forEach((tx) => {
-    if (tx.type !== "income" || tx.status === "cancelled") return;
+    if (tx.type !== "income" || isCancelledTransaction(tx)) return;
     const parsed = new Date(statusAttributionDate(tx) || tx.date || tx.created_at || Date.now());
     if (Number.isNaN(parsed.getTime()) || !selectedMonthlyYearSet.has(parsed.getFullYear())) return;
-    monthlyProfitTotals[parsed.getMonth()] += toBaseAmount(db, parseFloat(tx.amount) || 0, portfolioCurrency(db, tx.portfolioId), primaryCurrency);
+    const amount = toBase(tx);
+    if (isCollectedTransaction(tx) || isDepositedTransaction(tx)) monthRealized[parsed.getMonth()] += amount;
+    else monthExpected[parsed.getMonth()] += amount;
   });
-  const monthlyProfitData = monthlyProfitTotals.map((value, idx) => ({ month:monthLabels[idx], value }));
-  const hasMonthlyProfitData = monthlyProfitData.some((row) => row.value > 0);
-  const monthlyProfitRows = monthlyProfitData.map((row, idx) => ({ key:`monthly-profit-${idx}`, values:[row.month, row.value] }));
-  monthlyProfitRows.push({ key:"monthly-profit-total", isTotal:true, values:[t.totalLabel, monthlyProfitTotals.reduce((sum, value) => sum + value, 0)] });
+  const monthTotals = monthRealized.map((r, i) => r + monthExpected[i]);
+  const monthGrandTotal = sumNumbers(monthTotals);
+  const monthMax = Math.max(...monthTotals, 1);
+  const rawStep = monthMax / 4;
+  const stepPow = 10 ** Math.floor(Math.log10(rawStep));
+  const monthStep = ([1, 2, 2.5, 5, 10].find((m) => m * stepPow >= rawStep) || 10) * stepPow;
+  const monthTop = monthStep * 4;
+  const CHART_H = 200;
+
+  // Bar rows: largest share gets the full width; rows with nothing are left out.
+  const barRows = (rows) => {
+    const total = rows.reduce((sum, r) => sum + r.value, 0);
+    const max = Math.max(...rows.map((r) => r.value), 1);
+    return rows.filter((r) => r.value > 0).map((r) => ({ ...r, pct: total ? (r.value / total) * 100 : 0, w: `${((r.value / max) * 100).toFixed(2)}%` }));
+  };
+  const riskProfitBars = barRows(riskColumns.map((_, i) => ({ name:riskHeaderLabels[i], dot:riskChartColor(i), value:riskProfitTotals[i] || 0 })));
+  const scheduledGroupKey = statusGroupKey("scheduled");
+  const statusBars = barRows(statusGroups.map((group, i) => ({ name:group.label, value:statusTotals[i] || 0, striped:group.key === scheduledGroupKey })));
+  const capitalValues = riskValues(capitalByRisk);
+  const capitalTotal = sumNumbers(capitalValues);
+  const capitalBars = barRows(riskColumns.map((_, i) => ({ name:riskHeaderLabels[i], dot:riskChartColor(i), value:capitalValues[i] || 0 })));
+  const allocationBars = barRows(allocationData.map((row) => ({ name:row.name, value:row.value })));
+  const priceMax = Math.max(...lossTotals.map((v) => Math.abs(v || 0)), 1);
+  const fundingTotal = fundingRows.reduce((sum, row) => sum + row.total, 0);
+  const fundingBars = barRows(fundingRows.map((row) => ({ name:row.source, value:row.total, breakdown:row.breakdown })));
+
+  const barCols = isMobileView ? "minmax(0, 1fr) minmax(40px, 1fr) 58px 84px" : "minmax(0, 1.1fr) minmax(60px, 1.6fr) 60px 96px";
+  const emptyChart = <div style={{ padding:"28px 0", textAlign:"center", color:T.textSecondary, fontSize:"13px" }}>{t.noAllocation}</div>;
+  const nameCell = (name, dot) => (
+    <span style={{ display:"flex", alignItems:"center", gap:"6px", fontWeight:600, minWidth:0 }}>
+      {dot && <span style={{ width:"8px", height:"8px", borderRadius:"999px", background:dot, flex:"none" }}/>}
+      <span dir="auto" style={{ minWidth:0, overflowWrap:"anywhere", textAlign:"start" }}>{name}</span>
+    </span>
+  );
+  const barTrack = (w, striped) => (
+    <span style={{ height:"10px", borderRadius:"4px", background:"var(--track)", overflow:"hidden", display:"flex" }}>
+      <span className={striped ? "st-exp" : undefined} style={{ display:"block", height:"100%", width:w, borderRadius:"4px", background:"var(--bar)" }}/>
+    </span>
+  );
+  const renderBars = (rows) => (rows.length ? (
+    <div style={{ marginTop:"10px" }}>
+      {rows.map((b) => (
+        <div key={b.name} title={`${b.name} · ${plain(b.value)} ${curText} · ${fmtPct(b.pct)}`} style={{ display:"grid", gridTemplateColumns:barCols, gap:"10px", alignItems:"center", padding:"8px 4px", borderTop:`1px solid ${T.border}`, fontSize:"13px" }}>
+          {nameCell(b.name, b.dot)}
+          {barTrack(b.w, b.striped)}
+          <span className="n" style={{ fontWeight:700, textAlign:"end" }}>{fmtPct(b.pct)}</span>
+          <span className="n" style={{ fontSize:"12px", color:T.textSecondary, textAlign:"end" }}>{plain(b.value)}</span>
+        </div>
+      ))}
+    </div>
+  ) : emptyChart);
+
+  // Tables: the first column is a label, the rest are numbers (end-aligned, tabular).
+  const numCell = (v, color) => ({ v, num:true, color });
+  const shareCell = (part, whole) => numCell(fmtPct(whole ? (part / whole) * 100 : 0));
+  const renderTable = (head, rows) => (
+    <div style={{ overflowX:"auto", marginTop:"10px" }}>
+      <table style={{ width:"100%", borderCollapse:"collapse", fontSize:"13px" }}>
+        <thead>
+          <tr>{head.map((h, i) => <th key={i} style={{ fontSize:"12px", fontWeight:600, color:T.textSecondary, padding:"8px 10px", borderBottom:`1px solid ${T.borderStrong}`, whiteSpace:"nowrap", textAlign:i ? "end" : "start" }}>{h}</th>)}</tr>
+        </thead>
+        <tbody>
+          {rows.map((row, ri) => (
+            <tr key={ri} style={{ background:row.total ? T.surface2 : "transparent", fontWeight:row.total ? 700 : 400 }}>
+              {row.cells.map((c, ci) => (
+                <td key={ci} className={c.num ? "n" : undefined} dir={c.num ? undefined : "auto"} style={{ padding:"8px 10px", borderBottom:`1px solid ${T.border}`, textAlign:c.num ? "end" : "start", color:c.color || T.textPrimary }}>{c.v}</td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+  const fromMatrix = (rows, signed = false) => rows.map((row) => ({
+    total:row.isTotal,
+    cells:row.values.map((v, i) => {
+      if (i === 0) return { v };
+      if (typeof v !== "number") return numCell(v);
+      return signed ? numCell(signedNum(v), v > 0 ? T.positive : v < 0 ? T.negative : undefined) : numCell(plain(v));
+    }),
+  }));
+
+  const monthlyChart = (
+    <div>
+      <div style={{ display:"flex", gap:"16px", fontSize:"12px", color:T.textInk2, marginTop:"10px" }}>
+        <span style={{ display:"inline-flex", alignItems:"center", gap:"6px" }}><span style={{ width:"12px", height:"12px", borderRadius:"3px", background:"var(--bar)" }}/>{t.stRealized}</span>
+        <span style={{ display:"inline-flex", alignItems:"center", gap:"6px" }}><span className="st-exp" style={{ width:"12px", height:"12px", borderRadius:"3px" }}/>{t.stExpected}</span>
+      </div>
+      <div style={{ position:"relative", height:`${CHART_H}px`, marginTop:"10px", paddingInlineStart:"52px" }}>
+        {[0, 1, 2, 3, 4].map((g) => (
+          <div key={g} style={{ position:"absolute", insetInline:0, bottom:`${((g * monthStep) / monthTop) * CHART_H}px`, display:"flex", alignItems:"center", gap:"6px", pointerEvents:"none" }}>
+            <span className="n" style={{ width:"46px", fontSize:"11px", color:T.textSecondary, textAlign:"end" }}>{(g * monthStep).toLocaleString("en-US")}</span>
+            <span style={{ flex:1, borderTop:`1px solid ${T.border}` }}/>
+          </div>
+        ))}
+        <div style={{ position:"relative", height:"100%", display:"flex", alignItems:"flex-end", gap:isMobileView ? "3px" : "6px" }}>
+          {monthLabels.map((full, i) => {
+            const r = monthRealized[i];
+            const e = monthExpected[i];
+            return (
+              <div key={full} className="st-mc" tabIndex={0} aria-label={`${full}: ${t.stRealized} ${plain(r)} · ${t.stExpected} ${plain(e)}`}
+                style={{ flex:1, height:"100%", display:"flex", flexDirection:"column", justifyContent:"flex-end", alignItems:"center", minWidth:0 }}>
+                <div className="st-tip" style={{ insetInlineStart:i < 3 ? 0 : i > 8 ? "auto" : undefined, insetInlineEnd:i > 8 ? 0 : undefined, transform:i < 3 || i > 8 ? "none" : undefined }}>
+                  <b>{full}</b><br/>{t.stRealized}: <span className="n">{plain(r)}</span><br/>{t.stExpected}: <span className="n">{plain(e)}</span><br/>{t.totalLabel}: <span className="n">{plain(r + e)}</span>
+                </div>
+                <div style={{ width:"min(100%, 36px)", display:"flex", flexDirection:"column", gap:r && e ? "2px" : 0 }}>
+                  <div className={e ? "st-exp" : undefined} style={{ height:`${(e / monthTop) * CHART_H}px`, borderRadius:"4px 4px 0 0" }}/>
+                  <div style={{ height:`${(r / monthTop) * CHART_H}px`, background:"var(--bar)", borderRadius:e ? 0 : "4px 4px 0 0" }}/>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+      <div style={{ display:"flex", gap:isMobileView ? "3px" : "6px", paddingInlineStart:"52px", marginTop:"6px" }}>
+        {monthShort.map((m, i) => <span key={m} className={isMobileView ? "n" : undefined} style={{ flex:1, minWidth:0, textAlign:"center", fontSize:"11px", color:T.textSecondary, overflow:"hidden" }}>{isMobileView ? i + 1 : m}</span>)}
+      </div>
+    </div>
+  );
+
+  const priceChart = (
+    <div style={{ marginTop:"10px" }}>
+      {riskColumns.map((column, i) => {
+        const v = lossTotals[i] || 0;
+        if (column === UNSPECIFIED_RISK && !v) return null;
+        return (
+          <div key={column} title={`${riskHeaderLabels[i]} · ${signedNum(v)} ${curText}`} style={{ display:"grid", gridTemplateColumns:isMobileView ? "minmax(0, 1fr) minmax(80px, 1.6fr) 88px" : "minmax(0, 1fr) minmax(120px, 2fr) 96px", gap:"10px", alignItems:"center", padding:"8px 4px", borderTop:`1px solid ${T.border}`, fontSize:"13px" }}>
+            {nameCell(riskHeaderLabels[i], riskChartColor(i))}
+            <span style={{ direction:"ltr", display:"flex", height:"10px" }}>
+              <span style={{ flex:1, display:"flex", justifyContent:"flex-end", borderRight:`1px solid ${T.borderStrong}` }}><span style={{ width:v < 0 ? `${(-v / priceMax) * 100}%` : "0%", background:"var(--bar-neg)", borderRadius:"4px 0 0 4px" }}/></span>
+              <span style={{ flex:1, display:"flex" }}><span style={{ width:v > 0 ? `${(v / priceMax) * 100}%` : "0%", background:"var(--bar)", borderRadius:"0 4px 4px 0" }}/></span>
+            </span>
+            <span className="n" style={{ fontWeight:700, textAlign:"end", color:v > 0 ? T.positive : v < 0 ? T.negative : T.textSecondary }}>{signedNum(v)}</span>
+          </div>
+        );
+      })}
+      <div style={{ display:"flex", justifyContent:"space-between", direction:"ltr", fontSize:"11px", color:T.textSecondary, marginTop:"6px", padding:"0 4px" }}><span>{t.stLoss}</span><span>{t.stGain}</span></div>
+    </div>
+  );
+
+  // BA (part ثانيًا item 4): a funding source opens its investments in place.
+  const fundingChart = (fundingBars.length ? (
+    <div style={{ marginTop:"10px" }}>
+      {fundingBars.map((f) => {
+        const open = openStatsFunding === f.name;
+        return (
+          <div key={f.name} style={{ borderTop:`1px solid ${T.border}` }}>
+            <button type="button" className="dash-row" onClick={() => setOpenStatsFunding(open ? "" : f.name)} aria-expanded={open}
+              title={`${f.name} · ${plain(f.value)} ${curText} · ${fmtPct(f.pct)}`}
+              style={{ display:"grid", gridTemplateColumns:barCols, gap:"10px", alignItems:"center", width:"100%", padding:"7px 4px", border:"none", background:"transparent", color:"inherit", textAlign:"start", cursor:"pointer", borderRadius:"6px", fontSize:"13px", fontFamily:"inherit" }}>
+              <span style={{ fontWeight:600, minWidth:0, display:"flex", gap:"4px", alignItems:"baseline" }}>
+                <span dir="auto" style={{ minWidth:0, overflowWrap:"anywhere", textAlign:"start" }}>{f.name}</span>
+                <span aria-hidden="true" style={{ color:T.textSecondary, fontWeight:400 }}>{open ? "▴" : "▾"}</span>
+              </span>
+              {barTrack(f.w)}
+              <span className="n" style={{ fontWeight:700, textAlign:"end" }}>{fmtPct(f.pct)}</span>
+              <span className="n" style={{ fontSize:"12px", color:T.textSecondary, textAlign:"end" }}>{plain(f.value)}</span>
+            </button>
+            {open && (
+              <div style={{ margin:"0 4px 8px", padding:"6px 10px", borderRadius:"8px", background:T.surface2, display:"flex", flexDirection:"column", gap:"4px" }}>
+                {(f.breakdown || []).map((item, idx) => (
+                  <div key={`${item.investment}-${idx}`} style={{ display:"flex", justifyContent:"space-between", gap:"8px", fontSize:"12px", color:T.textInk2 }}>
+                    <span dir="auto" style={{ minWidth:0, overflowWrap:"anywhere" }}>{item.investment}</span>
+                    <span className="n">{plain(item.amount)}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  ) : <div style={{ padding:"28px 0", textAlign:"center", color:T.textSecondary, fontSize:"13px" }}>{t.noFunding}</div>);
+
+  const totalRowLabel = { v:t.totalLabel };
+  const sections = [
+    {
+      id:"monthly", full:true, title:t.stMonthlyProfits,
+      sub:`${periodSub} · ${fillTemplate(t.stPeriodTotal, { v: iso(plain(monthGrandTotal)) })}`,
+      chart:monthlyChart,
+      table:renderTable([t.month, t.stRealized, t.stExpected, t.totalLabel], [
+        ...monthLabels.map((m, i) => ({ cells:[{ v:m }, numCell(plain(monthRealized[i])), numCell(plain(monthExpected[i])), numCell(plain(monthTotals[i]))] })),
+        { total:true, cells:[totalRowLabel, numCell(plain(sumNumbers(monthRealized))), numCell(plain(sumNumbers(monthExpected))), numCell(plain(monthGrandTotal))] },
+      ]),
+    },
+    {
+      id:"incRisk", title:t.stProfitsByRisk, sub:periodSub,
+      chart:renderBars(riskProfitBars),
+      table:renderTable([t.yearLabel, ...riskHeaderLabels, t.totalLabel], fromMatrix(riskProfitRows)),
+    },
+    {
+      id:"incStatus", title:t.stProfitsByStatus, sub:`${periodSub} · ${t.stStatusDateNote}`,
+      chart:renderBars(statusBars),
+      table:renderTable([t.yearLabel, ...statusGroups.map((group) => group.label), t.totalLabel], fromMatrix(statusRows)),
+    },
+    {
+      id:"capital", title:t.stCapitalByRisk, sub:t.stCapitalSub,
+      chart:renderBars(capitalBars),
+      table:renderTable([t.stRisk, t.stCapital, t.stShare], [
+        ...riskColumns.map((_, i) => ({ cells:[{ v:riskHeaderLabels[i] }, numCell(plain(capitalValues[i] || 0)), shareCell(capitalValues[i] || 0, capitalTotal)] })),
+        { total:true, cells:[totalRowLabel, numCell(plain(capitalTotal)), numCell(fmtPct(capitalTotal ? 100 : 0))] },
+      ]),
+    },
+    {
+      id:"allocation", title:t.assetAllocation, sub:t.stAllocationSub,
+      chart:renderBars(allocationBars),
+      table:renderTable([t.stType, t.stValue, t.stShare], [
+        ...allocationData.map((row) => ({ cells:[{ v:row.name }, numCell(plain(row.value)), shareCell(row.value, allocationTotal)] })),
+        { total:true, cells:[totalRowLabel, numCell(plain(allocationTotal)), numCell(fmtPct(allocationTotal ? 100 : 0))] },
+      ]),
+    },
+    {
+      id:"price", title:t.stPriceByRisk,
+      sub:`${periodSub} · ${fillTemplate(t.stPeriodNet, { v: iso(signedNum(periodPriceChange)) })}`,
+      chart:priceChart,
+      table:renderTable([t.yearLabel, ...riskHeaderLabels, t.totalLabel], fromMatrix(lossRows, true)),
+    },
+    {
+      id:"funding", title:t.stFundingTitle, sub:fillTemplate(t.stFundingSub, { n: fundingRows.length }),
+      chart:fundingChart,
+      table:renderTable([t.stSource, t.amount, t.stShare, t.stInvestments], [
+        ...fundingRows.map((row) => ({ cells:[{ v:row.source }, numCell(plain(row.total)), shareCell(row.total, fundingTotal), numCell(String(row.breakdown?.length || 0))] })),
+        { total:true, cells:[totalRowLabel, numCell(plain(fundingTotal)), numCell(fmtPct(fundingTotal ? 100 : 0)), numCell(String(fundingRows.reduce((sum, row) => sum + (row.breakdown?.length || 0), 0)))] },
+      ]),
+    },
+  ];
+
+  // Filters: years as buttons; the rest inside "More filters", each active one as a chip.
+  const filterDefs = [
+    { key:"status", label:t.investmentStatuses, value:selectedInvestmentStatus, set:setSelectedInvestmentStatus, options:investmentStatuses.map((status) => ({ value:status, label:status })) },
+    {
+      key:"portfolio", label:t.portfolio, value:selectedPortfolioId,
+      set:(next) => {
+        setSelectedPortfolioId(next);
+        if (next && selectedInvestmentId) {
+          const selected = investments.find((inv) => inv.id === selectedInvestmentId);
+          if (selected && selected.portfolioId !== next) setSelectedInvestmentId("");
+        }
+      },
+      options:portfolios.map((portfolio) => ({ value:portfolio.id, label:portfolio.name })),
+    },
+    { key:"investment", label:t.investment, value:selectedInvestmentId, set:setSelectedInvestmentId, options:investments.filter((inv) => !selectedPortfolioId || inv.portfolioId === selectedPortfolioId).map((inv) => ({ value:inv.id, label:inv.name })) },
+    { key:"method", label:t.investmentMethod, value:selectedInvestmentMethod, set:setSelectedInvestmentMethod, options:investmentMethodOpts },
+    { key:"target", label:t.investmentTargets, value:filterTarget, set:setFilterTarget, options:(db?.settings?.investmentTargets || []).map((v) => ({ value:v, label:v })) },
+  ];
+  const activeFilters = filterDefs.filter((f) => f.value);
+  const clearAllFilters = () => { filterDefs.forEach((f) => { if (f.value) f.set(""); }); setMoreFiltersOpen(false); };
+  const toggleYear = (year) => setSelectedYears((prev) => (prev.includes(year) ? prev.filter((y) => y !== year) : [...prev, year]));
+  const yearChipStyle = (on) => ({ height:"32px", padding:"0 12px", borderRadius:"999px", border:`1px solid ${on ? T.textPrimary : T.borderStrong}`, background:on ? T.textPrimary : T.bgCard, color:on ? T.bgCard : T.textPrimary, fontSize:"13px", fontWeight:600, cursor:"pointer", fontFamily:"inherit" });
+
+  const kpis = [
+    { key:"principal", label:t.totalActivePrincipal, value:fmtMoney(statsActivePrincipal, { currency:primaryCurrency }), sub:t.stCashExcluded, color:T.textPrimary },
+    {
+      key:"income", label:`${t.stIncomeInPeriod} · ${periodText}`, value:fmtMoney(periodRealized, { currency:primaryCurrency }),
+      sub:fillTemplate(t.stIncomeSub, { e: iso(fmtMoneyText(periodExpected, { currency:primaryCurrency })), p: fmtPct(periodAchievedPct) }), color:T.textPrimary,
+    },
+    {
+      key:"price", label:`${t.stPriceChange} · ${periodText}`,
+      value:fmtMoney(periodPriceChange, { currency:primaryCurrency, sign:isZeroAmount(periodPriceChange) ? undefined : (periodPriceChange > 0 ? "+" : "-") }),
+      sub:t.stPriceChangeSub, color:periodPriceChange > 0 && !isZeroAmount(periodPriceChange) ? T.positive : periodPriceChange < 0 && !isZeroAmount(periodPriceChange) ? T.negative : T.textPrimary,
+    },
+  ];
 
   return (
-    <div dir={isRTL?"rtl":"ltr"} style={{ fontFamily:font, background:"#0f172a", borderRadius:"14px", padding:"16px" }}>
-      <div style={{ marginBottom:"18px", display:"flex", justifyContent:"space-between", gap:"6px", alignItems:"flex-start", flexWrap:"wrap" }}>
-        <div style={{ minWidth:"120px" }}>
-          <h2 style={{ margin:0, fontSize:"1.45rem", color:"#f8fafc" }}>{t.statistics}</h2>
-          <div style={{ marginTop:"4px", fontSize:"0.82rem", color:"#94a3b8" }}>{t.statisticsCenter}</div>
-        </div>
-        <div style={{ display:"flex", alignItems:"flex-end", justifyContent:"flex-start", gap:"8px", flexWrap:"wrap", marginInlineStart:isRTL?0:"8px", marginInlineEnd:isRTL?"8px":0, flex:"1 1 760px" }}>
-          <div>
-            <label style={{ display:"block", marginBottom:"6px", fontSize:"0.74rem", color:"#94a3b8" }}>{t.yearFilter}</label>
-            <SearchableMultiYearSelect options={yearlyRows} selectedYears={selectedYears} onChange={setSelectedYears} t={t} font={font} isRTL={isRTL} />
-          </div>
-          <div>
-            <label style={{ display:"block", marginBottom:"6px", fontSize:"0.74rem", color:"#94a3b8" }}>{t.investmentStatuses}</label>
-            <SearchableSingleSelect
-              options={investmentStatuses.map((status)=>({ value:status, label:status }))}
-              value={selectedInvestmentStatus}
-              onChange={setSelectedInvestmentStatus}
-              placeholder={t.investmentStatuses}
-              searchPlaceholder={t.searchUsersPlaceholder}
-              font={font}
-              minWidth="220px"
-              variant="statsFilter"
-              isRTL={isRTL}
-            />
-          </div>
-          <div>
-            <label style={{ display:"block", marginBottom:"6px", fontSize:"0.74rem", color:"#94a3b8" }}>{t.investment}</label>
-            <SearchableSingleSelect
-              options={investments
-                .filter((inv) => !selectedPortfolioId || inv.portfolioId === selectedPortfolioId)
-                .map((inv)=>({ value:inv.id, label:inv.name }))}
-              value={selectedInvestmentId}
-              onChange={setSelectedInvestmentId}
-              placeholder={t.filterByInvestment}
-              searchPlaceholder={t.filterByInvestment}
-              font={font}
-              minWidth="220px"
-              variant="statsFilter"
-              isRTL={isRTL}
-            />
-          </div>
-          <div>
-            <label style={{ display:"block", marginBottom:"6px", fontSize:"0.74rem", color:"#94a3b8" }}>{t.portfolio}</label>
-            <SearchableSingleSelect
-              options={portfolios.map((portfolio)=>({ value:portfolio.id, label:portfolio.name }))}
-              value={selectedPortfolioId}
-              onChange={(next)=>{
-                setSelectedPortfolioId(next);
-                if (next && selectedInvestmentId) {
-                  const selected = investments.find((inv) => inv.id === selectedInvestmentId);
-                  if (selected && selected.portfolioId !== next) setSelectedInvestmentId("");
-                }
-              }}
-              placeholder={t.allPortfolios}
-              searchPlaceholder={t.allPortfolios}
-              font={font}
-              minWidth="220px"
-              variant="statsFilter"
-              isRTL={isRTL}
-            />
-          </div>
-          <div>
-            <label style={{ display:"block", marginBottom:"6px", fontSize:"0.74rem", color:"#94a3b8" }}>{t.investmentMethod}</label>
-            <SearchableSingleSelect
-              options={investmentMethodOpts}
-              value={selectedInvestmentMethod}
-              onChange={setSelectedInvestmentMethod}
-              placeholder={t.investmentMethod}
-              searchPlaceholder={t.investmentMethod}
-              font={font}
-              minWidth="220px"
-              variant="statsFilter"
-              isRTL={isRTL}
-            />
-          </div>
-          <div>
-            <label style={{ display:"block", marginBottom:"6px", fontSize:"0.74rem", color:"#94a3b8" }}>{t.investmentTargets}</label>
-            <SearchableSingleSelect
-              options={(db?.settings?.investmentTargets||[]).map((v)=>({ value:v, label:v }))}
-              value={filterTarget}
-              onChange={setFilterTarget}
-              placeholder={t.investmentTargets}
-              searchPlaceholder={t.investmentTargets}
-              font={font}
-              minWidth="220px"
-              variant="statsFilter"
-              isRTL={isRTL}
-            />
-          </div>
-        </div>
-      </div>
+    <div dir={isRTL?"rtl":"ltr"} style={{ fontFamily:font, color:T.textPrimary, minWidth:0 }}>
+      {!isMobileHeader && <h1 style={{ margin:0, fontSize:"24px", fontWeight:700, color:T.textPrimary }}>{t.statistics}</h1>}
+      <div style={{ fontSize:"13px", color:T.textSecondary, display:"flex", alignItems:"center", gap:"4px" }}>{t.stAmountsIn} <CurrencyMark currency={primaryCurrency}/></div>
 
-      <div style={{ display:"grid", gap:"14px", gridTemplateColumns:"repeat(auto-fit, minmax(300px, 1fr))", marginBottom:"16px" }}>
-        <Card style={{ padding:"14px", background:"#111c33", border:"1px solid color-mix(in srgb, var(--muted) 24%, transparent)" }}>
-          <h3 style={{ margin:"0 0 10px", color:"#f8fafc", fontSize:"0.88rem" }}>{t.assetAllocation}</h3>
-          <div style={{ display:"flex", gap:"10px", alignItems:"center", flexWrap:"wrap" }}>
-            <div style={{ flex:"1 1 180px", height:"220px" }}>
-              {allocationChartData.length ? (
-                <ResponsiveContainer width="100%" height="100%">
-                  <PieChart>
-                    <Pie data={allocationChartData} dataKey="value" nameKey="name" innerRadius={45} outerRadius={78}>
-                      {allocationChartData.map((entry) => <Cell key={entry.name} fill={entry.color} />)}
-                    </Pie>
-                    <Tooltip formatter={(value) => fmtMoney(value, { currency:primaryCurrency })} />
-                  </PieChart>
-                </ResponsiveContainer>
-              ) : <div style={{ display:"grid", placeItems:"center", height:"100%", color:"#64748b" }}>{t.noAllocation}</div>}
-            </div>
-            <LegendList rows={allocationChartData} currency={primaryCurrency} textColor="#dbeafe" valueColor="#bfdbfe" />
-          </div>
-        </Card>
-
-        <Card style={{ padding:"14px", background:"#111c33", border:"1px solid color-mix(in srgb, var(--muted) 24%, transparent)" }}>
-          <h3 style={{ margin:"0 0 10px", color:"#f8fafc", fontSize:"0.88rem" }}>{t.investmentVolumeRiskMatrix}</h3>
-          <div style={{ display:"flex", gap:"10px", alignItems:"center", flexWrap:"wrap" }}>
-            <div style={{ flex:"1 1 180px", height:"220px" }}>
-              {riskCapitalData.length ? (
-                <ResponsiveContainer width="100%" height="100%">
-                  <PieChart>
-                    <Pie data={riskCapitalData} dataKey="value" nameKey="name" innerRadius={45} outerRadius={78}>
-                      {riskCapitalData.map((entry) => <Cell key={entry.name} fill={entry.color} />)}
-                    </Pie>
-                    <Tooltip formatter={(value) => fmtMoney(value, { currency:primaryCurrency })} />
-                  </PieChart>
-                </ResponsiveContainer>
-              ) : <div style={{ display:"grid", placeItems:"center", height:"100%", color:"#64748b" }}>{t.noAllocation}</div>}
-            </div>
-            <LegendList rows={riskCapitalData} currency={primaryCurrency} />
-          </div>
-        </Card>
-
-        <Card style={{ padding:"14px", background:"#111c33", border:"1px solid color-mix(in srgb, var(--muted) 24%, transparent)" }}>
-          <h3 style={{ margin:"0 0 10px", color:"#f8fafc", fontSize:"0.88rem" }}>{t.annualProfitsByRiskLevel}</h3>
-          <div style={{ display:"flex", gap:"10px", alignItems:"center", flexWrap:"wrap" }}>
-            <div style={{ flex:"1 1 180px", height:"220px" }}>
-              {riskProfitChartData.length ? (
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={riskProfitChartData}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="color-mix(in srgb, var(--muted) 20%, transparent)" />
-                    <XAxis dataKey="name" stroke="#94a3b8" tick={{ fill:"#94a3b8", fontSize:11 }} />
-                    <YAxis stroke="#94a3b8" tick={{ fill:"#94a3b8", fontSize:11 }} />
-                    <Tooltip formatter={(value) => fmtMoney(value, { currency:primaryCurrency })} />
-                    <Bar dataKey="value" radius={[6,6,0,0]}>
-                      {riskProfitChartData.map((entry) => <Cell key={entry.name} fill={entry.color} />)}
-                    </Bar>
-                  </BarChart>
-                </ResponsiveContainer>
-              ) : <div style={{ display:"grid", placeItems:"center", height:"100%", color:"#64748b" }}>{t.noAllocation}</div>}
-            </div>
-            <LegendList rows={riskProfitChartData} currency={primaryCurrency} />
-          </div>
-        </Card>
-
-        <Card style={{ padding:"14px", background:"#111c33", border:"1px solid color-mix(in srgb, var(--muted) 24%, transparent)" }}>
-          <h3 style={{ margin:"0 0 10px", color:"#f8fafc", fontSize:"0.88rem" }}>{t.totalProfitsPerMonth} · {selectedMonthlyPeriodLabel}</h3>
-          <div style={{ height:"240px" }}>
-            {hasMonthlyProfitData ? (
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={monthlyProfitData}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="color-mix(in srgb, var(--muted) 20%, transparent)" />
-                  <XAxis dataKey="month" stroke="#94a3b8" tick={{ fill:"#94a3b8", fontSize:11 }} />
-                  <YAxis stroke="#94a3b8" tick={{ fill:"#94a3b8", fontSize:11 }} />
-                  <Tooltip formatter={(value) => fmtMoney(value, { currency:primaryCurrency })} />
-                  <Bar dataKey="value" fill={T.emerald} radius={[6,6,0,0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            ) : <div style={{ display:"grid", placeItems:"center", height:"100%", color:"#64748b" }}>{t.noAllocation}</div>}
-          </div>
-        </Card>
-
-        <Card style={{ padding:"14px", background:"#111c33", border:"1px solid color-mix(in srgb, var(--muted) 24%, transparent)" }}>
-          <h3 style={{ margin:"0 0 10px", color:"#f8fafc", fontSize:"0.88rem" }}>{t.fundingSourcesDistribution}</h3>
-          <div style={{ display:"grid", gap:"10px", gridTemplateColumns:"minmax(210px, 1fr)", alignItems:"start" }}>
-            <div style={{ display:"flex", gap:"10px", alignItems:"stretch", flexWrap:"wrap" }}>
-              <div style={{ flex:"0 1 320px", minWidth:"210px", height:"220px" }}>
-                {fundingChartData.length ? (
-                  activeFundingChartData.length ? (
-                    <ResponsiveContainer width="100%" height="100%">
-                      <PieChart>
-                        <Pie data={activeFundingChartData} dataKey="value" nameKey="name" innerRadius={45} outerRadius={78}>
-                          {activeFundingChartData.map((entry) => <Cell key={entry.name} fill={entry.color} />)}
-                        </Pie>
-                        <Tooltip formatter={(value) => fmtMoney(value, { currency:primaryCurrency })} />
-                      </PieChart>
-                    </ResponsiveContainer>
-                  ) : <div style={{ display:"grid", placeItems:"center", height:"100%", color:"#64748b" }}>{t.noFunding}</div>
-                ) : <div style={{ display:"grid", placeItems:"center", height:"100%", color:"#64748b" }}>{t.noFunding}</div>}
-              </div>
-              <div style={{ flex:"1 1 320px", minWidth:"min(250px, 100%)" }}>
-                <FundingLegendGrid
-                  rows={fundingChartData}
-                  currency={primaryCurrency}
-                  textColor="#dbeafe"
-                  valueColor="#bfdbfe"
-                  hiddenNames={hiddenFundingSources}
-                  onToggle={toggleFundingLegendItem}
-                  isExpanded={fundingLegendExpanded}
-                  onToggleExpand={() => setFundingLegendExpanded((prev) => !prev)}
-                  showAllLabel={t.showAll}
-                  showLessLabel={t.showLess}
-                />
-              </div>
-            </div>
-          </div>
-        </Card>
-      </div>
-
-      <AccordionSection title={t.investmentVolumeRiskMatrix} icon={<PieChartIcon size={14} color="#94a3b8" />}>
-        <StatisticsMatrixTable
-          currency={primaryCurrency}
-          headers={[t.totalCapitalLabel, ...riskHeaderLabels, t.grandTotalLabel]}
-          rows={capitalRows}
-        />
-      </AccordionSection>
-
-      <AccordionSection title={t.annualProfitsByRiskLevel} icon={<BarChart2 size={14} color="#94a3b8" />}>
-        <StatisticsMatrixTable
-          currency={primaryCurrency}
-          headers={[t.yearLabel, ...riskHeaderLabels, t.totalLabel]}
-          rows={riskProfitRows}
-        />
-      </AccordionSection>
-
-      <AccordionSection title={t.annualProfitsByStatus} icon={<Layers size={14} color="#94a3b8" />}>
-        <StatisticsMatrixTable
-          currency={primaryCurrency}
-          headers={[t.yearLabel, ...statusGroups.map((group) => group.label), t.totalLabel]}
-          rows={statusRows}
-        />
-      </AccordionSection>
-
-      <AccordionSection title={`${t.totalProfitsPerMonth} · ${selectedMonthlyPeriodLabel}`} icon={<BarChart2 size={14} color="#94a3b8" />}>
-        <StatisticsMatrixTable
-          currency={primaryCurrency}
-          headers={[t.month, t.totalProfits]}
-          rows={monthlyProfitRows}
-        />
-      </AccordionSection>
-
-      <AccordionSection title={t.lossAnalysisMatrix} icon={<ArrowDownRight size={14} color="#94a3b8" />}>
-        <StatisticsMatrixTable
-          currency={primaryCurrency}
-          colorizeNumeric
-          headers={[t.yearLabel, ...riskHeaderLabels, t.totalLabel]}
-          rows={lossRows}
-        />
-      </AccordionSection>
-
-      <AccordionSection title={t.fundingSourceBreakdown} icon={<Landmark size={14} color="#94a3b8" />}>
-        <FundingSourceBreakdownTable rows={fundingRows} currency={primaryCurrency} onOpenInvestments={setFundingInvestmentsModal} />
-      </AccordionSection>
-
-      {fundingInvestmentsModal && (
-        <Modal
-          title={`${fundingInvestmentsModal.source} Investments`}
-          onClose={() => setFundingInvestmentsModal(null)}
-          maxWidth="560px"
-        >
-          {(fundingInvestmentsModal.breakdown || []).length ? (
-            <div style={{ display:"grid", gap:"8px" }}>
-              {fundingInvestmentsModal.breakdown.map((item, idx) => (
-                <div key={`${fundingInvestmentsModal.source}-${item.investment}-${idx}`} style={{ display:"flex", justifyContent:"space-between", gap:"8px", padding:"10px", border:"1px solid color-mix(in srgb, var(--muted) 25%, transparent)", borderRadius:"8px", background:"rgba(15,23,42,0.6)" }}>
-                  <span style={{ color:"#e2e8f0", fontSize:"0.8rem", fontWeight:600 }}>{item.investment}</span>
-                  <span style={{ color:"#bfdbfe", fontSize:"0.78rem" }}>{fmtMoney(item.amount, { currency:primaryCurrency })}</span>
-                </div>
+      <div ref={moreFiltersRef} style={{ position:"relative", display:"flex", flexWrap:"wrap", gap:"8px", alignItems:"center", marginTop:"16px", padding:"10px", background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"12px" }}>
+        <span style={{ fontSize:"13px", fontWeight:600, color:T.textSecondary }}>{t.yearLabel}</span>
+        <button type="button" aria-pressed={!selectedYears.length} onClick={() => setSelectedYears([])} style={yearChipStyle(!selectedYears.length)}>{t.allYears}</button>
+        {yearlyRows.map((year) => {
+          const on = selectedYears.includes(String(year));
+          return <button key={year} type="button" aria-pressed={on} onClick={() => toggleYear(String(year))} className="n" style={yearChipStyle(on)}>{year}</button>;
+        })}
+        <span aria-hidden="true" style={{ width:"1px", height:"24px", background:T.borderStrong, margin:"0 4px" }}/>
+        <button type="button" onClick={() => setMoreFiltersOpen((v) => !v)} aria-expanded={moreFiltersOpen}
+          style={{ height:"32px", padding:"0 12px", borderRadius:"8px", border:`1px solid ${T.borderStrong}`, background:T.bgCard, color:T.textPrimary, fontSize:"13px", fontWeight:600, cursor:"pointer", display:"inline-flex", alignItems:"center", gap:"6px", fontFamily:"inherit" }}>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>
+          {t.stMoreFilters}
+          {activeFilters.length > 0 && <span className="n" style={{ minWidth:"18px", height:"18px", padding:"0 5px", boxSizing:"border-box", borderRadius:"999px", background:T.primary, color:"#fff", fontSize:"11px", display:"inline-flex", alignItems:"center", justifyContent:"center" }}>{activeFilters.length}</span>}
+        </button>
+        {activeFilters.map((f) => {
+          const shown = f.options.find((o) => String(o.value) === String(f.value))?.label || f.value;
+          return (
+            <button key={f.key} type="button" onClick={() => f.set("")} aria-label={fillTemplate(t.stRemoveFilter, { f: f.label })}
+              style={{ height:"28px", padding:"0 10px", borderRadius:"999px", border:`1px solid ${T.borderStrong}`, background:T.surface2, color:T.textInk2, fontSize:"12px", fontWeight:600, cursor:"pointer", fontFamily:"inherit", maxWidth:"100%", overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>
+              {f.label}: <span dir="auto">{shown}</span> ✕
+            </button>
+          );
+        })}
+        {activeFilters.length > 0 && (
+          <button type="button" onClick={clearAllFilters} style={{ height:"28px", padding:"0 8px", border:"none", background:"transparent", color:T.positive, fontSize:"12px", fontWeight:700, cursor:"pointer", fontFamily:"inherit" }}>{t.clearFilters}</button>
+        )}
+        {moreFiltersOpen && (
+          <div role="dialog" aria-label={t.stMoreFilters} style={{ position:"absolute", top:"calc(100% + 6px)", insetInlineStart:0, zIndex:10, width:"min(640px, 100%)", boxSizing:"border-box", background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"12px", boxShadow:"0 12px 32px rgba(15,23,42,.16)", padding:"14px" }}>
+            <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fill, minmax(180px, 1fr))", gap:"10px" }}>
+              {filterDefs.map((f) => (
+                <label key={f.key} style={{ display:"flex", flexDirection:"column", gap:"4px", fontSize:"12px", fontWeight:600, color:T.textSecondary }}>
+                  {f.label}
+                  <select value={f.value} onChange={(e) => f.set(e.target.value)} style={{ height:"36px", border:`1px solid ${T.borderStrong}`, borderRadius:"6px", padding:"0 8px", fontSize:"13px", background:T.bgCard, color:T.textPrimary, fontFamily:"inherit", minWidth:0 }}>
+                    <option value="">{t.allLabel}</option>
+                    {f.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                  </select>
+                </label>
               ))}
-              <div style={{ display:"flex", justifyContent:"space-between", gap:"8px", padding:"10px", border:"1px solid rgba(56,189,248,0.45)", borderRadius:"8px", background:"rgba(15,23,42,0.9)", fontWeight:700 }}>
-                <span style={{ color:"#e2e8f0", fontSize:"0.82rem" }}>{t.totalLabel}</span>
-                <span style={{ color:"#7dd3fc", fontSize:"0.8rem" }}>
-                  {fmtMoney((fundingInvestmentsModal.breakdown || []).reduce((sum, item) => sum + (Number(item.amount) || 0), 0), { currency:primaryCurrency })}
-                </span>
-              </div>
             </div>
-          ) : (
-            <EmptyState text={t.noInvestments} />
-          )}
-        </Modal>
-      )}
+            <div style={{ display:"flex", gap:"8px", marginTop:"12px" }}>
+              <Btn onClick={() => setMoreFiltersOpen(false)}>{t.stDone}</Btn>
+              <Btn variant="secondary" onClick={clearAllFilters}>{t.clearFilters}</Btn>
+            </div>
+          </div>
+        )}
+      </div>
+
+      <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(min(240px, 100%), 1fr))", gap:"12px", marginTop:"16px" }}>
+        {kpis.map((k) => (
+          <div key={k.key} style={{ background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"16px", padding:"16px", minWidth:0 }}>
+            <div style={{ fontSize:"13px", color:T.textSecondary }}>{k.label}</div>
+            <div style={{ fontSize:"24px", fontWeight:700, color:k.color }}>{k.value}</div>
+            <div style={{ fontSize:"12px", color:T.textSecondary }}>{k.sub}</div>
+          </div>
+        ))}
+      </div>
+
+      <div style={{ display:"grid", gridTemplateColumns:isMobileView ? "minmax(0, 1fr)" : "repeat(auto-fit, minmax(min(440px, 100%), 1fr))", gap:"12px", marginTop:"12px", alignItems:"start" }}>
+        {sections.map((sec) => {
+          const view = statsView[sec.id] || "chart";
+          return (
+            <section key={sec.id} aria-label={sec.title} style={{ gridColumn:!isMobileView && sec.full ? "1 / -1" : "auto", background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"16px", padding:"16px", minWidth:0 }}>
+              <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", gap:"8px" }}>
+                <div style={{ minWidth:0 }}>
+                  <h2 style={{ margin:0, fontSize:"16px", fontWeight:600, color:T.textPrimary }}>{sec.title}</h2>
+                  <div style={{ fontSize:"12px", color:T.textSecondary }}>{sec.sub}</div>
+                </div>
+                <div role="group" aria-label={t.stViewAs} style={{ display:"flex", gap:"2px", padding:"2px", borderRadius:"8px", background:T.bgApp, flex:"none" }}>
+                  {[["chart", t.stChart], ["table", t.stTable]].map(([k, label]) => {
+                    const on = view === k;
+                    return (
+                      <button key={k} type="button" aria-pressed={on} onClick={() => setStatsView((prev) => ({ ...prev, [sec.id]: k }))}
+                        style={{ height:"28px", padding:"0 10px", border:"none", borderRadius:"6px", fontSize:"12px", fontWeight:600, cursor:"pointer", fontFamily:"inherit", background:on ? T.bgCard : "transparent", color:on ? T.textPrimary : T.textSecondary, boxShadow:on ? "0 1px 2px rgba(15,23,42,.12)" : "none" }}>{label}</button>
+                    );
+                  })}
+                </div>
+              </div>
+              {view === "chart" ? sec.chart : sec.table}
+            </section>
+          );
+        })}
+      </div>
     </div>
   );
 }

@@ -22,7 +22,7 @@
         --ink:#0f172a; --ink-2:#334155; --muted:#475569;
         --pos:#047857; --neg:#b91c1c; --info:#1d4ed8; --warn:#b45309;
         --pos-bg:#ecfdf5; --neg-bg:#fef2f2; --info-bg:#eff6ff; --warn-bg:#fffbeb;
-        --bar:#059669; --track:#e2e8f0; --focus:#047857; --teal:#0f766e; --teal-bg:#f0fdfa;
+        --bar:#059669; --track:#e2e8f0; --focus:#047857; --teal:#0f766e; --teal-bg:#f0fdfa; --bar-neg:#dc2626;
         color-scheme: light;
       }
       html.th-dark {
@@ -30,7 +30,7 @@
         --ink:#f1f5f9; --ink-2:#cbd5e1; --muted:#9aa8bd;
         --pos:#34d399; --neg:#fb7185; --info:#7cb4ff; --warn:#fbbf24;
         --pos-bg:rgba(16,185,129,.16); --neg-bg:rgba(244,63,94,.16); --info-bg:rgba(59,130,246,.18); --warn-bg:rgba(245,158,11,.16);
-        --bar:#34d399; --track:#26324a; --focus:#34d399; --teal:#2dd4bf; --teal-bg:rgba(20,184,166,.16);
+        --bar:#34d399; --track:#26324a; --focus:#34d399; --teal:#2dd4bf; --teal-bg:rgba(20,184,166,.16); --bar-neg:#fb7185;
         color-scheme: dark;
       }
       /* Keyboard focus on every button, link and field. */
@@ -40,6 +40,12 @@
       /* Numbers never flip in Arabic and line up in tables. */
       .n { direction:ltr; unicode-bidi:isolate; font-variant-numeric:tabular-nums; white-space:nowrap; }
       table { font-variant-numeric: tabular-nums; }
+      /* CR-26 Statistics: striped "expected" bars and the month column tooltip. */
+      .st-exp{background:repeating-linear-gradient(135deg,var(--bar) 0 3px,transparent 3px 6px)!important;box-shadow:inset 0 0 0 1px var(--bar)}
+      .st-mc{position:relative}
+      .st-mc .st-tip{display:none;position:absolute;bottom:calc(100% + 6px);left:50%;transform:translateX(-50%);z-index:5;background:#0f172a;color:#f8fafc;border-radius:8px;padding:6px 10px;font-size:12px;line-height:1.5;white-space:nowrap;box-shadow:0 8px 24px rgba(0,0,0,.3);pointer-events:none;text-align:start}
+      .st-mc:hover .st-tip,.st-mc:focus-visible .st-tip{display:block}
+      .st-mc:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
       .dash-row:hover { background: var(--surface-2) !important; }
       /* CR-26: the collapsed sidebar shows a tooltip on hover and on keyboard focus. */
       .side.is-collapsed [data-tip] { position: relative; }

@@ -395,6 +395,7 @@ const TRANSLATIONS = {
     viewInvestmentsCount: "View investments ({n})",
     noPortfoliosMatch: "No portfolios match these filters.",
     clearFilters: "Clear filters",
+    dashboardLinkChip: "From the Dashboard: {n} transactions",
     morePortfolioActions: "More actions",
     settingsTitle: "Settings & Lookup Categories",
     settingsDesc: "Manage dropdown options used across all forms",
@@ -940,6 +941,7 @@ const TRANSLATIONS = {
     viewInvestmentsCount: "عرض الاستثمارات ({n})",
     noPortfoliosMatch: "لا توجد محافظ تطابق هذه الفلاتر.",
     clearFilters: "مسح الفلاتر",
+    dashboardLinkChip: "من لوحة التحكم: {n} معاملة",
     morePortfolioActions: "إجراءات أخرى",
     settingsTitle: "الإعدادات وفئات القوائم",
     settingsDesc: "إدارة خيارات القوائم المنسدلة المستخدمة في جميع النماذج",
@@ -4421,6 +4423,8 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
 
   const goToTransactionsByStatus = (status) => {
     onNavigateTransactionsByStatus?.({
+      // CR-26 (BA): exactly the rows the card counts (income, that status, this year by its status date).
+      ids: annualIncomeTransactions.filter((tx) => getStrictIncomeStatus(tx) === status).map((tx) => String(tx.id)),
       status,
       startDate: currentYearStart,
       endDate: null,
@@ -8158,6 +8162,8 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
   const openTxForm = (request) => setTxForm({ key: Date.now() + Math.random(), ...request });
   const [filterPortfolio, setFilterPortfolio] = useState("");
   const [filterStatus, setFilterStatus] = useState("");
+  // CR-26 (BA): a Dashboard count link opens exactly the rows it counts (by id); a chip clears it.
+  const [filterIds, setFilterIds] = useState(null);
   const [filterInvestment, setFilterInvestment] = useState("");
   const [filterInvestmentMethod, setFilterInvestmentMethod] = useState("");
   const [filterSmartStatus, setFilterSmartStatus] = useState("");
@@ -8231,7 +8237,9 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
     return { color:fallback, bg:`${tint(fallback, 8)}`, border:`${tint(fallback, 21)}` };
   };
   const allTx = db?.transactions||[];
+  const filteredIdSet = filterIds ? new Set(filterIds) : null;
   const filtered = allTx.filter((tx) => {
+    if (filteredIdSet && !filteredIdSet.has(String(tx.id))) return false;
     const portfolioMatch = !filterPortfolio || tx.portfolioId===filterPortfolio;
     const statusMatch = (() => {
       if (filterStatus === ARCHIVED_FILTER) return Boolean(tx.is_hidden);
@@ -8440,6 +8448,8 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
       ? navigationFilter.dateField
       : "";
 
+    setFilterIds(Array.isArray(navigationFilter.ids) ? navigationFilter.ids.map(String) : null);
+    if (Array.isArray(navigationFilter.ids)) setActiveTxTab("income");
     setFilterPortfolio(navigationFilter.portfolioId ? String(navigationFilter.portfolioId) : "");
     if (navigationFilter.investmentId) {
       setFilterInvestment(String(navigationFilter.investmentId));
@@ -8486,7 +8496,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [filterPortfolio, filterStatus, filterInvestment, filterInvestmentMethod, filterSmartStatus, filterStartDate, filterEndDate, pageSize, sortConfig]);
+  }, [filterPortfolio, filterStatus, filterInvestment, filterInvestmentMethod, filterSmartStatus, filterStartDate, filterEndDate, pageSize, sortConfig, filterIds]);
 
   useEffect(() => {
     setGoToPageInput(String(safePage));
@@ -8591,6 +8601,15 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
           </button>
         ))}
       </div>
+      {filterIds && (
+        <div style={{ marginBottom:"12px" }}>
+          <span style={{ display:"inline-flex", alignItems:"center", gap:"8px", padding:"4px 6px 4px 12px", borderRadius:"100px", border:`1px solid color-mix(in srgb, ${T.info} 35%, transparent)`, background:T.infoBg, color:T.textPrimary, fontSize:"0.78rem", fontWeight:600 }}>
+            {fillMessage(t.dashboardLinkChip, { n: filterIds.length })}
+            <button type="button" onClick={() => setFilterIds(null)} aria-label={t.clearFilters} data-icon-tooltip={t.clearFilters}
+              style={{ display:"flex", background:"none", border:"none", cursor:"pointer", color:T.textMuted, padding:"2px" }}><X size={13}/></button>
+          </span>
+        </div>
+      )}
       {linkedInvestmentName && (
         <div style={{ marginBottom:"12px" }}>
           <span style={{ display:"inline-flex", alignItems:"center", gap:"8px", padding:"4px 6px 4px 12px", borderRadius:"100px", border:`1px solid color-mix(in srgb, ${T.info} 35%, transparent)`, background:T.infoBg, color:T.textPrimary, fontSize:"0.78rem", fontWeight:600 }}>

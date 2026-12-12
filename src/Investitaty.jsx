@@ -132,6 +132,24 @@ const TRANSLATIONS = {
     investments: "Investments",
     transactions: "Transactions",
     stockAnalysis: "Trading Plan Center",
+    // CR-26: sidebar
+    mainMenu: "Main menu",
+    openMenu: "Open menu",
+    closeMenu: "Close menu",
+    expandMenu: "Expand menu",
+    collapseMenu: "Collapse menu",
+    pagesIn: "Pages in {name}",
+    syncSavedDrive: "Saved to Google Drive",
+    syncSavingNow: "Saving…",
+    syncNotSavedNow: "Not saved",
+    syncLastAt: "Last sync {time} · click to sync",
+    syncClickToSync: "Click to sync",
+    syncKeepOpen: "Keep this page open",
+    syncRetryHint: "Unsaved changes · click to retry",
+    themeLabel: "Theme",
+    themeLight: "Light",
+    themeDark: "Dark",
+    switchTheme: "Switch theme",
     statistics: "Statistics",
     settings: "Settings",
     goodMorning: "Good morning",
@@ -630,6 +648,24 @@ const TRANSLATIONS = {
     investments: "الاستثمارات",
     transactions: "المعاملات",
     stockAnalysis: "مركز خطط التداول",
+    // CR-26: sidebar
+    mainMenu: "القائمة الرئيسية",
+    openMenu: "فتح القائمة",
+    closeMenu: "إغلاق القائمة",
+    expandMenu: "توسيع القائمة",
+    collapseMenu: "تصغير القائمة",
+    pagesIn: "صفحات {name}",
+    syncSavedDrive: "محفوظ على Google Drive",
+    syncSavingNow: "جارٍ الحفظ…",
+    syncNotSavedNow: "غير محفوظ",
+    syncLastAt: "آخر مزامنة {time} · اضغط للمزامنة",
+    syncClickToSync: "اضغط للمزامنة",
+    syncKeepOpen: "لا تغلق الصفحة",
+    syncRetryHint: "توجد تعديلات غير محفوظة · اضغط لإعادة المحاولة",
+    themeLabel: "المظهر",
+    themeLight: "فاتح",
+    themeDark: "داكن",
+    switchTheme: "تبديل المظهر",
     statistics: "الإحصائيات",
     settings: "الإعدادات",
     addPlan: "إضافة خطة",
@@ -3387,168 +3423,254 @@ function LoadingScreen({ message }) {
 // ═══════════════════════════════════════════════════════════════════════════════
 // SIDEBAR
 // ═══════════════════════════════════════════════════════════════════════════════
+// CR-26: the sidebar icons (same paths as the design).
+const NAV_ICON_PATHS = {
+  dashboard: "M3 3v18h18M8 17v-6M13 17V7M18 17v-4",
+  portfolios: "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z",
+  investments: "M20 12V8H6a2 2 0 0 1 0-4h12v4M4 6v12a2 2 0 0 0 2 2h14v-4M18 12a2 2 0 0 0 0 4h4v-4z",
+  transactions: "M7 7h13l-3-3M17 17H4l3 3",
+  planningUnit: "M4 4v16M4 8h8M4 16h8M14 6h6v4h-6zM14 14h6v4h-6z",
+  statistics: "M21 12A9 9 0 1 1 12 3v9zM15 3.5A9 9 0 0 1 20.5 9H15z",
+  users: "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z",
+  settings: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z",
+  menu: "M4 7h16M4 12h16M4 17h16",
+  close: "M6 6l12 12M18 6L6 18",
+  sync: "M21 12a9 9 0 0 1-15.5 6.2M3 12A9 9 0 0 1 18.5 5.8M18 2v4h-4M6 22v-4h4",
+  globe: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18",
+  theme: "M12 20a8 8 0 1 0 0-16z",
+  flag: "M5 21V4M5 4h11l-2 4 2 4H5",
+  signOut: "M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11",
+};
+function NavIcon({ name, size = 18 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flex:"none" }}>
+      <path d={NAV_ICON_PATHS[name]}/>
+      {name === "theme" && <circle cx="12" cy="12" r="8"/>}
+    </svg>
+  );
+}
+// CR-26: the sync state the sidebar shows (CR-02 rules: red while a change isn't uploaded).
+const SYNC_COLORS = { ok:"#34d399", syncing:"#fbbf24", unsaved:"#fb7185" };
+function useSyncCard() {
+  const { syncing, hasUnsavedChanges, t } = useApp();
+  const [lastSyncAt, setLastSyncAt] = useState(null);
+  const wasSyncing = useRef(false);
+  useEffect(() => {
+    if (wasSyncing.current && !syncing && !hasUnsavedChanges) setLastSyncAt(new Date());
+    wasSyncing.current = syncing;
+  }, [syncing, hasUnsavedChanges]);
+  const state = syncing ? "syncing" : (hasUnsavedChanges ? "unsaved" : "ok");
+  const time = lastSyncAt ? `${String(lastSyncAt.getHours()).padStart(2, "0")}:${String(lastSyncAt.getMinutes()).padStart(2, "0")}` : "";
+  const text = state === "syncing" ? t.syncSavingNow : (state === "unsaved" ? t.syncNotSavedNow : t.syncSavedDrive);
+  const sub = state === "syncing" ? t.syncKeepOpen : (state === "unsaved" ? t.syncRetryHint : (time ? fillTemplate(t.syncLastAt, { time }) : t.syncClickToSync));
+  return { state, text, sub, color: SYNC_COLORS[state] };
+}
+
 function Sidebar({ activeTab, setActiveTab, isOpen, setIsOpen, isMobile, mobileOpen, setMobileOpen }) {
-  const { user, signOut, syncing, hasUnsavedChanges, t, font, lang, setLang, isRTL, currentRole, manualSync, selectedCountry, setSelectedCountry, rawDb } = useApp();
+  const { user, signOut, syncing, t, font, lang, setLang, isRTL, currentRole, manualSync, selectedCountry, setSelectedCountry, rawDb, theme, setTheme } = useApp();
   const canManageUsers = roleCanManageUsers(currentRole);
   const countries = rawDb?.settings?.countries || [];
+  const sync = useSyncCard();
 
   const navItems = [
-    { id:"dashboard",    label:t.dashboard,    icon:<BarChart2 size={17}/> },
-    { id:"portfolios",   label:t.portfolios,   icon:<FolderOpen size={17}/> },
-    { id:"investments",  label:t.investments,  icon:<Wallet size={17}/> },
-    { id:"transactions", label:t.transactions, icon:<DollarSign size={17}/> },
-    { id:"planningUnit", label:t.planningUnit, icon:<ListTree size={17}/>, children:[{ id:"stockAnalysis", label:t.stockAnalysis }] },
-    { id:"statistics",   label:t.statistics,   icon:<PieChartIcon size={17}/> },
-    ...(canManageUsers ? [{ id:"users", label:t.usersPermissions, icon:<Shield size={17}/> }] : []),
-    { id:"settings",     label:t.settings,     icon:<Settings size={17}/> },
+    { id:"dashboard",    label:t.dashboard },
+    { id:"portfolios",   label:t.portfolios },
+    { id:"investments",  label:t.investments },
+    { id:"transactions", label:t.transactions },
+    { id:"planningUnit", label:t.planningUnit, target:"planningDashboard", children:[{ id:"stockAnalysis", label:t.stockAnalysis }] },
+    { id:"statistics",   label:t.statistics },
+    ...(canManageUsers ? [{ id:"users", label:t.usersPermissions }] : []),
+    { id:"settings",     label:t.settings },
   ];
 
-  const showLabels = isMobile ? true : isOpen;
+  const expanded = isMobile ? true : isOpen;
+  const collapsed = !expanded;
+  // Planning: a submenu that opens on hover or keyboard focus (desktop), an arrow on mobile.
   const [planningHover, setPlanningHover] = useState(false);
-  const handleHamburger = () => setIsOpen((prev) => !prev);
+  const [mobileKidsOpen, setMobileKidsOpen] = useState(() => activeTab === "stockAnalysis");
+  const go = (id) => { setActiveTab(id); setPlanningHover(false); if (isMobile) setMobileOpen(false); };
+  const doSync = () => { if (!syncing) manualSync(); };
+  const initial = (user?.name || user?.email || "?").trim().charAt(0).toUpperCase();
 
-  const sidebarContent = (
+  const iconBtn = { width:"40px", height:"40px", border:"none", borderRadius:"10px", background:"transparent", color:"#cbd5e1", display:"flex", alignItems:"center", justifyContent:"center", cursor:"pointer", flex:"none", padding:0 };
+  const navLink = (on) => ({ display:"flex", alignItems:"center", gap:"10px", width:"100%", minHeight:isMobile ? "44px" : "40px", padding:"0 10px", boxSizing:"border-box", borderRadius:"10px", border:"none", fontSize:"14px", fontWeight:600, color:on ? "#6ee7b7" : "#cbd5e1", background:on ? "rgba(16,185,129,.16)" : "transparent", justifyContent:collapsed ? "center" : "flex-start", cursor:"pointer", fontFamily:"inherit", textAlign:"start" });
+  const seg = (on) => ({ flex:1, height:"30px", border:"none", borderRadius:"6px", fontSize:"12px", fontWeight:600, cursor:"pointer", background:on ? "rgba(255,255,255,.16)" : "transparent", color:on ? "#fff" : "#94a3b8", fontFamily:"inherit" });
+  const segWrap = { display:"flex", gap:"2px", padding:"2px", borderRadius:"8px", background:"rgba(255,255,255,.05)" };
+  const smallLabel = { fontSize:"11px", color:"#94a3b8", marginBottom:"4px" };
+
+  const content = (
     <>
-      <div style={{ padding:showLabels?"24px 20px 18px":"16px 10px",borderBottom:`1px solid ${T.borderDark}` }}>
-        <div style={{ display:"flex",alignItems:"center",gap:"10px",justifyContent:showLabels?(isRTL?"flex-end":"flex-start"):"center" }}>
-          {!isMobile && (
-            <button onClick={handleHamburger} style={{ display:"inline-flex", alignItems:"center", justifyContent:"center", width:"28px", height:"28px", borderRadius:"6px", border:`1px solid ${T.borderDark}`, background:"transparent", color:T.textSidebar, cursor:"pointer", flexShrink:0 }}>
-              <Menu size={14} />
-            </button>
-          )}
-          <img src="/images/logo.svg" alt="Investaty" style={{ width:"32px",height:"32px",borderRadius:"8px",flexShrink:0 }} />
-          {showLabels && <span style={{ color:"#f1f5f9",fontSize:"0.85rem",fontWeight:700,letterSpacing:"0.08em" }}>INVESTATY</span>}
-        </div>
-        {showLabels && (
-          <div style={{ display:"flex",alignItems:"center",gap:"6px",marginTop:"8px" }}>
-            {/* CR-02: red "not saved" while a change failed to upload (or is waiting); never "synced". */}
-            <div style={{ width:"6px",height:"6px",borderRadius:"50%",background:syncing?"#f59e0b":(hasUnsavedChanges?"#ef4444":T.emerald),transition:"background 0.3s" }}/>
-            <button
-              onClick={manualSync}
-              style={{ background:"none",border:"none",padding:0,cursor:"pointer",color:syncing?"#f59e0b90":(hasUnsavedChanges?"#ef4444":`${T.emerald}80`),fontSize:"0.62rem",letterSpacing:"0.1em",textTransform:"uppercase",textDecoration:"none" }}
-              onMouseEnter={(e) => { e.currentTarget.style.textDecoration = "underline"; }}
-              onMouseLeave={(e) => { e.currentTarget.style.textDecoration = "none"; }}
-            >
-              {syncing ? t.syncing : (hasUnsavedChanges ? t.notSaved : t.synced)}
-            </button>
-          </div>
+      <div style={{ display:"flex", alignItems:"center", gap:"10px", padding:"0 2px 10px", justifyContent:collapsed ? "center" : "flex-start" }}>
+        {isMobile ? (
+          <button type="button" onClick={() => setMobileOpen(false)} aria-label={t.closeMenu} style={{ ...iconBtn, border:"1px solid #1e293b" }}><NavIcon name="close"/></button>
+        ) : (
+          <button type="button" onClick={() => setIsOpen((prev) => !prev)} aria-label={collapsed ? t.expandMenu : t.collapseMenu} aria-expanded={expanded} data-tip={collapsed ? t.expandMenu : undefined} style={{ ...iconBtn, border:"1px solid #1e293b" }}><NavIcon name="menu"/></button>
+        )}
+        {expanded && (
+          <span style={{ display:"flex", alignItems:"center", gap:"8px", minWidth:0 }}>
+            <img src="/images/logo.svg" alt="" style={{ width:"28px", height:"28px", borderRadius:"8px", flex:"none" }}/>
+            <span style={{ color:"#f1f5f9", fontSize:"15px", fontWeight:700, letterSpacing:"0.06em" }}>INVESTATY</span>
+          </span>
         )}
       </div>
 
-      <nav style={{ flex:1,padding:"10px 10px" }}>
-        {navItems.map(({ id, label, icon, children }) => {
+      {expanded ? (
+        <button type="button" onClick={doSync} style={{ display:"flex", alignItems:"center", gap:"10px", width:"100%", padding:"8px 10px", marginBottom:"8px", borderRadius:"10px", border:"1px solid #1e293b", background:"rgba(255,255,255,.03)", color:"#cbd5e1", cursor:"pointer", textAlign:"start", fontFamily:"inherit" }}>
+          <span style={{ width:"8px", height:"8px", borderRadius:"999px", background:sync.color, flex:"none" }}/>
+          <span role="status" style={{ flex:1, minWidth:0 }}>
+            <span style={{ display:"block", fontSize:"12px", fontWeight:700, color:sync.color }}>{sync.text}</span>
+            <span style={{ display:"block", fontSize:"11px", color:"#94a3b8" }}>{sync.sub}</span>
+          </span>
+          <span style={{ display:"flex", animation:syncing ? "spin 1s linear infinite" : "none" }}><NavIcon name="sync" size={16}/></span>
+        </button>
+      ) : (
+        <button type="button" onClick={doSync} aria-label={sync.text} data-tip={sync.text} style={{ ...iconBtn, margin:"0 auto 8px", color:sync.color }}>
+          <span style={{ display:"flex", animation:syncing ? "spin 1s linear infinite" : "none" }}><NavIcon name="sync"/></span>
+        </button>
+      )}
+
+      <nav aria-label={t.mainMenu} style={{ display:"flex", flexDirection:"column", gap:"2px" }}>
+        {navItems.map(({ id, label, target, children }) => {
           if (children) {
-            const childActive = activeTab === "planningDashboard" || children.some((c) => c.id === activeTab);
-            const showFlyout = planningHover;
-            return <div key={id} onMouseEnter={()=>setPlanningHover(true)} onMouseLeave={()=>setPlanningHover(false)} style={{ marginBottom:"4px", position:"relative" }}>
-              <div style={{display:"flex",alignItems:"center",gap:"6px"}}>
-                <button
-                  data-icon-tooltip={!showLabels ? label : undefined}
-                  onClick={() => { setActiveTab("planningDashboard"); if (isMobile) setMobileOpen(false); }}
-                  style={{display:"flex",alignItems:"center",gap:"10px",width:"100%",padding:"9px 12px",minHeight:"38px",borderRadius:"8px",border:"none",background:childActive?T.emeraldBg:"transparent",color:childActive?T.emerald:T.textSidebarMuted,fontSize:"0.83rem",fontWeight:childActive?600:400,cursor:"pointer",textAlign:isRTL?"right":"left",transition:"all 0.15s",marginBottom:"2px",borderLeft:isRTL?"2px solid transparent":(childActive?`2px solid ${T.emerald}`:"2px solid transparent"),borderRight:isRTL?(childActive?`2px solid ${T.emerald}`:"2px solid transparent"):"2px solid transparent",justifyContent:showLabels?(isRTL?"flex-end":"flex-start"):"center"}}
-                >{showLabels?<><span style={{display:"flex",alignItems:"center",gap:"10px"}}>{icon}<span>{label}</span></span></>:icon}</button>
-              </div>
-              {showFlyout && !isMobile && (
-                <>
-                  <div style={{ position:"absolute", top:0, left:isRTL?"auto":"100%", right:isRTL?"100%":"auto", width:"14px", height:"52px", zIndex:19999 }} />
-                  <div style={{ position:"absolute", top:0, left:isRTL?"auto":"calc(100% + 8px)", right:isRTL?"calc(100% + 8px)":"auto", minWidth:"190px", padding:"8px", borderRadius:"10px", background:T.bgSidebar, border:`1px solid ${T.borderDark}`, boxShadow:"0 10px 30px rgba(0,0,0,0.22)", zIndex:20000 }}>
-                    {children.map((sub)=>{ const active = activeTab===sub.id; return <button key={sub.id} onClick={()=>{setActiveTab(sub.id); setPlanningHover(false); if (isMobile) setMobileOpen(false);}} style={{display:"flex",alignItems:"center",width:"100%",padding:"9px 12px",minHeight:"36px",borderRadius:"8px",border:"none",background:active?T.emeraldBg:"transparent",color:active?T.emerald:T.textSidebarMuted,fontSize:"0.8rem",fontWeight:active?600:500,cursor:"pointer",textAlign:isRTL?"right":"left",whiteSpace:"nowrap"}}>{sub.label}</button>; })}
+            const kidOn = children.some((c) => c.id === activeTab);
+            const on = activeTab === target || kidOn;
+            if (isMobile) {
+              return (
+                <div key={id}>
+                  <div style={{ display:"flex", alignItems:"center", gap:"4px" }}>
+                    <button type="button" onClick={() => go(target)} aria-current={activeTab === target ? "page" : undefined} style={{ ...navLink(on), flex:1 }}><NavIcon name={id}/><span>{label}</span></button>
+                    <button type="button" onClick={() => setMobileKidsOpen((v) => !v)} aria-expanded={mobileKidsOpen} aria-label={fillTemplate(t.pagesIn, { name: label })} style={{ ...iconBtn, width:"44px", height:"44px", fontSize:"14px" }}>{mobileKidsOpen ? "▴" : "▾"}</button>
                   </div>
-                </>
-              )}
-            </div>;
+                  {mobileKidsOpen && (
+                    <div style={{ display:"flex", flexDirection:"column", gap:"2px", paddingInlineStart:"28px", margin:"2px 0 4px" }}>
+                      {children.map((k) => <button key={k.id} type="button" onClick={() => go(k.id)} aria-current={activeTab === k.id ? "page" : undefined} style={{ ...navLink(activeTab === k.id), minHeight:"40px", fontSize:"13px" }}>{k.label}</button>)}
+                    </div>
+                  )}
+                </div>
+              );
+            }
+            return (
+              <div key={id} style={{ position:"relative" }}
+                onMouseEnter={() => setPlanningHover(true)} onMouseLeave={() => setPlanningHover(false)}
+                onFocus={() => setPlanningHover(true)}
+                onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setPlanningHover(false); }}
+                onKeyDown={(e) => { if (e.key === "Escape") setPlanningHover(false); }}>
+                <button type="button" onClick={() => go(target)} aria-current={activeTab === target ? "page" : undefined} aria-haspopup="true" aria-expanded={planningHover} aria-label={label} style={navLink(on)}>
+                  <NavIcon name={id}/>{expanded && <><span style={{ flex:1 }}>{label}</span><span aria-hidden="true" style={{ fontSize:"13px", color:"#94a3b8" }}>{isRTL ? "‹" : "›"}</span></>}
+                </button>
+                {planningHover && (
+                  <>
+                    <div style={{ position:"absolute", top:0, insetInlineStart:"100%", width:"14px", height:"44px", zIndex:199 }}/>
+                    <div role="menu" style={{ position:"absolute", top:0, insetInlineStart:"calc(100% + 8px)", minWidth:"200px", padding:"8px", borderRadius:"10px", background:"#0f172a", border:"1px solid #334155", boxShadow:"0 8px 24px rgba(0,0,0,.35)", zIndex:200, display:"flex", flexDirection:"column", gap:"2px" }}>
+                      {collapsed && <div style={{ padding:"4px 10px 6px", fontSize:"12px", fontWeight:700, color:"#94a3b8" }}>{label}</div>}
+                      {children.map((k) => <button key={k.id} type="button" role="menuitem" onClick={() => go(k.id)} aria-current={activeTab === k.id ? "page" : undefined} style={{ ...navLink(activeTab === k.id), justifyContent:"flex-start", fontSize:"13px", whiteSpace:"nowrap" }}>{k.label}</button>)}
+                    </div>
+                  </>
+                )}
+              </div>
+            );
           }
-          const active = activeTab === id;
-          return <button key={id} data-icon-tooltip={!showLabels ? label : undefined} onClick={() => { setActiveTab(id); if (isMobile) setMobileOpen(false); }} style={{display:"flex",alignItems:"center",gap:"10px",width:"100%",padding:"9px 12px",borderRadius:"8px",border:"none",background:active?T.emeraldBg:"transparent",color:active?T.emerald:T.textSidebarMuted,fontSize:"0.83rem",fontWeight:active?600:400,cursor:"pointer",textAlign:isRTL?"right":"left",transition:"all 0.15s",marginBottom:"2px",borderLeft:isRTL?"2px solid transparent":(active?`2px solid ${T.emerald}`:"2px solid transparent"),borderRight:isRTL?(active?`2px solid ${T.emerald}`:"2px solid transparent"):"2px solid transparent",justifyContent:showLabels?(isRTL?"flex-end":"flex-start"):"center",}}>{icon}{showLabels && <span>{label}</span>}</button>;
+          const on = activeTab === id;
+          return (
+            <button key={id} type="button" onClick={() => go(id)} aria-current={on ? "page" : undefined} aria-label={label} data-tip={collapsed ? label : undefined} style={navLink(on)}>
+              <NavIcon name={id}/>{expanded && <span>{label}</span>}
+            </button>
+          );
         })}
       </nav>
 
-      <div style={{ padding:showLabels?"8px 12px 12px":"8px 10px 12px",borderTop:`1px solid ${T.borderDark}`, display:"flex", flexDirection:"column", gap:showLabels?"0":"8px", alignItems:showLabels?"stretch":"center" }}>
-        {showLabels ? (
+      <div style={{ marginTop:"auto", paddingTop:"12px", borderTop:"1px solid #1e293b", display:"flex", flexDirection:"column", gap:"10px" }}>
+        {expanded ? (
           <>
-            <div style={{ display:"flex",alignItems:"center",gap:"8px",marginBottom:"10px" }}>
-              <Globe size={13} color={T.textSidebarMuted} />
-              <span style={{ color:T.textSidebarMuted,fontSize:"0.7rem",letterSpacing:"0.06em",flex:1 }}>{t.language}</span>
-              {["en","ar"].map(l=>(
-                <button key={l} onClick={()=>setLang(l)} style={{ background:lang===l?"rgba(255,255,255,0.12)":"transparent",border:`1px solid ${T.borderDark}`,borderRadius:"6px",color:lang===l?"#fff":T.textSidebarMuted,padding:"3px 8px",fontSize:"0.68rem",cursor:"pointer" }}>{l.toUpperCase()}</button>
-              ))}
+            <div>
+              <div style={smallLabel}>{t.language}</div>
+              <div style={segWrap}>
+                <button type="button" onClick={() => setLang("ar")} aria-pressed={lang === "ar"} lang="ar" style={{ ...seg(lang === "ar"), fontFamily:T.fontAr }}>العربية</button>
+                <button type="button" onClick={() => setLang("en")} aria-pressed={lang === "en"} lang="en" style={{ ...seg(lang === "en"), fontFamily:T.fontSans }}>English</button>
+              </div>
             </div>
-            <div style={{ marginBottom:"10px" }}>
-              <div style={{ color:T.textSidebarMuted,fontSize:"0.7rem",letterSpacing:"0.06em",marginBottom:"6px" }}>{t.country}</div>
-              <select
-                value={selectedCountry?.name || ""}
-                onChange={(e) => setSelectedCountry(e.target.value)}
-                style={{ width:"100%",padding:"6px 8px",background:"rgba(255,255,255,0.08)",border:`1px solid ${T.borderDark}`,borderRadius:"6px",color:"#fff",fontSize:"0.72rem",fontFamily:font }}
-              >
-                {countries.map((country) => (
-                  <option key={country} value={country} style={{ color:"#0f172a" }}>{country}</option>
-                ))}
+            <div>
+              <div style={smallLabel}>{t.themeLabel}</div>
+              <div style={segWrap}>
+                <button type="button" onClick={() => setTheme("light")} aria-pressed={theme !== "dark"} style={seg(theme !== "dark")}>{t.themeLight}</button>
+                <button type="button" onClick={() => setTheme("dark")} aria-pressed={theme === "dark"} style={seg(theme === "dark")}>{t.themeDark}</button>
+              </div>
+            </div>
+            <label style={{ display:"flex", flexDirection:"column", gap:"4px", fontSize:"11px", color:"#94a3b8" }}>{t.country}
+              <select value={selectedCountry?.name || ""} onChange={(e) => setSelectedCountry(e.target.value)} style={{ height:"34px", padding:"0 8px", borderRadius:"8px", border:"1px solid #1e293b", background:"#1e293b", color:"#f1f5f9", fontFamily:"inherit", fontSize:"13px", colorScheme:"dark" }}>
+                {countries.map((country) => <option key={country} value={country}>{country}</option>)}
               </select>
+            </label>
+            <div style={{ display:"flex", alignItems:"center", gap:"10px", paddingTop:"4px", minWidth:0 }}>
+              <span style={{ width:"32px", height:"32px", borderRadius:"999px", background:"#334155", color:"#fff", display:"flex", alignItems:"center", justifyContent:"center", fontSize:"13px", fontWeight:700, flex:"none", overflow:"hidden" }}>
+                {user?.picture ? <img src={user.picture} alt="" style={{ width:"100%", height:"100%", objectFit:"cover" }}/> : initial}
+              </span>
+              <span style={{ minWidth:0 }}>
+                <span style={{ display:"block", fontSize:"13px", fontWeight:600, color:"#f1f5f9", overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{user?.name}</span>
+                <span style={{ display:"block", fontSize:"11px", color:"#94a3b8", overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }} dir="ltr">{user?.email}</span>
+              </span>
             </div>
-            <div style={{ display:"flex",alignItems:"center",gap:"8px",marginBottom:"8px" }}>
-              <div style={{ width:"26px",height:"26px",borderRadius:"50%",overflow:"hidden",background:"rgba(255,255,255,0.1)",display:"flex",alignItems:"center",justifyContent:"center",color:"#fff",fontSize:"0.65rem" }}>
-                {user?.picture ? <img src={user.picture} alt="" style={{ width:"100%",height:"100%",objectFit:"cover" }}/> : user?.name?.[0]}
-              </div>
-              <div style={{ overflow:"hidden",flex:1 }}>
-                <div style={{ color:"rgba(255,255,255,0.75)",fontSize:"0.76rem",fontWeight:500,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap" }}>{user?.name}</div>
-                <div style={{ color:"rgba(255,255,255,0.42)",fontSize:"0.62rem",fontWeight:300,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",marginTop:"2px" }}>{user?.email}</div>
-              </div>
-            </div>
-            <button onClick={signOut} style={{ display:"flex",alignItems:"center",gap:"6px",width:"100%",padding:"7px 10px",background:"rgba(239,68,68,0.08)",border:"1px solid rgba(239,68,68,0.2)",borderRadius:"7px",color:"rgba(255,100,100,0.8)",fontSize:"0.76rem",cursor:"pointer",fontFamily:font }}>
-              <LogOut size={13}/>{t.signOut}
+            <button type="button" onClick={signOut} style={{ display:"flex", alignItems:"center", justifyContent:"center", gap:"8px", height:"36px", borderRadius:"10px", border:"1px solid rgba(251,113,133,.35)", background:"rgba(251,113,133,.08)", color:"#fda4af", fontSize:"13px", fontWeight:600, cursor:"pointer", fontFamily:"inherit" }}>
+              <NavIcon name="signOut" size={16}/>{t.signOut}
             </button>
           </>
         ) : (
-          <>
-            <button
-              data-icon-tooltip={syncing ? t.syncing : t.sync}
-              onClick={manualSync}
-              style={{ display:"flex",alignItems:"center",justifyContent:"center",width:"38px",height:"38px",borderRadius:"8px",border:"none",background:syncing?"rgba(245,158,11,0.12)":"transparent",color:syncing?"#f59e0b":T.emerald,cursor:"pointer",transition:"all 0.15s" }}
-            >
-              <RefreshCw size={17} style={{ animation:syncing?"spin 1s linear infinite":"none" }} />
-            </button>
-            <button data-icon-tooltip={t.language} onClick={()=>setLang(lang === "en" ? "ar" : "en")} style={{ display:"flex",alignItems:"center",justifyContent:"center",width:"38px",height:"38px",borderRadius:"8px",border:"none",background:"transparent",color:T.textSidebarMuted,cursor:"pointer" }}><Globe size={17}/></button>
-            <button data-icon-tooltip={`${t.country}: ${selectedCountry?.name || "—"}`} style={{ display:"flex",alignItems:"center",justifyContent:"center",width:"38px",height:"38px",borderRadius:"8px",border:"none",background:"transparent",color:T.textSidebarMuted,cursor:"default" }}><Landmark size={17}/></button>
-            <div data-icon-tooltip={user?.name || user?.email || "User"} style={{ width:"32px",height:"32px",borderRadius:"50%",overflow:"hidden",background:"rgba(255,255,255,0.1)",display:"flex",alignItems:"center",justifyContent:"center",color:"#fff",fontSize:"0.75rem" }}>
-              {user?.picture ? <img src={user.picture} alt="" style={{ width:"100%",height:"100%",objectFit:"cover" }}/> : user?.name?.[0]}
-            </div>
-            <button data-icon-tooltip={t.signOut} onClick={signOut} style={{ display:"flex",alignItems:"center",justifyContent:"center",width:"38px",height:"38px",borderRadius:"8px",border:"1px solid rgba(239,68,68,0.2)",background:"rgba(239,68,68,0.08)",color:"rgba(255,100,100,0.8)",cursor:"pointer" }}><LogOut size={17}/></button>
-          </>
+          <div style={{ display:"flex", flexDirection:"column", alignItems:"center", gap:"4px" }}>
+            <button type="button" onClick={() => setLang(lang === "en" ? "ar" : "en")} aria-label={t.language} data-tip={t.language} style={iconBtn}><NavIcon name="globe"/></button>
+            <button type="button" onClick={() => setTheme(theme === "dark" ? "light" : "dark")} aria-label={t.themeLabel} data-tip={`${t.themeLabel}: ${theme === "dark" ? t.themeDark : t.themeLight}`} style={iconBtn}><NavIcon name="theme"/></button>
+            <span role="img" tabIndex={0} aria-label={`${t.country}: ${selectedCountry?.name || "—"}`} data-tip={`${t.country}: ${selectedCountry?.name || "—"}`} style={{ ...iconBtn, cursor:"default" }}><NavIcon name="flag"/></span>
+            <span role="img" tabIndex={0} aria-label={user?.name || user?.email || ""} data-tip={user?.name || user?.email || ""} style={{ width:"32px", height:"32px", borderRadius:"999px", background:"#334155", color:"#fff", display:"flex", alignItems:"center", justifyContent:"center", fontSize:"13px", fontWeight:700, overflow:"hidden" }}>
+              {user?.picture ? <img src={user.picture} alt="" style={{ width:"100%", height:"100%", objectFit:"cover" }}/> : initial}
+            </span>
+            <button type="button" onClick={signOut} aria-label={t.signOut} data-tip={t.signOut} style={{ ...iconBtn, color:"#fda4af" }}><NavIcon name="signOut"/></button>
+          </div>
         )}
       </div>
     </>
   );
 
+  const shell = { background:"#0f172a", color:"#e2e8f0", padding:"14px 12px", boxSizing:"border-box", display:"flex", flexDirection:"column", gap:"2px", fontFamily:font };
+
   if (isMobile) {
+    if (!mobileOpen) return null;
     return (
-      <>
-        {mobileOpen && <div onClick={()=>setMobileOpen(false)} style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.5)", zIndex:180 }} />}
-        <aside dir={isRTL ? "rtl" : "ltr"} style={{ position:"fixed",[isRTL?"right":"left"]:0,top:0,bottom:0,zIndex:200,width:"260px",background:T.bgSidebar,transform:mobileOpen?"translateX(0)":(isRTL?"translateX(100%)":"translateX(-100%)"),transition:"transform 0.2s ease",display:"flex",flexDirection:"column" }}>
-          {sidebarContent}
+      <div dir={isRTL ? "rtl" : "ltr"} style={{ position:"fixed", inset:0, zIndex:200, display:"flex", alignItems:"stretch" }}
+        onKeyDown={(e) => { if (e.key === "Escape") setMobileOpen(false); }}>
+        <aside className="side" style={{ ...shell, width:"296px", maxWidth:"85vw", height:"100%", overflowY:"auto", flex:"none" }}>
+          {content}
         </aside>
-      </>
+        <button type="button" aria-label={t.closeMenu} onClick={() => setMobileOpen(false)} style={{ flex:1, alignSelf:"stretch", border:"none", background:"rgba(2,6,23,.55)", cursor:"pointer" }}/>
+      </div>
     );
   }
 
   return (
-    <aside dir={isRTL ? "rtl" : "ltr"} style={{
+    <aside dir={isRTL ? "rtl" : "ltr"} className={`side${collapsed ? " is-collapsed" : ""}`} style={{
+      ...shell,
       position:"fixed",
-      [isRTL?"right":"left"]:0,
+      [isRTL ? "right" : "left"]:0,
       top:0,
-      width:showLabels?"220px":"72px",
+      width:expanded ? "220px" : "72px",
       height:"100vh",
-      background:T.bgSidebar,
-      borderRight:isRTL?"none":`1px solid ${T.borderDark}`,
-      borderLeft:isRTL?`1px solid ${T.borderDark}`:"none",
-      display:"flex",
-      flexDirection:"column",
-      flexShrink:0,
+      overflowY:collapsed ? "visible" : "auto",
       zIndex:120,
-      fontFamily:font,
       transition:"width 0.2s ease",
     }}>
-      {sidebarContent}
+      {content}
     </aside>
+  );
+}
+
+// CR-26: the mobile header (dark, like the sidebar): menu, page title, theme switch.
+function MobileHeader({ title, onOpenMenu }) {
+  const { t, theme, setTheme } = useApp();
+  const btn = { width:"44px", height:"44px", border:"none", background:"transparent", color:"#fff", display:"flex", alignItems:"center", justifyContent:"center", cursor:"pointer", padding:0 };
+  return (
+    <header style={{ position:"sticky", top:"-16px", zIndex:60, margin:"-16px -16px 16px", background:"#0f172a", color:"#fff", padding:"6px 8px", display:"flex", alignItems:"center", justifyContent:"space-between", gap:"8px" }}>
+      <button type="button" onClick={onOpenMenu} aria-label={t.openMenu} style={btn}><NavIcon name="menu" size={22}/></button>
+      <span style={{ fontSize:"18px", fontWeight:700, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap", minWidth:0 }}>{title}</span>
+      <button type="button" onClick={() => setTheme(theme === "dark" ? "light" : "dark")} aria-label={t.switchTheme} style={btn}><NavIcon name="theme" size={20}/></button>
+    </header>
   );
 }
 
@@ -10681,9 +10803,7 @@ function MainApp() {
           </div>
         )}
         {isMobile && (
-          <button onClick={()=>setMobileSidebarOpen(true)} className="mb-4 inline-flex w-fit items-center gap-2 rounded-md border border-slate-700 bg-white px-3 py-2 text-sm" style={{ color:"#000" }}>
-            <Menu size={15}/> Menu
-          </button>
+          <MobileHeader title={({ dashboard:t.dashboard, portfolios:t.portfolios, investments:t.investments, transactions:t.transactions, planningDashboard:t.planningUnit, stockAnalysis:t.stockAnalysis, statistics:t.statistics, users:t.usersPermissions, settings:t.settings })[activeTab] || "Investaty"} onOpenMenu={() => setMobileSidebarOpen(true)}/>
         )}
         {activeTab === "transactions" && smartBackVisible && (
           <div style={{ marginBottom:"12px" }}>

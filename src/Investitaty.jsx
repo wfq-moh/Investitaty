@@ -614,6 +614,16 @@ const TRANSLATIONS = {
     createdAt: "Created At",
     pendingDate: "Pending",
     transactionTimeline: "Transaction Timeline",
+    txDueOn: "Due on {d}",
+    txCollectedOn: "Collected on {d} and went into cash",
+    txPaidOn: "Paid on {d}",
+    txDepositedOn: "Deposited on {d}",
+    txCancelledNote: "Cancelled",
+    txNotCollectedYet: "Not collected yet",
+    txNotPaidYet: "Not paid yet",
+    txExecuted: "Executed",
+    txExecutedOn: "Executed on {d}",
+    txDetails: "Details",
     defaultBadge: "DEFAULT",
     baseBadge: "BASE",
     noItemsYet: "No items yet",
@@ -1252,6 +1262,16 @@ const TRANSLATIONS = {
     createdAt: "تاريخ الإنشاء",
     pendingDate: "لم يحدد بعد",
     transactionTimeline: "مراحل المعاملة",
+    txDueOn: "مستحقة في {d}",
+    txCollectedOn: "حُصّلت في {d} ودخلت النقد",
+    txPaidOn: "دُفعت في {d}",
+    txDepositedOn: "أُودعت في {d}",
+    txCancelledNote: "أُلغيت",
+    txNotCollectedYet: "لم تُحصّل بعد",
+    txNotPaidYet: "لم تُدفع بعد",
+    txExecuted: "منفّذ",
+    txExecutedOn: "نُفّذت في {d}",
+    txDetails: "التفاصيل",
     defaultBadge: "افتراضية",
     baseBadge: "الأساسية",
     noItemsYet: "لا توجد عناصر بعد",
@@ -4354,6 +4374,29 @@ const transactionUnifiedStatus = (tx, t) => {
   }
   const color = statusColor(tx?.status);
   return { label:transactionStatusLabel(tx?.status, t) || "—", color, bg:tint(color, 12) };
+};
+// CR-26 item 6.4 (Prince approved): the dates behind a status, only from the stored due /
+// collected / deposited dates; an empty one is left out. Steps run oldest first.
+const transactionDateSteps = (tx, t) => {
+  if (isCancelledTransaction(tx)) {
+    const due = tx?.dueDate || tx?.due_date;
+    return [...(due ? [{ key:"due", raw:due, text:fillTemplate(t.txDueOn, { d: formatDateDisplay(due) }) }] : []), { key:"cancelled", raw:null, text:t.txCancelledNote }];
+  }
+  const steps = [];
+  const due = tx?.dueDate || tx?.due_date;
+  if (due) steps.push({ key:"due", raw:due, text:fillTemplate(t.txDueOn, { d: formatDateDisplay(due) }) });
+  const done = isCollectedTransaction(tx) || isDepositedTransaction(tx);
+  if (done) {
+    const deposited = tx?.depositedAt || tx?.deposited_at;
+    const collected = tx?.collectedAt || tx?.collected_at;
+    if (deposited) steps.push({ key:"deposited", raw:deposited, text:fillTemplate(t.txDepositedOn, { d: formatDateDisplay(deposited) }) });
+    if (collected && isCollectedTransaction(tx)) steps.push({ key:"collected", raw:collected, text:fillTemplate(tx?.type === "expense" ? t.txPaidOn : t.txCollectedOn, { d: formatDateDisplay(collected) }) });
+    steps.sort((a, b) => new Date(a.raw) - new Date(b.raw));
+  } else if (isScheduledTransaction(tx)) {
+    // A scheduled (also overdue / defaulted) row: the next step is not reached yet.
+    steps.push({ key:"next", raw:null, pending:true, text:tx?.type === "expense" ? t.txNotPaidYet : t.txNotCollectedYet });
+  }
+  return steps;
 };
 const portfolioCurrency = (db, portfolioId) => (visible(db?.portfolios||[]).find(p=>p.id===portfolioId)?.currency || "USD");
 const portfolioCurrentPrice = (db, portfolioId) => parseFloat(visible(db?.portfolios||[]).find(p=>p.id===portfolioId)?.current_price) || 0;
@@ -7964,7 +8007,7 @@ function TradesPanel({ onEditTrade, filters = EMPTY_TRADE_FILTERS, onFiltersChan
               <table style={{ width:"100%", minWidth:"900px", borderCollapse:"collapse", fontSize:"0.85rem" }}>
                 <thead>
                   <tr style={{ background:T.bgApp }}>
-                    {[t.date, t.portfolio, t.investment, t.tradeKind, t.quantity, t.price, t.totalAmount, t.realizedResult, ""].map((label, i) => (
+                    {[t.date, t.portfolio, t.investment, t.tradeKind, t.quantity, t.price, t.totalAmount, t.realizedResult, t.status, ""].map((label, i) => (
                       <th key={i} style={{ padding:"10px 14px", textAlign:isRTL ? "right" : "left", fontSize:"0.7rem", fontWeight:600, color:T.textMuted, borderBottom:`1px solid ${T.border}`, whiteSpace:"nowrap" }}>
                         {i === 0 ? (
                           // CR-22: the Date header sorts (first click newest first, then flips).
@@ -7985,7 +8028,7 @@ function TradesPanel({ onEditTrade, filters = EMPTY_TRADE_FILTERS, onFiltersChan
                     return (
                       <React.Fragment key={group.id || "none"}>
                         <tr>
-                          <td colSpan={9} style={{ padding:0, borderBottom:`1px solid ${T.border}` }}>
+                          <td colSpan={10} style={{ padding:0, borderBottom:`1px solid ${T.border}` }}>
                             {/* CR-23: group header, styled like the CR-20 portfolio headers; the whole row toggles. */}
                             <button type="button" onClick={() => toggleGroup(group.id)} aria-expanded={open} title={group.name}
                               onMouseEnter={(e) => { e.currentTarget.style.background = T.border; }}
@@ -8016,6 +8059,11 @@ function TradesPanel({ onEditTrade, filters = EMPTY_TRADE_FILTERS, onFiltersChan
                         <td style={{ ...cell, fontWeight:600, color:T.textPrimary }}>{fmtMoney(num(x.amount), { currency })}</td>
                         <td style={{ ...cell, fontWeight:600, color: x.kind !== "sell" ? T.textMuted : (realized >= 0 ? T.positive : T.negative) }}>
                           {x.kind === "sell" ? fmtMoney(realized, { currency }) : "—"}
+                        </td>
+                        <td style={cell}>
+                          {/* CR-26 (BA): a trade is "Executed"; the tooltip has its execution date only. */}
+                          <span tabIndex={0} data-app-tooltip={x.date ? fillTemplate(t.txExecutedOn, { d: formatDateDisplay(x.date) || x.date }) : undefined}
+                            style={{ display:"inline-flex", alignItems:"center", minHeight:"24px", padding:"2px 10px", borderRadius:"6px", fontSize:"12px", fontWeight:600, whiteSpace:"nowrap", color:T.textInk2, background:T.bgApp, cursor:"default" }}>{t.txExecuted}</span>
                         </td>
                         <td style={{ padding:"11px 10px" }}>
                           <div style={{ display:"flex", gap:"3px", justifyContent:"flex-end" }}>
@@ -8288,16 +8336,11 @@ function TransactionFormModal({ request, onClose, onReturn, onSaved, fallbackInv
             <div style={{ gridColumn:"1 / -1", padding:"10px 12px", border:`1px solid ${T.border}`, borderRadius:"10px", background:T.bgApp }}>
               <div style={{ fontSize:"0.75rem", fontWeight:700, color:T.textSecondary, marginBottom:"8px" }}>{t.transactionTimeline}</div>
               <div style={{ display:"grid", gap:"8px" }}>
-                {[
-                  { label:transactionStatusLabel("Scheduled", t), value: formatDateDisplay(form.dueDate || editItem?.due_date) || "" },
-                  { label:transactionStatusLabel("Deposited", t), value: formatDateDisplay(form.depositedAt || editItem?.deposited_at) || "" },
-                  { label:transactionStatusLabel("Collected", t), value: formatDateDisplay(form.collectedAt || editItem?.collected_at) || "" },
-                ].map((stage) => (
-                  <div key={stage.label} style={{ display:"flex", justifyContent:"space-between", alignItems:"center", gap:"10px", fontSize:"0.8rem" }}>
-                    <span style={{ color:T.textMuted }}>{stage.label}</span>
-                    <span style={{ color:T.textPrimary, fontWeight: stage.value ? 700 : 500 }}>
-                      {stage.value ? stage.value : t.pendingDate}
-                    </span>
+                {/* CR-26 item 6.4: one step per stored date, oldest first; a scheduled row shows the next step as not reached yet. */}
+                {transactionDateSteps(editItem || form, t).map((stage) => (
+                  <div key={stage.key} style={{ display:"flex", alignItems:"center", gap:"10px", fontSize:"0.8rem" }}>
+                    <span aria-hidden="true" style={{ width:"10px", height:"10px", borderRadius:"999px", flex:"none", border:`2px solid ${stage.pending ? T.borderStrong : T.positive}`, background:stage.pending ? "transparent" : T.positive }}/>
+                    <span style={{ color:stage.pending ? T.textSecondary : T.textPrimary, fontWeight:stage.pending ? 500 : 600 }}>{stage.text}</span>
                   </div>
                 ))}
               </div>
@@ -8372,6 +8415,8 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
   const [filterStatus, setFilterStatus] = useState("");
   // CR-26 (BA): a Dashboard count link opens exactly the rows it counts (by id); a chip clears it.
   const [filterIds, setFilterIds] = useState(null);
+  // CR-26 item 1.8 / 6.4: on a phone each transaction is a card with its dates and "Details".
+  const isMobileList = useIsMobile(760);
   const [filterInvestment, setFilterInvestment] = useState("");
   const [filterInvestmentMethod, setFilterInvestmentMethod] = useState("");
   const [filterSmartStatus, setFilterSmartStatus] = useState("");
@@ -8885,7 +8930,39 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
       <Card style={{ overflow:"visible" }}>
         {sorted.length===0
           ? <div style={{ padding:"32px" }}><EmptyState text={t.noRecords}/></div>
-          : (
+          : isMobileList ? (
+            <div>
+              {paginatedTransactions.map((tx, i) => {
+                const txRowId = tx?.id ?? `tx-card-${i}`;
+                const inv = visible(db?.investments||[]).find((item) => item.id === tx.investmentId);
+                const st = transactionUnifiedStatus(tx, t);
+                const steps = transactionDateSteps(tx, t);
+                return (
+                  <div key={txRowId} style={{ padding:"12px 14px", borderBottom:i < paginatedTransactions.length - 1 ? `1px solid ${T.border}` : "none", display:"flex", flexDirection:"column", gap:"6px" }}>
+                    <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", gap:"8px" }}>
+                      <div style={{ minWidth:0 }}>
+                        <div dir="auto" style={{ fontWeight:600, color:T.textPrimary, overflowWrap:"anywhere", textAlign:"start" }}>{inv?.name || tx.category || "—"}</div>
+                        <div style={{ fontSize:"12px", color:T.textSecondary }}>{tx.category || "—"} · <span className="n">{tx.date || "—"}</span></div>
+                      </div>
+                      <div style={{ fontWeight:700, color:tx.type==="income"?T.positive:T.negative, whiteSpace:"nowrap" }}>
+                        {fmtMoney(tx.amount,{currency:portfolioCurrency(db, tx.portfolioId), sign:tx.type==="income"?"+":"-"})}
+                      </div>
+                    </div>
+                    <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", gap:"8px", flexWrap:"wrap" }}>
+                      <span style={{ display:"inline-flex", alignItems:"center", minHeight:"24px", padding:"2px 10px", borderRadius:"6px", fontSize:"12px", fontWeight:st.bold ? 800 : 600, whiteSpace:"nowrap", color:st.color, background:st.bg, textDecoration:st.strike ? "line-through" : "none" }}>{st.label}</span>
+                      <div style={{ display:"flex", alignItems:"center", gap:"6px", position:"relative" }}>
+                        <Btn size="sm" variant="secondary" onClick={() => openView(tx)}>{t.txDetails}</Btn>
+                        <button type="button" aria-label={t.settings} onClick={(e)=>setOpenMenu(openMenu?.id===txRowId ? null : { id: txRowId, anchorEl: e.currentTarget })}
+                          style={{ width:"32px", height:"32px", border:`1px solid ${T.borderStrong}`, borderRadius:"8px", background:T.bgCard, color:T.textSecondary, display:"flex", alignItems:"center", justifyContent:"center", cursor:"pointer" }}><MoreVertical size={14}/></button>
+                        {openMenu?.id===txRowId && <TxActionMenu tx={tx} anchorEl={openMenu?.anchorEl} onClose={()=>setOpenMenu(null)} onMarkScheduled={markTransactionScheduled} onView={openView}/>}
+                      </div>
+                    </div>
+                    {steps.length > 0 && <div style={{ fontSize:"12px", color:T.textSecondary }}>{steps.map((s) => s.text).join(" · ")}</div>}
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
             <div className="overflow-x-auto">
             <table style={{ width:"100%",minWidth:"1040px",borderCollapse:"collapse",fontSize:"0.85rem" }}>
               <thead>
@@ -8937,8 +9014,10 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
                       <td style={{ padding:"11px 14px",textAlign:isRTL?"right":"left" }}>
                         {(() => {
                           const st = transactionUnifiedStatus(tx, t);
+                          // BA: a cancelled row's tooltip says "Cancelled" only, with no date.
+                          const dateTip = isCancelledTransaction(tx) ? t.txCancelledNote : transactionDateSteps(tx, t).map((s) => s.text).concat(st.title ? [st.title] : []).join("\n");
                           return (
-                            <span title={st.title || undefined} style={{ display:"inline-flex", alignItems:"center", minHeight:"24px", padding:"2px 10px", borderRadius:"6px", fontSize:"12px", fontWeight:st.bold ? 800 : 600, whiteSpace:"nowrap", color:st.color, background:st.bg, textDecoration:st.strike ? "line-through" : "none" }}>{st.label}</span>
+                            <span tabIndex={0} data-app-tooltip={dateTip || undefined} aria-label={dateTip ? `${st.label}. ${dateTip.replace(/\n/g, ". ")}` : undefined} style={{ cursor:"default", display:"inline-flex", alignItems:"center", minHeight:"24px", padding:"2px 10px", borderRadius:"6px", fontSize:"12px", fontWeight:st.bold ? 800 : 600, whiteSpace:"nowrap", color:st.color, background:st.bg, textDecoration:st.strike ? "line-through" : "none" }}>{st.label}</span>
                           );
                         })()}
                       </td>
@@ -8954,7 +9033,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
                             onMouseEnter={e=>{e.currentTarget.style.background=T.bgApp; e.currentTarget.style.color=T.warning;}} onMouseLeave={e=>{e.currentTarget.style.background="none"; e.currentTarget.style.color=T.textMuted;}}>
                             <MoreVertical size={13}/>
                           </button>
-                          {openMenu?.id===txRowId && <TxActionMenu tx={tx} anchorEl={openMenu?.anchorEl} onClose={()=>setOpenMenu(null)} onMarkScheduled={markTransactionScheduled}/>}
+                          {openMenu?.id===txRowId && <TxActionMenu tx={tx} anchorEl={openMenu?.anchorEl} onClose={()=>setOpenMenu(null)} onMarkScheduled={markTransactionScheduled} onView={openView}/>}
                         </div>
                       </td>
                     </tr>
@@ -9026,7 +9105,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
   );
 }
 
-function TxActionMenu({ tx, onClose, anchorEl, onMarkScheduled }) {
+function TxActionMenu({ tx, onClose, anchorEl, onMarkScheduled, onView }) {
   const { patchItem, archiveItem, unarchiveItem, hardDeleteItem, t, db, isRTL } = useApp();
   const ref = useRef(null);
   const [position, setPosition] = useState({ top:0, left:0, openUp:false });
@@ -9067,6 +9146,8 @@ function TxActionMenu({ tx, onClose, anchorEl, onMarkScheduled }) {
   const transactionActions = getTransactionActionAvailability(tx);
   const todayDate = todayIso();
   const actions = [
+    // CR-26 item 6.4: "View" is the first item for every transaction.
+    { label:t.view, icon:<Eye size={13}/>, color:T.textPrimary, show:Boolean(onView), action:()=>{ onClose(); onView?.(tx); } },
     {
       label: t.markDeposited || "Mark as Deposited",
       icon: <Wallet size={13}/>,
@@ -9867,7 +9948,8 @@ function StatisticsTab() {
 
   const portfolioByIdForFilters = new Map((db?.portfolios||[]).map((p)=>[p.id,p]));
   const filteredInvestments = investments.filter((inv) => {
-    if (selectedInvestmentStatus && inv.status !== selectedInvestmentStatus) return false;
+    // QA S2: statuses compare without case ("active" = "Active"), like the Dashboard's isActiveInvestment.
+    if (selectedInvestmentStatus && String(inv.status || "Active").trim().toLowerCase() !== String(selectedInvestmentStatus).trim().toLowerCase()) return false;
     if (selectedPortfolioId && inv.portfolioId !== selectedPortfolioId) return false;
     if (selectedInvestmentId && inv.id !== selectedInvestmentId) return false;
     if (selectedInvestmentMethod && (inv.investmentMethod || "") !== selectedInvestmentMethod) return false;
@@ -10370,7 +10452,8 @@ function StatisticsTab() {
     { key:"principal", label:t.totalActivePrincipal, value:fmtMoney(statsActivePrincipal, { currency:primaryCurrency }), sub:t.stCashExcluded, color:T.textPrimary },
     {
       key:"income", label:`${t.stIncomeInPeriod} · ${periodText}`, value:fmtMoney(periodRealized, { currency:primaryCurrency }),
-      sub:fillTemplate(t.stIncomeSub, { e: iso(fmtMoneyText(periodExpected, { currency:primaryCurrency })), p: fmtPct(periodAchievedPct) }), color:T.textPrimary,
+      // QA S1: the expected amount keeps the currency symbol / icon (CR-19), so it is a <Money>.
+      sub:(() => { const [before, rest = ""] = String(t.stIncomeSub).split("{e}"); return <>{before}{fmtMoney(periodExpected, { currency:primaryCurrency })}{rest.replace("{p}", fmtPct(periodAchievedPct))}</>; })(), color:T.textPrimary,
     },
     {
       key:"price", label:`${t.stPriceChange} · ${periodText}`,
@@ -11111,15 +11194,28 @@ function GlobalTooltipHost() {
     };
 
     const hide = () => setTooltip((prev) => ({ ...prev, visible:false }));
+    // CR-26: a focused element with data-app-tooltip shows its tooltip under it (keyboard users).
+    const focusIn = (event) => {
+      const target = event.target?.closest?.("[data-app-tooltip]");
+      if (!target) return;
+      const text = resolveTooltipText(target);
+      if (!text) return;
+      const rect = target.getBoundingClientRect();
+      setTooltip({ visible:true, text, x:Math.min(rect.left, window.innerWidth - 330), y:rect.bottom + 6 });
+    };
 
     window.addEventListener("mouseover", show, true);
     window.addEventListener("mousemove", move, true);
     window.addEventListener("scroll", hide, true);
+    window.addEventListener("focusin", focusIn, true);
+    window.addEventListener("focusout", hide, true);
 
     return () => {
       window.removeEventListener("mouseover", show, true);
       window.removeEventListener("mousemove", move, true);
       window.removeEventListener("scroll", hide, true);
+      window.removeEventListener("focusin", focusIn, true);
+      window.removeEventListener("focusout", hide, true);
     };
   }, []);
 
@@ -11141,7 +11237,7 @@ function GlobalTooltipHost() {
       lineHeight:1.25,
       boxShadow:"0 8px 28px rgba(2,6,23,0.38)",
       pointerEvents:"none",
-      whiteSpace:"normal",
+      whiteSpace:"pre-line",
       wordBreak:"break-word",
     }}>
       {tooltip.text}

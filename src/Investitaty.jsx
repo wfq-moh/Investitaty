@@ -426,6 +426,38 @@ const TRANSLATIONS = {
     hideAmounts: "Hide amounts",
     showAmounts: "Show amounts",
     // CR-25: reorder a Settings list.
+    // CR-25: transactions inside the investment window.
+    detailsTab: "Details",
+    statementTab: "Statement",
+    saleProceeds: "Sale proceeds",
+    collectedProfits: "Collected profits",
+    totalBuy: "Total buy",
+    totalSell: "Total sell",
+    netIncomeExpense: "Net income − expenses",
+    totalLabel: "Total",
+    collectedOfIt: "Collected",
+    depositedOfIt: "Deposited",
+    countLabel: "Count",
+    avgUnitPrice: "Average unit price",
+    realizedProfit: "Realized profit",
+    noTxOfType: "No transactions of this type.",
+    noTxYet: "No transactions yet.",
+    openInTransactionsPage: "Open in Transactions page",
+    autoFromSale: "Auto · from sale",
+    autoFromInvestment: "Auto · from {name}",
+    stmtMovement: "Movement",
+    stmtIn: "In",
+    stmtOut: "Out",
+    stmtBalanceAfter: "Balance after",
+    runningBalanceNote: "\"Balance after\" is worked out over all movements, so it does not change with the filter.",
+    cashStatusFollows: "follows the portfolio",
+    withdrawNeedsBalance: "Nothing to withdraw: the balance is zero.",
+    changeFromTo: "{field} from {from} to {to}",
+    savedNoDetailChange: "Transaction saved.",
+    previousValue: "Was: {value}",
+    cancelledLabel: "Cancelled",
+    investmentFilterChip: "Investment: {name}",
+    clearInvestmentFilter: "Remove the investment filter",
     moveUp: "Move up",
     discardChangesConfirm: "You have unsaved changes. Close without saving?",
     moveDown: "Move down",
@@ -886,6 +918,38 @@ const TRANSLATIONS = {
     hideAmounts: "إخفاء المبالغ",
     showAmounts: "إظهار المبالغ",
     // CR-25: reorder a Settings list.
+    // CR-25: transactions inside the investment window.
+    detailsTab: "التفاصيل",
+    statementTab: "كشف الحساب",
+    saleProceeds: "عائد البيع",
+    collectedProfits: "الأرباح المحصّلة",
+    totalBuy: "إجمالي الشراء",
+    totalSell: "إجمالي البيع",
+    netIncomeExpense: "صافي الأرباح والمصروفات",
+    totalLabel: "الإجمالي",
+    collectedOfIt: "المحصّل منه",
+    depositedOfIt: "المودع منه",
+    countLabel: "العدد",
+    avgUnitPrice: "متوسط سعر الوحدة",
+    realizedProfit: "الربح المحقق",
+    noTxOfType: "لا توجد معاملات من هذا النوع.",
+    noTxYet: "لا توجد معاملات بعد.",
+    openInTransactionsPage: "فتح في صفحة المعاملات",
+    autoFromSale: "تلقائي · من البيع",
+    autoFromInvestment: "تلقائي · من {name}",
+    stmtMovement: "الحركة",
+    stmtIn: "الداخل",
+    stmtOut: "الخارج",
+    stmtBalanceAfter: "الرصيد بعدها",
+    runningBalanceNote: "\"الرصيد بعدها\" محسوب على كل الحركات، لذلك لا يتغير مع الفلتر.",
+    cashStatusFollows: "تتبع المحفظة",
+    withdrawNeedsBalance: "لا يمكن السحب: الرصيد صفر.",
+    changeFromTo: "{field} من {from} إلى {to}",
+    savedNoDetailChange: "تم حفظ المعاملة.",
+    previousValue: "كانت: {value}",
+    cancelledLabel: "ملغاة",
+    investmentFilterChip: "الاستثمار: {name}",
+    clearInvestmentFilter: "إزالة فلتر الاستثمار",
     moveUp: "تحريك لأعلى",
     discardChangesConfirm: "لديك تغييرات غير محفوظة. هل تريد الإغلاق دون حفظ؟",
     moveDown: "تحريك لأسفل",
@@ -4816,11 +4880,328 @@ function PortfoliosTab({ onQuickAddInvestment, onViewInvestments }) {
 }
 
 
-function ReadOnlyField({ label, value, children }) {
+// CR-25: `previous` (text) marks a value a save just changed: the field glows and shows it.
+function ReadOnlyField({ label, value, children, previous }) {
+  const changed = previous !== undefined && previous !== null;
   return (
-    <div style={{ padding:"10px", border:`1px solid ${T.border}`, borderRadius:"10px", background:T.bgApp }}>
+    <div style={{ padding:"10px", border:`1px solid ${changed ? T.emerald : T.border}`, borderRadius:"10px", background:changed ? `${T.emerald}14` : T.bgApp, transition:"background 0.4s ease, border-color 0.4s ease" }}>
       <div style={{ fontSize:"0.72rem", color:T.textMuted, marginBottom:"6px", fontWeight:700 }}>{label}</div>
       <div style={{ fontSize:"0.86rem", color:T.textPrimary, wordBreak:"break-word" }}>{children ?? (value || "—")}</div>
+      {changed && <div style={{ fontSize:"0.7rem", color:T.textMuted, marginTop:"4px" }}>{previous}</div>}
+    </div>
+  );
+}
+
+// ─── CR-25: the investment window's Transactions tab and the cash statement ───
+const LEDGER_COLORS = { all:T.textSecondary, income:T.positive, expense:T.negative, buy:T.info, sell:T.warning, deposit:T.positive, withdraw:T.warning, sale:T.info, profit:T.emerald };
+// Newest first; the same date: the one added last first.
+const newestFirst = (a, b) => String(b.date || "").localeCompare(String(a.date || ""))
+  || String(b.created || "").localeCompare(String(a.created || ""))
+  || String(b.id || "").localeCompare(String(a.id || ""));
+const qtyText = (value) => num(value).toLocaleString("en-US", { maximumFractionDigits: 6 });
+
+// The form fields of an investment (view and edit).
+const investmentToForm = (inv) => ({ portfolioId:inv.portfolioId,name:inv.name,quantity:inv.quantity||"",purchasePrice:inv.purchasePrice||"",
+  currentPrice:inv.currentPrice||"",inheritPrice:Boolean(inv.inheritPrice),purchaseDate:inv.purchaseDate||"",startDate:inv.startDate||"",endDate:inv.endDate||"",investmentMethod:inv.investmentMethod||"",investmentType:inv.investmentType||"",risk:inv.risk||"",funding:(inv.funding&&inv.funding.length?inv.funding:[{source:inv.source||"",amount:""}]),status:inv.status||"Active",notes:inv.notes||"" });
+
+// What the Details tab shows that a transaction can change, as text (for the after-save note).
+const investmentDetailsSnapshot = (db, inv) => {
+  if (!inv) return {};
+  const funding = parseFundingRows(inv.funding).map((row) => `${row.source || "—"}: ${num(row.amount).toFixed(3)}`).join(" · ");
+  if (isCashInvestment(inv)) return { balance: num(inv.quantity).toFixed(3), funding };
+  return {
+    quantity: qtyText(inv.quantity),
+    purchasePrice: num(inv.purchasePrice).toFixed(2),
+    currentPrice: num(inv.inheritPrice ? portfolioCurrentPrice(db, inv.portfolioId) : inv.currentPrice).toFixed(2),
+    balance: (num(inv.quantity) * num(inv.purchasePrice)).toFixed(3),
+    status: String(inv.status || ""),
+    funding,
+  };
+};
+
+// All the transactions of one investment: income/expense (with the automatic sale profit)
+// and buy/sell. Archived ones are left out, like on the Transactions page.
+function buildInvestmentLedger(db, inv) {
+  if (!inv) return [];
+  const rows = [];
+  (db?.transactions || []).forEach((tx) => {
+    if (tx.investmentId !== inv.id || tx.is_hidden || (tx.type !== "income" && tx.type !== "expense")) return;
+    rows.push({ key:`tx_${tx.id}`, id:tx.id, source:"tx", kind:tx.type, record:tx, date:String(tx.date || "").slice(0, 10), created:tx.created_at || "",
+      amount:num(tx.amount), cancelled:isCancelledTransaction(tx), auto:isSaleProfitTransaction(tx) });
+  });
+  (db?.trades || []).forEach((trade) => {
+    if (trade.investmentId !== inv.id || (trade.kind !== TRADE_KINDS.BUY && trade.kind !== TRADE_KINDS.SELL)) return;
+    rows.push({ key:`tr_${trade.id}`, id:trade.id, source:"trade", kind:trade.kind, record:trade, date:String(trade.date || "").slice(0, 10), created:trade.created_at || "",
+      amount:num(trade.amount), quantity:num(trade.quantity), price:num(trade.price), realized:num(trade.realized) });
+  });
+  return rows.sort(newestFirst);
+}
+
+// The cash statement: the same movements the cash balance is worked out from (cashEntries),
+// with the balance after each one over all movements. Newest first.
+function buildCashStatement(db, inv) {
+  if (!inv) return [];
+  const tradesById = new Map((db?.trades || []).map((x) => [x.id, x]));
+  const txById = new Map((db?.transactions || []).map((x) => [x.id, x]));
+  const investmentsById = new Map((db?.investments || []).map((x) => [x.id, x]));
+  let balance = 0;
+  return cashEntries(db, inv.portfolioId, inv.id).map((entry) => {
+    balance += entry.delta;
+    const trade = tradesById.get(entry.id);
+    const record = trade || txById.get(entry.id) || null;
+    const kind = trade ? (trade.kind === TRADE_KINDS.SELL ? "sale" : trade.kind) : "profit";
+    const fromName = kind === "sale" || kind === "profit" ? (investmentsById.get(record?.investmentId)?.name || "") : "";
+    return { key:entry.id, id:entry.id, kind, record, date:String(entry.date || "").slice(0, 10), created:entry.created_at || "",
+      amount:Math.abs(entry.delta), delta:entry.delta, balance:cleanMoney(balance), fromName };
+  }).reverse();
+}
+
+function QuickFilterChips({ options, value, onChange }) {
+  return (
+    <div style={{ display:"flex", flexWrap:"wrap", gap:"6px", marginBottom:"10px" }}>
+      {options.map((option) => {
+        const active = value === option.key;
+        const color = LEDGER_COLORS[option.key] || T.textSecondary;
+        return (
+          <button key={option.key} type="button" onClick={() => onChange(option.key)} aria-pressed={active}
+            style={{ display:"inline-flex", alignItems:"center", gap:"6px", padding:"4px 11px", borderRadius:"100px", cursor:"pointer", fontSize:"0.76rem", fontWeight:600,
+              border:`1px solid ${active ? color : T.border}`, background:active ? `${color}18` : T.bgCard, color:active ? color : T.textSecondary }}>
+            <span style={{ width:"7px", height:"7px", borderRadius:"50%", background:color }}/>
+            {option.label}
+            <span style={{ fontSize:"0.7rem", color:active ? color : T.textMuted }}>{option.count}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function TotalsStrip({ items }) {
+  return (
+    <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(150px, 1fr))", gap:"8px", marginBottom:"10px" }}>
+      {items.map((item) => (
+        <div key={item.label} style={{ padding:"8px 10px", border:`1px solid ${T.border}`, borderRadius:"9px", background:T.bgApp }}>
+          <div style={{ fontSize:"0.7rem", color:T.textMuted, marginBottom:"3px" }}>{item.label}</div>
+          <div style={{ fontSize:"0.9rem", fontWeight:700, color:item.color || T.textPrimary }}>{item.value}</div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function OpenTransactionsPageLink({ onOpenPage }) {
+  const { t } = useApp();
+  if (!onOpenPage) return null;
+  return (
+    <div style={{ marginTop:"10px" }}>
+      <button type="button" onClick={onOpenPage} style={{ background:"none", border:"none", padding:0, cursor:"pointer", color:T.info, fontSize:"0.8rem", fontWeight:600, textDecoration:"underline" }}>
+        {t.openInTransactionsPage}
+      </button>
+    </div>
+  );
+}
+
+// The Transactions tab of a (non-cash) investment window.
+function InvestmentLedgerPanel({ rows, currency, filter, onFilterChange, highlightIds = [], onOpenRow, onOpenPage }) {
+  const { t, isRTL } = useApp();
+  const counts = { all: rows.length };
+  ["income", "expense", "buy", "sell"].forEach((kind) => { counts[kind] = rows.filter((row) => row.kind === kind).length; });
+  const shown = filter === "all" ? rows : rows.filter((row) => row.kind === filter);
+  const live = rows.filter((row) => !row.cancelled);
+  const ofKind = (kind) => live.filter((row) => row.kind === kind);
+  const sum = (list, key = "amount") => list.reduce((total, row) => total + num(row[key]), 0);
+  const money = (value, sign) => fmtMoney(value, { currency, decimals:2, sign });
+  const totals = (() => {
+    if (filter === "income") {
+      const income = ofKind("income");
+      return [
+        { label:t.totalLabel, value:money(sum(income)), color:T.positive },
+        { label:t.collectedOfIt, value:money(sum(income.filter((row) => isCollectedTransaction(row.record)))) },
+        { label:t.depositedOfIt, value:money(sum(income.filter((row) => isDepositedTransaction(row.record) && !isCollectedTransaction(row.record)))) },
+      ];
+    }
+    if (filter === "expense") {
+      const expense = ofKind("expense");
+      return [{ label:t.totalLabel, value:money(sum(expense)), color:T.negative }, { label:t.countLabel, value:String(expense.length) }];
+    }
+    if (filter === "buy" || filter === "sell") {
+      const list = ofKind(filter);
+      const total = sum(list);
+      const quantity = sum(list, "quantity");
+      return [
+        { label:t.totalLabel, value:money(total), color:LEDGER_COLORS[filter] },
+        { label:t.quantity, value:qtyText(quantity) },
+        filter === "buy"
+          ? { label:t.avgUnitPrice, value:money(quantity > 0 ? total / quantity : 0) }
+          : (() => { const realized = sum(list, "realized"); return { label:t.realizedProfit, value:money(Math.abs(realized), realized < 0 ? "-" : undefined), color:realized < 0 ? T.negative : T.positive }; })(),
+      ];
+    }
+    const net = sum(ofKind("income")) - sum(ofKind("expense"));
+    return [
+      { label:t.totalBuy, value:money(sum(ofKind("buy"))) },
+      { label:t.totalSell, value:money(sum(ofKind("sell"))) },
+      { label:t.netIncomeExpense, value:money(Math.abs(net), net < 0 ? "-" : undefined), color:net < 0 ? T.negative : T.positive },
+    ];
+  })();
+  const labelOf = { income:t.income, expense:t.expense, buy:t.buy, sell:t.sell };
+  return (
+    <div>
+      <QuickFilterChips value={filter} onChange={onFilterChange}
+        options={[{ key:"all", label:t.allLabel }, ...["income", "expense", "buy", "sell"].map((kind) => ({ key:kind, label:labelOf[kind] }))].map((option) => ({ ...option, count:counts[option.key] }))}/>
+      <TotalsStrip items={totals}/>
+      {!shown.length ? (
+        <div style={{ padding:"18px 10px", textAlign:"center", color:T.textMuted, fontSize:"0.8rem", border:`1px dashed ${T.border}`, borderRadius:"10px" }}>
+          {rows.length ? t.noTxOfType : t.noTxYet}
+        </div>
+      ) : (
+        <div style={{ display:"grid", gap:"6px", maxHeight:"46vh", overflowY:"auto", paddingInlineEnd:"2px" }}>
+          {shown.map((row) => {
+            const color = LEDGER_COLORS[row.kind];
+            const highlighted = highlightIds.includes(row.id);
+            const detail = row.source === "trade"
+              ? `${qtyText(row.quantity)} × ${fmtMoneyText(row.price, { currency, decimals:2 })}`
+              : [row.record.category, transactionStatusLabel(row.record.status, t)].filter(Boolean).join(" · ");
+            return (
+              <button key={row.key} type="button" onClick={() => onOpenRow?.(row)}
+                style={{ display:"flex", alignItems:"center", gap:"10px", flexWrap:"wrap", width:"100%", padding:"8px 10px", borderRadius:"9px", cursor:"pointer",
+                  textAlign:isRTL ? "right" : "left", border:`1px solid ${highlighted ? T.emerald : T.border}`, background:highlighted ? `${T.emerald}14` : T.bgCard,
+                  opacity:row.cancelled ? 0.6 : 1, transition:"background 0.4s ease" }}
+                onMouseEnter={(e) => { if (!highlighted) e.currentTarget.style.background = T.bgApp; }}
+                onMouseLeave={(e) => { if (!highlighted) e.currentTarget.style.background = T.bgCard; }}>
+                <span style={{ minWidth:"62px", fontSize:"0.72rem", fontWeight:700, color, padding:"2px 8px", borderRadius:"100px", background:`${color}18`, textAlign:"center" }}>{labelOf[row.kind]}</span>
+                <span style={{ fontSize:"0.76rem", color:T.textSecondary, minWidth:"78px" }} dir="ltr">{row.date || "—"}</span>
+                <span style={{ flex:"1 1 140px", minWidth:0, fontSize:"0.78rem", color:T.textPrimary, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>
+                  {detail}
+                  {row.auto && <span style={{ marginInlineStart:"6px", fontSize:"0.68rem", color:T.textMuted }}>({t.autoFromSale})</span>}
+                  {row.cancelled && <span style={{ marginInlineStart:"6px", fontSize:"0.68rem", color:T.textMuted }}>({t.cancelledLabel})</span>}
+                </span>
+                <span style={{ fontSize:"0.82rem", fontWeight:700, color, textDecoration:row.cancelled ? "line-through" : "none" }}>{fmtMoney(row.amount, { currency, decimals:2 })}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+      <OpenTransactionsPageLink onOpenPage={onOpenPage}/>
+    </div>
+  );
+}
+
+// The cash account's balance and its four totals (top of its Details tab).
+function CashBalanceSummary({ rows, balance, currency, previous }) {
+  const { t } = useApp();
+  const tile = (kind, label) => {
+    const list = rows.filter((row) => row.kind === kind);
+    return { kind, label, total:list.reduce((sum, row) => sum + row.amount, 0), count:list.length };
+  };
+  const tiles = [tile("deposit", t.deposit), tile("sale", t.saleProceeds), tile("profit", t.collectedProfits), tile("withdraw", t.withdraw)];
+  return (
+    <div style={{ padding:"14px", border:`1px solid ${previous ? T.emerald : T.border}`, borderRadius:"12px", background:previous ? `${T.emerald}10` : T.bgApp, transition:"background 0.4s ease" }}>
+      <div style={{ fontSize:"0.74rem", color:T.textMuted, fontWeight:700 }}>{t.cashBalance}</div>
+      <div style={{ fontSize:"1.7rem", fontWeight:700, color:T.textPrimary, margin:"4px 0 2px" }}>{fmtMoney(balance, { currency, decimals:2 })}</div>
+      {previous && <div style={{ fontSize:"0.72rem", color:T.textMuted, marginBottom:"6px" }}>{previous}</div>}
+      <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(130px, 1fr))", gap:"8px", marginTop:"10px" }}>
+        {tiles.map((item) => (
+          <div key={item.kind} style={{ padding:"8px 10px", borderRadius:"9px", background:T.bgCard, border:`1px solid ${T.border}` }}>
+            <div style={{ display:"flex", alignItems:"center", gap:"6px", fontSize:"0.72rem", color:T.textMuted }}>
+              <span style={{ width:"7px", height:"7px", borderRadius:"50%", background:LEDGER_COLORS[item.kind] }}/>{item.label}
+            </div>
+            <div style={{ fontSize:"0.88rem", fontWeight:700, color:LEDGER_COLORS[item.kind], marginTop:"3px" }}>{fmtMoney(item.total, { currency, decimals:2 })}</div>
+            <div style={{ fontSize:"0.68rem", color:T.textMuted }}>{countPhrase(t.recordsCount, item.count)}</div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// The cash account's statement tab. Only deposits and withdrawals open for editing: sale
+// money and collected profit belong to their investments (tooltip names the investment).
+function CashStatementPanel({ rows, currency, filter, onFilterChange, highlightIds = [], onOpenRow, onOpenPage }) {
+  const { t } = useApp();
+  const labelOf = { deposit:t.deposit, withdraw:t.withdraw, sale:t.saleProceeds, profit:t.collectedProfits };
+  const kinds = ["deposit", "withdraw", "sale", "profit"];
+  const shown = filter === "all" ? rows : rows.filter((row) => row.kind === filter);
+  const cell = { padding:"7px 8px", borderBottom:`1px solid ${T.border}`, fontSize:"0.78rem", whiteSpace:"nowrap" };
+  return (
+    <div>
+      <QuickFilterChips value={filter} onChange={onFilterChange}
+        options={[{ key:"all", label:t.allLabel, count:rows.length }, ...kinds.map((kind) => ({ key:kind, label:labelOf[kind], count:rows.filter((row) => row.kind === kind).length }))]}/>
+      {filter !== "all" && <TotalsStrip items={[{ label:t.totalLabel, value:fmtMoney(shown.reduce((sum, row) => sum + row.amount, 0), { currency, decimals:2 }), color:LEDGER_COLORS[filter] }]}/>}
+      {!shown.length ? (
+        <div style={{ padding:"18px 10px", textAlign:"center", color:T.textMuted, fontSize:"0.8rem", border:`1px dashed ${T.border}`, borderRadius:"10px" }}>
+          {rows.length ? t.noTxOfType : t.noTxYet}
+        </div>
+      ) : (
+        <div style={{ maxHeight:"46vh", overflow:"auto", border:`1px solid ${T.border}`, borderRadius:"10px" }}>
+          <table style={{ width:"100%", borderCollapse:"collapse" }}>
+            <thead>
+              <tr style={{ background:T.bgApp, color:T.textMuted }}>
+                {[t.date, t.stmtMovement, t.stmtIn, t.stmtOut, t.stmtBalanceAfter].map((head) => (
+                  <th key={head} style={{ ...cell, fontWeight:700, fontSize:"0.72rem", textAlign:"start", position:"sticky", top:0, background:T.bgApp }}>{head}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {shown.map((row) => {
+                const editable = row.kind === "deposit" || row.kind === "withdraw";
+                const highlighted = highlightIds.includes(row.id);
+                const color = LEDGER_COLORS[row.kind];
+                return (
+                  <tr key={row.key} onClick={() => editable && onOpenRow?.({ source:"trade", kind:row.kind, record:row.record, id:row.id })}
+                    data-app-tooltip={editable ? undefined : fillMessage(t.autoFromInvestment, { name:row.fromName || "—" })}
+                    style={{ cursor:editable ? "pointer" : "default", background:highlighted ? `${T.emerald}14` : "transparent", transition:"background 0.4s ease" }}
+                    onMouseEnter={(e) => { if (editable && !highlighted) e.currentTarget.style.background = T.bgApp; }}
+                    onMouseLeave={(e) => { if (!highlighted) e.currentTarget.style.background = "transparent"; }}>
+                    <td style={{ ...cell, color:T.textSecondary }} dir="ltr">{row.date || "—"}</td>
+                    <td style={cell}>
+                      <span style={{ fontWeight:700, color }}>{labelOf[row.kind]}</span>
+                      {!editable && <span style={{ marginInlineStart:"6px", fontSize:"0.68rem", color:T.textMuted }}>({fillMessage(t.autoFromInvestment, { name:row.fromName || "—" })})</span>}
+                    </td>
+                    <td style={{ ...cell, color:T.positive }}>{row.delta > 0 ? fmtMoney(row.amount, { currency, decimals:2 }) : ""}</td>
+                    <td style={{ ...cell, color:T.negative }}>{row.delta < 0 ? fmtMoney(row.amount, { currency, decimals:2 }) : ""}</td>
+                    <td style={{ ...cell, fontWeight:700, color:T.textPrimary }}>{fmtMoney(row.balance, { currency, decimals:2 })}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <div style={{ marginTop:"6px", fontSize:"0.72rem", color:T.textMuted }}>{t.runningBalanceNote}</div>
+      <OpenTransactionsPageLink onOpenPage={onOpenPage}/>
+    </div>
+  );
+}
+
+// "Add transaction" with the type picker opening above the button. Esc closes the menu only.
+function AddTransactionMenuButton({ label, options, onChoose }) {
+  const { isRTL } = useApp();
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    const onDown = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
+    const onKey = (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setOpen(false); } };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey, true);
+    return () => { document.removeEventListener("mousedown", onDown); document.removeEventListener("keydown", onKey, true); };
+  }, [open]);
+  return (
+    <div ref={ref} style={{ position:"relative", marginInlineEnd:"auto" }}>
+      <Btn icon={<Plus size={15}/>} onClick={() => setOpen((value) => !value)}>{label}</Btn>
+      {open && (
+        <div role="menu" dir={isRTL ? "rtl" : "ltr"} style={{ position:"absolute", bottom:"calc(100% + 6px)", [isRTL ? "right" : "left"]:0, zIndex:13000, background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"10px", minWidth:"170px", boxShadow:"0 8px 28px rgba(0,0,0,0.15)", overflow:"hidden" }}>
+          {options.map((option) => (
+            <button key={option.key} type="button" role="menuitem" aria-disabled={option.disabled || undefined}
+              data-app-tooltip={option.disabled ? option.hint : undefined}
+              onClick={() => { if (option.disabled) return; setOpen(false); onChoose(option.key); }}
+              onMouseEnter={(e) => { if (!option.disabled) e.currentTarget.style.background = T.bgApp; }} onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; }}
+              style={{ display:"block", width:"100%", padding:"9px 14px", background:"transparent", border:"none", color:option.disabled ? T.textMuted : option.color, opacity:option.disabled ? 0.55 : 1, fontSize:"0.8rem", fontWeight:600, cursor:option.disabled ? "not-allowed" : "pointer", textAlign:isRTL ? "right" : "left" }}>
+              {option.label}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -4893,10 +5274,12 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
         // Nothing to sell while the quantity is zero.
         { key:TRADE_KINDS.SELL, label:t.sell, color:T.warning, disabled: !(num(inv.quantity) > 0), hint: t.sellNeedsQuantity },
       ]);
+  // CR-25: Income / Expense from a row opens its form here (no move to the Transactions page).
+  const [rowTxForm, setRowTxForm] = useState(null);
   const chooseRowType = (inv, kind) => {
     setRowTypeMenu(null);
     if (kind === "income" || kind === "expense") {
-      onQuickAddTransaction?.(inv, kind);
+      setRowTxForm({ key: Date.now() + Math.random(), mode:"create", prefill:{ type:kind, portfolioId:inv.portfolioId, investmentId:inv.id }, lockScope:true });
       return;
     }
     // Buy / Sell / Deposit / Withdraw open the trade form here, with the portfolio and
@@ -4920,6 +5303,72 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
   const portfolios = useMemo(() => visible(db?.portfolios||[]), [db?.portfolios]);
   const investments = db?.investments||[];
   const priceHistory = db?.priceHistory || [];
+
+  // ─── CR-25: the investment window reads the investment live and has two tabs ───
+  const [viewTab, setViewTab] = useState("details");
+  const [viewFilter, setViewFilter] = useState("all");
+  const [layer2, setLayer2] = useState(null); // the second window: { type:"tx", request } | { type:"trade", ... }
+  const [saveNotice, setSaveNotice] = useState(null); // { before, ids } after a save from this window
+  const viewInv = editItem ? (investments.find((inv) => inv.id === editItem.id) || editItem) : null;
+  const viewIsCash = isCashInvestment(viewInv);
+  const viewCurrency = portfolioCurrency(db, viewInv?.portfolioId);
+  const viewOpen = showModal && modalMode === "view" && Boolean(viewInv);
+  const ledgerRows = useMemo(() => (viewOpen && !viewIsCash ? buildInvestmentLedger(db, viewInv) : []), [viewOpen, viewIsCash, db, viewInv]);
+  const cashStatement = useMemo(() => (viewOpen && viewIsCash ? buildCashStatement(db, viewInv) : []), [viewOpen, viewIsCash, db, viewInv]);
+  const viewInvKey = viewOpen ? JSON.stringify(viewInv) : "";
+  useEffect(() => {
+    if (viewInvKey) setForm(investmentToForm(viewInv));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewInvKey]);
+  const resetViewState = () => { setViewTab("details"); setViewFilter("all"); setLayer2(null); setSaveNotice(null); };
+  const openLayer2 = (entry) => setLayer2({ key: Date.now() + Math.random(), ...entry });
+  const viewTypeOptions = (() => {
+    if (!viewInv) return [];
+    if (!viewIsCash) return rowTypeOptions(viewInv);
+    const portfolio = (db?.portfolios || []).find((item) => item.id === viewInv.portfolioId);
+    const archived = Boolean(portfolio?.is_hidden);
+    return [
+      { key:TRADE_KINDS.DEPOSIT, label:t.deposit, color:T.positive, disabled: archived || !isPortfolioActiveForCash(portfolio), hint: archived ? t.portfolioArchivedNoCash : t.depositNotActive },
+      { key:TRADE_KINDS.WITHDRAW, label:t.withdraw, color:T.warning, disabled: archived || !(num(viewInv.quantity) > MONEY_TOLERANCE), hint: archived ? t.portfolioArchivedNoCash : t.withdrawNeedsBalance },
+    ];
+  })();
+  const layerTxRequest = (extra) => ({ lockScope:true, closeAfterSave:true, guardUnsaved:true, ...extra });
+  const chooseViewType = (kind) => {
+    if (!viewInv) return;
+    if (kind === "income" || kind === "expense") {
+      openLayer2({ type:"tx", request: layerTxRequest({ mode:"create", prefill:{ type:kind, portfolioId:viewInv.portfolioId, investmentId:viewInv.id } }) });
+      return;
+    }
+    openLayer2({ type:"trade", kind, trade:null, portfolioId:viewInv.portfolioId, investmentId: viewIsCash ? undefined : viewInv.id });
+  };
+  // A row opens its own form as the second window, with the usual edit rules (the automatic
+  // sale profit opens read-only).
+  const openLedgerRow = (row) => {
+    if (row.source === "tx") {
+      openLayer2({ type:"tx", request: layerTxRequest({ mode: row.auto ? "view" : "edit", txId: row.id }) });
+      return;
+    }
+    openLayer2({ type:"trade", kind: row.record.kind, trade: row.record });
+  };
+  // After a save: note what changed in Details, light up the new rows, and show "All" if
+  // the quick filter would hide them. "before" is read now, from the data before the save.
+  const onLayer2Saved = (info) => {
+    const kind = info.type || info.kind;
+    setSaveNotice({ before: investmentDetailsSnapshot(db, viewInv), ids: kind === TRADE_KINDS.SELL ? [info.id, `gain_${info.id}`] : [info.id] });
+    setViewFilter((prev) => (prev === "all" || prev === kind ? prev : "all"));
+  };
+  const openTransactionsPage = () => {
+    const inv = viewInv;
+    closeModal();
+    onViewTransactions?.(inv);
+  };
+  const viewSnapshot = viewOpen ? investmentDetailsSnapshot(db, viewInv) : {};
+  const changedKeys = saveNotice ? Object.keys(saveNotice.before).filter((key) => saveNotice.before[key] !== viewSnapshot[key]) : [];
+  const changedPrevious = Object.fromEntries(changedKeys.map((key) => [key, fillMessage(t.previousValue, { value: saveNotice.before[key] || "—" })]));
+  const detailLabels = { quantity:t.quantity, purchasePrice:t.avgPurchasePrice || t.purchasePrice, currentPrice:t.currentPrice, balance: viewIsCash ? t.cashBalance : t.balance, status:t.status };
+  const saveNoticeText = changedKeys.filter((key) => key !== "funding")
+    .map((key) => fillMessage(t.changeFromTo, { field: detailLabels[key], from: saveNotice.before[key] || "—", to: viewSnapshot[key] || "—" }))
+    .join(isRTL ? "، " : "; ") || t.savedNoDetailChange;
 
   const createPriceHistoryEntry = useCallback((investment, nextPurchasePrice, nextCurrentPrice) => {
     if (!investment) return;
@@ -5006,8 +5455,8 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
   };
 
   const openView = (inv) => {
-    setForm({ portfolioId:inv.portfolioId,name:inv.name,quantity:inv.quantity||"",purchasePrice:inv.purchasePrice||"",
-      currentPrice:inv.currentPrice||"",inheritPrice:Boolean(inv.inheritPrice),purchaseDate:inv.purchaseDate||"",startDate:inv.startDate||"",endDate:inv.endDate||"",investmentMethod:inv.investmentMethod||"",investmentType:inv.investmentType||"",risk:inv.risk||"",funding:(inv.funding&&inv.funding.length?inv.funding:[{source:inv.source||"",amount:""}]),status:inv.status||"Active",notes:inv.notes||"" });
+    setForm(investmentToForm(inv));
+    resetViewState();
     setEditItem(inv); setModalMode("view"); setShowModal(true);
     setHistoryEditingRowId(null);
     setHistoryDraft({});
@@ -5111,6 +5560,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
   }, [EMPTY]);
 
   const closeModal = useCallback(() => {
+    resetViewState();
     setShowModal(false);
     setShowHistoryModal(false);
     setEditItem(null);
@@ -5447,28 +5897,66 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
                 </span>
               )
               : `${t.view} ${t.investment}`
-        } maxWidth="860px" onClose={closeModal}>
+        } maxWidth="860px" onClose={closeModal} closeOnEsc={modalMode === "view"}>
           {modalMode === "view" ? (
-            <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))", gap:"10px" }}>
-              <ReadOnlyField label={t.portfolio} value={portfolios.find((p)=>p.id===form.portfolioId)?.name} />
-              <ReadOnlyField label={t.quantity} value={form.quantity} />
-              <ReadOnlyField label={t.purchasePrice} value={form.purchasePrice} />
-              <ReadOnlyField label={t.currentPrice} value={form.inheritPrice ? portfolioCurrentPrice(db, form.portfolioId) : form.currentPrice} />
-              <ReadOnlyField label={t.balance} value={((Number(form.quantity)||0) * (Number(form.purchasePrice)||0)).toFixed(3)} />
-              <ReadOnlyField label={t.purchaseDate} value={form.purchaseDate} />
-              <ReadOnlyField label={t.startDate} value={form.startDate} />
-              <ReadOnlyField label={t.endDate} value={form.endDate} />
-              <ReadOnlyField label={t.investmentMethod} value={form.investmentMethod} />
-              <ReadOnlyField label={t.investmentType} value={form.investmentType} />
-              <ReadOnlyField label={t.risk} value={form.risk} />
-              <ReadOnlyField label={t.status} value={form.status} />
-              <ReadOnlyField label={t.splitFunding}>
-                <SplitFundingTags funding={form.funding || []} currency={portfolioCurrency(db, form.portfolioId)} />
-              </ReadOnlyField>
-              <ReadOnlyField label={t.notes} value={form.notes} />
-              <ReadOnlyField label={t.createdAt} value={editItem?.created_at} />
-              {isCashInvestment(editItem) && <div style={{ gridColumn:"1 / -1", fontSize:"0.78rem", color:T.textMuted }}>{t.cashLockedNote}</div>}
-            </div>
+            <>
+              <div role="tablist" style={{ display:"flex", gap:"6px", marginBottom:"12px", borderBottom:`1px solid ${T.border}` }}>
+                {[{ key:"details", label:t.detailsTab }, { key:"transactions", label: viewIsCash ? t.statementTab : t.transactions, count: viewIsCash ? cashStatement.length : ledgerRows.length }].map((tab) => (
+                  <button key={tab.key} type="button" role="tab" aria-selected={viewTab === tab.key} onClick={() => setViewTab(tab.key)}
+                    style={{ display:"inline-flex", alignItems:"center", gap:"6px", background:"none", border:"none", borderBottom:`2px solid ${viewTab === tab.key ? T.emerald : "transparent"}`, color:viewTab === tab.key ? T.textPrimary : T.textMuted, fontWeight:600, fontSize:"0.85rem", padding:"8px 12px", cursor:"pointer" }}>
+                    {tab.label}
+                    {tab.count !== undefined && <span style={{ fontSize:"0.7rem", padding:"1px 7px", borderRadius:"100px", background:T.bgApp, border:`1px solid ${T.border}`, color:T.textSecondary }}>{tab.count}</span>}
+                  </button>
+                ))}
+              </div>
+              {saveNotice && (
+                <div role="status" style={{ display:"flex", alignItems:"flex-start", gap:"8px", marginBottom:"12px", padding:"9px 12px", borderRadius:"10px", border:`1px solid ${T.emerald}55`, background:`${T.emerald}12`, color:T.textPrimary, fontSize:"0.8rem" }}>
+                  <CheckCircle2 size={15} color={T.emerald} style={{ flexShrink:0, marginTop:"1px" }}/>
+                  <span style={{ flex:1 }}>{saveNoticeText}</span>
+                  <button type="button" onClick={() => setSaveNotice(null)} aria-label={t.close} style={{ background:"none", border:"none", cursor:"pointer", color:T.textMuted, display:"flex", padding:0 }}><X size={14}/></button>
+                </div>
+              )}
+              {viewTab === "transactions" ? (
+                viewIsCash
+                  ? <CashStatementPanel rows={cashStatement} currency={viewCurrency} filter={viewFilter} onFilterChange={setViewFilter} highlightIds={saveNotice?.ids} onOpenRow={openLedgerRow} onOpenPage={onViewTransactions ? openTransactionsPage : null}/>
+                  : <InvestmentLedgerPanel rows={ledgerRows} currency={viewCurrency} filter={viewFilter} onFilterChange={setViewFilter} highlightIds={saveNotice?.ids} onOpenRow={openLedgerRow} onOpenPage={onViewTransactions ? openTransactionsPage : null}/>
+              ) : viewIsCash ? (
+                <div style={{ display:"grid", gap:"10px" }}>
+                  <CashBalanceSummary rows={cashStatement} balance={num(viewInv?.quantity)} currency={viewCurrency} previous={changedPrevious.balance}/>
+                  <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))", gap:"10px" }}>
+                    <ReadOnlyField label={t.portfolio} value={portfolios.find((p)=>p.id===form.portfolioId)?.name} />
+                    <ReadOnlyField label={t.status}>
+                      <span>{form.status || "—"}</span> <span style={{ fontSize:"0.74rem", color:T.textMuted }}>({t.cashStatusFollows})</span>
+                    </ReadOnlyField>
+                    <ReadOnlyField label={t.splitFunding} previous={changedPrevious.funding}>
+                      <SplitFundingTags funding={form.funding || []} currency={viewCurrency} />
+                    </ReadOnlyField>
+                    <ReadOnlyField label={t.createdAt} value={editItem?.created_at} />
+                  </div>
+                  <div style={{ fontSize:"0.78rem", color:T.textMuted }}>{t.cashLockedNote}</div>
+                </div>
+              ) : (
+                <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))", gap:"10px" }}>
+                  <ReadOnlyField label={t.portfolio} value={portfolios.find((p)=>p.id===form.portfolioId)?.name} />
+                  <ReadOnlyField label={t.quantity} value={form.quantity} previous={changedPrevious.quantity} />
+                  <ReadOnlyField label={t.purchasePrice} value={form.purchasePrice} previous={changedPrevious.purchasePrice} />
+                  <ReadOnlyField label={t.currentPrice} value={form.inheritPrice ? portfolioCurrentPrice(db, form.portfolioId) : form.currentPrice} previous={changedPrevious.currentPrice} />
+                  <ReadOnlyField label={t.balance} value={((Number(form.quantity)||0) * (Number(form.purchasePrice)||0)).toFixed(3)} previous={changedPrevious.balance} />
+                  <ReadOnlyField label={t.purchaseDate} value={form.purchaseDate} />
+                  <ReadOnlyField label={t.startDate} value={form.startDate} />
+                  <ReadOnlyField label={t.endDate} value={form.endDate} />
+                  <ReadOnlyField label={t.investmentMethod} value={form.investmentMethod} />
+                  <ReadOnlyField label={t.investmentType} value={form.investmentType} />
+                  <ReadOnlyField label={t.risk} value={form.risk} />
+                  <ReadOnlyField label={t.status} value={form.status} previous={changedPrevious.status} />
+                  <ReadOnlyField label={t.splitFunding} previous={changedPrevious.funding}>
+                    <SplitFundingTags funding={form.funding || []} currency={portfolioCurrency(db, form.portfolioId)} />
+                  </ReadOnlyField>
+                  <ReadOnlyField label={t.notes} value={form.notes} />
+                  <ReadOnlyField label={t.createdAt} value={editItem?.created_at} />
+                </div>
+              )}
+            </>
           ) : (
             <div style={{ padding:"4px 2px" }}>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
@@ -5553,6 +6041,9 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
           )}
           <div style={{ display:"flex",justifyContent:"flex-end",gap:"10px",marginTop:"8px" }}>
             {modalMode==="view" && (<>
+              {/* CR-25: one "Add transaction" with the same type picker as the row icon. */}
+              <AddTransactionMenuButton label={t.addTransaction} options={viewTypeOptions} onChoose={chooseViewType}/>
+              {!viewIsCash && (<>
               <button
                 type="button"
                 onClick={()=>setShowHistoryModal(true)}
@@ -5562,10 +6053,8 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
               >
                 {t.viewPriceHistory || "View Price History"}
               </button>
-              {isCashInvestment(editItem) ? (<>
-                <Btn onClick={()=>setCashAction({ kind:TRADE_KINDS.DEPOSIT, portfolioId:editItem.portfolioId })}>{t.deposit}</Btn>
-                <Btn variant="secondary" onClick={()=>setCashAction({ kind:TRADE_KINDS.WITHDRAW, portfolioId:editItem.portfolioId })}>{t.withdraw}</Btn>
-              </>) : <Btn onClick={()=>setModalMode("edit")}>{t.editInModal}</Btn>}
+              <Btn onClick={()=>setModalMode("edit")}>{t.editInModal}</Btn>
+              </>)}
               <Btn variant="secondary" onClick={closeModal}>{t.returnLabel}</Btn>
             </>)}
             {modalMode==="edit" && (<>
@@ -5595,6 +6084,17 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
       )}
       {cashAction && (
         <TradeModal kind={cashAction.kind} presetPortfolioId={cashAction.portfolioId} presetInvestmentId={cashAction.investmentId} onClose={() => setCashAction(null)}/>
+      )}
+      {rowTxForm && (
+        <TransactionFormModal key={rowTxForm.key} request={rowTxForm} onClose={() => setRowTxForm(null)} closeOnEsc/>
+      )}
+      {/* CR-25: the second window over the investment window (Esc / ✕ / outside close it only). */}
+      {layer2?.type === "tx" && (
+        <TransactionFormModal key={layer2.key} request={layer2.request} onClose={() => setLayer2(null)} onSaved={onLayer2Saved} zIndex={400} closeOnEsc/>
+      )}
+      {layer2?.type === "trade" && (
+        <TradeModal key={layer2.key} kind={layer2.kind} trade={layer2.trade} presetPortfolioId={layer2.portfolioId} presetInvestmentId={layer2.investmentId}
+          lockScope guardUnsaved zIndex={400} closeOnEsc onClose={() => setLayer2(null)} onSaved={onLayer2Saved}/>
       )}
       {showHistoryModal && editItem && (
         <Modal
@@ -6542,7 +7042,9 @@ function proportionalFunding(available, target) {
   });
 }
 
-function TradeModal({ kind, trade = null, presetPortfolioId = "", presetInvestmentId = "", onClose }) {
+// CR-25: lockScope keeps the preset portfolio and investment (opened from an investment);
+// onSaved reports the saved record; guardUnsaved asks before closing with typed data.
+function TradeModal({ kind, trade = null, presetPortfolioId = "", presetInvestmentId = "", onClose, onSaved, lockScope = false, guardUnsaved = false, zIndex = 300, closeOnEsc = false }) {
   const { db, tryUpdateDb, t, isRTL } = useApp();
   const isCashKind = kind === TRADE_KINDS.DEPOSIT || kind === TRADE_KINDS.WITHDRAW;
   const isOutflow = kind === TRADE_KINDS.SELL || kind === TRADE_KINDS.WITHDRAW;
@@ -6562,6 +7064,15 @@ function TradeModal({ kind, trade = null, presetPortfolioId = "", presetInvestme
   }));
   const [fundingTouched, setFundingTouched] = useState(Boolean(trade));
   const [error, setError] = useState("");
+  const baselineRef = useRef(null);
+  if (baselineRef.current === null) baselineRef.current = JSON.stringify(form);
+  // Funding filled in by the app (not typed) does not count as unsaved input.
+  const typedChanges = () => fundingTouched !== Boolean(trade)
+    || JSON.stringify({ ...form, funding: null }) !== JSON.stringify({ ...JSON.parse(baselineRef.current), funding: null });
+  const requestClose = () => {
+    if (guardUnsaved && typedChanges() && !window.confirm(t.discardChangesConfirm)) return;
+    onClose?.();
+  };
   const set = (key) => (value) => setForm((prev) => ({ ...prev, [key]: value }));
 
   const portfolio = (db?.portfolios || []).find((p) => p.id === form.portfolioId) || null;
@@ -6673,6 +7184,7 @@ function TradeModal({ kind, trade = null, presetPortfolioId = "", presetInvestme
       return next;
     });
     if (!result.ok) { setError(result.message || t.requiredFieldsError); return; }
+    onSaved?.({ id: record.id, isNew: !trade, kind });
     onClose?.();
   };
 
@@ -6684,17 +7196,17 @@ function TradeModal({ kind, trade = null, presetPortfolioId = "", presetInvestme
   );
 
   return (
-    <Modal title={title} onClose={onClose}>
+    <Modal title={title} onClose={requestClose} zIndex={zIndex} closeOnEsc={closeOnEsc}>
       {isCashKind ? (
         <FormField label={t.investment}><Input value={cashInv?.name || "—"} isRTL={isRTL} readOnly/></FormField>
       ) : (
         <>
           <FormField label={t.portfolio} required>
-            <Select value={form.portfolioId} disabled={Boolean(trade)} onChange={(e) => setForm((prev) => ({ ...prev, portfolioId: e.target.value, investmentId: "" }))}
+            <Select value={form.portfolioId} disabled={Boolean(trade) || lockScope} onChange={(e) => setForm((prev) => ({ ...prev, portfolioId: e.target.value, investmentId: "" }))}
               options={portfolios.map((p) => ({ value: p.id, label: p.name }))} placeholder={t.selectPortfolio} isRTL={isRTL}/>
           </FormField>
           <FormField label={t.investment} required>
-            <Select value={form.investmentId} disabled={Boolean(trade)} onChange={(e) => set("investmentId")(e.target.value)}
+            <Select value={form.investmentId} disabled={Boolean(trade) || lockScope} onChange={(e) => set("investmentId")(e.target.value)}
               options={investmentOptions.map((inv) => ({ value: inv.id, label: inv.name }))} placeholder={t.selectInvestment} isRTL={isRTL}/>
           </FormField>
         </>
@@ -6768,7 +7280,7 @@ function TradeModal({ kind, trade = null, presetPortfolioId = "", presetInvestme
       <FormField label={t.notes}><Input value={form.notes} onChange={(e) => set("notes")(e.target.value)} isRTL={isRTL} placeholder={`(${t.optional})`}/></FormField>
       {error && <div style={{ color:T.negative, fontSize:"0.78rem", marginBottom:"10px" }}>{error}</div>}
       <div style={{ display:"flex", justifyContent:"flex-end", gap:"10px", marginTop:"8px" }}>
-        <Btn variant="secondary" onClick={onClose}>{t.cancel}</Btn>
+        <Btn variant="secondary" onClick={requestClose}>{t.cancel}</Btn>
         <Btn onClick={handleSave}>{t.save}</Btn>
       </div>
     </Modal>

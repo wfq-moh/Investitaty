@@ -5,7 +5,7 @@ import {
   RefreshCw, ChevronDown, ChevronRight, Plus, Settings,
   TrendingUp, Wallet, DollarSign, BarChart2, Globe, LogOut,
   Cloud, Shield, Layers, Tag, FolderOpen, ArrowUpRight, PieChart as PieChartIcon,
-  ArrowDownRight, Eye, EyeOff, AlertCircle, CheckCircle2,
+  ArrowDownRight, Eye, EyeOff, AlertCircle, CheckCircle2, ChevronUp,
   Menu, Search, Landmark, ListTree, CircleDollarSign, Lock, Unlock, Undo2, RotateCcw, CalendarClock, Info, Download,
 } from "lucide-react";
 import { supabase, hasSupabaseConfig, hasSupabaseClient } from "./lib/supabaseClient";
@@ -20,7 +20,7 @@ import {
 import {
   INVESTMENT_RETURN_SOURCE, TRADE_KINDS, MONEY_TOLERANCE, num, isCashInvestment, isInvestmentReturnSource,
   cashInvestmentOf, newCashInvestment, parseFundingRows, fundingTotal, replayInvestmentTrades,
-  deriveTradeState, tradeErrorKey, migrateTrades, needsTradeMigration, markCashIncome, isCashIncome,
+  deriveTradeState, tradeErrorKey, cashFirstInPortfolio, migrateTrades, needsTradeMigration, markCashIncome, isCashIncome,
   cashEntries, replayCash, openingTradeFor, cleanMoney,
 } from "./lib/trades";
 import { downloadXlsx } from "./lib/xlsxWriter";
@@ -422,6 +422,98 @@ const TRANSLATIONS = {
     backupNow: "Backup Now",
     backupRestoreConfirm: "Restore this backup and replace your current data?",
     restoreBackupAction: "Restore",
+    // CR-25: the Dashboard eye icon.
+    hideAmounts: "Hide amounts",
+    showAmounts: "Show amounts",
+    // CR-25: reorder a Settings list.
+    // CR-25: transactions inside the investment window.
+    detailsTab: "Details",
+    statementTab: "Statement",
+    saleProceeds: "Sale proceeds",
+    collectedProfits: "Collected profits",
+    totalBuy: "Total buy",
+    totalSell: "Total sell",
+    netIncomeExpense: "Net income − expenses",
+    totalLabel: "Total",
+    collectedOfIt: "Collected",
+    depositedOfIt: "Deposited",
+    countLabel: "Count",
+    avgUnitPrice: "Average unit price",
+    realizedProfit: "Realized profit",
+    noTxOfType: "No transactions of this type.",
+    noTxYet: "No transactions yet.",
+    openInTransactionsPage: "Open in Transactions page",
+    autoFromSale: "Auto · from sale",
+    autoFromInvestment: "Auto · from {name}",
+    stmtMovement: "Movement",
+    stmtIn: "In",
+    stmtOut: "Out",
+    stmtBalanceAfter: "Balance after",
+    runningBalanceNote: "\"Balance after\" is worked out over all movements, so it does not change with the filter.",
+    cashStatusFollows: "follows the portfolio",
+    withdrawNeedsBalance: "Nothing to withdraw: the balance is zero.",
+    changeFromTo: "{field} from {from} to {to}",
+    savedNoDetailChange: "Transaction saved.",
+    previousValue: "Was: {value}",
+    investmentFilterChip: "Investment: {name}",
+    clearInvestmentFilter: "Remove the investment filter",
+    // CR-25 QA fixes.
+    addItemPlaceholder: "Add {label}...",
+    onYourGoogleDrive: "on your Google Drive",
+    safetyBackupFailed: "Safety backup before the data update failed",
+    moveUp: "Move up",
+    discardChangesConfirm: "You have unsaved changes. Close without saving?",
+    moveDown: "Move down",
+    baseCurrencyOption: "Base · {code}",
+    // CR-25: texts that were written in English in the code.
+    color: "Color",
+    balance: "Balance",
+    createdAt: "Created At",
+    pendingDate: "Pending",
+    transactionTimeline: "Transaction Timeline",
+    defaultBadge: "DEFAULT",
+    baseBadge: "BASE",
+    noItemsYet: "No items yet",
+    noMatches: "No matches",
+    unassignedType: "Unassigned",
+    plannedLiquidity: "Total Planned Liquidity",
+    potentialRoi: "Potential ROI",
+    portfolioHealth: "Portfolio Health",
+    watchlistNearSupport: "Watchlist (Near Support)",
+    takeProfitNearTargets: "Take Profit (Near Targets)",
+    dangerZone: "Danger Zone",
+    dcaActionTracker: "DCA Action Tracker",
+    stockColumn: "Stock",
+    triggeredLevels: "Triggered Levels",
+    currentPriceShort: "Current Price",
+    allClearSupport: "All clear. No stocks are currently near support.",
+    allClearTargets: "All clear. No take-profit targets are near.",
+    allClearDanger: "All clear. No positions are near stop-loss/support zones.",
+    zoneCurrent: "Current: {value}",
+    zoneLevel: "Zone: {value}",
+    zoneAway: "{value}% away",
+    planSupport: "Support",
+    planResistance: "Resistance",
+    planDca: "DCA",
+    planExitStrategy: "Exit Strategy",
+    planFromTo: "From: {from} · To: {to}",
+    roleOwner: "Owner",
+    roleSupervisor: "Supervisor",
+    roleAdmin: "Admin",
+    roleMember: "Member",
+    userBlocked: "Blocked",
+    userDeleted: "Deleted",
+    sessionExpired: "Session expired or connection failed. Please log in again.",
+    unknownError: "Unknown error",
+    autoBackupFailed: "Auto backup failed",
+    backupFailed: "Backup failed",
+    restoreFailed: "Restore failed",
+    previewFailed: "Preview failed",
+    previewCancelFailed: "Preview cancel failed",
+    backupListFailed: "Backup list failed",
+    syncFailed: "Sync failed",
+    syncNotSavedReload: "Sync failed: your latest changes could not be saved ({detail}). Nothing was reloaded.",
+    syncNotSavedYet: "Sync failed: your latest changes are not saved yet ({detail}). They will be uploaded on the next Sync.",
     backupRestoreSuccess: "Backup restored successfully.",
     backupNoDate: "No backup yet",
     backupNoItems: "No backups available.",
@@ -825,6 +917,98 @@ const TRANSLATIONS = {
     backupNow: "نسخ احتياطي الآن",
     backupRestoreConfirm: "هل تريد استعادة هذه النسخة واستبدال البيانات الحالية؟",
     restoreBackupAction: "استرجاع",
+    // CR-25: the Dashboard eye icon.
+    hideAmounts: "إخفاء المبالغ",
+    showAmounts: "إظهار المبالغ",
+    // CR-25: reorder a Settings list.
+    // CR-25: transactions inside the investment window.
+    detailsTab: "التفاصيل",
+    statementTab: "كشف الحساب",
+    saleProceeds: "عائد البيع",
+    collectedProfits: "الأرباح المحصّلة",
+    totalBuy: "إجمالي الشراء",
+    totalSell: "إجمالي البيع",
+    netIncomeExpense: "صافي الأرباح والمصروفات",
+    totalLabel: "الإجمالي",
+    collectedOfIt: "المحصّل منه",
+    depositedOfIt: "المودع منه",
+    countLabel: "العدد",
+    avgUnitPrice: "متوسط سعر الوحدة",
+    realizedProfit: "الربح المحقق",
+    noTxOfType: "لا توجد معاملات من هذا النوع.",
+    noTxYet: "لا توجد معاملات بعد.",
+    openInTransactionsPage: "فتح في صفحة المعاملات",
+    autoFromSale: "تلقائي · من البيع",
+    autoFromInvestment: "تلقائي · من {name}",
+    stmtMovement: "الحركة",
+    stmtIn: "الداخل",
+    stmtOut: "الخارج",
+    stmtBalanceAfter: "الرصيد بعدها",
+    runningBalanceNote: "\"الرصيد بعدها\" محسوب على كل الحركات، لذلك لا يتغير مع الفلتر.",
+    cashStatusFollows: "تتبع المحفظة",
+    withdrawNeedsBalance: "لا يمكن السحب: الرصيد صفر.",
+    changeFromTo: "{field} من {from} إلى {to}",
+    savedNoDetailChange: "تم حفظ المعاملة.",
+    previousValue: "كانت: {value}",
+    investmentFilterChip: "الاستثمار: {name}",
+    clearInvestmentFilter: "إزالة فلتر الاستثمار",
+    // CR-25 QA fixes.
+    addItemPlaceholder: "إضافة {label}...",
+    onYourGoogleDrive: "على Google Drive الخاص بك",
+    safetyBackupFailed: "فشل النسخ الاحتياطي قبل تحديث البيانات",
+    moveUp: "تحريك لأعلى",
+    discardChangesConfirm: "لديك تغييرات غير محفوظة. هل تريد الإغلاق دون حفظ؟",
+    moveDown: "تحريك لأسفل",
+    baseCurrencyOption: "الأساسية · {code}",
+    // CR-25: texts that were written in English in the code.
+    color: "اللون",
+    balance: "الرصيد",
+    createdAt: "تاريخ الإنشاء",
+    pendingDate: "لم يحدد بعد",
+    transactionTimeline: "مراحل المعاملة",
+    defaultBadge: "افتراضية",
+    baseBadge: "الأساسية",
+    noItemsYet: "لا توجد عناصر بعد",
+    noMatches: "لا توجد نتائج",
+    unassignedType: "غير محدد",
+    plannedLiquidity: "إجمالي السيولة المخططة",
+    potentialRoi: "العائد المحتمل",
+    portfolioHealth: "صحة المحفظة",
+    watchlistNearSupport: "قائمة المتابعة (قرب الدعم)",
+    takeProfitNearTargets: "جني الأرباح (قرب الأهداف)",
+    dangerZone: "منطقة الخطر",
+    dcaActionTracker: "متابعة مستويات الشراء المتدرج",
+    stockColumn: "السهم",
+    triggeredLevels: "المستويات المفعّلة",
+    currentPriceShort: "السعر الحالي",
+    allClearSupport: "لا توجد أسهم قريبة من الدعم حاليًا.",
+    allClearTargets: "لا توجد أهداف لجني الأرباح قريبة حاليًا.",
+    allClearDanger: "لا توجد مراكز قريبة من مناطق وقف الخسارة أو الدعم.",
+    zoneCurrent: "الحالي: {value}",
+    zoneLevel: "المنطقة: {value}",
+    zoneAway: "على بعد {value}%",
+    planSupport: "الدعم",
+    planResistance: "المقاومة",
+    planDca: "الشراء المتدرج",
+    planExitStrategy: "استراتيجية الخروج",
+    planFromTo: "من: {from} · إلى: {to}",
+    roleOwner: "المالك",
+    roleSupervisor: "مشرف",
+    roleAdmin: "مسؤول",
+    roleMember: "عضو",
+    userBlocked: "محظور",
+    userDeleted: "محذوف",
+    sessionExpired: "انتهت الجلسة أو تعذر الاتصال. يرجى تسجيل الدخول مرة أخرى.",
+    unknownError: "خطأ غير معروف",
+    autoBackupFailed: "فشل النسخ الاحتياطي التلقائي",
+    backupFailed: "فشل النسخ الاحتياطي",
+    restoreFailed: "فشل الاسترجاع",
+    previewFailed: "فشلت المعاينة",
+    previewCancelFailed: "فشل إلغاء المعاينة",
+    backupListFailed: "فشل تحميل قائمة النسخ الاحتياطية",
+    syncFailed: "فشلت المزامنة",
+    syncNotSavedReload: "فشلت المزامنة: تعذر حفظ آخر تغييراتك ({detail}). لم يُعَد تحميل أي شيء.",
+    syncNotSavedYet: "فشلت المزامنة: آخر تغييراتك لم تُحفظ بعد ({detail}). ستُرفع في المزامنة القادمة.",
     backupRestoreSuccess: "تمت استعادة النسخة الاحتياطية بنجاح.",
     backupNoDate: "لا توجد نسخة احتياطية بعد",
     backupNoItems: "لا توجد نسخ احتياطية متاحة.",
@@ -1204,9 +1388,10 @@ function migrateSchema(data) {
   out.priceHistory = removeOrphanPriceHistory(out.priceHistory, out.investments);
 
   // CR-21: an opening buy for every existing investment, a cash investment for every
-  // portfolio, and the fixed "Investment Return" funding source. Then every number that
-  // follows from the trades is recomputed (unchanged for data with only opening buys).
-  const withTrades = migrateTrades(out);
+  // portfolio, and the fixed "Investment Return" funding source. CR-25: only for data
+  // from before CR-21 (no "trades" list), so a normal load writes nothing. Then every
+  // number that follows from the trades is recomputed.
+  const withTrades = needsTradeMigration(data) ? migrateTrades(out) : out;
   return deriveTradeState(withTrades).db;
 }
 
@@ -2654,11 +2839,13 @@ function AppProvider({ children }) {
     return true;
   }, [flushPendingSave]);
 
+  // CR-25: every screen reads investments with each portfolio's cash account first
+  // (display order only; the stored list keeps its order).
   const db = useMemo(() => {
     if (!rawDb) return null;
-    if (!selectedCountryName) return rawDb;
+    if (!selectedCountryName) return { ...rawDb, investments: cashFirstInPortfolio(rawDb.investments) };
     const allowedPortfolioIds = new Set((rawDb.portfolios || []).filter((p) => p.country === selectedCountryName).map((p) => p.id));
-    const investments = (rawDb.investments || []).filter((inv) => allowedPortfolioIds.has(inv.portfolioId));
+    const investments = cashFirstInPortfolio((rawDb.investments || []).filter((inv) => allowedPortfolioIds.has(inv.portfolioId)));
     const allowedInvestmentIds = new Set(investments.map((inv) => inv.id));
     const transactions = (rawDb.transactions || []).filter((tx) => allowedPortfolioIds.has(tx.portfolioId) || allowedInvestmentIds.has(tx.investmentId));
     // CR-21: trades are scoped to the country too. Left unscoped, the Dashboard's
@@ -2904,12 +3091,32 @@ function Select({ value, onChange, options, placeholder, isRTL, style, disabled 
 
 // Large modal overlay
 // zIndex: a modal opened from inside another modal passes a higher value so it shows on top.
-function Modal({ title, children, onClose, maxWidth = "520px", badge, zIndex = 300 }) {
+// CR-25: open windows, newest last, so Esc closes only the window on top.
+const openModalStack = [];
+function Modal({ title, children, onClose, maxWidth = "520px", badge, zIndex = 300, closeOnEsc = false }) {
   useEffect(() => {
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => { document.body.style.overflow = prev; };
   }, []);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  useEffect(() => {
+    const id = {};
+    openModalStack.push(id);
+    const onKey = (e) => {
+      if (e.key !== "Escape" || !closeOnEsc || e.defaultPrevented) return;
+      if (openModalStack[openModalStack.length - 1] !== id) return;
+      e.preventDefault();
+      closeRef.current?.();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      const idx = openModalStack.indexOf(id);
+      if (idx >= 0) openModalStack.splice(idx, 1);
+    };
+  }, [closeOnEsc]);
   return (
     <div style={{
       position:"fixed",inset:0,zIndex,
@@ -3540,7 +3747,29 @@ const fmtMoneyText = (v, { currency="USD", decimals=3 } = {}) => {
 // The one display function: symbol and number together, never split over two lines,
 // kept left-to-right inside Arabic text, same colour and size as the number.
 // `sign` ("+" / "-") puts an explicit sign inside the amount, so it stays on the right side in Arabic.
+// CR-25: the Dashboard eye icon. Inside this provider every <Money> shows the same fixed
+// "****" (no currency mark), so the length never hints at the size of the amount.
+const MONEY_MASK = "****";
+const MoneyMaskContext = createContext(false);
+const HIDE_AMOUNTS_KEY = "investaty_dashboard_hide_amounts_v1";
+// Saved on this browser per account: { [accountKey]: true } while amounts are hidden.
+const readHiddenAmounts = (accountKey) => {
+  if (!accountKey) return false;
+  try { return Boolean(JSON.parse(localStorage.getItem(HIDE_AMOUNTS_KEY) || "{}")?.[accountKey]); } catch { return false; }
+};
+const saveHiddenAmounts = (accountKey, hidden) => {
+  if (!accountKey) return;
+  try {
+    const map = JSON.parse(localStorage.getItem(HIDE_AMOUNTS_KEY) || "{}") || {};
+    if (hidden) map[accountKey] = true;
+    else delete map[accountKey];
+    localStorage.setItem(HIDE_AMOUNTS_KEY, JSON.stringify(map));
+  } catch { /* storage unavailable: the choice lasts until the page closes */ }
+};
+
 function Money({ value, currency = "USD", decimals = 3, sign }) {
+  const masked = useContext(MoneyMaskContext);
+  if (masked) return <span dir="ltr" style={{ unicodeBidi:"isolate", whiteSpace:"nowrap" }}>{MONEY_MASK}</span>;
   const n = Number(value) || 0;
   const Icon = CURRENCY_ICONS[currency];
   const symbol = Icon ? <Icon/> : currencySymbol(currency);
@@ -3599,6 +3828,40 @@ const isSamePriceValue = (left, right) => {
 };
 // CR-07: a scheduled transaction more than this many days past its due date is Defaulted.
 const DEFAULTED_AFTER_DAYS = 90;
+// The smart status of an income/expense transaction (CR-07). Top level so the
+// Transactions page and the transaction window (CR-25) use the same rule.
+const transactionSmartStatus = (tx) => {
+  // A cancelled transaction has no smart status (not early/late/overdue), whatever its dates.
+  if (isCancelledTransaction(tx)) return null;
+  const due = toDateOnly(tx?.dueDate || tx?.due_date);
+  if (!due) return null;
+  const isCompleted = isDepositedTransaction(tx) || isCollectedTransaction(tx);
+  const depositedDate = toDateOnly(tx?.depositedAt || tx?.deposited_at);
+  if (isCompleted) {
+    const completionDate = depositedDate || toDateOnly(tx?.collectedAt || tx?.collected_at);
+    if (!completionDate) return null;
+    if (completionDate < due) return "early";
+    if (completionDate > due) return "late";
+    return "onTime";
+  }
+  if (!isScheduledTransaction(tx)) return null;
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  if (today <= due) return "upcoming";
+  // CR-07: 1–90 days past due = Overdue, from day 91 = Defaulted.
+  // Math.round keeps the day count right across daylight-saving changes.
+  const daysPastDue = Math.round((today - due) / 86400000);
+  return daysPastDue > DEFAULTED_AFTER_DAYS ? "defaulted" : "overdue";
+};
+const smartStatusOptionsFor = (t) => [
+  { value:"upcoming", label:t.smartStatusUpcoming },
+  { value:"overdue", label:t.smartStatusOverdue },
+  { value:"defaulted", label:t.smartStatusDefaulted },
+  { value:"late", label:t.smartStatusLate },
+  { value:"early", label:t.smartStatusEarly },
+  { value:"onTime", label:t.smartStatusOnTime },
+];
+const smartStatusText = (status, t) => smartStatusOptionsFor(t).find((item) => item.value === status)?.label || "—";
 const smartStatusColor = (status) => {
   if (status === "early") return T.positive;
   if (status === "onTime") return T.info;
@@ -3790,7 +4053,16 @@ function useIsMobile(breakpoint = 1024) {
 // DASHBOARD — KPI + Charts + Portfolio cards
 // ═══════════════════════════════════════════════════════════════════════════════
 function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInvestment }) {
-  const { db, t, isRTL, font, selectedCountry } = useApp();
+  const { db, t, isRTL, font, selectedCountry, user } = useApp();
+  // CR-25: hide money amounts (display only), remembered per account on this browser.
+  const amountsAccountKey = user?.id || user?.email || "";
+  const [hideAmounts, setHideAmounts] = useState(() => readHiddenAmounts(amountsAccountKey));
+  useEffect(() => { setHideAmounts(readHiddenAmounts(amountsAccountKey)); }, [amountsAccountKey]);
+  const toggleHideAmounts = () => setHideAmounts((prev) => {
+    saveHiddenAmounts(amountsAccountKey, !prev);
+    return !prev;
+  });
+  const moneyText = (value, options) => (hideAmounts ? MONEY_MASK : fmtMoneyText(value, options));
   const [sourceModal, setSourceModal] = useState(null);
   const [dashboardFundingLegendExpanded, setDashboardFundingLegendExpanded] = useState(false);
   const [hiddenDashboardFundingSources, setHiddenDashboardFundingSources] = useState(() => new Set());
@@ -3959,11 +4231,27 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
   }, [dashboardFundingLegendDataKey]);
 
   return (
+    <MoneyMaskContext.Provider value={hideAmounts}>
     <div dir={isRTL?"rtl":"ltr"} style={{ fontFamily:font }}>
       {/* Page title */}
       <div style={{ marginBottom:"24px" }}>
         <div style={{ fontSize:"0.75rem",color:T.textMuted,marginBottom:"4px" }}>{greeting}</div>
-        <h2 style={{ margin:0,fontSize:"1.5rem",fontWeight:700,color:T.textPrimary }}>{t.dashboard}</h2>
+        <div style={{ display:"flex", alignItems:"center", gap:"8px" }}>
+          <h2 style={{ margin:0,fontSize:"1.5rem",fontWeight:700,color:T.textPrimary }}>{t.dashboard}</h2>
+          {/* CR-25: the eye icon; an eye with a slash while amounts are hidden. */}
+          <button
+            type="button"
+            onClick={toggleHideAmounts}
+            data-icon-tooltip={hideAmounts ? t.showAmounts : t.hideAmounts}
+            aria-label={hideAmounts ? t.showAmounts : t.hideAmounts}
+            aria-pressed={hideAmounts}
+            style={{ background:"none", border:"none", cursor:"pointer", color:T.textMuted, padding:"4px", borderRadius:"6px", display:"flex" }}
+            onMouseEnter={(e) => { e.currentTarget.style.color = T.textPrimary; }}
+            onMouseLeave={(e) => { e.currentTarget.style.color = T.textMuted; }}
+          >
+            {hideAmounts ? <EyeOff size={18}/> : <Eye size={18}/>}
+          </button>
+        </div>
       </div>
 
       {/* KPI Row */}
@@ -3975,7 +4263,7 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
           value={totalPortfolioValue}
           valueDecimals={2}
           currency={baseCurrency}
-          sub={<span data-icon-tooltip={`${t.totalPortfolioValue}: ${fmtMoneyText(totalPortfolioValue, { currency:baseCurrency, decimals:2 })} | ${t.totalActivePrincipal}: ${fmtMoneyText(activePrincipal, { currency:baseCurrency, decimals:2 })}`}>{isRTL ? "ⓘ" : <Info size={12} style={{ verticalAlign:"middle" }} />}</span>}
+          sub={<span data-icon-tooltip={`${t.totalPortfolioValue}: ${moneyText(totalPortfolioValue, { currency:baseCurrency, decimals:2 })} | ${t.totalActivePrincipal}: ${moneyText(activePrincipal, { currency:baseCurrency, decimals:2 })}`}>{isRTL ? "ⓘ" : <Info size={12} style={{ verticalAlign:"middle" }} />}</span>}
           badge={{
             // CR-19: visible text, so the amount goes through <Money> (icon, not the code).
             // One span: the badge is a flex box with a gap, so separate pieces would get spaces.
@@ -4053,7 +4341,7 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
                     <Pie data={pieData} cx="50%" cy="50%" innerRadius={48} outerRadius={72} paddingAngle={3} dataKey="value" strokeWidth={0}>
                       {pieData.map((_,i)=><Cell key={i} fill={T.chart[i%T.chart.length]}/>)}
                     </Pie>
-                    <Tooltip formatter={(v)=>[fmtMoney(v, { currency:baseCurrency }),"Value"]} contentStyle={{ background:T.bgCard,border:`1px solid ${T.border}`,borderRadius:"8px",fontSize:"0.78rem" }}/>
+                    <Tooltip formatter={(v)=>[fmtMoney(v, { currency:baseCurrency }), t.amount]} contentStyle={{ background:T.bgCard,border:`1px solid ${T.border}`,borderRadius:"8px",fontSize:"0.78rem" }}/>
                   </PieChart>
                 </ResponsiveContainer>
                 <div style={{ flex:1,display:"flex",flexDirection:"column",gap:"6px" }}>
@@ -4149,12 +4437,12 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
                           >
                             {activeDashboardFundingDistribution.map((entry) => <Cell key={entry.name} fill={entry.color} style={{ cursor:"pointer" }} />)}
                           </Pie>
-                          <Tooltip formatter={(value, _name, props) => [`${fmtMoneyText(value, { currency:baseCurrency })} · ${props?.payload?.pct?.toFixed(3) || 0}%`, props?.payload?.name || ""]} />
+                          <Tooltip formatter={(value, _name, props) => [`${moneyText(value, { currency:baseCurrency })} · ${props?.payload?.pct?.toFixed(3) || 0}%`, props?.payload?.name || ""]} />
                         </PieChart>
                       </ResponsiveContainer>
                     ) : <EmptyState text={t.noFunding} />}
                   </div>
-                  <div style={{ flex:"1 1 320px", minWidth:"250px" }}>
+                  <div style={{ flex:"1 1 320px", minWidth:"min(250px, 100%)" }}>
                     <FundingLegendGrid
                       rows={fundingDistribution}
                       currency={baseCurrency}
@@ -4215,7 +4503,7 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
                     <Chip color={color}>{pvInvs.filter((inv)=>!isCashInvestment(inv)).length}</Chip>
                   </div>
                   <div style={{ fontSize:"1.3rem",fontWeight:700,color:T.textPrimary,marginBottom:"2px" }}>{fmtMoney(pValue,{compact:true,currency:p.currency||"USD"})}</div>
-                  <div style={{ fontSize:"0.75rem",color:T.textMuted,marginBottom:"12px" }}>{p.name}</div>
+                  <TruncatedName text={p.name} style={{ fontSize:"0.75rem",color:T.textMuted,marginBottom:"12px",textAlign:isRTL?"right":"left" }}/>
                   <div style={{ height:"4px",background:T.bgApp,borderRadius:"100px",overflow:"hidden",marginBottom:"10px" }}>
                     <div style={{ height:"100%",width:`${totalAlloc>0?Math.min(100,(pValueInBase/totalAlloc)*100):0}%`,background:color,borderRadius:"100px",transition:"width 0.8s ease" }}/>
                   </div>
@@ -4230,6 +4518,7 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
         )
       }
     </div>
+    </MoneyMaskContext.Provider>
   );
 }
 
@@ -4452,10 +4741,11 @@ function PortfoliosTab({ onQuickAddInvestment, onViewInvestments }) {
                   <div style={{ display:"flex",justifyContent:"space-between",alignItems:"center",gap:"10px",marginBottom:"8px" }}>
                     <button
                                             onClick={()=>setCollapsedPortfolios((prev)=>({ ...prev, [p.id]: !Boolean(prev[p.id]) }))}
-                      style={{ display:"flex",alignItems:"center",gap:"7px",minWidth:0,background:"none",border:"none",padding:0,cursor:"pointer" }}
+                      style={{ display:"flex",alignItems:"center",gap:"7px",flex:"1 1 auto",minWidth:0,background:"none",border:"none",padding:0,cursor:"pointer" }}
                     >
-                      <FolderOpen size={14} color={T.textMuted}/>
-                      <div style={{ fontSize:"1rem",fontWeight:600,color:T.textPrimary,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis" }}>{p.name}</div>
+                      <FolderOpen size={14} color={T.textMuted} style={{ flexShrink:0 }}/>
+                      {/* CR-25: a long name is cut before the icons, with the full name in a tooltip. */}
+                      <TruncatedName text={p.name} style={{ fontSize:"1rem",fontWeight:600,color:T.textPrimary,textAlign:isRTL?"right":"left" }}/>
                     </button>
                     <div style={{ display:"flex",gap:"4px",flexShrink:0 }}>
                       <button data-icon-tooltip={t.viewDetails} onClick={()=>openView(p)} style={{ background:"none",border:"none",cursor:"pointer",color:T.textMuted,padding:"4px",borderRadius:"6px",display:"flex" }}
@@ -4546,7 +4836,7 @@ function PortfoliosTab({ onQuickAddInvestment, onViewInvestments }) {
               <ReadOnlyField label={t.risk} value={form.risk} />
               <ReadOnlyField label={t.currency} value={form.currency} />
               <ReadOnlyField label={t.status} value={form.status} />
-              <ReadOnlyField label="Color" value={form.color} />
+              <ReadOnlyField label={t.color} value={form.color} />
               <ReadOnlyField label={t.notes} value={form.notes} />
             </div>
           ) : (
@@ -4568,7 +4858,7 @@ function PortfoliosTab({ onQuickAddInvestment, onViewInvestments }) {
                 <FormField label={t.status} required><Select value={form.status} onChange={e=>{f("status")(e.target.value);setInvalidFields(prev=>({...prev,status:false}));}} invalid={invalidFields.status} options={statusOpts} isRTL={isRTL}/></FormField>
               </div>
               <div style={{ display:"grid",gridTemplateColumns:"1fr 1fr",gap:"12px" }}>
-                <FormField label="Color"><Input type="color" value={form.color} onChange={e=>f("color")(e.target.value)} isRTL={isRTL}/></FormField>
+                <FormField label={t.color}><Input type="color" value={form.color} onChange={e=>f("color")(e.target.value)} isRTL={isRTL}/></FormField>
                 <div />
               </div>
               <FormField label={t.notes}><Input value={form.notes} onChange={e=>f("notes")(e.target.value)} isRTL={isRTL} placeholder={`(${t.optional})`}/></FormField>
@@ -4596,11 +4886,327 @@ function PortfoliosTab({ onQuickAddInvestment, onViewInvestments }) {
 }
 
 
-function ReadOnlyField({ label, value, children }) {
+// CR-25: `previous` (text) marks a value a save just changed: the field glows and shows it.
+function ReadOnlyField({ label, value, children, previous }) {
+  const changed = previous !== undefined && previous !== null;
   return (
-    <div style={{ padding:"10px", border:`1px solid ${T.border}`, borderRadius:"10px", background:T.bgApp }}>
+    <div style={{ padding:"10px", border:`1px solid ${changed ? T.emerald : T.border}`, borderRadius:"10px", background:changed ? `${T.emerald}14` : T.bgApp, transition:"background 0.4s ease, border-color 0.4s ease" }}>
       <div style={{ fontSize:"0.72rem", color:T.textMuted, marginBottom:"6px", fontWeight:700 }}>{label}</div>
       <div style={{ fontSize:"0.86rem", color:T.textPrimary, wordBreak:"break-word" }}>{children ?? (value || "—")}</div>
+      {changed && <div style={{ fontSize:"0.7rem", color:T.textMuted, marginTop:"4px" }}>{previous}</div>}
+    </div>
+  );
+}
+
+// ─── CR-25: the investment window's Transactions tab and the cash statement ───
+const LEDGER_COLORS = { all:T.textSecondary, income:T.positive, expense:T.negative, buy:T.info, sell:T.warning, deposit:T.positive, withdraw:T.warning, sale:T.info, profit:T.emerald };
+// Newest first; the same date: the one added last first.
+const newestFirst = (a, b) => String(b.date || "").localeCompare(String(a.date || ""))
+  || String(b.created || "").localeCompare(String(a.created || ""))
+  || String(b.id || "").localeCompare(String(a.id || ""));
+const qtyText = (value) => num(value).toLocaleString("en-US", { maximumFractionDigits: 6 });
+
+// The form fields of an investment (view and edit).
+const investmentToForm = (inv) => ({ portfolioId:inv.portfolioId,name:inv.name,quantity:inv.quantity||"",purchasePrice:inv.purchasePrice||"",
+  currentPrice:inv.currentPrice||"",inheritPrice:Boolean(inv.inheritPrice),purchaseDate:inv.purchaseDate||"",startDate:inv.startDate||"",endDate:inv.endDate||"",investmentMethod:inv.investmentMethod||"",investmentType:inv.investmentType||"",risk:inv.risk||"",funding:(inv.funding&&inv.funding.length?inv.funding:[{source:inv.source||"",amount:""}]),status:inv.status||"Active",notes:inv.notes||"" });
+
+// What the Details tab shows that a transaction can change, as text (for the after-save note).
+const investmentDetailsSnapshot = (db, inv) => {
+  if (!inv) return {};
+  const funding = parseFundingRows(inv.funding).map((row) => `${row.source || "—"}: ${num(row.amount).toFixed(3)}`).join(" · ");
+  if (isCashInvestment(inv)) return { balance: num(inv.quantity).toFixed(3), funding };
+  return {
+    quantity: qtyText(inv.quantity),
+    purchasePrice: num(inv.purchasePrice).toFixed(2),
+    currentPrice: num(inv.inheritPrice ? portfolioCurrentPrice(db, inv.portfolioId) : inv.currentPrice).toFixed(2),
+    balance: (num(inv.quantity) * num(inv.purchasePrice)).toFixed(3),
+    status: String(inv.status || ""),
+    funding,
+  };
+};
+
+// All the transactions of one investment: income/expense (with the automatic sale profit)
+// and buy/sell. Archived ones are left out, like on the Transactions page.
+function buildInvestmentLedger(db, inv) {
+  if (!inv) return [];
+  const rows = [];
+  (db?.transactions || []).forEach((tx) => {
+    if (tx.investmentId !== inv.id || tx.is_hidden || (tx.type !== "income" && tx.type !== "expense")) return;
+    rows.push({ key:`tx_${tx.id}`, id:tx.id, source:"tx", kind:tx.type, record:tx, date:String(tx.date || "").slice(0, 10), created:tx.created_at || "",
+      amount:num(tx.amount), cancelled:isCancelledTransaction(tx), auto:isSaleProfitTransaction(tx) });
+  });
+  (db?.trades || []).forEach((trade) => {
+    if (trade.investmentId !== inv.id || (trade.kind !== TRADE_KINDS.BUY && trade.kind !== TRADE_KINDS.SELL)) return;
+    rows.push({ key:`tr_${trade.id}`, id:trade.id, source:"trade", kind:trade.kind, record:trade, date:String(trade.date || "").slice(0, 10), created:trade.created_at || "",
+      amount:num(trade.amount), quantity:num(trade.quantity), price:num(trade.price), realized:num(trade.realized) });
+  });
+  return rows.sort(newestFirst);
+}
+
+// The cash statement: the same movements the cash balance is worked out from (cashEntries),
+// with the balance after each one over all movements. Newest first.
+function buildCashStatement(db, inv) {
+  if (!inv) return [];
+  const tradesById = new Map((db?.trades || []).map((x) => [x.id, x]));
+  const txById = new Map((db?.transactions || []).map((x) => [x.id, x]));
+  const investmentsById = new Map((db?.investments || []).map((x) => [x.id, x]));
+  let balance = 0;
+  return cashEntries(db, inv.portfolioId, inv.id).map((entry) => {
+    balance += entry.delta;
+    const trade = tradesById.get(entry.id);
+    const record = trade || txById.get(entry.id) || null;
+    const kind = trade ? (trade.kind === TRADE_KINDS.SELL ? "sale" : trade.kind) : "profit";
+    const fromName = kind === "sale" || kind === "profit" ? (investmentsById.get(record?.investmentId)?.name || "") : "";
+    return { key:entry.id, id:entry.id, kind, record, date:String(entry.date || "").slice(0, 10), created:entry.created_at || "",
+      amount:Math.abs(entry.delta), delta:entry.delta, balance:cleanMoney(balance), fromName };
+  }).reverse();
+}
+
+function QuickFilterChips({ options, value, onChange }) {
+  return (
+    <div style={{ display:"flex", flexWrap:"wrap", gap:"6px", marginBottom:"10px" }}>
+      {options.map((option) => {
+        const active = value === option.key;
+        const color = LEDGER_COLORS[option.key] || T.textSecondary;
+        return (
+          <button key={option.key} type="button" onClick={() => onChange(option.key)} aria-pressed={active}
+            style={{ display:"inline-flex", alignItems:"center", gap:"6px", padding:"4px 11px", borderRadius:"100px", cursor:"pointer", fontSize:"0.76rem", fontWeight:600,
+              border:`1px solid ${active ? color : T.border}`, background:active ? `${color}18` : T.bgCard, color:active ? color : T.textSecondary }}>
+            <span style={{ width:"7px", height:"7px", borderRadius:"50%", background:color }}/>
+            {option.label}
+            <span style={{ fontSize:"0.7rem", color:active ? color : T.textMuted }}>{option.count}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function TotalsStrip({ items }) {
+  return (
+    <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(150px, 1fr))", gap:"8px", marginBottom:"10px" }}>
+      {items.map((item) => (
+        <div key={item.label} style={{ padding:"8px 10px", border:`1px solid ${T.border}`, borderRadius:"9px", background:T.bgApp }}>
+          <div style={{ fontSize:"0.7rem", color:T.textMuted, marginBottom:"3px" }}>{item.label}</div>
+          <div style={{ fontSize:"0.9rem", fontWeight:700, color:item.color || T.textPrimary }}>{item.value}</div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function OpenTransactionsPageLink({ onOpenPage }) {
+  const { t } = useApp();
+  if (!onOpenPage) return null;
+  return (
+    <div style={{ marginTop:"10px" }}>
+      <button type="button" onClick={onOpenPage} style={{ background:"none", border:"none", padding:0, cursor:"pointer", color:T.info, fontSize:"0.8rem", fontWeight:600, textDecoration:"underline" }}>
+        {t.openInTransactionsPage}
+      </button>
+    </div>
+  );
+}
+
+// The Transactions tab of a (non-cash) investment window.
+function InvestmentLedgerPanel({ rows, currency, filter, onFilterChange, highlightIds = [], onOpenRow, onOpenPage }) {
+  const { t, isRTL } = useApp();
+  const counts = { all: rows.length };
+  ["income", "expense", "buy", "sell"].forEach((kind) => { counts[kind] = rows.filter((row) => row.kind === kind).length; });
+  const shown = filter === "all" ? rows : rows.filter((row) => row.kind === filter);
+  const live = rows.filter((row) => !row.cancelled);
+  const ofKind = (kind) => live.filter((row) => row.kind === kind);
+  const sum = (list, key = "amount") => list.reduce((total, row) => total + num(row[key]), 0);
+  const money = (value, sign) => fmtMoney(value, { currency, decimals:2, sign });
+  const totals = (() => {
+    if (filter === "income") {
+      const income = ofKind("income");
+      return [
+        { label:t.totalLabel, value:money(sum(income)), color:T.positive },
+        { label:t.collectedOfIt, value:money(sum(income.filter((row) => isCollectedTransaction(row.record)))) },
+        { label:t.depositedOfIt, value:money(sum(income.filter((row) => isDepositedTransaction(row.record) && !isCollectedTransaction(row.record)))) },
+      ];
+    }
+    if (filter === "expense") {
+      const expense = ofKind("expense");
+      return [{ label:t.totalLabel, value:money(sum(expense)), color:T.negative }, { label:t.countLabel, value:String(expense.length) }];
+    }
+    if (filter === "buy" || filter === "sell") {
+      const list = ofKind(filter);
+      const total = sum(list);
+      const quantity = sum(list, "quantity");
+      return [
+        { label:t.totalLabel, value:money(total), color:LEDGER_COLORS[filter] },
+        { label:t.quantity, value:qtyText(quantity) },
+        filter === "buy"
+          ? { label:t.avgUnitPrice, value:money(quantity > 0 ? total / quantity : 0) }
+          : (() => { const realized = sum(list, "realized"); return { label:t.realizedProfit, value:money(Math.abs(realized), realized < 0 ? "-" : undefined), color:realized < 0 ? T.negative : T.positive }; })(),
+      ];
+    }
+    const net = sum(ofKind("income")) - sum(ofKind("expense"));
+    return [
+      { label:t.totalBuy, value:money(sum(ofKind("buy"))) },
+      { label:t.totalSell, value:money(sum(ofKind("sell"))) },
+      { label:t.netIncomeExpense, value:money(Math.abs(net), net < 0 ? "-" : undefined), color:net < 0 ? T.negative : T.positive },
+    ];
+  })();
+  const labelOf = { income:t.income, expense:t.expense, buy:t.buy, sell:t.sell };
+  return (
+    <div>
+      <QuickFilterChips value={filter} onChange={onFilterChange}
+        options={[{ key:"all", label:t.allLabel }, ...["income", "expense", "buy", "sell"].map((kind) => ({ key:kind, label:labelOf[kind] }))].map((option) => ({ ...option, count:counts[option.key] }))}/>
+      <TotalsStrip items={totals}/>
+      {!shown.length ? (
+        <div style={{ padding:"18px 10px", textAlign:"center", color:T.textMuted, fontSize:"0.8rem", border:`1px dashed ${T.border}`, borderRadius:"10px" }}>
+          {rows.length ? t.noTxOfType : t.noTxYet}
+        </div>
+      ) : (
+        <div style={{ display:"grid", gap:"6px", maxHeight:"46vh", overflowY:"auto", paddingInlineEnd:"2px" }}>
+          {shown.map((row) => {
+            const color = LEDGER_COLORS[row.kind];
+            const highlighted = highlightIds.includes(row.id);
+            const detail = row.source === "trade"
+              ? `${qtyText(row.quantity)} × ${fmtMoneyText(row.price, { currency, decimals:2 })}`
+              : [row.record.category, transactionStatusLabel(row.record.status, t)].filter(Boolean).join(" · ");
+            return (
+              <button key={row.key} type="button" onClick={() => onOpenRow?.(row)}
+                style={{ display:"flex", alignItems:"center", gap:"10px", flexWrap:"wrap", width:"100%", padding:"8px 10px", borderRadius:"9px", cursor:"pointer",
+                  textAlign:isRTL ? "right" : "left", border:`1px solid ${highlighted ? T.emerald : T.border}`, background:highlighted ? `${T.emerald}14` : T.bgCard,
+                  opacity:row.cancelled ? 0.6 : 1, transition:"background 0.4s ease" }}
+                onMouseEnter={(e) => { if (!highlighted) e.currentTarget.style.background = T.bgApp; }}
+                onMouseLeave={(e) => { if (!highlighted) e.currentTarget.style.background = T.bgCard; }}>
+                <span style={{ minWidth:"62px", fontSize:"0.72rem", fontWeight:700, color, padding:"2px 8px", borderRadius:"100px", background:`${color}18`, textAlign:"center" }}>{labelOf[row.kind]}</span>
+                <span style={{ fontSize:"0.76rem", color:T.textSecondary, minWidth:"78px" }} dir="ltr">{row.date || "—"}</span>
+                <span style={{ flex:"1 1 140px", minWidth:0, fontSize:"0.78rem", color:T.textPrimary, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>
+                  {detail}
+                  {row.auto && <span style={{ marginInlineStart:"6px", fontSize:"0.68rem", color:T.textMuted }}>({t.autoFromSale})</span>}
+                </span>
+                <span style={{ fontSize:"0.82rem", fontWeight:700, color, textDecoration:row.cancelled ? "line-through" : "none" }}>{fmtMoney(row.amount, { currency, decimals:2 })}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+      <OpenTransactionsPageLink onOpenPage={onOpenPage}/>
+    </div>
+  );
+}
+
+// The cash account's balance and its four totals (top of its Details tab).
+function CashBalanceSummary({ rows, balance, currency, previous }) {
+  const { t } = useApp();
+  const tile = (kind, label) => {
+    const list = rows.filter((row) => row.kind === kind);
+    return { kind, label, total:list.reduce((sum, row) => sum + row.amount, 0), count:list.length };
+  };
+  const tiles = [tile("deposit", t.deposit), tile("sale", t.saleProceeds), tile("profit", t.collectedProfits), tile("withdraw", t.withdraw)];
+  return (
+    <div style={{ padding:"14px", border:`1px solid ${previous ? T.emerald : T.border}`, borderRadius:"12px", background:previous ? `${T.emerald}10` : T.bgApp, transition:"background 0.4s ease" }}>
+      <div style={{ fontSize:"0.74rem", color:T.textMuted, fontWeight:700 }}>{t.cashBalance}</div>
+      <div style={{ fontSize:"1.7rem", fontWeight:700, color:T.textPrimary, margin:"4px 0 2px" }}>{fmtMoney(balance, { currency, decimals:2 })}</div>
+      {previous && <div style={{ fontSize:"0.72rem", color:T.textMuted, marginBottom:"6px" }}>{previous}</div>}
+      <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(130px, 1fr))", gap:"8px", marginTop:"10px" }}>
+        {tiles.map((item) => (
+          <div key={item.kind} style={{ padding:"8px 10px", borderRadius:"9px", background:T.bgCard, border:`1px solid ${T.border}` }}>
+            <div style={{ display:"flex", alignItems:"center", gap:"6px", fontSize:"0.72rem", color:T.textMuted }}>
+              <span style={{ width:"7px", height:"7px", borderRadius:"50%", background:LEDGER_COLORS[item.kind] }}/>{item.label}
+            </div>
+            <div style={{ fontSize:"0.88rem", fontWeight:700, color:LEDGER_COLORS[item.kind], marginTop:"3px" }}>{fmtMoney(item.total, { currency, decimals:2 })}</div>
+            <div style={{ fontSize:"0.68rem", color:T.textMuted }}>{countPhrase(t.recordsCount, item.count)}</div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// The cash account's statement tab. Only deposits and withdrawals open for editing: sale
+// money and collected profit belong to their investments (tooltip names the investment).
+function CashStatementPanel({ rows, currency, filter, onFilterChange, highlightIds = [], onOpenRow, onOpenPage }) {
+  const { t } = useApp();
+  const labelOf = { deposit:t.deposit, withdraw:t.withdraw, sale:t.saleProceeds, profit:t.collectedProfits };
+  const kinds = ["deposit", "withdraw", "sale", "profit"];
+  const shown = filter === "all" ? rows : rows.filter((row) => row.kind === filter);
+  const cell = { padding:"7px 8px", borderBottom:`1px solid ${T.border}`, fontSize:"0.78rem", whiteSpace:"nowrap" };
+  return (
+    <div>
+      <QuickFilterChips value={filter} onChange={onFilterChange}
+        options={[{ key:"all", label:t.allLabel, count:rows.length }, ...kinds.map((kind) => ({ key:kind, label:labelOf[kind], count:rows.filter((row) => row.kind === kind).length }))]}/>
+      {filter !== "all" && <TotalsStrip items={[{ label:t.totalLabel, value:fmtMoney(shown.reduce((sum, row) => sum + row.amount, 0), { currency, decimals:2 }), color:LEDGER_COLORS[filter] }]}/>}
+      {!shown.length ? (
+        <div style={{ padding:"18px 10px", textAlign:"center", color:T.textMuted, fontSize:"0.8rem", border:`1px dashed ${T.border}`, borderRadius:"10px" }}>
+          {rows.length ? t.noTxOfType : t.noTxYet}
+        </div>
+      ) : (
+        <div style={{ maxHeight:"46vh", overflow:"auto", border:`1px solid ${T.border}`, borderRadius:"10px" }}>
+          <table style={{ width:"100%", borderCollapse:"collapse" }}>
+            <thead>
+              <tr style={{ background:T.bgApp, color:T.textMuted }}>
+                {[t.date, t.stmtMovement, t.stmtIn, t.stmtOut, t.stmtBalanceAfter].map((head) => (
+                  <th key={head} style={{ ...cell, fontWeight:700, fontSize:"0.72rem", textAlign:"start", position:"sticky", top:0, background:T.bgApp }}>{head}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {shown.map((row) => {
+                const editable = row.kind === "deposit" || row.kind === "withdraw";
+                const highlighted = highlightIds.includes(row.id);
+                const color = LEDGER_COLORS[row.kind];
+                return (
+                  <tr key={row.key} onClick={() => editable && onOpenRow?.({ source:"trade", kind:row.kind, record:row.record, id:row.id })}
+                    data-app-tooltip={editable ? undefined : fillMessage(t.autoFromInvestment, { name:row.fromName || "—" })}
+                    style={{ cursor:editable ? "pointer" : "default", background:highlighted ? `${T.emerald}14` : "transparent", transition:"background 0.4s ease" }}
+                    onMouseEnter={(e) => { if (editable && !highlighted) e.currentTarget.style.background = T.bgApp; }}
+                    onMouseLeave={(e) => { if (!highlighted) e.currentTarget.style.background = "transparent"; }}>
+                    <td style={{ ...cell, color:T.textSecondary }} dir="ltr">{row.date || "—"}</td>
+                    <td style={cell}>
+                      <span style={{ fontWeight:700, color }}>{labelOf[row.kind]}</span>
+                      {!editable && <span style={{ marginInlineStart:"6px", fontSize:"0.68rem", color:T.textMuted }}>({fillMessage(t.autoFromInvestment, { name:row.fromName || "—" })})</span>}
+                    </td>
+                    <td style={{ ...cell, color:T.positive }}>{row.delta > 0 ? fmtMoney(row.amount, { currency, decimals:2 }) : ""}</td>
+                    <td style={{ ...cell, color:T.negative }}>{row.delta < 0 ? fmtMoney(row.amount, { currency, decimals:2 }) : ""}</td>
+                    <td style={{ ...cell, fontWeight:700, color:T.textPrimary }}>{fmtMoney(row.balance, { currency, decimals:2 })}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <div style={{ marginTop:"6px", fontSize:"0.72rem", color:T.textMuted }}>{t.runningBalanceNote}</div>
+      <OpenTransactionsPageLink onOpenPage={onOpenPage}/>
+    </div>
+  );
+}
+
+// "Add transaction" with the type picker opening above the button. Esc closes the menu only.
+function AddTransactionMenuButton({ label, options, onChoose }) {
+  const { isRTL } = useApp();
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    const onDown = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
+    const onKey = (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setOpen(false); } };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey, true);
+    return () => { document.removeEventListener("mousedown", onDown); document.removeEventListener("keydown", onKey, true); };
+  }, [open]);
+  return (
+    <div ref={ref} style={{ position:"relative", marginInlineEnd:"auto" }}>
+      <Btn icon={<Plus size={15}/>} onClick={() => setOpen((value) => !value)}>{label}</Btn>
+      {open && (
+        <div role="menu" dir={isRTL ? "rtl" : "ltr"} style={{ position:"absolute", bottom:"calc(100% + 6px)", [isRTL ? "right" : "left"]:0, zIndex:13000, background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"10px", minWidth:"170px", boxShadow:"0 8px 28px rgba(0,0,0,0.15)", overflow:"hidden" }}>
+          {options.map((option) => (
+            <button key={option.key} type="button" role="menuitem" aria-disabled={option.disabled || undefined}
+              data-app-tooltip={option.disabled ? option.hint : undefined}
+              onClick={() => { if (option.disabled) return; setOpen(false); onChoose(option.key); }}
+              onMouseEnter={(e) => { if (!option.disabled) e.currentTarget.style.background = T.bgApp; }} onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; }}
+              style={{ display:"block", width:"100%", padding:"9px 14px", background:"transparent", border:"none", color:option.disabled ? T.textMuted : option.color, opacity:option.disabled ? 0.55 : 1, fontSize:"0.8rem", fontWeight:600, cursor:option.disabled ? "not-allowed" : "pointer", textAlign:isRTL ? "right" : "left" }}>
+              {option.label}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -4673,10 +5279,12 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
         // Nothing to sell while the quantity is zero.
         { key:TRADE_KINDS.SELL, label:t.sell, color:T.warning, disabled: !(num(inv.quantity) > 0), hint: t.sellNeedsQuantity },
       ]);
+  // CR-25: Income / Expense from a row opens its form here (no move to the Transactions page).
+  const [rowTxForm, setRowTxForm] = useState(null);
   const chooseRowType = (inv, kind) => {
     setRowTypeMenu(null);
     if (kind === "income" || kind === "expense") {
-      onQuickAddTransaction?.(inv, kind);
+      setRowTxForm({ key: Date.now() + Math.random(), mode:"create", prefill:{ type:kind, portfolioId:inv.portfolioId, investmentId:inv.id }, lockScope:true });
       return;
     }
     // Buy / Sell / Deposit / Withdraw open the trade form here, with the portfolio and
@@ -4700,6 +5308,74 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
   const portfolios = useMemo(() => visible(db?.portfolios||[]), [db?.portfolios]);
   const investments = db?.investments||[];
   const priceHistory = db?.priceHistory || [];
+
+  // ─── CR-25: the investment window reads the investment live and has two tabs ───
+  const [viewTab, setViewTab] = useState("details");
+  const [viewFilter, setViewFilter] = useState("all");
+  const [layer2, setLayer2] = useState(null); // the second window: { type:"tx", request } | { type:"trade", ... }
+  const [saveNotice, setSaveNotice] = useState(null); // { before, ids } after a save from this window
+  const [saveNoteClosed, setSaveNoteClosed] = useState(false); // ✕ hides the note only
+  const viewInv = editItem ? (investments.find((inv) => inv.id === editItem.id) || editItem) : null;
+  const viewIsCash = isCashInvestment(viewInv);
+  const viewCurrency = portfolioCurrency(db, viewInv?.portfolioId);
+  const viewOpen = showModal && modalMode === "view" && Boolean(viewInv);
+  const ledgerRows = useMemo(() => (viewOpen && !viewIsCash ? buildInvestmentLedger(db, viewInv) : []), [viewOpen, viewIsCash, db, viewInv]);
+  const cashStatement = useMemo(() => (viewOpen && viewIsCash ? buildCashStatement(db, viewInv) : []), [viewOpen, viewIsCash, db, viewInv]);
+  const viewInvKey = viewOpen ? JSON.stringify(viewInv) : "";
+  useEffect(() => {
+    if (viewInvKey) setForm(investmentToForm(viewInv));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewInvKey]);
+  const resetViewState = () => { setViewTab("details"); setViewFilter("all"); setLayer2(null); setSaveNotice(null); setSaveNoteClosed(false); };
+  const openLayer2 = (entry) => setLayer2({ key: Date.now() + Math.random(), ...entry });
+  const viewTypeOptions = (() => {
+    if (!viewInv) return [];
+    if (!viewIsCash) return rowTypeOptions(viewInv);
+    const portfolio = (db?.portfolios || []).find((item) => item.id === viewInv.portfolioId);
+    const archived = Boolean(portfolio?.is_hidden);
+    return [
+      { key:TRADE_KINDS.DEPOSIT, label:t.deposit, color:T.positive, disabled: archived || !isPortfolioActiveForCash(portfolio), hint: archived ? t.portfolioArchivedNoCash : t.depositNotActive },
+      { key:TRADE_KINDS.WITHDRAW, label:t.withdraw, color:T.warning, disabled: archived || !(num(viewInv.quantity) > MONEY_TOLERANCE), hint: archived ? t.portfolioArchivedNoCash : t.withdrawNeedsBalance },
+    ];
+  })();
+  const layerTxRequest = (extra) => ({ lockScope:true, closeAfterSave:true, guardUnsaved:true, ...extra });
+  const chooseViewType = (kind) => {
+    if (!viewInv) return;
+    if (kind === "income" || kind === "expense") {
+      openLayer2({ type:"tx", request: layerTxRequest({ mode:"create", prefill:{ type:kind, portfolioId:viewInv.portfolioId, investmentId:viewInv.id } }) });
+      return;
+    }
+    openLayer2({ type:"trade", kind, trade:null, portfolioId:viewInv.portfolioId, investmentId: viewIsCash ? undefined : viewInv.id });
+  };
+  // A row opens its own form as the second window, with the usual edit rules (the automatic
+  // sale profit opens read-only).
+  const openLedgerRow = (row) => {
+    if (row.source === "tx") {
+      openLayer2({ type:"tx", request: layerTxRequest({ mode: row.auto ? "view" : "edit", txId: row.id }) });
+      return;
+    }
+    openLayer2({ type:"trade", kind: row.record.kind, trade: row.record });
+  };
+  // After a save: note what changed in Details, light up the new rows, and show "All" if
+  // the quick filter would hide them. "before" is read now, from the data before the save.
+  const onLayer2Saved = (info) => {
+    const kind = info.type || info.kind;
+    setSaveNoteClosed(false);
+    setSaveNotice({ before: investmentDetailsSnapshot(db, viewInv), ids: kind === TRADE_KINDS.SELL ? [info.id, `gain_${info.id}`] : [info.id] });
+    setViewFilter((prev) => (prev === "all" || prev === kind ? prev : "all"));
+  };
+  const openTransactionsPage = () => {
+    const inv = viewInv;
+    closeModal();
+    onViewTransactions?.(inv);
+  };
+  const viewSnapshot = viewOpen ? investmentDetailsSnapshot(db, viewInv) : {};
+  const changedKeys = saveNotice ? Object.keys(saveNotice.before).filter((key) => saveNotice.before[key] !== viewSnapshot[key]) : [];
+  const changedPrevious = Object.fromEntries(changedKeys.map((key) => [key, fillMessage(t.previousValue, { value: saveNotice.before[key] || "—" })]));
+  const detailLabels = { quantity:t.quantity, purchasePrice:t.avgPurchasePrice || t.purchasePrice, currentPrice:t.currentPrice, balance: viewIsCash ? t.cashBalance : t.balance, status:t.status };
+  const saveNoticeText = changedKeys.filter((key) => key !== "funding")
+    .map((key) => fillMessage(t.changeFromTo, { field: detailLabels[key], from: saveNotice.before[key] || "—", to: viewSnapshot[key] || "—" }))
+    .join(isRTL ? "، " : "; ") || t.savedNoDetailChange;
 
   const createPriceHistoryEntry = useCallback((investment, nextPurchasePrice, nextCurrentPrice) => {
     if (!investment) return;
@@ -4786,8 +5462,8 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
   };
 
   const openView = (inv) => {
-    setForm({ portfolioId:inv.portfolioId,name:inv.name,quantity:inv.quantity||"",purchasePrice:inv.purchasePrice||"",
-      currentPrice:inv.currentPrice||"",inheritPrice:Boolean(inv.inheritPrice),purchaseDate:inv.purchaseDate||"",startDate:inv.startDate||"",endDate:inv.endDate||"",investmentMethod:inv.investmentMethod||"",investmentType:inv.investmentType||"",risk:inv.risk||"",funding:(inv.funding&&inv.funding.length?inv.funding:[{source:inv.source||"",amount:""}]),status:inv.status||"Active",notes:inv.notes||"" });
+    setForm(investmentToForm(inv));
+    resetViewState();
     setEditItem(inv); setModalMode("view"); setShowModal(true);
     setHistoryEditingRowId(null);
     setHistoryDraft({});
@@ -4891,6 +5567,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
   }, [EMPTY]);
 
   const closeModal = useCallback(() => {
+    resetViewState();
     setShowModal(false);
     setShowHistoryModal(false);
     setEditItem(null);
@@ -5227,28 +5904,66 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
                 </span>
               )
               : `${t.view} ${t.investment}`
-        } maxWidth="860px" onClose={closeModal}>
+        } maxWidth="860px" onClose={closeModal} closeOnEsc={modalMode === "view"}>
           {modalMode === "view" ? (
-            <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))", gap:"10px" }}>
-              <ReadOnlyField label={t.portfolio} value={portfolios.find((p)=>p.id===form.portfolioId)?.name} />
-              <ReadOnlyField label={t.quantity} value={form.quantity} />
-              <ReadOnlyField label={t.purchasePrice} value={form.purchasePrice} />
-              <ReadOnlyField label={t.currentPrice} value={form.inheritPrice ? portfolioCurrentPrice(db, form.portfolioId) : form.currentPrice} />
-              <ReadOnlyField label="Balance" value={((Number(form.quantity)||0) * (Number(form.purchasePrice)||0)).toFixed(3)} />
-              <ReadOnlyField label={t.purchaseDate} value={form.purchaseDate} />
-              <ReadOnlyField label={t.startDate} value={form.startDate} />
-              <ReadOnlyField label={t.endDate} value={form.endDate} />
-              <ReadOnlyField label={t.investmentMethod} value={form.investmentMethod} />
-              <ReadOnlyField label={t.investmentType} value={form.investmentType} />
-              <ReadOnlyField label={t.risk} value={form.risk} />
-              <ReadOnlyField label={t.status} value={form.status} />
-              <ReadOnlyField label={t.splitFunding}>
-                <SplitFundingTags funding={form.funding || []} currency={portfolioCurrency(db, form.portfolioId)} />
-              </ReadOnlyField>
-              <ReadOnlyField label={t.notes} value={form.notes} />
-              <ReadOnlyField label="Created At" value={editItem?.created_at} />
-              {isCashInvestment(editItem) && <div style={{ gridColumn:"1 / -1", fontSize:"0.78rem", color:T.textMuted }}>{t.cashLockedNote}</div>}
-            </div>
+            <>
+              <div role="tablist" style={{ display:"flex", gap:"6px", marginBottom:"12px", borderBottom:`1px solid ${T.border}` }}>
+                {[{ key:"details", label:t.detailsTab }, { key:"transactions", label: viewIsCash ? t.statementTab : t.transactions, count: viewIsCash ? cashStatement.length : ledgerRows.length }].map((tab) => (
+                  <button key={tab.key} type="button" role="tab" aria-selected={viewTab === tab.key} onClick={() => setViewTab(tab.key)}
+                    style={{ display:"inline-flex", alignItems:"center", gap:"6px", background:"none", border:"none", borderBottom:`2px solid ${viewTab === tab.key ? T.emerald : "transparent"}`, color:viewTab === tab.key ? T.textPrimary : T.textMuted, fontWeight:600, fontSize:"0.85rem", padding:"8px 12px", cursor:"pointer" }}>
+                    {tab.label}
+                    {tab.count !== undefined && <span style={{ fontSize:"0.7rem", padding:"1px 7px", borderRadius:"100px", background:T.bgApp, border:`1px solid ${T.border}`, color:T.textSecondary }}>{tab.count}</span>}
+                  </button>
+                ))}
+              </div>
+              {saveNotice && !saveNoteClosed && (
+                <div role="status" style={{ display:"flex", alignItems:"flex-start", gap:"8px", marginBottom:"12px", padding:"9px 12px", borderRadius:"10px", border:`1px solid ${T.emerald}55`, background:`${T.emerald}12`, color:T.textPrimary, fontSize:"0.8rem" }}>
+                  <CheckCircle2 size={15} color={T.emerald} style={{ flexShrink:0, marginTop:"1px" }}/>
+                  <span style={{ flex:1 }}>{saveNoticeText}</span>
+                  <button type="button" onClick={() => setSaveNoteClosed(true)} aria-label={t.close} style={{ background:"none", border:"none", cursor:"pointer", color:T.textMuted, display:"flex", padding:0 }}><X size={14}/></button>
+                </div>
+              )}
+              {viewTab === "transactions" ? (
+                viewIsCash
+                  ? <CashStatementPanel rows={cashStatement} currency={viewCurrency} filter={viewFilter} onFilterChange={setViewFilter} highlightIds={saveNotice?.ids} onOpenRow={openLedgerRow} onOpenPage={onViewTransactions ? openTransactionsPage : null}/>
+                  : <InvestmentLedgerPanel rows={ledgerRows} currency={viewCurrency} filter={viewFilter} onFilterChange={setViewFilter} highlightIds={saveNotice?.ids} onOpenRow={openLedgerRow} onOpenPage={onViewTransactions ? openTransactionsPage : null}/>
+              ) : viewIsCash ? (
+                <div style={{ display:"grid", gap:"10px" }}>
+                  <CashBalanceSummary rows={cashStatement} balance={num(viewInv?.quantity)} currency={viewCurrency} previous={changedPrevious.balance}/>
+                  <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))", gap:"10px" }}>
+                    <ReadOnlyField label={t.portfolio} value={portfolios.find((p)=>p.id===form.portfolioId)?.name} />
+                    <ReadOnlyField label={t.status}>
+                      <span>{form.status || "—"}</span> <span style={{ fontSize:"0.74rem", color:T.textMuted }}>({t.cashStatusFollows})</span>
+                    </ReadOnlyField>
+                    <ReadOnlyField label={t.splitFunding} previous={changedPrevious.funding}>
+                      <SplitFundingTags funding={form.funding || []} currency={viewCurrency} />
+                    </ReadOnlyField>
+                    <ReadOnlyField label={t.createdAt} value={formatDateTimeDisplay(editItem?.created_at)} />
+                  </div>
+                  <div style={{ fontSize:"0.78rem", color:T.textMuted }}>{t.cashLockedNote}</div>
+                </div>
+              ) : (
+                <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))", gap:"10px" }}>
+                  <ReadOnlyField label={t.portfolio} value={portfolios.find((p)=>p.id===form.portfolioId)?.name} />
+                  <ReadOnlyField label={t.quantity} value={form.quantity} previous={changedPrevious.quantity} />
+                  <ReadOnlyField label={t.purchasePrice} value={form.purchasePrice} previous={changedPrevious.purchasePrice} />
+                  <ReadOnlyField label={t.currentPrice} value={form.inheritPrice ? portfolioCurrentPrice(db, form.portfolioId) : form.currentPrice} previous={changedPrevious.currentPrice} />
+                  <ReadOnlyField label={t.balance} value={((Number(form.quantity)||0) * (Number(form.purchasePrice)||0)).toFixed(3)} previous={changedPrevious.balance} />
+                  <ReadOnlyField label={t.purchaseDate} value={form.purchaseDate} />
+                  <ReadOnlyField label={t.startDate} value={form.startDate} />
+                  <ReadOnlyField label={t.endDate} value={form.endDate} />
+                  <ReadOnlyField label={t.investmentMethod} value={form.investmentMethod} />
+                  <ReadOnlyField label={t.investmentType} value={form.investmentType} />
+                  <ReadOnlyField label={t.risk} value={form.risk} />
+                  <ReadOnlyField label={t.status} value={form.status} previous={changedPrevious.status} />
+                  <ReadOnlyField label={t.splitFunding} previous={changedPrevious.funding}>
+                    <SplitFundingTags funding={form.funding || []} currency={portfolioCurrency(db, form.portfolioId)} />
+                  </ReadOnlyField>
+                  <ReadOnlyField label={t.notes} value={form.notes} />
+                  <ReadOnlyField label={t.createdAt} value={formatDateTimeDisplay(editItem?.created_at)} />
+                </div>
+              )}
+            </>
           ) : (
             <div style={{ padding:"4px 2px" }}>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
@@ -5271,7 +5986,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
                   <FormField label={t.purchasePrice} required><Input type="number" value={form.purchasePrice} readOnly={financialsLocked} onChange={e=>{f("purchasePrice")(e.target.value);setInvalidFields(prev=>({...prev,purchasePrice:false}));}} invalid={invalidFields.purchasePrice} isRTL={isRTL} placeholder="0.00" style={{ maxWidth:"164px", ...(financialsLocked ? { color:T.textSecondary } : {}) }}/></FormField>
                 </div>
                 <div style={{ flex:"0 1 176px", minWidth:"150px" }}>
-                  <FormField label="Total Value"><Input value={totalInvestmentValue.toFixed(3)} isRTL={isRTL} readOnly style={{ maxWidth:"176px", color:T.textSecondary }}/></FormField>
+                  <FormField label={t.totalValue}><Input value={totalInvestmentValue.toFixed(3)} isRTL={isRTL} readOnly style={{ maxWidth:"176px", color:T.textSecondary }}/></FormField>
                 </div>
                 <div style={{ flex:"0 1 320px", minWidth:"252px" }}>
                   <FormField label={t.currentPrice}>
@@ -5333,6 +6048,9 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
           )}
           <div style={{ display:"flex",justifyContent:"flex-end",gap:"10px",marginTop:"8px" }}>
             {modalMode==="view" && (<>
+              {/* CR-25: one "Add transaction" with the same type picker as the row icon. */}
+              <AddTransactionMenuButton label={t.addTransaction} options={viewTypeOptions} onChoose={chooseViewType}/>
+              {!viewIsCash && (<>
               <button
                 type="button"
                 onClick={()=>setShowHistoryModal(true)}
@@ -5342,10 +6060,8 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
               >
                 {t.viewPriceHistory || "View Price History"}
               </button>
-              {isCashInvestment(editItem) ? (<>
-                <Btn onClick={()=>setCashAction({ kind:TRADE_KINDS.DEPOSIT, portfolioId:editItem.portfolioId })}>{t.deposit}</Btn>
-                <Btn variant="secondary" onClick={()=>setCashAction({ kind:TRADE_KINDS.WITHDRAW, portfolioId:editItem.portfolioId })}>{t.withdraw}</Btn>
-              </>) : <Btn onClick={()=>setModalMode("edit")}>{t.editInModal}</Btn>}
+              <Btn onClick={()=>setModalMode("edit")}>{t.editInModal}</Btn>
+              </>)}
               <Btn variant="secondary" onClick={closeModal}>{t.returnLabel}</Btn>
             </>)}
             {modalMode==="edit" && (<>
@@ -5376,6 +6092,17 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
       {cashAction && (
         <TradeModal kind={cashAction.kind} presetPortfolioId={cashAction.portfolioId} presetInvestmentId={cashAction.investmentId} onClose={() => setCashAction(null)}/>
       )}
+      {rowTxForm && (
+        <TransactionFormModal key={rowTxForm.key} request={rowTxForm} onClose={() => setRowTxForm(null)} closeOnEsc/>
+      )}
+      {/* CR-25: the second window over the investment window (Esc / ✕ / outside close it only). */}
+      {layer2?.type === "tx" && (
+        <TransactionFormModal key={layer2.key} request={layer2.request} onClose={() => setLayer2(null)} onSaved={onLayer2Saved} zIndex={400} closeOnEsc/>
+      )}
+      {layer2?.type === "trade" && (
+        <TradeModal key={layer2.key} kind={layer2.kind} trade={layer2.trade} presetPortfolioId={layer2.portfolioId} presetInvestmentId={layer2.investmentId}
+          lockScope guardUnsaved zIndex={400} closeOnEsc onClose={() => setLayer2(null)} onSaved={onLayer2Saved}/>
+      )}
       {showHistoryModal && editItem && (
         <Modal
           title={(
@@ -5387,6 +6114,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
             </span>
           )}
           maxWidth="760px"
+          closeOnEsc
           onClose={() => { setShowHistoryModal(false); setHistoryEditingRowId(null); setHistoryDraft({}); setHistoryNotice(""); }}
         >
           {historyNotice && (
@@ -5436,7 +6164,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
                           {isEditing ? (
                             <Input type="datetime-local" value={rowDraft.timestamp} onChange={(e)=>setHistoryDraft((prev)=>({ ...prev, [entry.id]: { ...rowDraft, timestamp:e.target.value } }))} isRTL={isRTL} />
                           ) : (
-                            <span style={{ color:T.textSecondary, whiteSpace:"nowrap" }}>{ts ? new Date(ts).toLocaleString() : "—"}</span>
+                            <span style={{ color:T.textSecondary, whiteSpace:"nowrap" }}>{ts ? <span dir="ltr">{formatDateTimeDisplay(ts)}</span> : "—"}</span>
                           )}
                         </td>
                         <td style={{ padding:"8px 10px", borderTop:`1px solid ${T.border}`, textAlign:"right" }}>
@@ -5543,7 +6271,7 @@ function PlanningUnitDashboard() {
   if (!planRows.length) return <Card><div style={{ padding:"28px", textAlign:"center", color:"#4B5563" }}><div style={{ fontSize:"1.4rem", marginBottom:"6px" }}>◌</div>{t.noActivePlans}</div></Card>;
 
   const EmptyPanel = ({ message, tone }) => <div style={{ border:`1px dashed ${tone}`, borderRadius:"12px", padding:"16px", color:"#4B5563", textAlign:"center", background:"#F8FAFC" }}>✓ {message}</div>;
-  const ZoneRow = ({ name, current, anchor, distance }) => <div style={{ padding:"12px 0", borderBottom:`1px solid ${T.border}`, display:"flex", flexDirection:"column", alignItems:isRTL ? "flex-end" : "flex-start", gap:"6px" }}><div style={{ color:"#111827", fontWeight:700, whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis", maxWidth:"100%" }}>{name}</div><div style={{ display:"flex", gap:"10px", fontSize:"0.84rem", flexWrap:"wrap" }}><span style={{ color:"#111827", fontWeight:700 }}>Current: {current.toFixed(2)}</span><span style={{ color:"#4B5563" }}>Zone: {anchor.toFixed(2)}</span><span style={{ color:"#4B5563" }}>{Math.abs(distance).toFixed(2)}% away</span></div></div>;
+  const ZoneRow = ({ name, current, anchor, distance }) => <div style={{ padding:"12px 0", borderBottom:`1px solid ${T.border}`, display:"flex", flexDirection:"column", alignItems:isRTL ? "flex-end" : "flex-start", gap:"6px" }}><div style={{ color:"#111827", fontWeight:700, whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis", maxWidth:"100%" }}>{name}</div><div style={{ display:"flex", gap:"10px", fontSize:"0.84rem", flexWrap:"wrap" }}><span style={{ color:"#111827", fontWeight:700 }}>{fillMessage(t.zoneCurrent, { value: current.toFixed(2) })}</span><span style={{ color:"#4B5563" }}>{fillMessage(t.zoneLevel, { value: anchor.toFixed(2) })}</span><span style={{ color:"#4B5563" }}>{fillMessage(t.zoneAway, { value: Math.abs(distance).toFixed(2) })}</span></div></div>;
 
   const watchRows = planRows.filter((r) => r.nearSupport && r.supportAnchor > 0);
   const tpRows = planRows.filter((r) => r.nearTarget && r.targetAnchor?.price > 0);
@@ -5554,18 +6282,18 @@ function PlanningUnitDashboard() {
   });
 
   return <div dir={isRTL?"rtl":"ltr"} style={{fontFamily:font}}>
-    <h1 style={{ margin:"0 0 16px", fontSize:"1.9rem", fontWeight:800, color:"#111827" }}>Planning Dashboard</h1>
+    <h1 style={{ margin:"0 0 16px", fontSize:"1.9rem", fontWeight:800, color:"#111827" }}>{t.planningUnit}</h1>
     <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))",gap:"12px",marginBottom:"18px"}}>
-      {[{k:"Total Planned Liquidity",v:totals.liquidity.toFixed(2)},{k:"Potential ROI",v:`${totals.potentialRoi.toFixed(2)}%`},{k:"Portfolio Health",v:`${totals.health.toFixed(1)}%`}].map((m)=><div key={m.k} style={{background:"rgb(255, 255, 255)",color:"#1e3a8a",borderRadius:"14px",padding:"16px",border:"1px solid #CBD5E1",boxShadow:"0 1px 2px rgba(15,23,42,0.08)"}}><div style={{fontSize:"0.77rem",opacity:.95,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{m.k}</div><div style={{fontWeight:800,fontSize:"1.22rem",marginTop:"2px"}}>{m.v}</div></div>)}
+      {[{k:t.plannedLiquidity,v:totals.liquidity.toFixed(2)},{k:t.potentialRoi,v:`${totals.potentialRoi.toFixed(2)}%`},{k:t.portfolioHealth,v:`${totals.health.toFixed(1)}%`}].map((m)=><div key={m.k} style={{background:"rgb(255, 255, 255)",color:"#1e3a8a",borderRadius:"14px",padding:"16px",border:"1px solid #CBD5E1",boxShadow:"0 1px 2px rgba(15,23,42,0.08)"}}><div style={{fontSize:"0.77rem",opacity:.95,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{m.k}</div><div style={{fontWeight:800,fontSize:"1.22rem",marginTop:"2px"}}>{m.v}</div></div>)}
     </div>
     <div style={{display:"grid",gridTemplateColumns:"repeat(3,minmax(0,1fr))",gap:"14px"}}>
-      <section style={{ background:"#fff", border:"1px solid #E5E7EB", boxShadow:"0 1px 3px rgba(15,23,42,0.08)", borderRadius:"12px", padding:"14px" }}><h3 style={{ margin:"0 0 8px", color:"#312E81" }}>Watchlist (Near Support)</h3>{watchRows.length?watchRows.map((r)=><ZoneRow key={r.inv.id} name={r.inv.name} current={r.current} anchor={r.supportAnchor} distance={((r.current-r.supportAnchor)/r.supportAnchor)*100} />):<EmptyPanel tone="#C7D2FE" message="All clear. No stocks are currently near support."/>}</section>
-      <section style={{ background:"#fff", border:"1px solid #E5E7EB", boxShadow:"0 1px 3px rgba(15,23,42,0.08)", borderRadius:"12px", padding:"14px" }}><h3 style={{ margin:"0 0 8px", color:"#166534" }}>Take Profit (Near Targets)</h3>{tpRows.length?tpRows.map((r)=><ZoneRow key={r.inv.id} name={r.inv.name} current={r.current} anchor={r.targetAnchor.price} distance={((r.targetAnchor.price-r.current)/r.targetAnchor.price)*100} />):<EmptyPanel tone="#BBF7D0" message="All clear. No take-profit targets are near."/>}</section>
-      <section style={{ background:"#fff", border:"1px solid #E5E7EB", boxShadow:"0 1px 3px rgba(15,23,42,0.08)", borderRadius:"12px", padding:"14px" }}><h3 style={{ margin:"0 0 8px", color:"#9F1239" }}>Danger Zone</h3>{dangerRows.length?dangerRows.map((r)=><ZoneRow key={r.inv.id} name={r.inv.name} current={r.current} anchor={r.stopLoss > 0 ? r.stopLoss : r.supportAnchor} distance={r.stopLoss > 0 ? ((r.current-r.stopLoss)/r.stopLoss)*100 : ((r.current-r.supportAnchor)/r.supportAnchor)*100} />):<EmptyPanel tone="#FECDD3" message="All clear. No positions are near stop-loss/support zones."/>}</section>
+      <section style={{ background:"#fff", border:"1px solid #E5E7EB", boxShadow:"0 1px 3px rgba(15,23,42,0.08)", borderRadius:"12px", padding:"14px" }}><h3 style={{ margin:"0 0 8px", color:"#312E81" }}>{t.watchlistNearSupport}</h3>{watchRows.length?watchRows.map((r)=><ZoneRow key={r.inv.id} name={r.inv.name} current={r.current} anchor={r.supportAnchor} distance={((r.current-r.supportAnchor)/r.supportAnchor)*100} />):<EmptyPanel tone="#C7D2FE" message={t.allClearSupport}/>}</section>
+      <section style={{ background:"#fff", border:"1px solid #E5E7EB", boxShadow:"0 1px 3px rgba(15,23,42,0.08)", borderRadius:"12px", padding:"14px" }}><h3 style={{ margin:"0 0 8px", color:"#166534" }}>{t.takeProfitNearTargets}</h3>{tpRows.length?tpRows.map((r)=><ZoneRow key={r.inv.id} name={r.inv.name} current={r.current} anchor={r.targetAnchor.price} distance={((r.targetAnchor.price-r.current)/r.targetAnchor.price)*100} />):<EmptyPanel tone="#BBF7D0" message={t.allClearTargets}/>}</section>
+      <section style={{ background:"#fff", border:"1px solid #E5E7EB", boxShadow:"0 1px 3px rgba(15,23,42,0.08)", borderRadius:"12px", padding:"14px" }}><h3 style={{ margin:"0 0 8px", color:"#9F1239" }}>{t.dangerZone}</h3>{dangerRows.length?dangerRows.map((r)=><ZoneRow key={r.inv.id} name={r.inv.name} current={r.current} anchor={r.stopLoss > 0 ? r.stopLoss : r.supportAnchor} distance={r.stopLoss > 0 ? ((r.current-r.stopLoss)/r.stopLoss)*100 : ((r.current-r.supportAnchor)/r.supportAnchor)*100} />):<EmptyPanel tone="#FECDD3" message={t.allClearDanger}/>}</section>
     </div>
     <section style={{marginTop:"14px", background:"#fff", border:"1px solid #E5E7EB", boxShadow:"0 1px 3px rgba(15,23,42,0.08)", borderRadius:"12px", padding:"14px"}}>
-      <h3 style={{marginTop:0,color:"#111827"}}>DCA Action Tracker</h3>
-      <table style={{width:"100%",borderCollapse:"collapse",fontSize:"0.86rem"}}><thead><tr style={{ borderBottom:"1px solid #E5E7EB" }}><th style={{textAlign:isRTL?"right":"left",padding:"10px 8px",color:"#4B5563"}}>Stock</th><th style={{textAlign:isRTL?"right":"left",padding:"10px 8px",color:"#4B5563"}}>Triggered Levels</th><th style={{textAlign:isRTL?"right":"left",padding:"10px 8px",color:"#4B5563"}}>Current Price</th></tr></thead><tbody>{planRows.filter((r)=>r.pendingDca.length).map((r)=><tr key={r.inv.id} style={{ borderBottom:"1px solid #F1F5F9" }}><td style={{padding:"11px 8px",color:"#111827",fontWeight:600}}>{r.inv.name}</td><td style={{padding:"11px 8px",color:"#4B5563"}}>{r.pendingDca.length}</td><td style={{padding:"11px 8px",color:"#111827",fontWeight:700}}>{r.current.toFixed(2)}</td></tr>)}</tbody></table>
+      <h3 style={{marginTop:0,color:"#111827"}}>{t.dcaActionTracker}</h3>
+      <table style={{width:"100%",borderCollapse:"collapse",fontSize:"0.86rem"}}><thead><tr style={{ borderBottom:"1px solid #E5E7EB" }}><th style={{textAlign:isRTL?"right":"left",padding:"10px 8px",color:"#4B5563"}}>{t.stockColumn}</th><th style={{textAlign:isRTL?"right":"left",padding:"10px 8px",color:"#4B5563"}}>{t.triggeredLevels}</th><th style={{textAlign:isRTL?"right":"left",padding:"10px 8px",color:"#4B5563"}}>{t.currentPriceShort}</th></tr></thead><tbody>{planRows.filter((r)=>r.pendingDca.length).map((r)=><tr key={r.inv.id} style={{ borderBottom:"1px solid #F1F5F9" }}><td style={{padding:"11px 8px",color:"#111827",fontWeight:600}}>{r.inv.name}</td><td style={{padding:"11px 8px",color:"#4B5563"}}>{r.pendingDca.length}</td><td style={{padding:"11px 8px",color:"#111827",fontWeight:700}}>{r.current.toFixed(2)}</td></tr>)}</tbody></table>
     </section>
   </div>;
 }
@@ -6196,7 +6924,7 @@ function TradingPlanModal({ investment, onClose, onSave, mode = "edit" }) {
 }
 
 function TradingPlanInlineView({ investment }) {
-  const { isRTL } = useApp();
+  const { isRTL, t: tr } = useApp();
   const plan = normalizeTradingPlan(investment?.tradingPlan || {}, Number(investment?.purchasePrice) || 0);
   const purchase = Number(investment?.purchasePrice) || 0;
   const asPrice = (entry, direction) => computePlanPrice(purchase, entry?.mode || "fixed", entry?.value, direction).toFixed(2);
@@ -6204,10 +6932,10 @@ function TradingPlanInlineView({ investment }) {
   const itemStyle = { fontSize:"0.82rem", color:"#0f172a", lineHeight:1.6 };
   return (
     <div dir={isRTL ? "rtl" : "ltr"} style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))", gap:"10px" }}>
-      <div><h4 style={sectionTitleStyle}>Support</h4><div style={itemStyle}>From: {asPrice(plan.supportFrom, "down")} · To: {asPrice(plan.supportTo, "down")}</div></div>
-      <div><h4 style={sectionTitleStyle}>Resistance</h4><div style={itemStyle}>From: {asPrice(plan.resistanceFrom, "up")} · To: {asPrice(plan.resistanceTo, "up")}</div></div>
-      <div><h4 style={sectionTitleStyle}>DCA</h4><div style={itemStyle}>{(plan.dcaLevels || []).filter((d) => String(d?.value || "").trim()).map((d, idx) => `L${idx + 1}: ${computePlanPrice(purchase, d.mode || "fixed", d.value, "down").toFixed(2)} (${d.allocation || 0}%)`).join(" | ") || "—"}</div></div>
-      <div><h4 style={sectionTitleStyle}>Exit Strategy</h4><div style={itemStyle}>{(plan.takeProfitTargets || []).filter((t) => String(t?.value || "").trim()).map((t, idx) => `T${idx + 1}: ${computePlanPrice(purchase, t.mode || "fixed", t.value, "up").toFixed(2)} (${t.allocation || 0}%)`).join(" | ") || "—"}</div></div>
+      <div><h4 style={sectionTitleStyle}>{tr.planSupport}</h4><div style={itemStyle}>{fillMessage(tr.planFromTo, { from: asPrice(plan.supportFrom, "down"), to: asPrice(plan.supportTo, "down") })}</div></div>
+      <div><h4 style={sectionTitleStyle}>{tr.planResistance}</h4><div style={itemStyle}>{fillMessage(tr.planFromTo, { from: asPrice(plan.resistanceFrom, "up"), to: asPrice(plan.resistanceTo, "up") })}</div></div>
+      <div><h4 style={sectionTitleStyle}>{tr.planDca}</h4><div style={itemStyle}>{(plan.dcaLevels || []).filter((d) => String(d?.value || "").trim()).map((d, idx) => `L${idx + 1}: ${computePlanPrice(purchase, d.mode || "fixed", d.value, "down").toFixed(2)} (${d.allocation || 0}%)`).join(" | ") || "—"}</div></div>
+      <div><h4 style={sectionTitleStyle}>{tr.planExitStrategy}</h4><div style={itemStyle}>{(plan.takeProfitTargets || []).filter((t) => String(t?.value || "").trim()).map((t, idx) => `T${idx + 1}: ${computePlanPrice(purchase, t.mode || "fixed", t.value, "up").toFixed(2)} (${t.allocation || 0}%)`).join(" | ") || "—"}</div></div>
     </div>
   );
 }
@@ -6219,6 +6947,8 @@ function InvestmentDetailExpanded({ inv, txs, db }) {
   const income  = txIncome(txs);
   const expense = txExpense(txs);
   const currency = portfolioCurrency(db, inv.portfolioId);
+  const ledger = isCashInvestment(inv) ? buildCashStatement(db, inv) : buildInvestmentLedger(db, inv);
+  const ledgerLabels = { income:t.income, expense:t.expense, buy:t.buy, sell:t.sell, deposit:t.deposit, withdraw:t.withdraw, sale:t.saleProceeds, profit:t.collectedProfits };
   return (
     <div style={{ padding:"16px 20px", background:"rgba(248,250,252,0.75)", borderTop:"1px solid rgba(148,163,184,0.22)" }}>
       <div className="invest-exp-grid" style={{ width:"100%", display:"grid", gridTemplateColumns:"repeat(3, minmax(0, 1fr))", gap:"14px", alignItems:"start" }}>
@@ -6247,18 +6977,20 @@ function InvestmentDetailExpanded({ inv, txs, db }) {
           <div style={{ fontSize:"0.68rem",fontWeight:600,color:T.textMuted,textTransform:"uppercase",letterSpacing:"0.08em",marginBottom:"8px",display:"flex",alignItems:"center",gap:"5px" }}>
             <DollarSign size={11}/>{t.transactionLedger}
           </div>
-          {txs.length===0
+          {/* CR-25: every type (income, expense, buy, sell; the cash movements for cash), newest first. */}
+          {ledger.length===0
             ? <EmptyState text={t.noRecords}/>
             : (
               <div style={{ maxHeight:"160px",overflowY:"auto",borderRadius:"8px",border:`1px solid ${T.border}` }}>
-                {txs.slice(0,6).map((tx,i)=>(
-                  <div key={tx.id||i} style={{ display:"flex",justifyContent:"space-between",alignItems:"center",padding:"7px 10px",borderBottom:i<txs.length-1?`1px solid ${T.border}`:"none",fontSize:"0.74rem" }}>
-                    <div>
-                      <span style={{ fontWeight:500,color:T.textPrimary }}>{tx.category}</span>
-                      <span style={{ color:T.textMuted,marginLeft:"5px",fontSize:"0.66rem" }}>{tx.date}</span>
+                {ledger.slice(0,6).map((row,i)=>(
+                  <div key={row.key} style={{ display:"flex",justifyContent:"space-between",alignItems:"center",gap:"8px",padding:"7px 10px",borderBottom:i<Math.min(ledger.length,6)-1?`1px solid ${T.border}`:"none",fontSize:"0.74rem",opacity:row.cancelled?0.6:1 }}>
+                    <div style={{ display:"flex",alignItems:"center",gap:"6px",minWidth:0 }}>
+                      <span style={{ fontSize:"0.64rem",fontWeight:700,color:LEDGER_COLORS[row.kind],padding:"1px 7px",borderRadius:"100px",background:`${LEDGER_COLORS[row.kind]}18`,whiteSpace:"nowrap" }}>{ledgerLabels[row.kind]}</span>
+                      {row.record?.category && row.source === "tx" && <span style={{ fontWeight:500,color:T.textPrimary,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap" }}>{row.record.category}</span>}
+                      <span style={{ color:T.textMuted,fontSize:"0.66rem",whiteSpace:"nowrap" }} dir="ltr">{row.date}</span>
                     </div>
-                    <span style={{ fontWeight:600,color:tx.type==="income"?T.positive:T.negative, whiteSpace:"nowrap" }}>
-                      {fmtMoney(tx.amount,{currency:portfolioCurrency(db, tx.portfolioId), sign:tx.type==="income"?"+":"-"})}
+                    <span style={{ fontWeight:600,color:LEDGER_COLORS[row.kind], whiteSpace:"nowrap", textDecoration:row.cancelled?"line-through":"none" }}>
+                      {fmtMoney(row.amount,{currency})}
                     </span>
                   </div>
                 ))}
@@ -6322,7 +7054,9 @@ function proportionalFunding(available, target) {
   });
 }
 
-function TradeModal({ kind, trade = null, presetPortfolioId = "", presetInvestmentId = "", onClose }) {
+// CR-25: lockScope keeps the preset portfolio and investment (opened from an investment);
+// onSaved reports the saved record; guardUnsaved asks before closing with typed data.
+function TradeModal({ kind, trade = null, presetPortfolioId = "", presetInvestmentId = "", onClose, onSaved, lockScope = false, guardUnsaved = false, zIndex = 300, closeOnEsc = false }) {
   const { db, tryUpdateDb, t, isRTL } = useApp();
   const isCashKind = kind === TRADE_KINDS.DEPOSIT || kind === TRADE_KINDS.WITHDRAW;
   const isOutflow = kind === TRADE_KINDS.SELL || kind === TRADE_KINDS.WITHDRAW;
@@ -6342,6 +7076,15 @@ function TradeModal({ kind, trade = null, presetPortfolioId = "", presetInvestme
   }));
   const [fundingTouched, setFundingTouched] = useState(Boolean(trade));
   const [error, setError] = useState("");
+  const baselineRef = useRef(null);
+  if (baselineRef.current === null) baselineRef.current = JSON.stringify(form);
+  // Funding filled in by the app (not typed) does not count as unsaved input.
+  const typedChanges = () => fundingTouched !== Boolean(trade)
+    || JSON.stringify({ ...form, funding: null }) !== JSON.stringify({ ...JSON.parse(baselineRef.current), funding: null });
+  const requestClose = () => {
+    if (guardUnsaved && typedChanges() && !window.confirm(t.discardChangesConfirm)) return;
+    onClose?.();
+  };
   const set = (key) => (value) => setForm((prev) => ({ ...prev, [key]: value }));
 
   const portfolio = (db?.portfolios || []).find((p) => p.id === form.portfolioId) || null;
@@ -6453,6 +7196,7 @@ function TradeModal({ kind, trade = null, presetPortfolioId = "", presetInvestme
       return next;
     });
     if (!result.ok) { setError(result.message || t.requiredFieldsError); return; }
+    onSaved?.({ id: record.id, isNew: !trade, kind });
     onClose?.();
   };
 
@@ -6464,17 +7208,17 @@ function TradeModal({ kind, trade = null, presetPortfolioId = "", presetInvestme
   );
 
   return (
-    <Modal title={title} onClose={onClose}>
+    <Modal title={title} onClose={requestClose} zIndex={zIndex} closeOnEsc={closeOnEsc}>
       {isCashKind ? (
         <FormField label={t.investment}><Input value={cashInv?.name || "—"} isRTL={isRTL} readOnly/></FormField>
       ) : (
         <>
           <FormField label={t.portfolio} required>
-            <Select value={form.portfolioId} disabled={Boolean(trade)} onChange={(e) => setForm((prev) => ({ ...prev, portfolioId: e.target.value, investmentId: "" }))}
+            <Select value={form.portfolioId} disabled={Boolean(trade) || lockScope} onChange={(e) => setForm((prev) => ({ ...prev, portfolioId: e.target.value, investmentId: "" }))}
               options={portfolios.map((p) => ({ value: p.id, label: p.name }))} placeholder={t.selectPortfolio} isRTL={isRTL}/>
           </FormField>
           <FormField label={t.investment} required>
-            <Select value={form.investmentId} disabled={Boolean(trade)} onChange={(e) => set("investmentId")(e.target.value)}
+            <Select value={form.investmentId} disabled={Boolean(trade) || lockScope} onChange={(e) => set("investmentId")(e.target.value)}
               options={investmentOptions.map((inv) => ({ value: inv.id, label: inv.name }))} placeholder={t.selectInvestment} isRTL={isRTL}/>
           </FormField>
         </>
@@ -6548,7 +7292,7 @@ function TradeModal({ kind, trade = null, presetPortfolioId = "", presetInvestme
       <FormField label={t.notes}><Input value={form.notes} onChange={(e) => set("notes")(e.target.value)} isRTL={isRTL} placeholder={`(${t.optional})`}/></FormField>
       {error && <div style={{ color:T.negative, fontSize:"0.78rem", marginBottom:"10px" }}>{error}</div>}
       <div style={{ display:"flex", justifyContent:"flex-end", gap:"10px", marginTop:"8px" }}>
-        <Btn variant="secondary" onClick={onClose}>{t.cancel}</Btn>
+        <Btn variant="secondary" onClick={requestClose}>{t.cancel}</Btn>
         <Btn onClick={handleSave}>{t.save}</Btn>
       </div>
     </Modal>
@@ -6557,6 +7301,17 @@ function TradeModal({ kind, trade = null, presetPortfolioId = "", presetInvestme
 
 // A stored date shown as YYYY-MM-DD (a date-time is cut to its date; anything else as is).
 // Top level so both the Transactions table and the Buy & Sell tab can use it.
+// CR-25 (QA): a stored date-time shown the same in both languages, YYYY-MM-DD HH:mm
+// (local time). A plain date stays a date; anything unreadable is shown as it is.
+const formatDateTimeDisplay = (value) => {
+  if (!value) return "";
+  const raw = String(value);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+  const date = new Date(raw);
+  if (Number.isNaN(date.getTime())) return raw;
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+};
 const formatDateDisplay = (value) => {
   if (!value) return "";
   const raw = String(value);
@@ -6816,12 +7571,311 @@ function TradesPanel({ onEditTrade, filters = EMPTY_TRADE_FILTERS, onFiltersChan
   );
 }
 
+// CR-25: the Income / Expense window on its own, so the same form and rules open from the
+// Transactions page and from inside the investment window (as a second window), without
+// leaving the page. It reads the transaction live from the data, so a change made anywhere
+// (an action, a Sync) shows at once.
+// request: { mode: "view" | "edit" | "create", txId?, prefill?, formPatch?, needDueDate?,
+//            lockScope?, closeAfterSave?, guardUnsaved? }
+function TransactionFormModal({ request, onClose, onReturn, onSaved, fallbackInvestmentName = "", zIndex = 300, closeOnEsc = false }) {
+  const { db, addItem, patchItem, tryUpdateDb, t, isRTL } = useApp();
+  const statuses = db?.settings?.transactionStatuses;
+  const EMPTY = { portfolioId:"",investmentId:"",category:"",amount:"",date:"",dueDate:"",depositedAt:"",collectedAt:"",type:"income",status:statusValueFor(statuses, "Scheduled"),notes:"" };
+  const txToForm = (tx) => ({ portfolioId:tx.portfolioId||"",investmentId:tx.investmentId||"",category:tx.category||"",
+    amount:tx.amount||"",date:tx.date||"",dueDate:tx.dueDate||tx.due_date||"",depositedAt:tx.depositedAt||tx.deposited_at||"",collectedAt:tx.collectedAt||tx.collected_at||"",type:tx.type||"income",status:canonicalStatusValue(tx.status||statusValueFor(statuses, "Scheduled"), statuses),notes:tx.notes||"" });
+  const editItem = request.txId ? ((db?.transactions || []).find((tx) => String(tx.id) === String(request.txId)) || null) : null;
+  const [modalMode, setModalMode] = useState(request.mode || (request.txId ? "view" : "create"));
+  const [form, setForm] = useState(() => (editItem ? { ...txToForm(editItem), ...(request.formPatch || {}) } : { ...EMPTY, ...(request.prefill || {}) }));
+  const [formError, setFormError] = useState(request.needDueDate ? t.dueDateRequiredForScheduled : "");
+  const [invalidFields, setInvalidFields] = useState(request.needDueDate ? { dueDate:true } : {});
+  const [requireDueDate, setRequireDueDate] = useState(Boolean(request.needDueDate));
+  const [modalActionsOpen, setModalActionsOpen] = useState(false);
+  const baselineRef = useRef(JSON.stringify(form));
+  const f = k => v => setForm(p=>({...p,[k]:v}));
+  const scopeLocked = Boolean(request.lockScope);
+  const portfolios = visible(db?.portfolios||[]);
+  const allInvestments = visible(db?.investments||[]);
+  const investmentsForPortfolio = form.portfolioId ? allInvestments.filter(i=>i.portfolioId===form.portfolioId) : [];
+  const typeOpts = [{value:"income",label:t.income},{value:"expense",label:t.expense}];
+  const statusOpts = transactionStatusOptions(statuses, t);
+  const normalizedStatus = String(form.status || "").toLowerCase();
+  const showDueDate = normalizedStatus.includes("schedule");
+  const showDepositedAt = normalizedStatus.includes("deposit");
+  const showCollectedAt = normalizedStatus.includes("collect");
+  const modalTransactionActions = getTransactionActionAvailability(editItem);
+
+  // The view shows the stored transaction as it is now.
+  const liveKey = editItem ? JSON.stringify(editItem) : "";
+  useEffect(() => {
+    if (modalMode === "view" && editItem) setForm(txToForm(editItem));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [liveKey, modalMode]);
+  // A transaction deleted elsewhere closes its window.
+  useEffect(() => {
+    if (request.txId && !editItem) onClose?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [Boolean(editItem)]);
+
+  const isDirty = modalMode !== "view" && JSON.stringify(form) !== baselineRef.current;
+  const requestClose = () => {
+    if (request.guardUnsaved && isDirty && !window.confirm(t.discardChangesConfirm)) return;
+    onClose?.();
+  };
+  const cancelEdit = () => {
+    if (request.mode === "edit" || !editItem) { requestClose(); return; }
+    if (request.guardUnsaved && isDirty && !window.confirm(t.discardChangesConfirm)) return;
+    setForm(txToForm(editItem)); setFormError(""); setInvalidFields({}); setRequireDueDate(false); setModalMode("view");
+  };
+
+  // CR-03: picking Deposited / Collected fills its date with today if it's empty.
+  const handleStatusChange = (nextStatus) => {
+    const next = String(nextStatus || "").toLowerCase();
+    setForm((prev) => {
+      const updated = { ...prev, status: nextStatus };
+      if (next.includes("deposit") && !prev.depositedAt) updated.depositedAt = todayIso();
+      if (next.includes("collect") && !prev.collectedAt) updated.collectedAt = collectedDateAfterDeposit(todayIso(), updated.depositedAt);
+      return updated;
+    });
+    setInvalidFields((prev) => ({ ...prev, depositedAt:false, collectedAt:false }));
+  };
+
+  const markTransactionDeposited = (tx = editItem) => {
+    if (!tx?.id || !getTransactionActionAvailability(tx).canMarkDeposited) return;
+    const todayDate = todayIso();
+    patchItem("transactions", tx.id, { status:"Deposited", deposited_at:todayDate, depositedAt:todayDate });
+    setModalActionsOpen(false);
+    onSaved?.({ id: tx.id, isNew: false, type: tx.type });
+  };
+  const markTransactionCollected = (tx = editItem) => {
+    if (!tx?.id || !getTransactionActionAvailability(tx).canMarkCollected) return;
+    patchItem("transactions", tx.id, buildCollectedTransactionPatch(tx, todayIso()));
+    setModalActionsOpen(false);
+    onSaved?.({ id: tx.id, isNew: false, type: tx.type });
+  };
+
+  const handleSave = () => {
+    const savingStatus = String(form.status || "").toLowerCase();
+    // CR-12: the amount must be greater than zero (income or expense comes from the type).
+    const amountNotPositive = String(form.amount ?? "").trim() !== "" && !(parseFloat(form.amount) > 0);
+    const missing = {
+      portfolioId: !form.portfolioId,
+      investmentId: !form.investmentId,
+      category: !form.category,
+      amount: !String(form.amount ?? "").trim(),
+      date: !form.date,
+      // CR-03: the date of the chosen status is required.
+      depositedAt: savingStatus.includes("deposit") && !form.depositedAt,
+      collectedAt: savingStatus.includes("collect") && !form.collectedAt,
+    };
+    // CR-04 + CR-12: every Scheduled transaction (new or put back) needs a due date.
+    const dueDateMissing = savingStatus.includes("schedule") && !form.dueDate;
+    // CR-12 (with CR-03 AC3): an entered collected date can't be before the deposited
+    // date; the same day is fine. Old records show as they are but must be fixed to save.
+    const collectedDay = String(form.collectedAt || "").slice(0, 10);
+    const depositedDay = String(form.depositedAt || "").slice(0, 10);
+    const collectedBeforeDeposit = Boolean(collectedDay && depositedDay && collectedDay < depositedDay);
+    const nextInvalid = {
+      ...missing,
+      amount: missing.amount || amountNotPositive,
+      dueDate: dueDateMissing,
+      collectedAt: missing.collectedAt || collectedBeforeDeposit,
+    };
+    setInvalidFields(nextInvalid);
+    if (Object.values(missing).some(Boolean)) {
+      setFormError(t.requiredFieldsError);
+      return;
+    }
+    if (dueDateMissing) {
+      setFormError(t.dueDateRequiredForScheduled || t.requiredFieldsError);
+      return;
+    }
+    if (amountNotPositive) {
+      setFormError(t.amountMustBePositive);
+      return;
+    }
+    if (collectedBeforeDeposit) {
+      // The Collected form has no Deposited At field, so the message names the deposit date.
+      setFormError(String(t.collectedBeforeDeposited || "").split("{date}").join(depositedDay));
+      return;
+    }
+    setFormError("");
+    if (!form.investmentId) {
+      setFormError(t.investmentRequiredForTransaction);
+      return;
+    }
+    const selectedInvestment = allInvestments.find((inv) => inv.id === form.investmentId);
+    if (selectedInvestment && form.date) {
+      const start = selectedInvestment.startDate || selectedInvestment.purchaseDate || "";
+      const end = selectedInvestment.endDate || "";
+      if ((start && form.date < start) || (end && form.date > end)) {
+        setFormError(t.transactionDateOutOfRange);
+        return;
+      }
+    }
+    if (selectedInvestment && form.dueDate) {
+      const start = selectedInvestment.startDate || selectedInvestment.purchaseDate || "";
+      const end = selectedInvestment.endDate || "";
+      if ((start && form.dueDate < start) || (end && form.dueDate > end)) {
+        setFormError(t.dueDateOutOfRange);
+        return;
+      }
+    }
+    // CR-03: a collected transaction with no deposit date takes the collection date.
+    const depositedAt = form.depositedAt || (savingStatus.includes("collect") ? form.collectedAt : "") || "";
+    const payload = {
+      ...form,
+      status: canonicalStatusValue(form.status, statuses),
+      dueDate: form.dueDate || "",
+      due_date: form.dueDate || "",
+      depositedAt,
+      deposited_at: depositedAt,
+      collectedAt: form.collectedAt || "",
+      collected_at: form.collectedAt || "",
+    };
+
+    if (editItem) {
+      const updatedTransaction = { ...editItem, ...payload };
+      // CR-21: a change that would take the cash below zero is refused here, with the reason.
+      const result = tryUpdateDb((prev) => ({ ...prev, transactions:(prev.transactions || []).map((item) => item.id === editItem.id ? { ...item, ...payload } : item) }));
+      if (!result.ok) { if (result.message) setFormError(result.message); return; }
+      setInvalidFields({});
+      setRequireDueDate(false);
+      onSaved?.({ id: updatedTransaction.id, isNew: false, type: updatedTransaction.type });
+      if (request.closeAfterSave) { onClose?.(); return; }
+      setModalMode("view");
+      return;
+    }
+    const created = addItem("transactions",payload);
+    setInvalidFields({});
+    onSaved?.({ id: created?.id, isNew: true, type: payload.type });
+    onClose?.();
+  };
+
+  return (
+    <Modal
+        title={(() => {
+          if (modalMode === "create") return t.addTransaction;
+          const modalInvestmentId = editItem?.investmentId || form.investmentId || "";
+          const modalInvestmentName = (db?.investments || []).find((inv) => inv.id === modalInvestmentId)?.name
+            || fallbackInvestmentName
+            || "";
+          return (
+            <span style={{ display:"inline-flex", alignItems:"baseline", gap:"8px", flexWrap:"wrap" }}>
+              <span>{`${t.view} ${t.transactions}`}</span>
+              {modalInvestmentName && (
+                <span style={{ fontSize:"0.84em", color:T.textSecondary, fontWeight:500 }}>
+                  - {modalInvestmentName}
+                </span>
+              )}
+            </span>
+          );
+        })()}
+        onClose={requestClose}
+        zIndex={zIndex}
+        closeOnEsc={closeOnEsc}
+      >
+        {modalMode === "view" ? (
+          <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))", gap:"10px" }}>
+            <ReadOnlyField label={t.transactionType} value={form.type === "expense" ? t.expense : form.type === "income" ? t.income : form.type} />
+            <ReadOnlyField label={t.status} value={transactionStatusLabel(form.status, t)} />
+            <ReadOnlyField
+              label={t.smartStatusLabel}
+              value={(() => {
+                const popupSmartStatus = transactionSmartStatus(editItem || form);
+                return popupSmartStatus
+                  ? <Chip color={smartStatusColor(popupSmartStatus)}>{smartStatusText(popupSmartStatus, t)}</Chip>
+                  : "—";
+              })()}
+            />
+            <ReadOnlyField label={t.amount} value={fmtMoney(Number(form.amount || 0), { currency:portfolioCurrency(db, form.portfolioId) })} />
+            <ReadOnlyField label={t.portfolio} value={portfolios.find((p)=>p.id===form.portfolioId)?.name} />
+            <ReadOnlyField label={t.dueDate} value={formatDateDisplay(form.dueDate || editItem?.due_date) || t.pendingDate} />
+            <ReadOnlyField label={t.depositedDate} value={formatDateDisplay(form.depositedAt || editItem?.deposited_at) || t.pendingDate} />
+            <ReadOnlyField label={t.collectedDate} value={formatDateDisplay(form.collectedAt || editItem?.collected_at) || t.pendingDate} />
+            <ReadOnlyField label={t.notes} value={form.notes} />
+            <div style={{ gridColumn:"1 / -1", padding:"10px 12px", border:`1px solid ${T.border}`, borderRadius:"10px", background:T.bgApp }}>
+              <div style={{ fontSize:"0.75rem", fontWeight:700, color:T.textSecondary, marginBottom:"8px" }}>{t.transactionTimeline}</div>
+              <div style={{ display:"grid", gap:"8px" }}>
+                {[
+                  { label:transactionStatusLabel("Scheduled", t), value: formatDateDisplay(form.dueDate || editItem?.due_date) || "" },
+                  { label:transactionStatusLabel("Deposited", t), value: formatDateDisplay(form.depositedAt || editItem?.deposited_at) || "" },
+                  { label:transactionStatusLabel("Collected", t), value: formatDateDisplay(form.collectedAt || editItem?.collected_at) || "" },
+                ].map((stage) => (
+                  <div key={stage.label} style={{ display:"flex", justifyContent:"space-between", alignItems:"center", gap:"10px", fontSize:"0.8rem" }}>
+                    <span style={{ color:T.textMuted }}>{stage.label}</span>
+                    <span style={{ color:T.textPrimary, fontWeight: stage.value ? 700 : 500 }}>
+                      {stage.value ? stage.value : t.pendingDate}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        ) : (
+          <>
+        <FormField label={t.portfolio} required>
+          <Select value={form.portfolioId} disabled={scopeLocked} onChange={e=>{f("portfolioId")(e.target.value);f("investmentId")("");setInvalidFields(prev=>({...prev,portfolioId:false,investmentId:false}));}} invalid={invalidFields.portfolioId}
+            options={portfolios.map(p=>({value:p.id,label:p.name}))} placeholder={t.selectPortfolio} isRTL={isRTL}/>
+        </FormField>
+        <FormField label={t.investment} required>
+          <Select value={form.investmentId} disabled={scopeLocked} onChange={e=>{f("investmentId")(e.target.value);setInvalidFields(prev=>({...prev,investmentId:false}));}} invalid={invalidFields.investmentId}
+            options={[{value:"",label:`(${t.selectInvestment})`},...investmentsForPortfolio.map(i=>({value:i.id,label:i.name}))]}
+            isRTL={isRTL}/>
+        </FormField>
+        <FormField label={t.category} required>
+          <Select value={form.category} onChange={e=>{f("category")(e.target.value);setInvalidFields(prev=>({...prev,category:false}));}} invalid={invalidFields.category}
+            options={db?.settings?.transactionCategories||[]} placeholder={t.selectCategory} isRTL={isRTL}/>
+        </FormField>
+        <div style={{ display:"grid",gridTemplateColumns:"1fr 1fr",gap:"12px" }}>
+          <FormField label={t.transactionType}><Select value={form.type} onChange={e=>f("type")(e.target.value)} options={typeOpts} isRTL={isRTL}/></FormField>
+          <FormField label={t.amount} required><Input type="number" value={form.amount} onChange={e=>{f("amount")(e.target.value);setInvalidFields(prev=>({...prev,amount:false}));}} invalid={invalidFields.amount} isRTL={isRTL} placeholder="0.00" style={{ maxWidth:"220px" }}/></FormField>
+        </div>
+        <div style={{ display:"grid",gridTemplateColumns:"1fr 1fr",gap:"12px" }}>
+          <FormField label={t.date} required><Input type="date" value={form.date} onChange={e=>{f("date")(e.target.value);setInvalidFields(prev=>({...prev,date:false}));}} invalid={invalidFields.date} isRTL={isRTL}/></FormField>
+          <FormField label={t.status}><Select value={form.status} onChange={e=>handleStatusChange(e.target.value)} options={statusOpts} isRTL={isRTL}/></FormField>
+        </div>
+        <div style={{ display:"grid",gridTemplateColumns:"1fr",gap:"12px" }}>
+          {showDueDate && <FormField label={t.dueDate} required={requireDueDate}><Input type="date" value={form.dueDate} onChange={e=>{f("dueDate")(e.target.value);setInvalidFields(prev=>({...prev,dueDate:false}));}} invalid={invalidFields.dueDate} isRTL={isRTL}/></FormField>}
+          {showDepositedAt && <FormField label={t.depositedDate} required><Input type="date" value={form.depositedAt} onChange={e=>{f("depositedAt")(e.target.value);setInvalidFields(prev=>({...prev,depositedAt:false}));}} invalid={invalidFields.depositedAt} isRTL={isRTL}/></FormField>}
+          {showCollectedAt && <FormField label={t.collectedDate} required><Input type="date" value={form.collectedAt} onChange={e=>{f("collectedAt")(e.target.value);setInvalidFields(prev=>({...prev,collectedAt:false}));}} invalid={invalidFields.collectedAt} isRTL={isRTL}/></FormField>}
+        </div>
+        <FormField label={t.notes}><Input value={form.notes} onChange={e=>f("notes")(e.target.value)} isRTL={isRTL} placeholder={`(${t.optional})`}/></FormField>
+          </>
+        )}
+        {formError && <div style={{ color:T.negative, fontSize:"0.78rem", marginBottom:"10px" }}>{formError}</div>}
+        <div style={{ display:"flex",justifyContent:"flex-end",gap:"10px",marginTop:"8px" }}>
+          {modalMode==="view" && (<>
+            <div style={{ position:"relative" }}>
+              <Btn disabled={modalTransactionActions.actionsComplete} onClick={() => setModalActionsOpen((open) => !open)}>{t.actions || "Actions"}</Btn>
+              {modalActionsOpen && !modalTransactionActions.actionsComplete && (
+                <div style={{ position:"absolute", right:0, bottom:"calc(100% + 6px)", zIndex:13000, background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"10px", minWidth:"180px", boxShadow:"0 8px 28px rgba(0,0,0,0.15)", overflow:"hidden" }}>
+                  {modalTransactionActions.canMarkDeposited && <button type="button" onClick={() => markTransactionDeposited(editItem)} onMouseEnter={(e)=>{e.currentTarget.style.background=T.bgApp;}} onMouseLeave={(e)=>{e.currentTarget.style.background="transparent";}} style={{ display:"block", width:"100%", padding:"9px 14px", background:"transparent", border:"none", color:T.info, fontSize:"0.78rem", fontWeight:600, cursor:"pointer", textAlign:isRTL?"right":"left" }}>{t.markDeposited || "Mark as Deposited"}</button>}
+                  {modalTransactionActions.canMarkCollected && <button type="button" onClick={() => markTransactionCollected(editItem)} onMouseEnter={(e)=>{e.currentTarget.style.background=T.bgApp;}} onMouseLeave={(e)=>{e.currentTarget.style.background="transparent";}} style={{ display:"block", width:"100%", padding:"9px 14px", background:"transparent", border:"none", color:T.positive, fontSize:"0.78rem", fontWeight:600, cursor:"pointer", textAlign:isRTL?"right":"left" }}>{t.markCollected || "Mark as Collected"}</button>}
+                </div>
+              )}
+            </div>
+            {!isSaleProfitTransaction(editItem) && <Btn onClick={()=>{ baselineRef.current = JSON.stringify(form); setModalMode("edit"); }}>{t.editInModal}</Btn>}
+            <Btn variant="secondary" onClick={() => (onReturn || onClose)?.()}>{t.returnLabel}</Btn>
+          </>)}
+          {modalMode==="edit" && (<>
+            <Btn onClick={handleSave}>{t.save}</Btn>
+            <Btn variant="secondary" onClick={cancelEdit}>{t.cancel}</Btn>
+          </>)}
+          {modalMode==="create" && (<>
+            <Btn variant="secondary" onClick={requestClose}>{t.cancel}</Btn>
+            <Btn onClick={handleSave}>{t.save}</Btn>
+          </>)}
+        </div>
+    </Modal>
+  );
+}
+
 function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmartBack, onBackToDashboard }) {
 
   const { db, addItem, archiveItem, hardDeleteItem, patchItem, tryUpdateDb, t, isRTL, font, selectedCountry } = useApp();
-  const [showModal, setShowModal] = useState(false);
-  const [editItem, setEditItem] = useState(null);
-  const [modalMode, setModalMode] = useState("create");
+  // CR-25: the Income / Expense window (TransactionFormModal); null while closed.
+  const [txForm, setTxForm] = useState(null);
+  const openTxForm = (request) => setTxForm({ key: Date.now() + Math.random(), ...request });
   const [filterPortfolio, setFilterPortfolio] = useState("");
   const [filterStatus, setFilterStatus] = useState("");
   const [filterInvestment, setFilterInvestment] = useState("");
@@ -6831,23 +7885,17 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
   const [filterEndDate, setFilterEndDate] = useState("");
   const [filterDateField, setFilterDateField] = useState("");
   const [openMenu, setOpenMenu] = useState(null);
-  const [formError, setFormError] = useState("");
-  const [invalidFields, setInvalidFields] = useState({});
   const PAGE_SIZE_ALL = "all";
   const [pageSize, setPageSize] = useState(50);
   const [currentPage, setCurrentPage] = useState(1);
   const [goToPageInput, setGoToPageInput] = useState("1");
   const autoOpenedTxRef = useRef("");
   const appliedNavigationRef = useRef("");
-  const [viewOpenedFromDashboard, setViewOpenedFromDashboard] = useState(false);
   // CR-22 AC8: every visit starts by Remaining Time; header clicks last for the visit only.
   const [sortConfig, setSortConfig] = useState({ key:"remainingTime", direction:"asc" });
-  const [modalActionsOpen, setModalActionsOpen] = useState(false);
 
   // CR-03: a new transaction starts as Scheduled.
   const EMPTY = { portfolioId:"",investmentId:"",category:"",amount:"",date:"",dueDate:"",depositedAt:"",collectedAt:"",type:"income",status:statusValueFor(db?.settings?.transactionStatuses, "Scheduled"),notes:"" };
-  const [form, setForm] = useState(EMPTY);
-  const f = k => v => setForm(p=>({...p,[k]:v}));
 
   const onPortfolioFilterChange = (nextPortfolioId) => {
     setFilterPortfolio(nextPortfolioId);
@@ -6855,9 +7903,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
   };
 
   useEffect(() => () => {
-    setShowModal(false);
-    setEditItem(null);
-    setModalMode("create");
+    setTxForm(null);
     setFilterPortfolio("");
     setFilterStatus("");
     setFilterInvestment("");
@@ -6867,9 +7913,6 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
     setFilterEndDate("");
     setFilterDateField("");
     setOpenMenu(null);
-    setForm(EMPTY);
-    setFormError("");
-    setInvalidFields({});
   }, []);
 
   const portfolios = visible(db?.portfolios||[]);
@@ -6879,40 +7922,9 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
   const investmentsForFilter = filterPortfolio
     ? allInvestments.filter((inv) => inv.portfolioId === filterPortfolio)
     : allInvestments;
-  const smartStatusOptions = [
-    { value:"upcoming", label:t.smartStatusUpcoming },
-    { value:"overdue", label:t.smartStatusOverdue },
-    { value:"defaulted", label:t.smartStatusDefaulted },
-    { value:"late", label:t.smartStatusLate },
-    { value:"early", label:t.smartStatusEarly },
-    { value:"onTime", label:t.smartStatusOnTime },
-  ];
-  const smartStatusLabel = (status) => smartStatusOptions.find((item) => item.value === status)?.label || "—";
-  const getTransactionsSmartStatus = (tx) => {
-    // A cancelled transaction has no smart status (not early/late/overdue), whatever its dates.
-    if (isCancelledTransaction(tx)) return null;
-    const due = toDateOnly(tx?.dueDate || tx?.due_date);
-    if (!due) return null;
-    const isCompleted = isDepositedTransaction(tx) || isCollectedTransaction(tx);
-    const depositedDate = toDateOnly(tx?.depositedAt || tx?.deposited_at);
-
-    if (isCompleted) {
-      const completionDate = depositedDate || toDateOnly(tx?.collectedAt || tx?.collected_at);
-      if (!completionDate) return null;
-      if (completionDate < due) return "early";
-      if (completionDate > due) return "late";
-      return "onTime";
-    }
-
-    if (!isScheduledTransaction(tx)) return null;
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    if (today <= due) return "upcoming";
-    // CR-07: 1–90 days past due = Overdue, from day 91 = Defaulted.
-    // Math.round keeps the day count right across daylight-saving changes.
-    const daysPastDue = Math.round((today - due) / 86400000);
-    return daysPastDue > DEFAULTED_AFTER_DAYS ? "defaulted" : "overdue";
-  };
+  const smartStatusOptions = smartStatusOptionsFor(t);
+  const smartStatusLabel = (status) => smartStatusText(status, t);
+  const getTransactionsSmartStatus = transactionSmartStatus;
   const transactionStatusPalette = (tx) => {
     const status = String(tx?.status || "").toLowerCase().trim();
 
@@ -7020,7 +8032,6 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
     ? sorted
     : sorted.slice((safePage - 1) * resolvedPageSize, safePage * resolvedPageSize);
 
-  const investmentsForPortfolio = form.portfolioId ? visible(db?.investments||[]).filter(i=>i.portfolioId===form.portfolioId) : [];
 
   // CR-13: a real .xlsx with two sheets (income & expenses, buy & sell). Amounts are
   // numbers, dates are dates, the header is bold and frozen with a filter, columns fit
@@ -7108,119 +8119,8 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
     };
     downloadXlsx({ sheets:[incomeSheet, tradesSheet] }, `transactions_export_${todayIso()}.xlsx`);
   };
-  const handleSave = () => {
-    const savingStatus = String(form.status || "").toLowerCase();
-    // CR-12: the amount must be greater than zero (income or expense comes from the type).
-    const amountNotPositive = String(form.amount ?? "").trim() !== "" && !(parseFloat(form.amount) > 0);
-    const missing = {
-      portfolioId: !form.portfolioId,
-      investmentId: !form.investmentId,
-      category: !form.category,
-      amount: !String(form.amount ?? "").trim(),
-      date: !form.date,
-      // CR-03: the date of the chosen status is required.
-      depositedAt: savingStatus.includes("deposit") && !form.depositedAt,
-      collectedAt: savingStatus.includes("collect") && !form.collectedAt,
-    };
-    // CR-04 + CR-12: every Scheduled transaction (new or put back) needs a due date.
-    const dueDateMissing = savingStatus.includes("schedule") && !form.dueDate;
-    // CR-12 (with CR-03 AC3): an entered collected date can't be before the deposited
-    // date; the same day is fine. Old records show as they are but must be fixed to save.
-    const collectedDay = String(form.collectedAt || "").slice(0, 10);
-    const depositedDay = String(form.depositedAt || "").slice(0, 10);
-    const collectedBeforeDeposit = Boolean(collectedDay && depositedDay && collectedDay < depositedDay);
-    const nextInvalid = {
-      ...missing,
-      amount: missing.amount || amountNotPositive,
-      dueDate: dueDateMissing,
-      collectedAt: missing.collectedAt || collectedBeforeDeposit,
-    };
-    setInvalidFields(nextInvalid);
-    if (Object.values(missing).some(Boolean)) {
-      setFormError(t.requiredFieldsError);
-      return;
-    }
-    if (dueDateMissing) {
-      setFormError(t.dueDateRequiredForScheduled || t.requiredFieldsError);
-      return;
-    }
-    if (amountNotPositive) {
-      setFormError(t.amountMustBePositive);
-      return;
-    }
-    if (collectedBeforeDeposit) {
-      // The Collected form has no Deposited At field, so the message names the deposit date.
-      setFormError(String(t.collectedBeforeDeposited || "").split("{date}").join(depositedDay));
-      return;
-    }
-    setFormError("");
-    if (!form.investmentId) {
-      setFormError(t.investmentRequiredForTransaction);
-      return;
-    }
-    const selectedInvestment = allInvestments.find((inv) => inv.id === form.investmentId);
-    if (selectedInvestment && form.date) {
-      const start = selectedInvestment.startDate || selectedInvestment.purchaseDate || "";
-      const end = selectedInvestment.endDate || "";
-      if ((start && form.date < start) || (end && form.date > end)) {
-        setFormError(t.transactionDateOutOfRange);
-        return;
-      }
-    }
-    if (selectedInvestment && form.dueDate) {
-      const start = selectedInvestment.startDate || selectedInvestment.purchaseDate || "";
-      const end = selectedInvestment.endDate || "";
-      if ((start && form.dueDate < start) || (end && form.dueDate > end)) {
-        setFormError(t.dueDateOutOfRange);
-        return;
-      }
-    }
-    // CR-03: a collected transaction with no deposit date takes the collection date.
-    const depositedAt = form.depositedAt || (savingStatus.includes("collect") ? form.collectedAt : "") || "";
-    const payload = {
-      ...form,
-      status: canonicalStatusValue(form.status, db?.settings?.transactionStatuses),
-      dueDate: form.dueDate || "",
-      due_date: form.dueDate || "",
-      depositedAt,
-      deposited_at: depositedAt,
-      collectedAt: form.collectedAt || "",
-      collected_at: form.collectedAt || "",
-    };
 
-    if (editItem) {
-      const updatedTransaction = { ...editItem, ...payload };
-      // CR-21: a change that would take the cash below zero is refused here, with the reason.
-      const result = tryUpdateDb((prev) => ({ ...prev, transactions:(prev.transactions || []).map((item) => item.id === editItem.id ? { ...item, ...payload } : item) }));
-      if (!result.ok) { if (result.message) setFormError(result.message); return; }
-      setEditItem(updatedTransaction);
-      setInvalidFields({});
-      setRequireDueDate(false);
-      setModalMode("view");
-      return;
-    }
-    addItem("transactions",payload);
-    setInvalidFields({});
-    setForm(EMPTY); setShowModal(false); setEditItem(null); setModalMode("create");
-  };
-
-  const openView = (tx) => {
-    setForm({ portfolioId:tx.portfolioId||"",investmentId:tx.investmentId||"",category:tx.category||"",
-      amount:tx.amount||"",date:tx.date||"",dueDate:tx.dueDate||tx.due_date||"",depositedAt:tx.depositedAt||tx.deposited_at||"",collectedAt:tx.collectedAt||tx.collected_at||"",type:tx.type||"income",status:canonicalStatusValue(tx.status||statusValueFor(db?.settings?.transactionStatuses, "Scheduled"), db?.settings?.transactionStatuses),notes:tx.notes||"" });
-    setViewOpenedFromDashboard(false);
-    setModalActionsOpen(false);
-    setEditItem(tx); setModalMode("view"); setFormError(""); setInvalidFields({}); setShowModal(true);
-  };
-  const closeTransactionModal = () => {
-    setRequireDueDate(false);
-    setShowModal(false);
-    setEditItem(null);
-    setModalMode("create");
-    setFormError("");
-    setInvalidFields({});
-    setViewOpenedFromDashboard(false);
-    setModalActionsOpen(false);
-  };
+  const openView = (tx, extra = {}) => openTxForm({ mode:"view", txId: tx.id, ...extra });
 
   const headerCurrency = selectedCountry?.baseCurrency || baseCurrencyCode(db);
   // CR-06: totals follow the filters, leave out cancelled transactions and convert each
@@ -7231,7 +8131,6 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
   const totalExp = sumInHeaderCurrency(totalsBase.filter((tx) => tx.type === "expense"));
 
 
-  const typeOpts = [{value:"income",label:t.income},{value:"expense",label:t.expense}];
   // CR-03 (BA): the four core statuses, then any extra status from Settings, then Archived.
   const statusFilterOptions = [
     ...transactionStatusGroups(db?.settings?.transactionStatuses, t).map((group) => ({
@@ -7240,35 +8139,9 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
     })),
     { value:ARCHIVED_FILTER, label:t.archivedFilter },
   ];
-  // CR-03 (BA): same merged list as the filter, labels in the UI language.
-  const statusOpts = transactionStatusOptions(db?.settings?.transactionStatuses, t);
-
-  const normalizedStatus = String(form.status || "").toLowerCase();
-  const showDueDate = normalizedStatus.includes("schedule");
-  const showDepositedAt = normalizedStatus.includes("deposit");
-  const showCollectedAt = normalizedStatus.includes("collect");
-
-  // CR-03: picking Deposited / Collected fills its date with today if it's empty.
-  const handleStatusChange = (nextStatus) => {
-    const next = String(nextStatus || "").toLowerCase();
-    setForm((prev) => {
-      const updated = { ...prev, status: nextStatus };
-      if (next.includes("deposit") && !prev.depositedAt) updated.depositedAt = todayIso();
-      if (next.includes("collect") && !prev.collectedAt) updated.collectedAt = collectedDateAfterDeposit(todayIso(), updated.depositedAt);
-      return updated;
-    });
-    setInvalidFields((prev) => ({ ...prev, depositedAt:false, collectedAt:false }));
-  };
-
   useEffect(() => {
     if (!modalPrefill) return;
-    setForm({ ...EMPTY, ...modalPrefill });
-    setEditItem(null);
-    setModalMode("create");
-    setFormError("");
-    setInvalidFields({});
-    setModalActionsOpen(false);
-    setShowModal(true);
+    openTxForm({ mode:"create", prefill: modalPrefill });
   }, [modalPrefill]);
 
   useEffect(() => {
@@ -7296,6 +8169,15 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
     } else {
       setFilterInvestment("");
     }
+    // CR-25: an investment link (not one transaction) filters the Buy & Sell tab too, and
+    // opens the tab that has records (Income & Expenses when both or none have).
+    if (navigationFilter.investmentId && !navigationFilter.transactionId) {
+      const linkedId = String(navigationFilter.investmentId);
+      setTradeFilters({ ...EMPTY_TRADE_FILTERS, portfolioId: navigationFilter.portfolioId ? String(navigationFilter.portfolioId) : "", investmentId: linkedId });
+      const hasIncome = allTx.some((tx) => String(tx.investmentId) === linkedId && !tx.is_hidden);
+      const hasTrades = (db?.trades || []).some((x) => String(x.investmentId) === linkedId);
+      setActiveTxTab(!hasIncome && hasTrades ? "trades" : "income");
+    }
     setFilterStatus(normalizedStatus);
     setFilterStartDate(navigationFilter.startDate ? String(navigationFilter.startDate) : "");
     setFilterEndDate(navigationFilter.endDate ? String(navigationFilter.endDate) : "");
@@ -7309,8 +8191,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
       if (autoOpenedTxRef.current !== navKey) {
         const targetTx = allTx.find((tx) => String(tx.id) === String(navigationFilter.transactionId));
         if (targetTx) {
-          openView(targetTx);
-          setViewOpenedFromDashboard(Boolean(navigationFilter.fromDashboard));
+          openView(targetTx, { fromDashboard: Boolean(navigationFilter.fromDashboard) });
         }
         autoOpenedTxRef.current = navKey;
       }
@@ -7331,56 +8212,21 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
     setGoToPageInput(String(safePage));
   }, [safePage]);
 
-  const markTransactionDeposited = (tx = editItem) => {
-    const txId = tx?.id;
-    if (!txId) return;
-    if (!getTransactionActionAvailability(tx).canMarkDeposited) return;
-    const todayDate = todayIso();
-    const patch = { status:"Deposited", deposited_at:todayDate, depositedAt:todayDate };
-    patchItem("transactions", txId, patch);
-    setEditItem((prev) => prev?.id === txId ? { ...prev, ...patch } : prev);
-    setForm((prev) => ({ ...prev, status:"Deposited", depositedAt:todayDate }));
-    setModalActionsOpen(false);
-  };
-  const markTransactionCollected = (tx = editItem) => {
-    const txId = tx?.id;
-    if (!txId) return;
-    if (!getTransactionActionAvailability(tx).canMarkCollected) return;
-    const todayDate = todayIso();
-    const patch = buildCollectedTransactionPatch(tx, todayDate);
-    patchItem("transactions", txId, patch);
-    setEditItem((prev) => prev?.id === txId ? { ...prev, ...patch } : prev);
-    setForm((prev) => ({ ...prev, status:"Collected", depositedAt:patch.depositedAt ?? prev.depositedAt, collectedAt:patch.collectedAt }));
-    setModalActionsOpen(false);
-  };
-
   // ─── CR-04: Mark as Scheduled really puts the transaction back to Scheduled ───
   // Only for a deposited transaction that isn't collected yet. After a confirmation the
   // status becomes Scheduled and the deposit date is cleared; the due date stays. With no
   // due date, the form opens so the user enters one before saving.
-  const [requireDueDate, setRequireDueDate] = useState(false);
   const markTransactionScheduled = (tx) => {
     const txId = tx?.id;
     if (!txId || !canMarkTransactionScheduled(tx)) return;
     if (!window.confirm(t.markScheduledConfirm)) return;
     const scheduledLabel = statusValueFor(db?.settings?.transactionStatuses, "Scheduled");
     if (!hasTransactionDateValue(tx.dueDate || tx.due_date)) {
-      openView(tx);
-      setForm((prev) => ({ ...prev, status:scheduledLabel, depositedAt:"", collectedAt:"" }));
-      setModalMode("edit");
-      setRequireDueDate(true);
-      setInvalidFields({ dueDate:true });
-      setFormError(t.dueDateRequiredForScheduled);
+      openTxForm({ mode:"edit", txId, formPatch:{ status:scheduledLabel, depositedAt:"", collectedAt:"" }, needDueDate:true });
       return;
     }
-    const patch = { status:scheduledLabel, depositedAt:"", deposited_at:"" };
-    patchItem("transactions", txId, patch);
-    setEditItem((prev) => prev?.id === txId ? { ...prev, ...patch } : prev);
-    setForm((prev) => editItem?.id === txId ? { ...prev, status:scheduledLabel, depositedAt:"" } : prev);
-    setModalActionsOpen(false);
+    patchItem("transactions", txId, { status:scheduledLabel, depositedAt:"", deposited_at:"" });
   };
-
-  const modalTransactionActions = getTransactionActionAvailability(editItem);
 
   // ─── CR-21: tabs, the "new transaction" type menu and the buy / sell form ───
   const [activeTxTab, setActiveTxTab] = useState("income");
@@ -7395,6 +8241,17 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
     document.addEventListener("mousedown", close);
     return () => document.removeEventListener("mousedown", close);
   }, [newTypeMenuOpen]);
+  // CR-25: the investment filter set on both tabs (from "View transactions") shows as one
+  // chip; its ✕ removes it from both tabs.
+  const tradeTabCount = filterTradesForPanel(db, portfolios, tradeFilters, tradeDateSort).length;
+  const linkedInvestmentName = filterInvestment && String(tradeFilters.investmentId) === String(filterInvestment)
+    ? (allInvestments.find((inv) => inv.id === filterInvestment)?.name || (db?.investments || []).find((inv) => inv.id === filterInvestment)?.name || "—")
+    : "";
+  const clearLinkedInvestment = () => {
+    setFilterInvestment("");
+    setFilterPortfolio("");
+    setTradeFilters((prev) => ({ ...prev, investmentId:"", portfolioId:"" }));
+  };
   const openNewTransaction = (kind) => {
     setNewTypeMenuOpen(false);
     const selectedInvestment = allInvestments.find((inv) => inv.id === filterInvestment);
@@ -7407,11 +8264,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
       return;
     }
     setActiveTxTab("income");
-    setForm({ ...EMPTY, type:kind, ...(selectedInvestment ? { portfolioId:selectedInvestment.portfolioId || "", investmentId:selectedInvestment.id || "" } : {}) });
-    setEditItem(null);
-    setModalMode("create");
-    setFormError("");
-    setShowModal(true);
+    openTxForm({ mode:"create", prefill:{ type:kind, ...(selectedInvestment ? { portfolioId:selectedInvestment.portfolioId || "", investmentId:selectedInvestment.id || "" } : {}) } });
   };
 
   return (
@@ -7448,15 +8301,25 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
         </div>
       </div>
 
-      {/* CR-21: two tabs */}
+      {/* CR-21: two tabs. CR-25: each with its count after the filters. */}
       <div style={{ display:"flex", gap:"6px", marginBottom:"14px", borderBottom:`1px solid ${T.border}` }}>
-        {[{ key:"income", label:t.incomeExpensesTab }, { key:"trades", label:t.buySellTab }].map((tab) => (
+        {[{ key:"income", label:t.incomeExpensesTab, count:totalRecords }, { key:"trades", label:t.buySellTab, count:tradeTabCount }].map((tab) => (
           <button key={tab.key} type="button" onClick={() => setActiveTxTab(tab.key)}
             style={{ background:"none", border:"none", borderBottom:`2px solid ${activeTxTab === tab.key ? T.emerald : "transparent"}`, color:activeTxTab === tab.key ? T.textPrimary : T.textMuted, fontWeight:600, fontSize:"0.85rem", padding:"8px 12px", cursor:"pointer", marginBottom:"-1px" }}>
             {tab.label}
+            <span style={{ marginInlineStart:"6px", fontSize:"0.7rem", padding:"1px 7px", borderRadius:"100px", background:T.bgApp, border:`1px solid ${T.border}`, color:T.textSecondary }}>{tab.count}</span>
           </button>
         ))}
       </div>
+      {linkedInvestmentName && (
+        <div style={{ marginBottom:"12px" }}>
+          <span style={{ display:"inline-flex", alignItems:"center", gap:"8px", padding:"4px 6px 4px 12px", borderRadius:"100px", border:`1px solid ${T.info}55`, background:`${T.info}12`, color:T.textPrimary, fontSize:"0.78rem", fontWeight:600 }}>
+            {fillMessage(t.investmentFilterChip, { name: linkedInvestmentName })}
+            <button type="button" onClick={clearLinkedInvestment} aria-label={t.clearInvestmentFilter} data-icon-tooltip={t.clearInvestmentFilter}
+              style={{ display:"flex", background:"none", border:"none", cursor:"pointer", color:T.textMuted, padding:"2px" }}><X size={13}/></button>
+          </span>
+        </div>
+      )}
       {tradeModal && (
         <TradeModal key={tradeModal.trade?.id || tradeModal.kind} kind={tradeModal.kind} trade={tradeModal.trade}
           presetPortfolioId={tradeModal.portfolioId} presetInvestmentId={tradeModal.investmentId} onClose={() => setTradeModal(null)}/>
@@ -7688,127 +8551,14 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
       </Card>
       </>)}
 
-      {showModal && (
-        <Modal
-          title={(() => {
-            if (modalMode === "create") return t.addTransaction;
-            const modalInvestmentId = editItem?.investmentId || form.investmentId || filterInvestment || "";
-            const modalInvestmentName = allInvestments.find((inv) => inv.id === modalInvestmentId)?.name
-              || navigationFilter?.investmentName
-              || "";
-            return (
-              <span style={{ display:"inline-flex", alignItems:"baseline", gap:"8px", flexWrap:"wrap" }}>
-                <span>{`${t.view} ${t.transactions}`}</span>
-                {modalInvestmentName && (
-                  <span style={{ fontSize:"0.84em", color:T.textSecondary, fontWeight:500 }}>
-                    - {modalInvestmentName}
-                  </span>
-                )}
-              </span>
-            );
-          })()}
-          onClose={closeTransactionModal}
-        >
-          {modalMode === "view" ? (
-            <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))", gap:"10px" }}>
-              <ReadOnlyField label={t.transactionType} value={form.type} />
-              <ReadOnlyField label={t.status} value={transactionStatusLabel(form.status, t)} />
-              <ReadOnlyField
-                label={t.smartStatusLabel}
-                value={(() => {
-                  const popupSmartStatus = getTransactionsSmartStatus(editItem || form);
-                  return popupSmartStatus
-                    ? <Chip color={smartStatusColor(popupSmartStatus)}>{smartStatusLabel(popupSmartStatus)}</Chip>
-                    : "—";
-                })()}
-              />
-              <ReadOnlyField label={t.amount} value={fmtMoney(Number(form.amount || 0), { currency:portfolioCurrency(db, form.portfolioId) })} />
-              <ReadOnlyField label={t.portfolio} value={portfolios.find((p)=>p.id===form.portfolioId)?.name} />
-              <ReadOnlyField label="Due Date" value={formatDateDisplay(form.dueDate || editItem?.due_date) || "Pending"} />
-              <ReadOnlyField label="Deposited At" value={formatDateDisplay(form.depositedAt || editItem?.deposited_at) || "Pending"} />
-              <ReadOnlyField label="Collected At" value={formatDateDisplay(form.collectedAt || editItem?.collected_at) || "Pending"} />
-              <ReadOnlyField label={t.notes} value={form.notes} />
-              <div style={{ gridColumn:"1 / -1", padding:"10px 12px", border:`1px solid ${T.border}`, borderRadius:"10px", background:T.bgApp }}>
-                <div style={{ fontSize:"0.75rem", fontWeight:700, color:T.textSecondary, marginBottom:"8px" }}>Transaction Timeline</div>
-                <div style={{ display:"grid", gap:"8px" }}>
-                  {[
-                    { label:"Scheduled", value: formatDateDisplay(form.dueDate || editItem?.due_date) || "" },
-                    { label:"Deposited", value: formatDateDisplay(form.depositedAt || editItem?.deposited_at) || "" },
-                    { label:"Collected", value: formatDateDisplay(form.collectedAt || editItem?.collected_at) || "" },
-                  ].map((stage) => (
-                    <div key={stage.label} style={{ display:"flex", justifyContent:"space-between", alignItems:"center", gap:"10px", fontSize:"0.8rem" }}>
-                      <span style={{ color:T.textMuted }}>{stage.label}</span>
-                      <span style={{ color:T.textPrimary, fontWeight: stage.value ? 700 : 500 }}>
-                        {stage.value ? stage.value : "Pending"}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-          ) : (
-            <>
-          <FormField label={t.portfolio} required>
-            <Select value={form.portfolioId} onChange={e=>{f("portfolioId")(e.target.value);f("investmentId")("");setInvalidFields(prev=>({...prev,portfolioId:false,investmentId:false}));}} invalid={invalidFields.portfolioId}
-              options={portfolios.map(p=>({value:p.id,label:p.name}))} placeholder={t.selectPortfolio} isRTL={isRTL}/>
-          </FormField>
-          <FormField label={t.investment} required>
-            <Select value={form.investmentId} onChange={e=>{f("investmentId")(e.target.value);setInvalidFields(prev=>({...prev,investmentId:false}));}} invalid={invalidFields.investmentId}
-              options={[{value:"",label:`(${t.selectInvestment})`},...investmentsForPortfolio.map(i=>({value:i.id,label:i.name}))]}
-              isRTL={isRTL}/>
-          </FormField>
-          <FormField label={t.category} required>
-            <Select value={form.category} onChange={e=>{f("category")(e.target.value);setInvalidFields(prev=>({...prev,category:false}));}} invalid={invalidFields.category}
-              options={db?.settings?.transactionCategories||[]} placeholder={t.selectCategory} isRTL={isRTL}/>
-          </FormField>
-          <div style={{ display:"grid",gridTemplateColumns:"1fr 1fr",gap:"12px" }}>
-            <FormField label={t.transactionType}><Select value={form.type} onChange={e=>f("type")(e.target.value)} options={typeOpts} isRTL={isRTL}/></FormField>
-            <FormField label={t.amount} required><Input type="number" value={form.amount} onChange={e=>{f("amount")(e.target.value);setInvalidFields(prev=>({...prev,amount:false}));}} invalid={invalidFields.amount} isRTL={isRTL} placeholder="0.00" style={{ maxWidth:"220px" }}/></FormField>
-          </div>
-          <div style={{ display:"grid",gridTemplateColumns:"1fr 1fr",gap:"12px" }}>
-            <FormField label={t.date} required><Input type="date" value={form.date} onChange={e=>{f("date")(e.target.value);setInvalidFields(prev=>({...prev,date:false}));}} invalid={invalidFields.date} isRTL={isRTL}/></FormField>
-            <FormField label={t.status}><Select value={form.status} onChange={e=>handleStatusChange(e.target.value)} options={statusOpts} isRTL={isRTL}/></FormField>
-          </div>
-          <div style={{ display:"grid",gridTemplateColumns:"1fr",gap:"12px" }}>
-            {showDueDate && <FormField label={t.dueDate} required={requireDueDate}><Input type="date" value={form.dueDate} onChange={e=>{f("dueDate")(e.target.value);setInvalidFields(prev=>({...prev,dueDate:false}));}} invalid={invalidFields.dueDate} isRTL={isRTL}/></FormField>}
-            {showDepositedAt && <FormField label="Deposited At" required><Input type="date" value={form.depositedAt} onChange={e=>{f("depositedAt")(e.target.value);setInvalidFields(prev=>({...prev,depositedAt:false}));}} invalid={invalidFields.depositedAt} isRTL={isRTL}/></FormField>}
-            {showCollectedAt && <FormField label="Collected At" required><Input type="date" value={form.collectedAt} onChange={e=>{f("collectedAt")(e.target.value);setInvalidFields(prev=>({...prev,collectedAt:false}));}} invalid={invalidFields.collectedAt} isRTL={isRTL}/></FormField>}
-          </div>
-          <FormField label={t.notes}><Input value={form.notes} onChange={e=>f("notes")(e.target.value)} isRTL={isRTL} placeholder={`(${t.optional})`}/></FormField>
-            </>
-          )}
-          {formError && <div style={{ color:T.negative, fontSize:"0.78rem", marginBottom:"10px" }}>{formError}</div>}
-          <div style={{ display:"flex",justifyContent:"flex-end",gap:"10px",marginTop:"8px" }}>
-            {modalMode==="view" && (<>
-              <div style={{ position:"relative" }}>
-                <Btn disabled={modalTransactionActions.actionsComplete} onClick={() => setModalActionsOpen((open) => !open)}>{t.actions || "Actions"}</Btn>
-                {modalActionsOpen && !modalTransactionActions.actionsComplete && (
-                  <div style={{ position:"absolute", right:0, bottom:"calc(100% + 6px)", zIndex:13000, background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"10px", minWidth:"180px", boxShadow:"0 8px 28px rgba(0,0,0,0.15)", overflow:"hidden" }}>
-                    {modalTransactionActions.canMarkDeposited && <button type="button" onClick={() => markTransactionDeposited(editItem)} onMouseEnter={(e)=>{e.currentTarget.style.background=T.bgApp;}} onMouseLeave={(e)=>{e.currentTarget.style.background="transparent";}} style={{ display:"block", width:"100%", padding:"9px 14px", background:"transparent", border:"none", color:T.info, fontSize:"0.78rem", fontWeight:600, cursor:"pointer", textAlign:isRTL?"right":"left" }}>{t.markDeposited || "Mark as Deposited"}</button>}
-                    {modalTransactionActions.canMarkCollected && <button type="button" onClick={() => markTransactionCollected(editItem)} onMouseEnter={(e)=>{e.currentTarget.style.background=T.bgApp;}} onMouseLeave={(e)=>{e.currentTarget.style.background="transparent";}} style={{ display:"block", width:"100%", padding:"9px 14px", background:"transparent", border:"none", color:T.positive, fontSize:"0.78rem", fontWeight:600, cursor:"pointer", textAlign:isRTL?"right":"left" }}>{t.markCollected || "Mark as Collected"}</button>}
-                  </div>
-                )}
-              </div>
-              {!isSaleProfitTransaction(editItem) && <Btn onClick={()=>setModalMode("edit")}>{t.editInModal}</Btn>}
-              <Btn variant="secondary" onClick={() => {
-                if (viewOpenedFromDashboard) {
-                  closeTransactionModal();
-                  onBackToDashboard?.();
-                  return;
-                }
-                closeTransactionModal();
-              }}>{t.returnLabel}</Btn>
-            </>)}
-            {modalMode==="edit" && (<>
-              <Btn onClick={handleSave}>{t.save}</Btn>
-              <Btn variant="secondary" onClick={()=>{ setForm({ portfolioId:editItem.portfolioId||"",investmentId:editItem.investmentId||"",category:editItem.category||"",amount:editItem.amount||"",date:editItem.date||"",dueDate:editItem.dueDate||editItem.due_date||"",depositedAt:editItem.depositedAt||editItem.deposited_at||"",collectedAt:editItem.collectedAt||editItem.collected_at||"",type:editItem.type||"income",status:canonicalStatusValue(editItem.status||"recorded", db?.settings?.transactionStatuses),notes:editItem.notes||"" }); setFormError(""); setInvalidFields({}); setModalMode("view"); }}>{t.cancel}</Btn>
-            </>)}
-            {modalMode==="create" && (<>
-              <Btn variant="secondary" onClick={closeTransactionModal}>{t.cancel}</Btn>
-              <Btn onClick={handleSave}>{t.save}</Btn>
-            </>)}
-          </div>
-        </Modal>
+      {txForm && (
+        <TransactionFormModal
+          key={txForm.key}
+          request={txForm}
+          fallbackInvestmentName={allInvestments.find((inv) => inv.id === filterInvestment)?.name || navigationFilter?.investmentName || ""}
+          onClose={() => setTxForm(null)}
+          onReturn={() => { const fromDashboard = txForm.fromDashboard; setTxForm(null); if (fromDashboard) onBackToDashboard?.(); }}
+        />
       )}
     </div>
   );
@@ -7954,6 +8704,32 @@ function countSettingUsage(fullDb, key, value) {
   return count;
 }
 
+// CR-25: role and user-status names on the Users page, in the current language.
+const roleLabel = (role, t) => ({ Owner: t.roleOwner, Supervisor: t.roleSupervisor, Admin: t.roleAdmin, Member: t.roleMember }[normalizeRole(role)] || role);
+const userStatusLabel = (status, t) => ({ active: t.active, paused: t.paused, blocked: t.userBlocked, deleted: t.userDeleted }[String(status || "").toLowerCase()] || status);
+
+// CR-25: sync and backup errors are kept as English text (they may reach the console);
+// they are translated when shown. The technical detail from the server stays as it is.
+function translateSyncError(message, t) {
+  if (!message || typeof message !== "string") return message;
+  const detail = (text) => (text === "Unknown error" ? t.unknownError : text);
+  if (message === "Session expired or connection failed. Please log in again.") return t.sessionExpired;
+  if (message === "Failed to access Google Drive.") return t.failedDrive;
+  let match = message.match(/^Sync failed: your latest changes could not be saved \(([\s\S]*)\)\. Nothing was reloaded\.$/);
+  if (match) return fillMessage(t.syncNotSavedReload, { detail: detail(match[1]) });
+  match = message.match(/^Sync failed: your latest changes are not saved yet \(([\s\S]*)\)\. They will be uploaded on the next Sync\.$/);
+  if (match) return fillMessage(t.syncNotSavedYet, { detail: detail(match[1]) });
+  const prefixes = [["Safety backup before the data update failed", "safetyBackupFailed"], ["Auto backup failed", "autoBackupFailed"], ["Backup failed", "backupFailed"], ["Restore failed", "restoreFailed"],
+    ["Preview cancel failed", "previewCancelFailed"], ["Preview failed", "previewFailed"], ["Backup list failed", "backupListFailed"], ["Sync failed", "syncFailed"]];
+  for (const [prefix, key] of prefixes) {
+    if (message.startsWith(`${prefix}: `)) return `${t[key]}: ${detail(message.slice(prefix.length + 2))}`;
+  }
+  return message;
+}
+
+// CR-25: Settings lists that get up/down arrows.
+const REORDERABLE_SETTINGS = new Set(["portfolioTypes", "investmentTargets", "riskLevels", "fundingSources", "investmentMethods", "transactionCategories"]);
+
 const fillMessage = (template, values) =>
   Object.entries(values).reduce((text, [name, val]) => text.split(`{${name}}`).join(String(val)), String(template || ""));
 
@@ -8023,6 +8799,19 @@ function SettingsTab() {
     }
     if (!window.confirm(fillMessage(t.settingsDeleteConfirm, { value }))) return;
     updateDb(prev=>({ ...prev, settings:{ ...prev.settings, [key]:(prev.settings[key] || []).filter((item)=>item!==value) } }));
+  };
+
+  // CR-25: up/down arrows reorder a Settings list (reports follow the new order). Only the
+  // order changes: no record and no name. The two status lists keep their order (the first
+  // investment status is the default for records without one).
+  const moveItem = (key, idx, step) => {
+    updateDb((prev) => {
+      const list = [...(prev.settings?.[key] || [])];
+      const to = idx + step;
+      if (idx < 0 || to < 0 || idx >= list.length || to >= list.length) return prev;
+      [list[idx], list[to]] = [list[to], list[idx]];
+      return { ...prev, settings: { ...prev.settings, [key]: list } };
+    });
   };
 
   const startEditItem = (key, idx, value) => {
@@ -8227,7 +9016,7 @@ function SettingsTab() {
     }
   };
 
-  const shownDate = lastBackupAt ? new Date(lastBackupAt).toLocaleString() : t.backupNoDate;
+  const shownDate = lastBackupAt ? formatDateTimeDisplay(lastBackupAt) : t.backupNoDate;
   const settingsGridStyle = {
     display: "grid",
     gridTemplateColumns: "repeat(auto-fit,minmax(280px,1fr))",
@@ -8266,7 +9055,7 @@ function SettingsTab() {
                             ) : (
                               <span style={{ fontSize:"0.78rem", fontWeight:600, color:T.textPrimary }}>{country}</span>
                             )}
-                            {isDefault && <span style={{ fontSize:"0.68rem", color:T.emerald, fontWeight:700, letterSpacing:"0.05em" }}>DEFAULT</span>}
+                            {isDefault && <span style={{ fontSize:"0.68rem", color:T.emerald, fontWeight:700, letterSpacing:"0.05em" }}>{t.defaultBadge}</span>}
                           </div>
                           <div style={{ display:"flex", alignItems:"center", gap:"8px", minWidth:0, flexWrap:"nowrap" }}>
                             <span style={{ fontSize:"0.68rem", color:T.textMuted, fontWeight:600, whiteSpace:"nowrap" }}>{t.countryBaseCurrency}</span>
@@ -8309,7 +9098,7 @@ function SettingsTab() {
             ) : key === "currencies" ? (
               <>
                 <div style={{ marginBottom:"10px" }}>
-                  <Select value={baseCurrency} onChange={(e)=>setBaseCurrency(e.target.value)} options={(db?.settings?.currencies||[]).map((c)=>({ value:c, label:`Base · ${c}` }))} isRTL={isRTL} />
+                  <Select value={baseCurrency} onChange={(e)=>setBaseCurrency(e.target.value)} options={(db?.settings?.currencies||[]).map((c)=>({ value:c, label:fillMessage(t.baseCurrencyOption, { code:c }) }))} isRTL={isRTL} />
                 </div>
                 {currencyError && <div style={{ marginBottom:"8px", fontSize:"0.75rem", color:T.negative }}>{currencyError}</div>}
                 <div style={{ display:"grid",gap:"8px",marginBottom:"12px" }}>
@@ -8324,7 +9113,7 @@ function SettingsTab() {
                           ) : (
                             <span style={{ fontSize:"0.78rem", fontWeight:600, color:T.textPrimary }}>{currency}</span>
                           )}
-                          {isBase && <span style={{ fontSize:"0.68rem", color:T.emerald, fontWeight:700, letterSpacing:"0.05em" }}>BASE</span>}
+                          {isBase && <span style={{ fontSize:"0.68rem", color:T.emerald, fontWeight:700, letterSpacing:"0.05em" }}>{t.baseBadge}</span>}
                         </div>
                         <div style={{ display:"flex", alignItems:"center", gap:"6px" }}>
                           <span style={{ fontSize:"0.7rem", color:T.textMuted, fontWeight:600 }}>1 USD =</span>
@@ -8366,13 +9155,22 @@ function SettingsTab() {
                             <button onClick={()=>setEditingItems((prev)=>{ const out={...prev}; delete out[editKey]; return out; })} style={{ background:"none",border:"none",cursor:"pointer",color:T.textMuted,padding:"0",lineHeight:1,display:"flex" }}><X size={11}/></button>
                           </>
                         ) : (
-                          <button onClick={()=>startEditItem(key,i,item)} style={{ background:"none",border:"none",cursor:"pointer",color:T.textMuted,padding:"0",lineHeight:1,display:"flex" }}><Edit3 size={11}/></button>
+                          <>
+                            {REORDERABLE_SETTINGS.has(key) && [[-1, t.moveUp, <ChevronUp size={12}/>], [1, t.moveDown, <ChevronDown size={12}/>]].map(([step, label, icon]) => {
+                              const blocked = step < 0 ? i === 0 : i === (db?.settings?.[key] || []).length - 1;
+                              return (
+                                <button key={step} type="button" onClick={()=>!blocked && moveItem(key,i,step)} disabled={blocked} aria-label={label} data-icon-tooltip={blocked ? undefined : label}
+                                  style={{ background:"none",border:"none",cursor:blocked?"default":"pointer",color:T.textMuted,opacity:blocked?0.3:1,padding:"0",lineHeight:1,display:"flex" }}>{icon}</button>
+                              );
+                            })}
+                            <button onClick={()=>startEditItem(key,i,item)} style={{ background:"none",border:"none",cursor:"pointer",color:T.textMuted,padding:"0",lineHeight:1,display:"flex" }}><Edit3 size={11}/></button>
+                          </>
                         )}
                         <button onClick={()=>removeItem(key,i)} style={{ background:"none",border:"none",cursor:"pointer",color:T.negative,padding:"0",lineHeight:1,display:"flex" }}><Trash2 size={11}/></button>
                       </span>
                     );
                   })}
-                  {(db?.settings?.[key]||[]).length===0 && <span style={{ fontSize:"0.74rem",color:T.textMuted,fontStyle:"italic" }}>No items yet</span>}
+                  {(db?.settings?.[key]||[]).length===0 && <span style={{ fontSize:"0.74rem",color:T.textMuted,fontStyle:"italic" }}>{t.noItemsYet}</span>}
                 </div>
               </>
             )}
@@ -8380,7 +9178,7 @@ function SettingsTab() {
             <div style={{ display:"flex",gap:"6px" }}>
               <input value={newItems[key]||""} onChange={e=>setNewItems(p=>({...p,[key]:e.target.value}))}
                 onKeyDown={e=>e.key==="Enter"&&addItem(key)}
-                placeholder={`Add ${label}...`} dir={isRTL?"rtl":"ltr"}
+                placeholder={fillMessage(t.addItemPlaceholder, { label })} dir={isRTL?"rtl":"ltr"}
                 style={{ flex:1,padding:"7px 10px",background:T.bgInput,border:`1px solid ${T.border}`,borderRadius:"7px",color:T.textPrimary,fontSize:"0.82rem",outline:"none",fontFamily:font }}
               />
               <button onClick={()=>addItem(key)} style={{ padding:"7px 12px",background:T.emerald,border:"none",borderRadius:"7px",color:"#fff",cursor:"pointer",display:"flex",alignItems:"center" }}>
@@ -8408,13 +9206,13 @@ function SettingsTab() {
               <div key={backup.id} style={{ display:"flex",alignItems:"center",justifyContent:"space-between",gap:"8px",padding:"8px 10px",border:`1px solid ${T.border}`,borderRadius:"9px",background:T.bgApp }}>
                 <div style={{ display:"flex",flexDirection:"column",gap:"2px",minWidth:0 }}>
                   <span style={{ fontSize:"0.78rem",color:T.textPrimary,fontWeight:500,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap" }}>{backup.name}</span>
-                  <span style={{ fontSize:"0.72rem",color:T.textMuted }}>{new Date(backup.createdTime).toLocaleString()}</span>
+                  <span style={{ fontSize:"0.72rem",color:T.textMuted }}><span dir="ltr">{formatDateTimeDisplay(backup.createdTime)}</span></span>
                 </div>
                 <div style={{ display:"flex", alignItems:"center", gap:"4px" }}>
                   <button data-icon-tooltip={t.backupPreview} onClick={() => enterBackupPreview(backup)} style={{ border:"none",background:"none",cursor:"pointer",color:T.info,display:"flex",padding:"3px",borderRadius:"6px" }}>
                     <Eye size={14} />
                   </button>
-                  <button data-icon-tooltip="Restore" onClick={() => setRestoreCandidate(backup)} style={{ border:"none",background:"none",cursor:"pointer",color:T.emerald,display:"flex",padding:"3px",borderRadius:"6px" }}>
+                  <button data-icon-tooltip={t.restoreBackupAction} onClick={() => setRestoreCandidate(backup)} style={{ border:"none",background:"none",cursor:"pointer",color:T.emerald,display:"flex",padding:"3px",borderRadius:"6px" }}>
                     <RotateCcw size={14} />
                   </button>
                 </div>
@@ -8429,7 +9227,7 @@ function SettingsTab() {
         <div style={{ display:"flex",alignItems:"center",gap:"10px" }}>
           <CheckCircle2 size={16} color={T.positive}/>
           <span style={{ fontSize:"0.82rem",color:T.textSecondary }}>
-            {t.dataStorage}: <strong style={{ color:T.textPrimary }}>{DB_RELATIVE_PATH}</strong> on your Google Drive
+            {t.dataStorage}: <strong style={{ color:T.textPrimary }} dir="ltr">{DB_RELATIVE_PATH}</strong> {t.onYourGoogleDrive}
           </span>
         </div>
       </Card>
@@ -8462,6 +9260,8 @@ function AccordionSection({ title, icon, children }) {
 }
 
 function SearchableSingleSelect({ options, value, onChange, placeholder, searchPlaceholder, font, minWidth = "220px", variant = "dark", isRTL = false }) {
+  const { t: tr } = useApp();
+  const noMatchesText = tr?.noMatches || "No matches";
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const ref = useRef(null);
@@ -8536,7 +9336,7 @@ function SearchableSingleSelect({ options, value, onChange, placeholder, searchP
                 </button>
               );
             })}
-            {!filtered.length && <div style={{ color:"#64748b", fontSize:"0.75rem", padding:"8px 4px" }}>No matches</div>}
+            {!filtered.length && <div style={{ color:"#64748b", fontSize:"0.75rem", padding:"8px 4px" }}>{noMatchesText}</div>}
           </div>
         </div>
       )}
@@ -8545,6 +9345,7 @@ function SearchableSingleSelect({ options, value, onChange, placeholder, searchP
 }
 
 function SearchableMultiYearSelect({ options, selectedYears, onChange, t, font, isRTL = false }) {
+  const noMatchesText = t?.noMatches || "No matches";
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const ref = useRef(null);
@@ -8589,7 +9390,7 @@ function SearchableMultiYearSelect({ options, selectedYears, onChange, t, font, 
                 </label>
               );
             })}
-            {!filtered.length && <div style={{ color:"#64748b", fontSize:"0.75rem", padding:"8px 4px" }}>No matches</div>}
+            {!filtered.length && <div style={{ color:"#64748b", fontSize:"0.75rem", padding:"8px 4px" }}>{noMatchesText}</div>}
           </div>
         </div>
       )}
@@ -8619,7 +9420,7 @@ function FundingLegendGrid({ rows, currency = "USD", textColor = "#dbeafe", valu
 
   return (
     <div style={{ width:"100%", minWidth:0 }}>
-      <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(220px, 1fr))", gap:"8px 12px", alignItems:"start" }}>
+      <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(min(220px, 100%), 1fr))", gap:"8px 12px", alignItems:"start" }}>
         {visibleRows.map((row) => {
           const isHidden = hiddenNames.has(row.name);
           return (
@@ -8629,7 +9430,7 @@ function FundingLegendGrid({ rows, currency = "USD", textColor = "#dbeafe", valu
               onClick={() => onToggle(row.name)}
               style={{
                 display:"grid",
-                gridTemplateColumns:"14px 1fr auto",
+                gridTemplateColumns:"14px minmax(0, 1fr)",
                 gap:"8px",
                 alignItems:"center",
                 width:"100%",
@@ -8646,8 +9447,12 @@ function FundingLegendGrid({ rows, currency = "USD", textColor = "#dbeafe", valu
               }}
             >
               <span style={{ width:"10px", height:"10px", borderRadius:"999px", background:row.color }} />
-              <span data-app-tooltip={row.name} style={{ overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{row.name}</span>
-              <span style={{ color:valueColor, fontWeight:600, whiteSpace:"nowrap" }}>{fmtMoney(row.value, { currency })} ({row.pct.toFixed(3)}%)</span>
+              {/* The amount moves under the name when the card is too narrow for both. */}
+              <span style={{ display:"flex", flexWrap:"wrap", alignItems:"center", columnGap:"8px", minWidth:0 }}>
+                {/* dir="auto": a name is cut at its own end ("Personal Sav…"), also in the Arabic UI. */}
+                <span dir="auto" data-app-tooltip={row.name} style={{ flex:"1 1 90px", minWidth:0, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap", textAlign:isRTL?"right":"left" }}>{row.name}</span>
+                <span style={{ color:valueColor, fontWeight:600, whiteSpace:"nowrap", marginInlineStart:"auto" }}>{fmtMoney(row.value, { currency })} ({row.pct.toFixed(3)}%)</span>
+              </span>
             </button>
           );
         })}
@@ -9197,7 +10002,7 @@ function StatisticsTab() {
                   ) : <div style={{ display:"grid", placeItems:"center", height:"100%", color:"#64748b" }}>{t.noFunding}</div>
                 ) : <div style={{ display:"grid", placeItems:"center", height:"100%", color:"#64748b" }}>{t.noFunding}</div>}
               </div>
-              <div style={{ flex:"1 1 320px", minWidth:"250px" }}>
+              <div style={{ flex:"1 1 320px", minWidth:"min(250px, 100%)" }}>
                 <FundingLegendGrid
                   rows={fundingChartData}
                   currency={primaryCurrency}
@@ -9352,7 +10157,7 @@ function UserManagementTab() {
     if (!canRestore || !isDeletedEntry(entry) || !canActOn(entry)) return;
     const role = restoreRoles[entry.email] || "Member";
     if (!rolePermissions.assignableRoles.includes(role)) return;
-    if (!window.confirm(fillMessage(t.restoreUserConfirm, { email: entry.email, role }))) return;
+    if (!window.confirm(fillMessage(t.restoreUserConfirm, { email: entry.email, role: roleLabel(role, t) }))) return;
     setUpdatingEmail(entry.email);
     try {
       await restoreUserEntry(entry.email, role);
@@ -9488,9 +10293,9 @@ function UserManagementTab() {
                   <td style={{ padding:"12px 14px", color:T.textPrimary, fontWeight:600 }}>{formatName(entry)}</td>
                   <td style={{ padding:"12px 14px", color:T.textSecondary }}>{entry.email}</td>
                   <td style={{ padding:"12px 14px", color:T.textSecondary }}>{entry.lastLogin || "—"}</td>
-                  <td style={{ padding:"12px 14px", color:T.textPrimary }}>{entry.role || "Member"}</td>
+                  <td style={{ padding:"12px 14px", color:T.textPrimary }}>{roleLabel(entry.role || "Member", t)}</td>
                   <td style={{ padding:"12px 14px" }}>
-                    <Chip color={statusColorMap[status] || T.textMuted}>{status[0]?.toUpperCase() + status.slice(1)}</Chip>
+                    <Chip color={statusColorMap[status] || T.textMuted}>{userStatusLabel(status, t)}</Chip>
                   </td>
                   <td style={{ padding:"12px 14px" }}>
                     {!rowLocked && status === "deleted" && (
@@ -9499,7 +10304,7 @@ function UserManagementTab() {
                           <Select
                             value={restoreRoles[entry.email] || "Member"}
                             onChange={(e) => setRestoreRoles((prev) => ({ ...prev, [entry.email]: e.target.value }))}
-                            options={rolePermissions.assignableRoles.map((role) => ({ value:role, label:role }))}
+                            options={rolePermissions.assignableRoles.map((role) => ({ value:role, label:roleLabel(role, t) }))}
                             isRTL={isRTL}
                             disabled={isUpdating}
                             style={{ minWidth:"112px" }}
@@ -9521,7 +10326,7 @@ function UserManagementTab() {
                         <Select
                           value={normalizeRole(entry.role)}
                           onChange={(e) => handleRoleChange(entry, e.target.value)}
-                          options={rowRoleOptions.map((role) => ({ value:role, label:role }))}
+                          options={rowRoleOptions.map((role) => ({ value:role, label:roleLabel(role, t) }))}
                           isRTL={isRTL}
                           disabled={!canRowAssignRole || isUpdating}
                           style={{ minWidth:"112px" }}
@@ -9811,7 +10616,7 @@ function MainApp() {
         )}
         {syncError && (
           <div style={{ marginBottom:"16px",padding:"10px 16px",background:"rgba(239,68,68,0.08)",border:"1px solid rgba(239,68,68,0.2)",borderRadius:"8px",color:T.negative,fontSize:"0.8rem",display:"flex",alignItems:"center",gap:"8px" }}>
-            <AlertCircle size={14}/>{syncError}
+            <AlertCircle size={14}/>{translateSyncError(syncError, t)}
           </div>
         )}
         {statusMigrationNotice && (
@@ -9837,6 +10642,30 @@ function MainApp() {
         <BrandingFooter text={t.footerBranding} />
       </main>
     </div>
+  );
+}
+
+// CR-25: a one-line name cut with "…" at its own end (dir="auto", so an English name in
+// the Arabic UI is cut at its end too). The full name shows in the app tooltip only while
+// the name is cut.
+function TruncatedName({ text, style }) {
+  const ref = useRef(null);
+  const [cut, setCut] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return undefined;
+    const check = () => setCut(el.scrollWidth > el.clientWidth + 1);
+    check();
+    if (typeof ResizeObserver === "undefined") return undefined;
+    const observer = new ResizeObserver(check);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [text]);
+  return (
+    <span ref={ref} dir="auto" data-app-tooltip={cut ? text : undefined}
+      style={{ display:"block", minWidth:0, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap", ...style }}>
+      {text}
+    </span>
   );
 }
 
@@ -9980,7 +10809,7 @@ function AppContent() {
   const [screen, setScreen] = useState("loading");
   // CR-03: if loading the data failed (e.g. the safety backup before the migration), say why
   // instead of spinning forever.
-  const loadFailedMessage = !dbLoading && !db && userSyncDone ? syncError : null;
+  const loadFailedMessage = !dbLoading && !db && userSyncDone ? translateSyncError(syncError, t) : null;
 
   useEffect(() => {
     if (!user?.id || !token) {

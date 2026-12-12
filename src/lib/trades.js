@@ -51,6 +51,31 @@ const sameText = (a, b) => String(a ?? "").trim().toLowerCase() === String(b ?? 
 export const isCashInvestment = (inv) => Boolean(inv?.isCash);
 export const isInvestmentReturnSource = (source) => sameText(source, INVESTMENT_RETURN_SOURCE);
 export const cashNameFor = (portfolio) => `${portfolio?.name || ""} - Cash`;
+/**
+ * CR-25: the same list with each portfolio's cash account moved to just before that
+ * portfolio's first investment. Every other investment keeps its order. Display order
+ * only: the stored data is never reordered.
+ */
+export function cashFirstInPortfolio(investments) {
+  const list = investments || [];
+  const cashByPortfolio = new Map();
+  list.forEach((inv) => {
+    if (isCashInvestment(inv) && !cashByPortfolio.has(inv.portfolioId)) cashByPortfolio.set(inv.portfolioId, inv);
+  });
+  if (!cashByPortfolio.size) return list;
+  const placed = new Set();
+  const out = [];
+  list.forEach((inv) => {
+    const cash = cashByPortfolio.get(inv.portfolioId);
+    if (cash && !placed.has(inv.portfolioId)) {
+      out.push(cash);
+      placed.add(inv.portfolioId);
+    }
+    if (inv !== cash) out.push(inv);
+  });
+  return out;
+}
+
 export const cashInvestmentOf = (investments, portfolioId) =>
   (investments || []).find((inv) => isCashInvestment(inv) && inv.portfolioId === portfolioId) || null;
 
@@ -361,11 +386,12 @@ export function deriveTradeState(db) {
 
 export const tradeErrorKey = (error) => [error.code, error.investmentId, error.source || ""].join("|");
 
-// ─── TEMPORARY: create missing cash investments ─────────────────────────────────
-// TEMPORARY (CR-21): portfolios made before CR-21 have no cash investment. This
-// creates one with a zero balance when the data loads. It will be REMOVED once every
-// user's data has been migrated. New portfolios get their cash investment when created.
-export function ensureCashInvestmentsTemporary(data) {
+// ─── CR-21 migration: a cash investment for every portfolio ──────────────────────
+// Portfolios made before CR-21 have no cash investment. This creates one with a zero
+// balance, but only inside the one-time CR-21 migration (old data or an old backup, see
+// isPreTradesData). CR-25: it no longer runs on every load. New portfolios get their cash
+// investment when they are created.
+function addMissingCashInvestments(data) {
   const portfolios = data?.portfolios || [];
   const investments = data?.investments || [];
   const missing = portfolios.filter((p) => !cashInvestmentOf(investments, p.id));
@@ -419,13 +445,12 @@ export function openingTradeFor(inv) {
   };
 }
 
+// CR-25: data from before CR-21 has no "trades" list at all; data saved since always has
+// one (it may be empty). Only that old data (or an old backup) gets the CR-21 migration.
+export const isPreTradesData = (data) => !Array.isArray(data?.trades);
+
 export function needsTradeMigration(data) {
-  const investments = data?.investments || [];
-  const traded = new Set((data?.trades || []).map((trade) => trade.investmentId));
-  if ((data?.portfolios || []).some((p) => !cashInvestmentOf(investments, p.id))) return true;
-  if (investments.some((inv) => !isCashInvestment(inv) && !traded.has(inv.id))) return true;
-  const sources = data?.settings?.fundingSources;
-  return Array.isArray(sources) && !sources.some(isInvestmentReturnSource);
+  return isPreTradesData(data);
 }
 
 export function migrateTrades(data) {
@@ -435,7 +460,7 @@ export function migrateTrades(data) {
     if (isCashInvestment(inv) || traded.has(inv.id)) return;
     next.trades.push(openingTradeFor(inv));
   });
-  next = ensureCashInvestmentsTemporary(next);
+  next = addMissingCashInvestments(next);
   const sources = next.settings?.fundingSources || [];
   if (!sources.some(isInvestmentReturnSource)) {
     next = { ...next, settings: { ...next.settings, fundingSources: [...sources, INVESTMENT_RETURN_SOURCE] } };

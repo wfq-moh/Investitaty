@@ -1800,6 +1800,13 @@ function AppProvider({ children }) {
   const isRTL = lang === "ar";
   const font = isRTL ? T.fontAr : T.fontSans;
 
+  // The page font follows the language on every screen (login, popups, tooltips), not only
+  // inside the main layout. The fonts themselves are loaded in index.html.
+  useEffect(() => {
+    document.body.style.fontFamily = font;
+    document.documentElement.lang = lang;
+  }, [font, lang]);
+
   // CR-18: paused users get "account inactive"; blocked or deleted users get the block message.
   // The login-page notices are stored as translation keys (not text), so they follow the
   // language toggle on the login page. The context hands out the translated text.
@@ -2711,16 +2718,6 @@ function AppProvider({ children }) {
 // ═══════════════════════════════════════════════════════════════════════════════
 // GOOGLE FONTS LOADER
 // ═══════════════════════════════════════════════════════════════════════════════
-function FontLoader() {
-  useEffect(() => {
-    const link = document.createElement("link");
-    link.rel = "stylesheet";
-    link.href = "https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Cairo:wght@300;400;600;700&family=JetBrains+Mono:wght@400;500&display=swap";
-    document.head.appendChild(link);
-  }, []);
-  return null;
-}
-
 // ═══════════════════════════════════════════════════════════════════════════════
 // SHARED UI PRIMITIVES
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -9732,7 +9729,6 @@ function MainApp() {
       border: previewState.active ? "4px solid #f97316" : "none",
       boxSizing:"border-box",
     }} dir={isRTL?"rtl":"ltr"}>
-      <FontLoader/>
       <GlobalTooltipHost/>
       {previewState.active && (
         <div style={{

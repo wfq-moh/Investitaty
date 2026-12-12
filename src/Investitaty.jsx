@@ -20,7 +20,7 @@ import {
 import {
   INVESTMENT_RETURN_SOURCE, TRADE_KINDS, MONEY_TOLERANCE, num, isCashInvestment, isInvestmentReturnSource,
   cashInvestmentOf, newCashInvestment, parseFundingRows, fundingTotal, replayInvestmentTrades,
-  deriveTradeState, tradeErrorKey, migrateTrades, needsTradeMigration, markCashIncome, isCashIncome,
+  deriveTradeState, tradeErrorKey, cashFirstInPortfolio, migrateTrades, needsTradeMigration, markCashIncome, isCashIncome,
   cashEntries, replayCash, openingTradeFor, cleanMoney,
 } from "./lib/trades";
 import { downloadXlsx } from "./lib/xlsxWriter";
@@ -422,6 +422,55 @@ const TRANSLATIONS = {
     backupNow: "Backup Now",
     backupRestoreConfirm: "Restore this backup and replace your current data?",
     restoreBackupAction: "Restore",
+    // CR-25: texts that were written in English in the code.
+    color: "Color",
+    balance: "Balance",
+    createdAt: "Created At",
+    pendingDate: "Pending",
+    transactionTimeline: "Transaction Timeline",
+    defaultBadge: "DEFAULT",
+    baseBadge: "BASE",
+    noItemsYet: "No items yet",
+    noMatches: "No matches",
+    unassignedType: "Unassigned",
+    plannedLiquidity: "Total Planned Liquidity",
+    potentialRoi: "Potential ROI",
+    portfolioHealth: "Portfolio Health",
+    watchlistNearSupport: "Watchlist (Near Support)",
+    takeProfitNearTargets: "Take Profit (Near Targets)",
+    dangerZone: "Danger Zone",
+    dcaActionTracker: "DCA Action Tracker",
+    stockColumn: "Stock",
+    triggeredLevels: "Triggered Levels",
+    currentPriceShort: "Current Price",
+    allClearSupport: "All clear. No stocks are currently near support.",
+    allClearTargets: "All clear. No take-profit targets are near.",
+    allClearDanger: "All clear. No positions are near stop-loss/support zones.",
+    zoneCurrent: "Current: {value}",
+    zoneLevel: "Zone: {value}",
+    zoneAway: "{value}% away",
+    planSupport: "Support",
+    planResistance: "Resistance",
+    planDca: "DCA",
+    planExitStrategy: "Exit Strategy",
+    planFromTo: "From: {from} · To: {to}",
+    roleOwner: "Owner",
+    roleSupervisor: "Supervisor",
+    roleAdmin: "Admin",
+    roleMember: "Member",
+    userBlocked: "Blocked",
+    userDeleted: "Deleted",
+    sessionExpired: "Session expired or connection failed. Please log in again.",
+    unknownError: "Unknown error",
+    autoBackupFailed: "Auto backup failed",
+    backupFailed: "Backup failed",
+    restoreFailed: "Restore failed",
+    previewFailed: "Preview failed",
+    previewCancelFailed: "Preview cancel failed",
+    backupListFailed: "Backup list failed",
+    syncFailed: "Sync failed",
+    syncNotSavedReload: "Sync failed: your latest changes could not be saved ({detail}). Nothing was reloaded.",
+    syncNotSavedYet: "Sync failed: your latest changes are not saved yet ({detail}). They will be uploaded on the next Sync.",
     backupRestoreSuccess: "Backup restored successfully.",
     backupNoDate: "No backup yet",
     backupNoItems: "No backups available.",
@@ -825,6 +874,55 @@ const TRANSLATIONS = {
     backupNow: "نسخ احتياطي الآن",
     backupRestoreConfirm: "هل تريد استعادة هذه النسخة واستبدال البيانات الحالية؟",
     restoreBackupAction: "استرجاع",
+    // CR-25: texts that were written in English in the code.
+    color: "اللون",
+    balance: "الرصيد",
+    createdAt: "تاريخ الإنشاء",
+    pendingDate: "لم يحدد بعد",
+    transactionTimeline: "مراحل المعاملة",
+    defaultBadge: "افتراضية",
+    baseBadge: "الأساسية",
+    noItemsYet: "لا توجد عناصر بعد",
+    noMatches: "لا توجد نتائج",
+    unassignedType: "غير محدد",
+    plannedLiquidity: "إجمالي السيولة المخططة",
+    potentialRoi: "العائد المحتمل",
+    portfolioHealth: "صحة المحفظة",
+    watchlistNearSupport: "قائمة المتابعة (قرب الدعم)",
+    takeProfitNearTargets: "جني الأرباح (قرب الأهداف)",
+    dangerZone: "منطقة الخطر",
+    dcaActionTracker: "متابعة مستويات الشراء المتدرج",
+    stockColumn: "السهم",
+    triggeredLevels: "المستويات المفعّلة",
+    currentPriceShort: "السعر الحالي",
+    allClearSupport: "لا توجد أسهم قريبة من الدعم حاليًا.",
+    allClearTargets: "لا توجد أهداف لجني الأرباح قريبة حاليًا.",
+    allClearDanger: "لا توجد مراكز قريبة من مناطق وقف الخسارة أو الدعم.",
+    zoneCurrent: "الحالي: {value}",
+    zoneLevel: "المنطقة: {value}",
+    zoneAway: "على بعد {value}%",
+    planSupport: "الدعم",
+    planResistance: "المقاومة",
+    planDca: "الشراء المتدرج",
+    planExitStrategy: "استراتيجية الخروج",
+    planFromTo: "من: {from} · إلى: {to}",
+    roleOwner: "المالك",
+    roleSupervisor: "مشرف",
+    roleAdmin: "مسؤول",
+    roleMember: "عضو",
+    userBlocked: "محظور",
+    userDeleted: "محذوف",
+    sessionExpired: "انتهت الجلسة أو تعذر الاتصال. يرجى تسجيل الدخول مرة أخرى.",
+    unknownError: "خطأ غير معروف",
+    autoBackupFailed: "فشل النسخ الاحتياطي التلقائي",
+    backupFailed: "فشل النسخ الاحتياطي",
+    restoreFailed: "فشل الاسترجاع",
+    previewFailed: "فشلت المعاينة",
+    previewCancelFailed: "فشل إلغاء المعاينة",
+    backupListFailed: "فشل تحميل قائمة النسخ الاحتياطية",
+    syncFailed: "فشلت المزامنة",
+    syncNotSavedReload: "فشلت المزامنة: تعذر حفظ آخر تغييراتك ({detail}). لم يُعَد تحميل أي شيء.",
+    syncNotSavedYet: "فشلت المزامنة: آخر تغييراتك لم تُحفظ بعد ({detail}). ستُرفع في المزامنة القادمة.",
     backupRestoreSuccess: "تمت استعادة النسخة الاحتياطية بنجاح.",
     backupNoDate: "لا توجد نسخة احتياطية بعد",
     backupNoItems: "لا توجد نسخ احتياطية متاحة.",
@@ -1204,9 +1302,10 @@ function migrateSchema(data) {
   out.priceHistory = removeOrphanPriceHistory(out.priceHistory, out.investments);
 
   // CR-21: an opening buy for every existing investment, a cash investment for every
-  // portfolio, and the fixed "Investment Return" funding source. Then every number that
-  // follows from the trades is recomputed (unchanged for data with only opening buys).
-  const withTrades = migrateTrades(out);
+  // portfolio, and the fixed "Investment Return" funding source. CR-25: only for data
+  // from before CR-21 (no "trades" list), so a normal load writes nothing. Then every
+  // number that follows from the trades is recomputed.
+  const withTrades = needsTradeMigration(data) ? migrateTrades(out) : out;
   return deriveTradeState(withTrades).db;
 }
 
@@ -2654,11 +2753,13 @@ function AppProvider({ children }) {
     return true;
   }, [flushPendingSave]);
 
+  // CR-25: every screen reads investments with each portfolio's cash account first
+  // (display order only; the stored list keeps its order).
   const db = useMemo(() => {
     if (!rawDb) return null;
-    if (!selectedCountryName) return rawDb;
+    if (!selectedCountryName) return { ...rawDb, investments: cashFirstInPortfolio(rawDb.investments) };
     const allowedPortfolioIds = new Set((rawDb.portfolios || []).filter((p) => p.country === selectedCountryName).map((p) => p.id));
-    const investments = (rawDb.investments || []).filter((inv) => allowedPortfolioIds.has(inv.portfolioId));
+    const investments = cashFirstInPortfolio((rawDb.investments || []).filter((inv) => allowedPortfolioIds.has(inv.portfolioId)));
     const allowedInvestmentIds = new Set(investments.map((inv) => inv.id));
     const transactions = (rawDb.transactions || []).filter((tx) => allowedPortfolioIds.has(tx.portfolioId) || allowedInvestmentIds.has(tx.investmentId));
     // CR-21: trades are scoped to the country too. Left unscoped, the Dashboard's
@@ -4546,7 +4647,7 @@ function PortfoliosTab({ onQuickAddInvestment, onViewInvestments }) {
               <ReadOnlyField label={t.risk} value={form.risk} />
               <ReadOnlyField label={t.currency} value={form.currency} />
               <ReadOnlyField label={t.status} value={form.status} />
-              <ReadOnlyField label="Color" value={form.color} />
+              <ReadOnlyField label={t.color} value={form.color} />
               <ReadOnlyField label={t.notes} value={form.notes} />
             </div>
           ) : (
@@ -4568,7 +4669,7 @@ function PortfoliosTab({ onQuickAddInvestment, onViewInvestments }) {
                 <FormField label={t.status} required><Select value={form.status} onChange={e=>{f("status")(e.target.value);setInvalidFields(prev=>({...prev,status:false}));}} invalid={invalidFields.status} options={statusOpts} isRTL={isRTL}/></FormField>
               </div>
               <div style={{ display:"grid",gridTemplateColumns:"1fr 1fr",gap:"12px" }}>
-                <FormField label="Color"><Input type="color" value={form.color} onChange={e=>f("color")(e.target.value)} isRTL={isRTL}/></FormField>
+                <FormField label={t.color}><Input type="color" value={form.color} onChange={e=>f("color")(e.target.value)} isRTL={isRTL}/></FormField>
                 <div />
               </div>
               <FormField label={t.notes}><Input value={form.notes} onChange={e=>f("notes")(e.target.value)} isRTL={isRTL} placeholder={`(${t.optional})`}/></FormField>
@@ -5234,7 +5335,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
               <ReadOnlyField label={t.quantity} value={form.quantity} />
               <ReadOnlyField label={t.purchasePrice} value={form.purchasePrice} />
               <ReadOnlyField label={t.currentPrice} value={form.inheritPrice ? portfolioCurrentPrice(db, form.portfolioId) : form.currentPrice} />
-              <ReadOnlyField label="Balance" value={((Number(form.quantity)||0) * (Number(form.purchasePrice)||0)).toFixed(3)} />
+              <ReadOnlyField label={t.balance} value={((Number(form.quantity)||0) * (Number(form.purchasePrice)||0)).toFixed(3)} />
               <ReadOnlyField label={t.purchaseDate} value={form.purchaseDate} />
               <ReadOnlyField label={t.startDate} value={form.startDate} />
               <ReadOnlyField label={t.endDate} value={form.endDate} />
@@ -5246,7 +5347,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
                 <SplitFundingTags funding={form.funding || []} currency={portfolioCurrency(db, form.portfolioId)} />
               </ReadOnlyField>
               <ReadOnlyField label={t.notes} value={form.notes} />
-              <ReadOnlyField label="Created At" value={editItem?.created_at} />
+              <ReadOnlyField label={t.createdAt} value={editItem?.created_at} />
               {isCashInvestment(editItem) && <div style={{ gridColumn:"1 / -1", fontSize:"0.78rem", color:T.textMuted }}>{t.cashLockedNote}</div>}
             </div>
           ) : (
@@ -5271,7 +5372,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
                   <FormField label={t.purchasePrice} required><Input type="number" value={form.purchasePrice} readOnly={financialsLocked} onChange={e=>{f("purchasePrice")(e.target.value);setInvalidFields(prev=>({...prev,purchasePrice:false}));}} invalid={invalidFields.purchasePrice} isRTL={isRTL} placeholder="0.00" style={{ maxWidth:"164px", ...(financialsLocked ? { color:T.textSecondary } : {}) }}/></FormField>
                 </div>
                 <div style={{ flex:"0 1 176px", minWidth:"150px" }}>
-                  <FormField label="Total Value"><Input value={totalInvestmentValue.toFixed(3)} isRTL={isRTL} readOnly style={{ maxWidth:"176px", color:T.textSecondary }}/></FormField>
+                  <FormField label={t.totalValue}><Input value={totalInvestmentValue.toFixed(3)} isRTL={isRTL} readOnly style={{ maxWidth:"176px", color:T.textSecondary }}/></FormField>
                 </div>
                 <div style={{ flex:"0 1 320px", minWidth:"252px" }}>
                   <FormField label={t.currentPrice}>
@@ -5543,7 +5644,7 @@ function PlanningUnitDashboard() {
   if (!planRows.length) return <Card><div style={{ padding:"28px", textAlign:"center", color:"#4B5563" }}><div style={{ fontSize:"1.4rem", marginBottom:"6px" }}>◌</div>{t.noActivePlans}</div></Card>;
 
   const EmptyPanel = ({ message, tone }) => <div style={{ border:`1px dashed ${tone}`, borderRadius:"12px", padding:"16px", color:"#4B5563", textAlign:"center", background:"#F8FAFC" }}>✓ {message}</div>;
-  const ZoneRow = ({ name, current, anchor, distance }) => <div style={{ padding:"12px 0", borderBottom:`1px solid ${T.border}`, display:"flex", flexDirection:"column", alignItems:isRTL ? "flex-end" : "flex-start", gap:"6px" }}><div style={{ color:"#111827", fontWeight:700, whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis", maxWidth:"100%" }}>{name}</div><div style={{ display:"flex", gap:"10px", fontSize:"0.84rem", flexWrap:"wrap" }}><span style={{ color:"#111827", fontWeight:700 }}>Current: {current.toFixed(2)}</span><span style={{ color:"#4B5563" }}>Zone: {anchor.toFixed(2)}</span><span style={{ color:"#4B5563" }}>{Math.abs(distance).toFixed(2)}% away</span></div></div>;
+  const ZoneRow = ({ name, current, anchor, distance }) => <div style={{ padding:"12px 0", borderBottom:`1px solid ${T.border}`, display:"flex", flexDirection:"column", alignItems:isRTL ? "flex-end" : "flex-start", gap:"6px" }}><div style={{ color:"#111827", fontWeight:700, whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis", maxWidth:"100%" }}>{name}</div><div style={{ display:"flex", gap:"10px", fontSize:"0.84rem", flexWrap:"wrap" }}><span style={{ color:"#111827", fontWeight:700 }}>{fillMessage(t.zoneCurrent, { value: current.toFixed(2) })}</span><span style={{ color:"#4B5563" }}>{fillMessage(t.zoneLevel, { value: anchor.toFixed(2) })}</span><span style={{ color:"#4B5563" }}>{fillMessage(t.zoneAway, { value: Math.abs(distance).toFixed(2) })}</span></div></div>;
 
   const watchRows = planRows.filter((r) => r.nearSupport && r.supportAnchor > 0);
   const tpRows = planRows.filter((r) => r.nearTarget && r.targetAnchor?.price > 0);
@@ -5554,18 +5655,18 @@ function PlanningUnitDashboard() {
   });
 
   return <div dir={isRTL?"rtl":"ltr"} style={{fontFamily:font}}>
-    <h1 style={{ margin:"0 0 16px", fontSize:"1.9rem", fontWeight:800, color:"#111827" }}>Planning Dashboard</h1>
+    <h1 style={{ margin:"0 0 16px", fontSize:"1.9rem", fontWeight:800, color:"#111827" }}>{t.planningUnit}</h1>
     <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))",gap:"12px",marginBottom:"18px"}}>
-      {[{k:"Total Planned Liquidity",v:totals.liquidity.toFixed(2)},{k:"Potential ROI",v:`${totals.potentialRoi.toFixed(2)}%`},{k:"Portfolio Health",v:`${totals.health.toFixed(1)}%`}].map((m)=><div key={m.k} style={{background:"rgb(255, 255, 255)",color:"#1e3a8a",borderRadius:"14px",padding:"16px",border:"1px solid #CBD5E1",boxShadow:"0 1px 2px rgba(15,23,42,0.08)"}}><div style={{fontSize:"0.77rem",opacity:.95,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{m.k}</div><div style={{fontWeight:800,fontSize:"1.22rem",marginTop:"2px"}}>{m.v}</div></div>)}
+      {[{k:t.plannedLiquidity,v:totals.liquidity.toFixed(2)},{k:t.potentialRoi,v:`${totals.potentialRoi.toFixed(2)}%`},{k:t.portfolioHealth,v:`${totals.health.toFixed(1)}%`}].map((m)=><div key={m.k} style={{background:"rgb(255, 255, 255)",color:"#1e3a8a",borderRadius:"14px",padding:"16px",border:"1px solid #CBD5E1",boxShadow:"0 1px 2px rgba(15,23,42,0.08)"}}><div style={{fontSize:"0.77rem",opacity:.95,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{m.k}</div><div style={{fontWeight:800,fontSize:"1.22rem",marginTop:"2px"}}>{m.v}</div></div>)}
     </div>
     <div style={{display:"grid",gridTemplateColumns:"repeat(3,minmax(0,1fr))",gap:"14px"}}>
-      <section style={{ background:"#fff", border:"1px solid #E5E7EB", boxShadow:"0 1px 3px rgba(15,23,42,0.08)", borderRadius:"12px", padding:"14px" }}><h3 style={{ margin:"0 0 8px", color:"#312E81" }}>Watchlist (Near Support)</h3>{watchRows.length?watchRows.map((r)=><ZoneRow key={r.inv.id} name={r.inv.name} current={r.current} anchor={r.supportAnchor} distance={((r.current-r.supportAnchor)/r.supportAnchor)*100} />):<EmptyPanel tone="#C7D2FE" message="All clear. No stocks are currently near support."/>}</section>
-      <section style={{ background:"#fff", border:"1px solid #E5E7EB", boxShadow:"0 1px 3px rgba(15,23,42,0.08)", borderRadius:"12px", padding:"14px" }}><h3 style={{ margin:"0 0 8px", color:"#166534" }}>Take Profit (Near Targets)</h3>{tpRows.length?tpRows.map((r)=><ZoneRow key={r.inv.id} name={r.inv.name} current={r.current} anchor={r.targetAnchor.price} distance={((r.targetAnchor.price-r.current)/r.targetAnchor.price)*100} />):<EmptyPanel tone="#BBF7D0" message="All clear. No take-profit targets are near."/>}</section>
-      <section style={{ background:"#fff", border:"1px solid #E5E7EB", boxShadow:"0 1px 3px rgba(15,23,42,0.08)", borderRadius:"12px", padding:"14px" }}><h3 style={{ margin:"0 0 8px", color:"#9F1239" }}>Danger Zone</h3>{dangerRows.length?dangerRows.map((r)=><ZoneRow key={r.inv.id} name={r.inv.name} current={r.current} anchor={r.stopLoss > 0 ? r.stopLoss : r.supportAnchor} distance={r.stopLoss > 0 ? ((r.current-r.stopLoss)/r.stopLoss)*100 : ((r.current-r.supportAnchor)/r.supportAnchor)*100} />):<EmptyPanel tone="#FECDD3" message="All clear. No positions are near stop-loss/support zones."/>}</section>
+      <section style={{ background:"#fff", border:"1px solid #E5E7EB", boxShadow:"0 1px 3px rgba(15,23,42,0.08)", borderRadius:"12px", padding:"14px" }}><h3 style={{ margin:"0 0 8px", color:"#312E81" }}>{t.watchlistNearSupport}</h3>{watchRows.length?watchRows.map((r)=><ZoneRow key={r.inv.id} name={r.inv.name} current={r.current} anchor={r.supportAnchor} distance={((r.current-r.supportAnchor)/r.supportAnchor)*100} />):<EmptyPanel tone="#C7D2FE" message={t.allClearSupport}/>}</section>
+      <section style={{ background:"#fff", border:"1px solid #E5E7EB", boxShadow:"0 1px 3px rgba(15,23,42,0.08)", borderRadius:"12px", padding:"14px" }}><h3 style={{ margin:"0 0 8px", color:"#166534" }}>{t.takeProfitNearTargets}</h3>{tpRows.length?tpRows.map((r)=><ZoneRow key={r.inv.id} name={r.inv.name} current={r.current} anchor={r.targetAnchor.price} distance={((r.targetAnchor.price-r.current)/r.targetAnchor.price)*100} />):<EmptyPanel tone="#BBF7D0" message={t.allClearTargets}/>}</section>
+      <section style={{ background:"#fff", border:"1px solid #E5E7EB", boxShadow:"0 1px 3px rgba(15,23,42,0.08)", borderRadius:"12px", padding:"14px" }}><h3 style={{ margin:"0 0 8px", color:"#9F1239" }}>{t.dangerZone}</h3>{dangerRows.length?dangerRows.map((r)=><ZoneRow key={r.inv.id} name={r.inv.name} current={r.current} anchor={r.stopLoss > 0 ? r.stopLoss : r.supportAnchor} distance={r.stopLoss > 0 ? ((r.current-r.stopLoss)/r.stopLoss)*100 : ((r.current-r.supportAnchor)/r.supportAnchor)*100} />):<EmptyPanel tone="#FECDD3" message={t.allClearDanger}/>}</section>
     </div>
     <section style={{marginTop:"14px", background:"#fff", border:"1px solid #E5E7EB", boxShadow:"0 1px 3px rgba(15,23,42,0.08)", borderRadius:"12px", padding:"14px"}}>
-      <h3 style={{marginTop:0,color:"#111827"}}>DCA Action Tracker</h3>
-      <table style={{width:"100%",borderCollapse:"collapse",fontSize:"0.86rem"}}><thead><tr style={{ borderBottom:"1px solid #E5E7EB" }}><th style={{textAlign:isRTL?"right":"left",padding:"10px 8px",color:"#4B5563"}}>Stock</th><th style={{textAlign:isRTL?"right":"left",padding:"10px 8px",color:"#4B5563"}}>Triggered Levels</th><th style={{textAlign:isRTL?"right":"left",padding:"10px 8px",color:"#4B5563"}}>Current Price</th></tr></thead><tbody>{planRows.filter((r)=>r.pendingDca.length).map((r)=><tr key={r.inv.id} style={{ borderBottom:"1px solid #F1F5F9" }}><td style={{padding:"11px 8px",color:"#111827",fontWeight:600}}>{r.inv.name}</td><td style={{padding:"11px 8px",color:"#4B5563"}}>{r.pendingDca.length}</td><td style={{padding:"11px 8px",color:"#111827",fontWeight:700}}>{r.current.toFixed(2)}</td></tr>)}</tbody></table>
+      <h3 style={{marginTop:0,color:"#111827"}}>{t.dcaActionTracker}</h3>
+      <table style={{width:"100%",borderCollapse:"collapse",fontSize:"0.86rem"}}><thead><tr style={{ borderBottom:"1px solid #E5E7EB" }}><th style={{textAlign:isRTL?"right":"left",padding:"10px 8px",color:"#4B5563"}}>{t.stockColumn}</th><th style={{textAlign:isRTL?"right":"left",padding:"10px 8px",color:"#4B5563"}}>{t.triggeredLevels}</th><th style={{textAlign:isRTL?"right":"left",padding:"10px 8px",color:"#4B5563"}}>{t.currentPriceShort}</th></tr></thead><tbody>{planRows.filter((r)=>r.pendingDca.length).map((r)=><tr key={r.inv.id} style={{ borderBottom:"1px solid #F1F5F9" }}><td style={{padding:"11px 8px",color:"#111827",fontWeight:600}}>{r.inv.name}</td><td style={{padding:"11px 8px",color:"#4B5563"}}>{r.pendingDca.length}</td><td style={{padding:"11px 8px",color:"#111827",fontWeight:700}}>{r.current.toFixed(2)}</td></tr>)}</tbody></table>
     </section>
   </div>;
 }
@@ -6196,7 +6297,7 @@ function TradingPlanModal({ investment, onClose, onSave, mode = "edit" }) {
 }
 
 function TradingPlanInlineView({ investment }) {
-  const { isRTL } = useApp();
+  const { isRTL, t: tr } = useApp();
   const plan = normalizeTradingPlan(investment?.tradingPlan || {}, Number(investment?.purchasePrice) || 0);
   const purchase = Number(investment?.purchasePrice) || 0;
   const asPrice = (entry, direction) => computePlanPrice(purchase, entry?.mode || "fixed", entry?.value, direction).toFixed(2);
@@ -6204,10 +6305,10 @@ function TradingPlanInlineView({ investment }) {
   const itemStyle = { fontSize:"0.82rem", color:"#0f172a", lineHeight:1.6 };
   return (
     <div dir={isRTL ? "rtl" : "ltr"} style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))", gap:"10px" }}>
-      <div><h4 style={sectionTitleStyle}>Support</h4><div style={itemStyle}>From: {asPrice(plan.supportFrom, "down")} · To: {asPrice(plan.supportTo, "down")}</div></div>
-      <div><h4 style={sectionTitleStyle}>Resistance</h4><div style={itemStyle}>From: {asPrice(plan.resistanceFrom, "up")} · To: {asPrice(plan.resistanceTo, "up")}</div></div>
-      <div><h4 style={sectionTitleStyle}>DCA</h4><div style={itemStyle}>{(plan.dcaLevels || []).filter((d) => String(d?.value || "").trim()).map((d, idx) => `L${idx + 1}: ${computePlanPrice(purchase, d.mode || "fixed", d.value, "down").toFixed(2)} (${d.allocation || 0}%)`).join(" | ") || "—"}</div></div>
-      <div><h4 style={sectionTitleStyle}>Exit Strategy</h4><div style={itemStyle}>{(plan.takeProfitTargets || []).filter((t) => String(t?.value || "").trim()).map((t, idx) => `T${idx + 1}: ${computePlanPrice(purchase, t.mode || "fixed", t.value, "up").toFixed(2)} (${t.allocation || 0}%)`).join(" | ") || "—"}</div></div>
+      <div><h4 style={sectionTitleStyle}>{tr.planSupport}</h4><div style={itemStyle}>{fillMessage(tr.planFromTo, { from: asPrice(plan.supportFrom, "down"), to: asPrice(plan.supportTo, "down") })}</div></div>
+      <div><h4 style={sectionTitleStyle}>{tr.planResistance}</h4><div style={itemStyle}>{fillMessage(tr.planFromTo, { from: asPrice(plan.resistanceFrom, "up"), to: asPrice(plan.resistanceTo, "up") })}</div></div>
+      <div><h4 style={sectionTitleStyle}>{tr.planDca}</h4><div style={itemStyle}>{(plan.dcaLevels || []).filter((d) => String(d?.value || "").trim()).map((d, idx) => `L${idx + 1}: ${computePlanPrice(purchase, d.mode || "fixed", d.value, "down").toFixed(2)} (${d.allocation || 0}%)`).join(" | ") || "—"}</div></div>
+      <div><h4 style={sectionTitleStyle}>{tr.planExitStrategy}</h4><div style={itemStyle}>{(plan.takeProfitTargets || []).filter((t) => String(t?.value || "").trim()).map((t, idx) => `T${idx + 1}: ${computePlanPrice(purchase, t.mode || "fixed", t.value, "up").toFixed(2)} (${t.allocation || 0}%)`).join(" | ") || "—"}</div></div>
     </div>
   );
 }
@@ -7724,22 +7825,22 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
               />
               <ReadOnlyField label={t.amount} value={fmtMoney(Number(form.amount || 0), { currency:portfolioCurrency(db, form.portfolioId) })} />
               <ReadOnlyField label={t.portfolio} value={portfolios.find((p)=>p.id===form.portfolioId)?.name} />
-              <ReadOnlyField label="Due Date" value={formatDateDisplay(form.dueDate || editItem?.due_date) || "Pending"} />
-              <ReadOnlyField label="Deposited At" value={formatDateDisplay(form.depositedAt || editItem?.deposited_at) || "Pending"} />
-              <ReadOnlyField label="Collected At" value={formatDateDisplay(form.collectedAt || editItem?.collected_at) || "Pending"} />
+              <ReadOnlyField label={t.dueDate} value={formatDateDisplay(form.dueDate || editItem?.due_date) || t.pendingDate} />
+              <ReadOnlyField label={t.depositedDate} value={formatDateDisplay(form.depositedAt || editItem?.deposited_at) || t.pendingDate} />
+              <ReadOnlyField label={t.collectedDate} value={formatDateDisplay(form.collectedAt || editItem?.collected_at) || t.pendingDate} />
               <ReadOnlyField label={t.notes} value={form.notes} />
               <div style={{ gridColumn:"1 / -1", padding:"10px 12px", border:`1px solid ${T.border}`, borderRadius:"10px", background:T.bgApp }}>
-                <div style={{ fontSize:"0.75rem", fontWeight:700, color:T.textSecondary, marginBottom:"8px" }}>Transaction Timeline</div>
+                <div style={{ fontSize:"0.75rem", fontWeight:700, color:T.textSecondary, marginBottom:"8px" }}>{t.transactionTimeline}</div>
                 <div style={{ display:"grid", gap:"8px" }}>
                   {[
-                    { label:"Scheduled", value: formatDateDisplay(form.dueDate || editItem?.due_date) || "" },
-                    { label:"Deposited", value: formatDateDisplay(form.depositedAt || editItem?.deposited_at) || "" },
-                    { label:"Collected", value: formatDateDisplay(form.collectedAt || editItem?.collected_at) || "" },
+                    { label:transactionStatusLabel("Scheduled", t), value: formatDateDisplay(form.dueDate || editItem?.due_date) || "" },
+                    { label:transactionStatusLabel("Deposited", t), value: formatDateDisplay(form.depositedAt || editItem?.deposited_at) || "" },
+                    { label:transactionStatusLabel("Collected", t), value: formatDateDisplay(form.collectedAt || editItem?.collected_at) || "" },
                   ].map((stage) => (
                     <div key={stage.label} style={{ display:"flex", justifyContent:"space-between", alignItems:"center", gap:"10px", fontSize:"0.8rem" }}>
                       <span style={{ color:T.textMuted }}>{stage.label}</span>
                       <span style={{ color:T.textPrimary, fontWeight: stage.value ? 700 : 500 }}>
-                        {stage.value ? stage.value : "Pending"}
+                        {stage.value ? stage.value : t.pendingDate}
                       </span>
                     </div>
                   ))}
@@ -7771,8 +7872,8 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
           </div>
           <div style={{ display:"grid",gridTemplateColumns:"1fr",gap:"12px" }}>
             {showDueDate && <FormField label={t.dueDate} required={requireDueDate}><Input type="date" value={form.dueDate} onChange={e=>{f("dueDate")(e.target.value);setInvalidFields(prev=>({...prev,dueDate:false}));}} invalid={invalidFields.dueDate} isRTL={isRTL}/></FormField>}
-            {showDepositedAt && <FormField label="Deposited At" required><Input type="date" value={form.depositedAt} onChange={e=>{f("depositedAt")(e.target.value);setInvalidFields(prev=>({...prev,depositedAt:false}));}} invalid={invalidFields.depositedAt} isRTL={isRTL}/></FormField>}
-            {showCollectedAt && <FormField label="Collected At" required><Input type="date" value={form.collectedAt} onChange={e=>{f("collectedAt")(e.target.value);setInvalidFields(prev=>({...prev,collectedAt:false}));}} invalid={invalidFields.collectedAt} isRTL={isRTL}/></FormField>}
+            {showDepositedAt && <FormField label={t.depositedDate} required><Input type="date" value={form.depositedAt} onChange={e=>{f("depositedAt")(e.target.value);setInvalidFields(prev=>({...prev,depositedAt:false}));}} invalid={invalidFields.depositedAt} isRTL={isRTL}/></FormField>}
+            {showCollectedAt && <FormField label={t.collectedDate} required><Input type="date" value={form.collectedAt} onChange={e=>{f("collectedAt")(e.target.value);setInvalidFields(prev=>({...prev,collectedAt:false}));}} invalid={invalidFields.collectedAt} isRTL={isRTL}/></FormField>}
           </div>
           <FormField label={t.notes}><Input value={form.notes} onChange={e=>f("notes")(e.target.value)} isRTL={isRTL} placeholder={`(${t.optional})`}/></FormField>
             </>
@@ -7952,6 +8053,28 @@ function countSettingUsage(fullDb, key, value) {
     });
   });
   return count;
+}
+
+// CR-25: role and user-status names on the Users page, in the current language.
+const roleLabel = (role, t) => ({ Owner: t.roleOwner, Supervisor: t.roleSupervisor, Admin: t.roleAdmin, Member: t.roleMember }[normalizeRole(role)] || role);
+const userStatusLabel = (status, t) => ({ active: t.active, paused: t.paused, blocked: t.userBlocked, deleted: t.userDeleted }[String(status || "").toLowerCase()] || status);
+
+// CR-25: sync and backup errors are kept as English text (they may reach the console);
+// they are translated when shown. The technical detail from the server stays as it is.
+function translateSyncError(message, t) {
+  if (!message || typeof message !== "string") return message;
+  const detail = (text) => (text === "Unknown error" ? t.unknownError : text);
+  if (message === "Session expired or connection failed. Please log in again.") return t.sessionExpired;
+  let match = message.match(/^Sync failed: your latest changes could not be saved \(([\s\S]*)\)\. Nothing was reloaded\.$/);
+  if (match) return fillMessage(t.syncNotSavedReload, { detail: detail(match[1]) });
+  match = message.match(/^Sync failed: your latest changes are not saved yet \(([\s\S]*)\)\. They will be uploaded on the next Sync\.$/);
+  if (match) return fillMessage(t.syncNotSavedYet, { detail: detail(match[1]) });
+  const prefixes = [["Auto backup failed", "autoBackupFailed"], ["Backup failed", "backupFailed"], ["Restore failed", "restoreFailed"],
+    ["Preview cancel failed", "previewCancelFailed"], ["Preview failed", "previewFailed"], ["Backup list failed", "backupListFailed"], ["Sync failed", "syncFailed"]];
+  for (const [prefix, key] of prefixes) {
+    if (message.startsWith(`${prefix}: `)) return `${t[key]}: ${detail(message.slice(prefix.length + 2))}`;
+  }
+  return message;
 }
 
 const fillMessage = (template, values) =>
@@ -8266,7 +8389,7 @@ function SettingsTab() {
                             ) : (
                               <span style={{ fontSize:"0.78rem", fontWeight:600, color:T.textPrimary }}>{country}</span>
                             )}
-                            {isDefault && <span style={{ fontSize:"0.68rem", color:T.emerald, fontWeight:700, letterSpacing:"0.05em" }}>DEFAULT</span>}
+                            {isDefault && <span style={{ fontSize:"0.68rem", color:T.emerald, fontWeight:700, letterSpacing:"0.05em" }}>{t.defaultBadge}</span>}
                           </div>
                           <div style={{ display:"flex", alignItems:"center", gap:"8px", minWidth:0, flexWrap:"nowrap" }}>
                             <span style={{ fontSize:"0.68rem", color:T.textMuted, fontWeight:600, whiteSpace:"nowrap" }}>{t.countryBaseCurrency}</span>
@@ -8324,7 +8447,7 @@ function SettingsTab() {
                           ) : (
                             <span style={{ fontSize:"0.78rem", fontWeight:600, color:T.textPrimary }}>{currency}</span>
                           )}
-                          {isBase && <span style={{ fontSize:"0.68rem", color:T.emerald, fontWeight:700, letterSpacing:"0.05em" }}>BASE</span>}
+                          {isBase && <span style={{ fontSize:"0.68rem", color:T.emerald, fontWeight:700, letterSpacing:"0.05em" }}>{t.baseBadge}</span>}
                         </div>
                         <div style={{ display:"flex", alignItems:"center", gap:"6px" }}>
                           <span style={{ fontSize:"0.7rem", color:T.textMuted, fontWeight:600 }}>1 USD =</span>
@@ -8372,7 +8495,7 @@ function SettingsTab() {
                       </span>
                     );
                   })}
-                  {(db?.settings?.[key]||[]).length===0 && <span style={{ fontSize:"0.74rem",color:T.textMuted,fontStyle:"italic" }}>No items yet</span>}
+                  {(db?.settings?.[key]||[]).length===0 && <span style={{ fontSize:"0.74rem",color:T.textMuted,fontStyle:"italic" }}>{t.noItemsYet}</span>}
                 </div>
               </>
             )}
@@ -8414,7 +8537,7 @@ function SettingsTab() {
                   <button data-icon-tooltip={t.backupPreview} onClick={() => enterBackupPreview(backup)} style={{ border:"none",background:"none",cursor:"pointer",color:T.info,display:"flex",padding:"3px",borderRadius:"6px" }}>
                     <Eye size={14} />
                   </button>
-                  <button data-icon-tooltip="Restore" onClick={() => setRestoreCandidate(backup)} style={{ border:"none",background:"none",cursor:"pointer",color:T.emerald,display:"flex",padding:"3px",borderRadius:"6px" }}>
+                  <button data-icon-tooltip={t.restoreBackupAction} onClick={() => setRestoreCandidate(backup)} style={{ border:"none",background:"none",cursor:"pointer",color:T.emerald,display:"flex",padding:"3px",borderRadius:"6px" }}>
                     <RotateCcw size={14} />
                   </button>
                 </div>
@@ -8462,6 +8585,8 @@ function AccordionSection({ title, icon, children }) {
 }
 
 function SearchableSingleSelect({ options, value, onChange, placeholder, searchPlaceholder, font, minWidth = "220px", variant = "dark", isRTL = false }) {
+  const { t: tr } = useApp();
+  const noMatchesText = tr?.noMatches || "No matches";
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const ref = useRef(null);
@@ -8536,7 +8661,7 @@ function SearchableSingleSelect({ options, value, onChange, placeholder, searchP
                 </button>
               );
             })}
-            {!filtered.length && <div style={{ color:"#64748b", fontSize:"0.75rem", padding:"8px 4px" }}>No matches</div>}
+            {!filtered.length && <div style={{ color:"#64748b", fontSize:"0.75rem", padding:"8px 4px" }}>{noMatchesText}</div>}
           </div>
         </div>
       )}
@@ -8545,6 +8670,7 @@ function SearchableSingleSelect({ options, value, onChange, placeholder, searchP
 }
 
 function SearchableMultiYearSelect({ options, selectedYears, onChange, t, font, isRTL = false }) {
+  const noMatchesText = t?.noMatches || "No matches";
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const ref = useRef(null);
@@ -8589,7 +8715,7 @@ function SearchableMultiYearSelect({ options, selectedYears, onChange, t, font, 
                 </label>
               );
             })}
-            {!filtered.length && <div style={{ color:"#64748b", fontSize:"0.75rem", padding:"8px 4px" }}>No matches</div>}
+            {!filtered.length && <div style={{ color:"#64748b", fontSize:"0.75rem", padding:"8px 4px" }}>{noMatchesText}</div>}
           </div>
         </div>
       )}
@@ -9356,7 +9482,7 @@ function UserManagementTab() {
     if (!canRestore || !isDeletedEntry(entry) || !canActOn(entry)) return;
     const role = restoreRoles[entry.email] || "Member";
     if (!rolePermissions.assignableRoles.includes(role)) return;
-    if (!window.confirm(fillMessage(t.restoreUserConfirm, { email: entry.email, role }))) return;
+    if (!window.confirm(fillMessage(t.restoreUserConfirm, { email: entry.email, role: roleLabel(role, t) }))) return;
     setUpdatingEmail(entry.email);
     try {
       await restoreUserEntry(entry.email, role);
@@ -9492,9 +9618,9 @@ function UserManagementTab() {
                   <td style={{ padding:"12px 14px", color:T.textPrimary, fontWeight:600 }}>{formatName(entry)}</td>
                   <td style={{ padding:"12px 14px", color:T.textSecondary }}>{entry.email}</td>
                   <td style={{ padding:"12px 14px", color:T.textSecondary }}>{entry.lastLogin || "—"}</td>
-                  <td style={{ padding:"12px 14px", color:T.textPrimary }}>{entry.role || "Member"}</td>
+                  <td style={{ padding:"12px 14px", color:T.textPrimary }}>{roleLabel(entry.role || "Member", t)}</td>
                   <td style={{ padding:"12px 14px" }}>
-                    <Chip color={statusColorMap[status] || T.textMuted}>{status[0]?.toUpperCase() + status.slice(1)}</Chip>
+                    <Chip color={statusColorMap[status] || T.textMuted}>{userStatusLabel(status, t)}</Chip>
                   </td>
                   <td style={{ padding:"12px 14px" }}>
                     {!rowLocked && status === "deleted" && (
@@ -9503,7 +9629,7 @@ function UserManagementTab() {
                           <Select
                             value={restoreRoles[entry.email] || "Member"}
                             onChange={(e) => setRestoreRoles((prev) => ({ ...prev, [entry.email]: e.target.value }))}
-                            options={rolePermissions.assignableRoles.map((role) => ({ value:role, label:role }))}
+                            options={rolePermissions.assignableRoles.map((role) => ({ value:role, label:roleLabel(role, t) }))}
                             isRTL={isRTL}
                             disabled={isUpdating}
                             style={{ minWidth:"112px" }}
@@ -9525,7 +9651,7 @@ function UserManagementTab() {
                         <Select
                           value={normalizeRole(entry.role)}
                           onChange={(e) => handleRoleChange(entry, e.target.value)}
-                          options={rowRoleOptions.map((role) => ({ value:role, label:role }))}
+                          options={rowRoleOptions.map((role) => ({ value:role, label:roleLabel(role, t) }))}
                           isRTL={isRTL}
                           disabled={!canRowAssignRole || isUpdating}
                           style={{ minWidth:"112px" }}
@@ -9815,7 +9941,7 @@ function MainApp() {
         )}
         {syncError && (
           <div style={{ marginBottom:"16px",padding:"10px 16px",background:"rgba(239,68,68,0.08)",border:"1px solid rgba(239,68,68,0.2)",borderRadius:"8px",color:T.negative,fontSize:"0.8rem",display:"flex",alignItems:"center",gap:"8px" }}>
-            <AlertCircle size={14}/>{syncError}
+            <AlertCircle size={14}/>{translateSyncError(syncError, t)}
           </div>
         )}
         {statusMigrationNotice && (
@@ -9984,7 +10110,7 @@ function AppContent() {
   const [screen, setScreen] = useState("loading");
   // CR-03: if loading the data failed (e.g. the safety backup before the migration), say why
   // instead of spinning forever.
-  const loadFailedMessage = !dbLoading && !db && userSyncDone ? syncError : null;
+  const loadFailedMessage = !dbLoading && !db && userSyncDone ? translateSyncError(syncError, t) : null;
 
   useEffect(() => {
     if (!user?.id || !token) {

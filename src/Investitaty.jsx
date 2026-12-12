@@ -510,7 +510,7 @@ const TRANSLATIONS = {
     emergencyBack: "Back",
     emergencyRetry: "Try again",
     emergencySignedInAs: "Signed in as {email}",
-    emergencyBanner: "Emergency mode: the app is running without Supabase. Managing users is off.",
+    emergencyBanner: "Emergency mode: the users database is unavailable. Managing users is off.",
     emergencyUsersUnavailable: "The user list isn't available in emergency mode.",
     emergencyTurnOff: "Turn off emergency mode",
     emergencyTurnOffHint: "The app checks Supabase again. If it's still down, you'll see the emergency page again.",
@@ -913,7 +913,7 @@ const TRANSLATIONS = {
     emergencyBack: "رجوع",
     emergencyRetry: "حاول مرة أخرى",
     emergencySignedInAs: "مسجّل الدخول باسم {email}",
-    emergencyBanner: "وضع الطوارئ: التطبيق يعمل بدون Supabase، وإدارة المستخدمين متوقفة.",
+    emergencyBanner: "وضع الطوارئ: قاعدة بيانات المستخدمين غير متاحة، وإدارة المستخدمين متوقفة.",
     emergencyUsersUnavailable: "قائمة المستخدمين غير متاحة في وضع الطوارئ.",
     emergencyTurnOff: "إيقاف وضع الطوارئ",
     emergencyTurnOffHint: "سيتحقق التطبيق من Supabase مرة أخرى. وإذا كانت ما زالت متعطلة، ستظهر صفحة الطوارئ من جديد.",
@@ -1865,8 +1865,17 @@ function AppProvider({ children }) {
     return;
   }
 
+  // CR-24: in emergency mode Supabase is never called. With a saved emergency flag, wait
+  // for the email check first, so the startup load doesn't hit a Supabase that is down.
+  if (emergencyStored && signedInEmail && !emailHashReady) return;
+  if (emergencyActive) {
+    setUsersConfig(DEFAULT_USERS_CONFIG);
+    setUsersConfigReady(true);
+    return;
+  }
+
   fetchUsersConfig().finally(() => setUsersConfigReady(true));
-}, [fetchUsersConfig]);
+}, [fetchUsersConfig, emergencyActive, emergencyStored, signedInEmail, emailHashReady]);
 
   /*useEffect(() => {
     if (!usersConfigReady || !auth.user) return;
@@ -3132,7 +3141,7 @@ function Sidebar({ activeTab, setActiveTab, isOpen, setIsOpen, isMobile, mobileO
     { id:"transactions", label:t.transactions, icon:<DollarSign size={17}/> },
     { id:"planningUnit", label:t.planningUnit, icon:<ListTree size={17}/>, children:[{ id:"stockAnalysis", label:t.stockAnalysis }] },
     { id:"statistics",   label:t.statistics,   icon:<PieChartIcon size={17}/> },
-    ...(canManageUsers ? [{ id:"users", label:"Users & Permissions", icon:<Shield size={17}/> }] : []),
+    ...(canManageUsers ? [{ id:"users", label:t.usersPermissions, icon:<Shield size={17}/> }] : []),
     { id:"settings",     label:t.settings,     icon:<Settings size={17}/> },
   ];
 
@@ -9288,7 +9297,7 @@ function EmergencyUsersPanel() {
   };
   return (
     <div dir={isRTL ? "rtl" : "ltr"} style={{ fontFamily:font, maxWidth:"640px" }}>
-      <h2 style={{ margin:"0 0 16px",fontSize:"1.4rem",fontWeight:700,color:T.textPrimary }}>Users &amp; Permissions</h2>
+      <h2 style={{ margin:"0 0 16px",fontSize:"1.4rem",fontWeight:700,color:T.textPrimary }}>{t.usersPermissions}</h2>
       <div style={{ padding:"18px 20px",background:T.bgCard,border:"1px solid rgba(245,158,11,0.45)",borderRadius:"12px",display:"flex",flexDirection:"column",gap:"12px" }}>
         <div style={{ display:"flex",alignItems:"center",gap:"8px",color:T.warning,fontWeight:700,fontSize:"0.9rem" }}>
           <AlertCircle size={16}/>{t.emergencyUsersUnavailable}

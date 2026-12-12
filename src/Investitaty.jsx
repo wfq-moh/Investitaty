@@ -8629,7 +8629,7 @@ function FundingLegendGrid({ rows, currency = "USD", textColor = "#dbeafe", valu
               onClick={() => onToggle(row.name)}
               style={{
                 display:"grid",
-                gridTemplateColumns:"14px minmax(0, 1fr) auto",
+                gridTemplateColumns:"14px minmax(0, 1fr)",
                 gap:"8px",
                 alignItems:"center",
                 width:"100%",
@@ -8646,8 +8646,12 @@ function FundingLegendGrid({ rows, currency = "USD", textColor = "#dbeafe", valu
               }}
             >
               <span style={{ width:"10px", height:"10px", borderRadius:"999px", background:row.color }} />
-              <span data-app-tooltip={row.name} style={{ overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{row.name}</span>
-              <span style={{ color:valueColor, fontWeight:600, whiteSpace:"nowrap" }}>{fmtMoney(row.value, { currency })} ({row.pct.toFixed(3)}%)</span>
+              {/* The amount moves under the name when the card is too narrow for both. */}
+              <span style={{ display:"flex", flexWrap:"wrap", alignItems:"center", columnGap:"8px", minWidth:0 }}>
+                {/* dir="auto": a name is cut at its own end ("Personal Sav…"), also in the Arabic UI. */}
+                <span dir="auto" data-app-tooltip={row.name} style={{ flex:"1 1 90px", minWidth:0, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap", textAlign:isRTL?"right":"left" }}>{row.name}</span>
+                <span style={{ color:valueColor, fontWeight:600, whiteSpace:"nowrap", marginInlineStart:"auto" }}>{fmtMoney(row.value, { currency })} ({row.pct.toFixed(3)}%)</span>
+              </span>
             </button>
           );
         })}

@@ -3591,6 +3591,19 @@ const filterInputCss = (isRTL) => ({
   fontSize:"0.82rem",
 });
 
+// CR-27 part 3: one "Clear filters" button for every page, with the look the Trading Plan
+// Center and Statistics already use. Shown only while a filter differs from its default.
+function ClearFiltersButton({ show, onClick }) {
+  const { t } = useApp();
+  if (!show) return null;
+  return (
+    <button type="button" onClick={onClick}
+      style={{ height:"32px", padding:"0 6px", border:"none", background:"none", color:T.primary, fontWeight:600, cursor:"pointer", fontFamily:"inherit", fontSize:"13px", whiteSpace:"nowrap" }}>
+      {t.clearFilters}
+    </button>
+  );
+}
+
 function DateRangeFilter({ startDate, endDate, onChange, onClear, isRTL, label, clearLabel, panelTop }) {
   const { t } = useApp();
   const startLabel = t?.dateFrom || "From";
@@ -5627,6 +5640,8 @@ function PortfoliosTab({ onQuickAddInvestment, onViewInvestments, onOpenTradingP
           <option value="">{t.investmentTargets}</option>
           {(db?.settings?.investmentTargets||[]).map((v) => <option key={v} value={v}>{v}</option>)}
         </select>
+        {/* CR-27 part 3: the same button as the other pages (the empty state keeps its own). */}
+        <ClearFiltersButton show={Boolean(searchTerm.trim() || filterTarget || filterStatus)} onClick={() => { setSearchTerm(""); setFilterTarget(""); setFilterStatus(""); }}/>
       </div>
 
       <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fill, minmax(min(340px, 100%), 1fr))", gap:"12px", marginTop:"16px", alignItems:"start" }}>
@@ -6585,6 +6600,15 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
     setFilterPortfolio((prev) => prev === navigationFilter.portfolioId ? prev : navigationFilter.portfolioId);
     if (navigationFilter?.status) setFilterStatus((prev) => prev === navigationFilter.status ? prev : navigationFilter.status);
   }, [navigationFilter]);
+  // CR-27 part 3: any filter away from its default, and clearing them all (the saved
+  // filters too). Sorting and the open / closed portfolios stay.
+  const investmentFiltersOn = Boolean(filterStartDate || filterEndDate || filterDateField !== "start" || filterStatus
+    || filterPortfolio || filterInvestmentMethod || searchTerm.trim());
+  const clearInvestmentFilters = () => {
+    setFilterStartDate(""); setFilterEndDate(""); setFilterDateField("start"); setFilterStatus("");
+    setFilterPortfolio(""); setFilterInvestmentMethod(""); setSearchTerm(""); setSearchOpen(false);
+    localStorage.removeItem("investments_filters_v1");
+  };
   const filteredInvestments = investments.filter((inv) => {
     const startRaw = inv.startDate || inv.purchaseDate || "";
     const endRaw = inv.endDate || "";
@@ -6699,6 +6723,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
             )}
           />
         </div>
+        <ClearFiltersButton show={investmentFiltersOn} onClick={clearInvestmentFilters}/>
       </div>
 
       {/* Grouped by portfolio */}
@@ -8683,6 +8708,8 @@ function TradesPanel({ onEditTrade, filters = EMPTY_TRADE_FILTERS, onFiltersChan
           onChange={(start, end) => onFiltersChange?.({ ...filters, startDate: start, endDate: end })}
           onClear={() => onFiltersChange?.({ ...filters, startDate: "", endDate: "" })}
           isRTL={isRTL} label={t.transactionDateRange} clearLabel={t.clearDateRange}/>
+        {/* CR-27 part 3: also clears the investment chip from a link; the date sort stays. */}
+        <ClearFiltersButton show={Object.keys(EMPTY_TRADE_FILTERS).some((key) => filters[key])} onClick={() => onFiltersChange?.({ ...EMPTY_TRADE_FILTERS })}/>
       </div>
       {notice && <div style={{ color:T.negative, fontSize:"0.8rem", marginBottom:"10px" }}>{notice}</div>}
       {tradeGroups.length > 0 && (
@@ -9458,6 +9485,14 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
   const linkedInvestmentName = filterInvestment && String(tradeFilters.investmentId) === String(filterInvestment)
     ? (allInvestments.find((inv) => inv.id === filterInvestment)?.name || (db?.investments || []).find((inv) => inv.id === filterInvestment)?.name || "—")
     : "";
+  // CR-27 part 3: the Income & Expenses filters, the Dashboard ids filter and the
+  // investment from a link. The sort and the page size stay.
+  const incomeFiltersOn = Boolean(filterIds || filterPortfolio || filterStatus || filterInvestment || filterInvestmentMethod
+    || filterSmartStatus || filterStartDate || filterEndDate || filterDateField);
+  const clearIncomeFilters = () => {
+    setFilterIds(null); setFilterPortfolio(""); setFilterStatus(""); setFilterInvestment(""); setFilterInvestmentMethod("");
+    setFilterSmartStatus(""); setFilterStartDate(""); setFilterEndDate(""); setFilterDateField(""); setCurrentPage(1);
+  };
   const clearLinkedInvestment = () => {
     setFilterInvestment("");
     setFilterPortfolio("");
@@ -9618,6 +9653,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
           label={t.transactionDateRange}
           clearLabel={t.clearDateRange}
         />
+        <ClearFiltersButton show={incomeFiltersOn} onClick={clearIncomeFilters}/>
       </div>
 
       <Card style={{ overflow:"visible" }}>
@@ -11137,7 +11173,10 @@ function StatisticsTab() {
     { key:"target", label:t.investmentTargets, value:filterTarget, set:setFilterTarget, options:(db?.settings?.investmentTargets || []).map((v) => ({ value:v, label:v })) },
   ];
   const activeFilters = filterDefs.filter((f) => f.value);
-  const clearAllFilters = () => { filterDefs.forEach((f) => { if (f.value) f.set(""); }); setMoreFiltersOpen(false); };
+  // CR-27 part 3: the default is the current year with no other filter.
+  const currentYearText = String(new Date().getFullYear());
+  const yearsChanged = !(selectedYears.length === 1 && selectedYears[0] === currentYearText);
+  const clearAllFilters = () => { filterDefs.forEach((f) => { if (f.value) f.set(""); }); setSelectedYears([currentYearText]); setMoreFiltersOpen(false); };
   const toggleYear = (year) => setSelectedYears((prev) => (prev.includes(year) ? prev.filter((y) => y !== year) : [...prev, year]));
   const yearChipStyle = (on) => ({ height:"32px", padding:"0 12px", borderRadius:"999px", border:`1px solid ${on ? T.textPrimary : T.borderStrong}`, background:on ? T.textPrimary : T.bgCard, color:on ? T.bgCard : T.textPrimary, fontSize:"13px", fontWeight:600, cursor:"pointer", fontFamily:"inherit" });
 
@@ -11183,7 +11222,7 @@ function StatisticsTab() {
             </button>
           );
         })}
-        {activeFilters.length > 0 && (
+        {(activeFilters.length > 0 || yearsChanged) && (
           <button type="button" onClick={clearAllFilters} style={{ height:"28px", padding:"0 8px", border:"none", background:"transparent", color:T.positive, fontSize:"12px", fontWeight:700, cursor:"pointer", fontFamily:"inherit" }}>{t.clearFilters}</button>
         )}
         {moreFiltersOpen && (
@@ -11480,6 +11519,8 @@ function UserManagementTab() {
             </button>
           ))}
         </div>
+        {/* CR-27 part 3 */}
+        <ClearFiltersButton show={Boolean(searchTerm.trim()) || statusFilter !== "all"} onClick={() => { setSearchTerm(""); setStatusFilter("all"); setCurrentPage(1); }}/>
       </div>
 
       <div style={{ marginTop:"12px", background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"16px", overflow:"hidden" }}>

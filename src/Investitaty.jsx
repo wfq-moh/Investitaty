@@ -4504,6 +4504,11 @@ const transactionDateSteps = (tx, t) => {
     if (deposited) steps.push({ key:"deposited", raw:deposited, text:fillTemplate(t.txDepositedOn, { d: formatDateDisplay(deposited) }) });
     if (collected && isCollectedTransaction(tx)) steps.push({ key:"collected", raw:collected, text:fillTemplate(tx?.type === "expense" ? t.txPaidOn : t.txCollectedOn, { d: formatDateDisplay(collected) }) });
     steps.sort((a, b) => new Date(a.raw) - new Date(b.raw));
+    // BA: a Deposited row that can still be marked Collected shows that step as not reached.
+    // A CR-21 sale-profit row ends at Deposited (no Mark as Collected), so nothing follows.
+    if (!isCollectedTransaction(tx) && getTransactionActionAvailability(tx).canMarkCollected) {
+      steps.push({ key:"next", raw:null, pending:true, text:tx?.type === "expense" ? t.txNotPaidYet : t.txNotCollectedYet });
+    }
   } else if (isScheduledTransaction(tx)) {
     // A scheduled (also overdue / defaulted) row: the next step is not reached yet.
     steps.push({ key:"next", raw:null, pending:true, text:tx?.type === "expense" ? t.txNotPaidYet : t.txNotCollectedYet });
@@ -5453,7 +5458,7 @@ function PortfoliosTab({ onQuickAddInvestment, onViewInvestments, onOpenTradingP
 
       {deleteFor && (
         <Modal title={t.deletePortfolioTitle} onClose={() => setDeleteFor(null)} maxWidth="480px" closeOnEsc>
-          <div style={{ fontSize:"14px", color:T.textPrimary, lineHeight:1.6, whiteSpace:"pre-line" }}>{deleteConfirmMessage(db, t, "portfolios", deleteFor)}</div>
+          <div style={{ fontSize:"14px", color:T.textPrimary, lineHeight:1.6, whiteSpace:"pre-line" }}>{deleteConfirmMessage(db, t, "portfolios", deleteFor).replace(/\s*(This can't be undone\.|لا يمكن التراجع عن هذا\.)\s*$/, "")}</div>
           <div style={{ fontSize:"13px", color:T.negative, marginTop:"8px", fontWeight:600 }}>{t.deleteCannotUndo}</div>
           <div style={{ display:"flex", flexWrap:"wrap", justifyContent:"flex-end", gap:"8px", marginTop:"16px" }}>
             <Btn variant="secondary" onClick={() => setDeleteFor(null)}>{t.cancel}</Btn>
@@ -7226,7 +7231,7 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
     { label:t.tpTargets, color:T.positive, round:false },
   ];
 
-  const PlanDetail = ({ inv }) => {
+  const renderPlanDetail = (inv) => {
     const L = planLevels(inv);
     const currency = portfolioCurrency(db, inv.portfolioId);
     // Shown prices keep the currency symbol / icon (CR-19); tooltips and labels use the plain number.
@@ -7367,7 +7372,7 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
                       <span style={{ color:roiVal >= 0 ? T.positive : T.negative, fontWeight:600 }}>{fmtPct(roiVal, { signed:true })}</span>
                     </div>
                   </div>
-                  {open && <PlanDetail inv={inv}/>}
+                  {open && renderPlanDetail(inv)}
                 </div>
               );
             })}
@@ -7402,7 +7407,7 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
                         <td style={td}><Chip color={statusColor(inv.status)}>{inv.status || "—"}</Chip></td>
                         <td style={td}>{rowActions(inv)}</td>
                       </tr>
-                      {open && <tr><td colSpan={9} style={{ padding:0, borderBottom:`1px solid ${T.border}` }}><div style={{ position:"sticky", insetInlineStart:0, width:listWidth ? `${listWidth}px` : "100%" }}><PlanDetail inv={inv}/></div></td></tr>}
+                      {open && <tr><td colSpan={9} style={{ padding:0, borderBottom:`1px solid ${T.border}` }}><div style={{ position:"sticky", insetInlineStart:0, width:listWidth ? `${listWidth}px` : "100%" }}>{renderPlanDetail(inv)}</div></td></tr>}
                     </React.Fragment>
                   );
                 })}
@@ -8746,11 +8751,11 @@ function TransactionFormModal({ request, onClose, onReturn, onSaved, fallbackInv
             />
             <ReadOnlyField label={t.amount} value={fmtMoney(Number(form.amount || 0), { currency:portfolioCurrency(db, form.portfolioId) })} />
             <ReadOnlyField label={t.portfolio} value={portfolios.find((p)=>p.id===form.portfolioId)?.name} />
-            <ReadOnlyField label={t.dueDate} value={formatDateDisplay(form.dueDate || editItem?.due_date) || t.pendingDate} />
-            <ReadOnlyField label={t.depositedDate} value={formatDateDisplay(form.depositedAt || editItem?.deposited_at) || t.pendingDate} />
-            <ReadOnlyField label={t.collectedDate} value={formatDateDisplay(form.collectedAt || editItem?.collected_at) || t.pendingDate} />
+            <ReadOnlyField label={t.dueDate} value={formatDateDisplay(form.dueDate || editItem?.due_date) || "—"} />
+            <ReadOnlyField label={t.depositedDate} value={formatDateDisplay(form.depositedAt || editItem?.deposited_at) || "—"} />
+            <ReadOnlyField label={t.collectedDate} value={formatDateDisplay(form.collectedAt || editItem?.collected_at) || "—"} />
             <ReadOnlyField label={t.notes} value={form.notes} />
-            <div style={{ gridColumn:"1 / -1", padding:"10px 12px", border:`1px solid ${T.border}`, borderRadius:"10px", background:T.bgApp }}>
+            {transactionDateSteps(editItem || form, t).length > 0 && <div style={{ gridColumn:"1 / -1", padding:"10px 12px", border:`1px solid ${T.border}`, borderRadius:"10px", background:T.bgApp }}>
               <div style={{ fontSize:"0.75rem", fontWeight:700, color:T.textSecondary, marginBottom:"8px" }}>{t.transactionTimeline}</div>
               <div style={{ display:"grid", gap:"8px" }}>
                 {/* CR-26 item 6.4: one step per stored date, oldest first; a scheduled row shows the next step as not reached yet. */}
@@ -8761,7 +8766,7 @@ function TransactionFormModal({ request, onClose, onReturn, onSaved, fallbackInv
                   </div>
                 ))}
               </div>
-            </div>
+            </div>}
           </div>
         ) : (
           <>

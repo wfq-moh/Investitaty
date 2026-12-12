@@ -6707,8 +6707,8 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
                 type="button"
                 onClick={()=>setShowHistoryModal(true)}
                 style={{ background:T.infoBg, border:`1px solid color-mix(in srgb, ${T.info} 35%, transparent)`, color:T.info, padding:"8px 12px", borderRadius:"8px", fontSize:"0.82rem", fontWeight:600, cursor:"pointer", transition:"background 0.15s ease" }}
-                onMouseEnter={(e)=>{ e.currentTarget.style.background = "#1d4ed8"; }}
-                onMouseLeave={(e)=>{ e.currentTarget.style.background = "#1e3a8a"; }}
+                onMouseEnter={(e)=>{ e.currentTarget.style.background = tint(T.info, 22); }}
+                onMouseLeave={(e)=>{ e.currentTarget.style.background = T.infoBg; }}
               >
                 {t.viewPriceHistory || "View Price History"}
               </button>
@@ -7464,7 +7464,7 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
         </Modal>
       )}
       {toast && (
-        <div role="status" style={{ position:"fixed", bottom:"20px", insetInlineStart:"50%", transform:"translateX(-50%)", zIndex:2000, display:"flex", alignItems:"center", gap:"12px", background:T.textPrimary, color:T.bgCard, padding:"10px 16px", borderRadius:"10px", fontSize:"13px", boxShadow:"0 8px 24px rgba(0,0,0,.18)" }}>
+        <div role="status" style={{ position:"fixed", bottom:"20px", left:"50%", transform:"translateX(-50%)", zIndex:2000, display:"flex", alignItems:"center", gap:"12px", background:T.textPrimary, color:T.bgCard, padding:"10px 16px", borderRadius:"10px", fontSize:"13px", boxShadow:"0 8px 24px rgba(0,0,0,.18)" }}>
           <span>{toast}</span>
           <button type="button" aria-label={t.tpDismiss} onClick={() => setToast(null)} style={{ border:"none", background:"none", color:"inherit", cursor:"pointer" }}><X size={14}/></button>
         </div>
@@ -7696,7 +7696,7 @@ function TradingPlanModal({ investment, onClose, onSave, mode = "edit" }) {
       <span>{label}</span>
       <span
         data-app-tooltip={info}
-        style={{ width:"15px", height:"15px", borderRadius:"999px", border:"1px solid #94a3b8", color:"#64748b", fontSize:"10px", display:"inline-flex", alignItems:"center", justifyContent:"center", cursor:"help", flexShrink:0 }}
+        style={{ width:"15px", height:"15px", borderRadius:"999px", border:`1px solid ${T.borderStrong}`, color:T.textMuted, fontSize:"10px", display:"inline-flex", alignItems:"center", justifyContent:"center", cursor:"help", flexShrink:0 }}
       >i</span>
     </span>
   );
@@ -7880,22 +7880,6 @@ function TradingPlanModal({ investment, onClose, onSave, mode = "edit" }) {
   );
 }
 
-function TradingPlanInlineView({ investment }) {
-  const { isRTL, t: tr } = useApp();
-  const plan = normalizeTradingPlan(investment?.tradingPlan || {}, Number(investment?.purchasePrice) || 0);
-  const purchase = Number(investment?.purchasePrice) || 0;
-  const asPrice = (entry, direction) => computePlanPrice(purchase, entry?.mode || "fixed", entry?.value, direction).toFixed(2);
-  const sectionTitleStyle = { margin:"0 0 6px", fontSize:"0.78rem", color:"#334155", textTransform:"uppercase", letterSpacing:"0.04em", fontWeight:700 };
-  const itemStyle = { fontSize:"0.82rem", color:"#0f172a", lineHeight:1.6 };
-  return (
-    <div dir={isRTL ? "rtl" : "ltr"} style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))", gap:"10px" }}>
-      <div><h4 style={sectionTitleStyle}>{tr.planSupport}</h4><div style={itemStyle}>{fillMessage(tr.planFromTo, { from: asPrice(plan.supportFrom, "down"), to: asPrice(plan.supportTo, "down") })}</div></div>
-      <div><h4 style={sectionTitleStyle}>{tr.planResistance}</h4><div style={itemStyle}>{fillMessage(tr.planFromTo, { from: asPrice(plan.resistanceFrom, "up"), to: asPrice(plan.resistanceTo, "up") })}</div></div>
-      <div><h4 style={sectionTitleStyle}>{tr.planDca}</h4><div style={itemStyle}>{(plan.dcaLevels || []).filter((d) => String(d?.value || "").trim()).map((d, idx) => `L${idx + 1}: ${computePlanPrice(purchase, d.mode || "fixed", d.value, "down").toFixed(2)} (${d.allocation || 0}%)`).join(" | ") || "—"}</div></div>
-      <div><h4 style={sectionTitleStyle}>{tr.planExitStrategy}</h4><div style={itemStyle}>{(plan.takeProfitTargets || []).filter((t) => String(t?.value || "").trim()).map((t, idx) => `T${idx + 1}: ${computePlanPrice(purchase, t.mode || "fixed", t.value, "up").toFixed(2)} (${t.allocation || 0}%)`).join(" | ") || "—"}</div></div>
-    </div>
-  );
-}
 
 
 // Expanded row detail: funding breakdown + transaction ledger

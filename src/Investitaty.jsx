@@ -360,7 +360,7 @@ const TRANSLATIONS = {
     smartStatusLabel: "All Smart Status",
     smartStatusColumn: "Smart Status",
     smartStatusUpcoming: "Upcoming",
-    smartStatusLate: "Late",
+    smartStatusLate: "Late payment",
     smartStatusDefaulted: "Defaulted",
     smartStatusEarly: "Early Payment",
     smartStatusOnTime: "On Time",
@@ -1107,7 +1107,7 @@ const TRANSLATIONS = {
     smartStatusLabel: "كل الحالات الذكية",
     smartStatusColumn: "الحالة الذكية",
     smartStatusUpcoming: "قادمة",
-    smartStatusLate: "متأخرة",
+    smartStatusLate: "سداد متأخر",
     smartStatusDefaulted: "متعثرة",
     smartStatusEarly: "سداد مبكر",
     smartStatusOnTime: "في الموعد",
@@ -4832,7 +4832,8 @@ const formatTransactionRemainingTime = (tx, t = {}) => {
   if (isTransactionDone(tx)) return t.done || "Done";
   const days = transactionRemainingDays(tx);
   if (!Number.isFinite(days)) return "—";
-  if (days < 0) return t.smartStatusLate || "Late";
+  // Past due and not paid yet = Overdue (CR-28 item 9: "Late" now means paid late).
+  if (days < 0) return t.smartStatusOverdue || "Overdue";
   return `${Math.max(days, 0)}${t.days || "d"}`;
 };
 const remainingTimeBadgeColor = (tx) => {
@@ -4894,29 +4895,35 @@ const smartStatusColor = (status) => {
   if (status === "defaulted") return T.negative;
   return T.textMuted;
 };
-// CR-26: the one Status column of the Transactions table. It joins the stored status, the
-// smart status (CR-07) and the remaining time: Scheduled · N days, Overdue · N days (1–90),
-// Defaulted · N days (91+), Collected, Deposited, Cancelled. Same rules, one cell.
-const transactionUnifiedStatus = (tx, t) => {
-  const muted = { color:T.textSecondary, bg:T.bgApp };
-  if (isCancelledTransaction(tx)) return { label:t.cancelled, ...muted, strike:true };
-  const smart = transactionSmartStatus(tx);
-  const smartNote = smart ? smartStatusText(smart, t) : "";
-  if (isCollectedTransaction(tx)) return { label:t.collected, color:T.positive, bg:T.positiveBg, title:smartNote };
-  if (isDepositedTransaction(tx)) return { label:t.deposited, color:"var(--teal)", bg:"var(--teal-bg)", title:smartNote };
-  if (isScheduledTransaction(tx)) {
-    const due = toDateOnly(tx?.dueDate || tx?.due_date);
-    if (!due) return { label:t.scheduled, color:T.info, bg:T.infoBg };
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const diff = Math.round((due - today) / 86400000);
-    if (smart === "defaulted") return { label:`${t.smartStatusDefaulted} · ${fillTemplate(t.daysCount, { n: -diff })}`, color:T.negative, bg:T.negativeBg, bold:true };
-    if (smart === "overdue") return { label:`${t.smartStatusOverdue} · ${fillTemplate(t.daysCount, { n: -diff })}`, color:T.negative, bg:T.negativeBg };
-    return { label:`${t.scheduled} · ${fillTemplate(t.daysCount, { n: Math.max(diff, 0) })}`, color:diff <= 7 ? T.warning : T.info, bg:diff <= 7 ? T.warningBg : T.infoBg };
-  }
+// CR-28 item 9 (changes CR-26 ثانيًا item 1): the Status column shows the stored status
+// only, with no days; the smart status (CR-07) is back in its own column after it.
+const transactionStoredStatus = (tx, t) => {
+  if (isCancelledTransaction(tx)) return { label:t.cancelled, color:T.textSecondary, bg:T.bgApp, strike:true };
+  if (isCollectedTransaction(tx)) return { label:t.collected, color:T.positive, bg:T.positiveBg };
+  if (isDepositedTransaction(tx)) return { label:t.deposited, color:"var(--teal)", bg:"var(--teal-bg)" };
+  if (isScheduledTransaction(tx)) return { label:t.scheduled, color:T.info, bg:T.infoBg };
   const color = statusColor(tx?.status);
   return { label:transactionStatusLabel(tx?.status, t) || "—", color, bg:tint(color, 12) };
 };
+// The smart status cell: colored like smartStatusColor, with the days the CR-26 cell had
+// (Upcoming · N days, Overdue · N days for 1–90, Defaulted · N days from 91, in bold).
+// Late payment, Early payment and On time have no days. No smart status (cancelled) = null.
+const transactionSmartCell = (tx, t) => {
+  const smart = transactionSmartStatus(tx);
+  if (!smart) return null;
+  const label = smartStatusText(smart, t);
+  const due = toDateOnly(tx?.dueDate || tx?.due_date);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const diff = due ? Math.round((due - today) / 86400000) : 0;
+  if (smart === "upcoming") return { label:`${label} · ${fillTemplate(t.daysCount, { n: Math.max(diff, 0) })}`, color:T.info, bg:T.infoBg };
+  if (smart === "overdue") return { label:`${label} · ${fillTemplate(t.daysCount, { n: -diff })}`, color:T.negative, bg:T.negativeBg };
+  if (smart === "defaulted") return { label:`${label} · ${fillTemplate(t.daysCount, { n: -diff })}`, color:T.negative, bg:T.negativeBg, bold:true };
+  if (smart === "late") return { label, color:T.warning, bg:T.warningBg };
+  if (smart === "early") return { label, color:T.positive, bg:T.positiveBg };
+  return { label, color:T.info, bg:T.infoBg };
+};
+const statusChipCss = (st) => ({ display:"inline-flex", alignItems:"center", minHeight:"24px", padding:"2px 10px", borderRadius:"6px", fontSize:"12px", fontWeight:st.bold ? 800 : 600, whiteSpace:"nowrap", color:st.color, background:st.bg, textDecoration:st.strike ? "line-through" : "none" });
 // CR-26 item 6.4 (Prince approved; BA final list): the dates behind a status, only from the
 // stored due / deposited / collected dates; an empty one is left out. Steps follow the fixed
 // lifecycle order Due → Deposited → Collected into cash (or Cancelled), whatever the dates.
@@ -9856,7 +9863,8 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
               {paginatedTransactions.map((tx, i) => {
                 const txRowId = tx?.id ?? `tx-card-${i}`;
                 const inv = visible(db?.investments||[]).find((item) => item.id === tx.investmentId);
-                const st = transactionUnifiedStatus(tx, t);
+                const st = transactionStoredStatus(tx, t);
+                const smartCell = transactionSmartCell(tx, t);
                 const steps = transactionDateSteps(tx, t);
                 return (
                   <div key={txRowId} style={{ padding:"12px 14px", borderBottom:i < paginatedTransactions.length - 1 ? `1px solid ${T.border}` : "none", display:"flex", flexDirection:"column", gap:"6px" }}>
@@ -9870,7 +9878,10 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
                       </div>
                     </div>
                     <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", gap:"8px", flexWrap:"wrap" }}>
-                      <span style={{ display:"inline-flex", alignItems:"center", minHeight:"24px", padding:"2px 10px", borderRadius:"6px", fontSize:"12px", fontWeight:st.bold ? 800 : 600, whiteSpace:"nowrap", color:st.color, background:st.bg, textDecoration:st.strike ? "line-through" : "none" }}>{st.label}</span>
+                      <span style={{ display:"inline-flex", alignItems:"center", gap:"6px", flexWrap:"wrap" }}>
+                        {smartCell && <span style={statusChipCss(smartCell)}>{smartCell.label}</span>}
+                        <span style={statusChipCss(st)}>{st.label}</span>
+                      </span>
                       <div style={{ display:"flex", alignItems:"center", gap:"6px", position:"relative" }}>
                         <Btn size="sm" variant="secondary" onClick={() => openView(tx)}>{t.txDetails}</Btn>
                         <button type="button" aria-label={t.settings} onClick={(e)=>setOpenMenu(openMenu?.id===txRowId ? null : { id: txRowId, anchorEl: e.currentTarget })}
@@ -9896,6 +9907,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
                     { label:t.amount },
                     { label:t.transactionType },
                     { label:t.status, sortKey:"remainingTime" },
+                    { label:t.smartStatusLabel },
                     { label:t.depositedDate, sortKey:"depositedAt" },
                     { label:t.collectedDate, sortKey:"collectedAt" },
                     { label:"" },
@@ -9934,12 +9946,18 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
                       <td style={{ padding:"11px 14px",textAlign:isRTL?"right":"left" }}><Chip color={tx.type==="income"?T.positive:T.negative}>{tx.type==="income"?t.income:t.expense}</Chip></td>
                       <td style={{ padding:"11px 14px",textAlign:isRTL?"right":"left" }}>
                         {(() => {
-                          const st = transactionUnifiedStatus(tx, t);
+                          const st = transactionStoredStatus(tx, t);
                           // BA: a cancelled row's tooltip says "Cancelled" only, with no date.
-                          const dateTip = isCancelledTransaction(tx) ? t.txCancelledNote : transactionDateSteps(tx, t).map((s) => s.text).concat(st.title ? [st.title] : []).join("\n");
+                          const dateTip = isCancelledTransaction(tx) ? t.txCancelledNote : transactionDateSteps(tx, t).map((s) => s.text).join("\n");
                           return (
-                            <span tabIndex={0} data-app-tooltip={dateTip || undefined} aria-label={dateTip ? `${st.label}. ${dateTip.replace(/\n/g, ". ")}` : undefined} style={{ cursor:"default", display:"inline-flex", alignItems:"center", minHeight:"24px", padding:"2px 10px", borderRadius:"6px", fontSize:"12px", fontWeight:st.bold ? 800 : 600, whiteSpace:"nowrap", color:st.color, background:st.bg, textDecoration:st.strike ? "line-through" : "none" }}>{st.label}</span>
+                            <span tabIndex={0} data-app-tooltip={dateTip || undefined} aria-label={dateTip ? `${st.label}. ${dateTip.replace(/\n/g, ". ")}` : undefined} style={{ cursor:"default", ...statusChipCss(st) }}>{st.label}</span>
                           );
+                        })()}
+                      </td>
+                      <td style={{ padding:"11px 14px",textAlign:isRTL?"right":"left" }}>
+                        {(() => {
+                          const smartCell = transactionSmartCell(tx, t);
+                          return smartCell ? <span style={statusChipCss(smartCell)}>{smartCell.label}</span> : <span style={{ color:T.textMuted }}>—</span>;
                         })()}
                       </td>
                       <td style={{ padding:"11px 14px",color:T.textSecondary,textAlign:isRTL?"right":"left" }}>{formatDateDisplay(tx.depositedAt || tx.deposited_at) || "—"}</td>

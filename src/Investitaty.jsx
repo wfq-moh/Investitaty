@@ -9420,7 +9420,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
   const filtered = allTx.filter((tx) => matchesIncomeFilters(tx, statusPicks));
   const incomeChipCount = (value) => allTx.filter((tx) => matchesIncomeFilters(tx, value ? [value] : [])).length;
   // CR-28 item 8: the smart status list is single-select, AND with the buttons. It sits
-  // after the date range (on the phone: under the buttons, full width), green when set.
+  // just before the date range (on the phone: under the buttons, full width), green when set.
   const smartStatusSelect = (
     <SearchableSingleSelect
       options={smartStatusOptions}
@@ -9841,6 +9841,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
           isRTL={isRTL}
           style={{ ...filterInputCss(isRTL), flex:"0 0 auto", width:"fit-content", minWidth:"165px", maxWidth:"210px" }}
         />
+        {!isMobileList && smartStatusSelect}
         <DateRangeFilter
           startDate={filterStartDate}
           endDate={filterEndDate}
@@ -9850,7 +9851,6 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
           label={t.transactionDateRange}
           clearLabel={t.clearDateRange}
         />
-        {!isMobileList && smartStatusSelect}
         <ClearFiltersButton show={incomeFiltersOn} onClick={clearIncomeFilters}/>
       </div>
       </div>

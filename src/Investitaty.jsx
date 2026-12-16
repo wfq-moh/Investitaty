@@ -10868,6 +10868,7 @@ function StatisticsTab() {
   const [statsView, setStatsView] = useState({});
   const [moreFiltersOpen, setMoreFiltersOpen] = useState(false);
   const [openStatsFunding, setOpenStatsFunding] = useState("");
+  const [showAllStatsFunding, setShowAllStatsFunding] = useState(false);
   const moreFiltersRef = useRef(null);
   const isMobileView = useIsMobile(760);
   useEffect(() => {
@@ -11073,6 +11074,13 @@ function StatisticsTab() {
   // ── CR-26 Statistics view. Every number below comes from the calculations above, unchanged,
   // except the monthly chart's cancelled rule (BA, part ثانيًا item 7). ──
   const isMobileHeader = useIsMobile();
+  // CR-28 (the Prince): on a computer the funding card shows the top 5 sources (chart and
+  // table) so it stays close in height to the two cards beside it; "Show all" opens the
+  // rest. The table's Total row always counts every source. The phone shows them all.
+  const statsPhone = useIsMobile(760);
+  const STATS_FUNDING_TOP = 5;
+  const fundingCut = !statsPhone && !showAllStatsFunding;
+  const fundingHasMore = !statsPhone && fundingRows.length > STATS_FUNDING_TOP;
   // CR-10: risk colours run from green (lowest level) to red (highest); Unspecified is grey.
   const RISK_SCALE = ["#16a34a", "#65a30d", "#ca8a04", "#ea580c", "#dc2626", "#9f1239"];
   const riskChartColor = (index) => {
@@ -11282,7 +11290,7 @@ function StatisticsTab() {
   // BA (part ثانيًا item 4): a funding source opens its investments in place.
   const fundingChart = (fundingBars.length ? (
     <div style={{ marginTop:"10px" }}>
-      {fundingBars.map((f) => {
+      {(fundingCut ? fundingBars.slice(0, STATS_FUNDING_TOP) : fundingBars).map((f) => {
         const open = openStatsFunding === f.name;
         return (
           <div key={f.name} style={{ borderTop:`1px solid ${T.border}` }}>
@@ -11359,8 +11367,14 @@ function StatisticsTab() {
     {
       id:"funding", title:t.stFundingTitle, sub:fillTemplate(t.stFundingSub, { n: fundingRows.length }),
       chart:fundingChart,
+      footer:fundingHasMore ? (
+        <button type="button" aria-expanded={showAllStatsFunding} onClick={() => setShowAllStatsFunding((v) => !v)}
+          style={{ background:"none", border:"none", padding:0, cursor:"pointer", color:T.positive, fontSize:"13px", fontWeight:600, fontFamily:"inherit" }}>
+          {showAllStatsFunding ? `${t.showLess} ▴` : `${fillTemplate(t.showAllSources, { n: fundingRows.length })} ▾`}
+        </button>
+      ) : null,
       table:renderTable([t.stSource, t.amount, t.stShare, t.stInvestments], [
-        ...fundingRows.map((row) => ({ cells:[{ v:row.source }, numCell(plain(row.total)), shareCell(row.total, fundingTotal), numCell(String(row.breakdown?.length || 0))] })),
+        ...(fundingCut ? fundingRows.slice(0, STATS_FUNDING_TOP) : fundingRows).map((row) => ({ cells:[{ v:row.source }, numCell(plain(row.total)), shareCell(row.total, fundingTotal), numCell(String(row.breakdown?.length || 0))] })),
         { total:true, cells:[totalRowLabel, numCell(plain(fundingTotal)), numCell(fmtPct(fundingTotal ? 100 : 0)), numCell(String(fundingRows.reduce((sum, row) => sum + (row.breakdown?.length || 0), 0)))] },
       ]),
     },
@@ -11368,7 +11382,7 @@ function StatisticsTab() {
   // CR-28 (the Prince): the cards sit side by side in fixed rows, each row holding cards of
   // the same kind so their heights are close; cards in a row stretch to the same height, so
   // there are no gaps. A card that wraps alone fills its line. On the phone: one column.
-  const STATS_ROWS = [["monthly"], ["incRisk", "capital", "price"], ["incStatus", "allocation"], ["funding"]];
+  const STATS_ROWS = [["monthly"], ["incRisk", "capital", "price"], ["incStatus", "allocation", "funding"]];
   const sectionById = Object.fromEntries(sections.map((sec) => [sec.id, sec]));
 
   // Filters: years as buttons; the rest inside "More filters", each active one as a chip.
@@ -11484,7 +11498,7 @@ function StatisticsTab() {
           const view = statsView[sec.id] || "chart";
           return (
             <section key={sec.id} aria-label={sec.title}
-              style={{ flex:"1 1 340px", background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"16px", padding:"16px", minWidth:0, boxSizing:"border-box" }}>
+              style={{ flex:"1 1 340px", display:"flex", flexDirection:"column", background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"16px", padding:"16px", minWidth:0, boxSizing:"border-box" }}>
               <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", gap:"8px" }}>
                 <div style={{ minWidth:0 }}>
                   <h2 style={{ margin:0, fontSize:"16px", fontWeight:600, color:T.textPrimary }}>{sec.title}</h2>
@@ -11501,6 +11515,7 @@ function StatisticsTab() {
                 </div>
               </div>
               {view === "chart" ? sec.chart : sec.table}
+              {sec.footer && <div style={{ marginTop:"auto", paddingTop:"10px", borderTop:`1px solid ${T.border}` }}>{sec.footer}</div>}
             </section>
           );
   }

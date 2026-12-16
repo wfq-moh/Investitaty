@@ -74,6 +74,42 @@ const markSignedInNow = () => {
 };
 const USERS_POLL_INTERVAL_MS = 5000;
 const AUTH_DEBUG_PREFIX = "[AuthFlow]";
+// ─── CR-28 item 7: Google sign-in by a full-page redirect (no popup anywhere) ──────
+// The OAuth implicit flow gives the same 1-hour access token as the old popup. A random
+// state is kept in sessionStorage before leaving and checked on return; the token is
+// taken out of the address at once, before anything is drawn, so a refresh or the Back
+// button never uses it again.
+const GOOGLE_STATE_KEY = "investaty_google_state_v1";
+const GOOGLE_RETRY_KEY = "investaty_google_consent_retry_v1";
+const googleRedirectUri = () => `${window.location.origin}/`;
+const GOOGLE_RETURN = (() => {
+  if (typeof window === "undefined") return null;
+  const hash = String(window.location.hash || "");
+  if (!/(^#|&)(access_token|error|state)=/.test(hash)) return null;
+  const params = new URLSearchParams(hash.slice(1));
+  if (!params.has("state")) return null;
+  let expected = null;
+  let retried = false;
+  try {
+    expected = sessionStorage.getItem(GOOGLE_STATE_KEY);
+    retried = sessionStorage.getItem(GOOGLE_RETRY_KEY) === "1";
+    sessionStorage.removeItem(GOOGLE_STATE_KEY);
+    sessionStorage.removeItem(GOOGLE_RETRY_KEY);
+  } catch (_) {}
+  try { window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search); } catch (_) {}
+  if (!expected || params.get("state") !== expected) return { error: "state_mismatch", retried };
+  if (params.get("error")) return { error: params.get("error"), retried };
+  if (!params.get("access_token")) return { error: "no_token", retried };
+  return { access_token: params.get("access_token"), scope: params.get("scope") || "", expires_in: params.get("expires_in"), retried };
+})();
+const randomGoogleState = () => {
+  const bytes = new Uint8Array(16);
+  window.crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+};
+// WhatsApp, Instagram and Facebook browsers: Google refuses sign-in there.
+const IN_APP_BROWSER = typeof navigator !== "undefined" && /WhatsApp|Instagram|FBAN|FBAV|FB_IAB|FBIOS|FB4A/i.test(navigator.userAgent || "");
+const IS_ANDROID = typeof navigator !== "undefined" && /Android/i.test(navigator.userAgent || "");
 const ARCHIVED_FILTER = "__archived__";
 // CR-03: a filter value for a custom transaction status from Settings (prefix + its name).
 const CUSTOM_STATUS_FILTER = "__status__:";
@@ -86,6 +122,8 @@ const DISABLE_SUPABASE = pkg.disableSupabase === true;
 // CR-27: version of the rule that turns income into cash movements (2 = Deposited goes
 // into the cash, Collected goes out of it). Data saved under an older rule is migrated once.
 const CASH_RULE_VERSION = 2;
+// CR-28: the status the Investments page opens on.
+const DEFAULT_INVESTMENT_STATUS = "Active";
 const INITIAL_SCHEMA = {
   settings: {
     portfolioTypes:   ["Real Estate", "Stocks", "Crypto", "Bonds", "Commodities", "ETF", "Private Equity"],
@@ -120,6 +158,15 @@ const TRANSLATIONS = {
     appTagline: "Professional Investment Manager",
     signIn: "Sign in with Google",
     connecting: "Connecting...",
+    goingToGoogle: "Going to Google…",
+    signInNotCompleted: "Sign-in wasn’t completed. Please try again.",
+    openInBrowserTitle: "Open Investaty in your browser",
+    openInBrowserBody: "Google sign-in doesn’t work inside this app. Open the link in Chrome or Safari.",
+    copyLink: "Copy link",
+    linkCopied: "Link copied ✓",
+    openInChrome: "Open in Chrome",
+    inAppHint: "Or tap ⋯ at the top of the screen, then “Open in browser”.",
+    continueAnyway: "Continue anyway",
     loadingApis: "Loading Google APIs...",
     privacyFirst: "Privacy-First",
     driveSynced: "Drive-Synced",
@@ -160,16 +207,17 @@ const TRANSLATIONS = {
     goodAfternoon: "Good afternoon",
     goodEvening: "Good evening",
     totalPortfolioValue: "Total Portfolio Value",
-    totalActivePrincipal: "Total Active Principal",
+    totalActivePrincipal: "Amount invested",
+    amountInvestedHint: "Cost of active investments, cash excluded.",
     totalAnnualIncomeYear: "Total Annual Income {year}",
     expectedAnnualIncomeYear: "Expected Annual Income {year}",
     achievedVsExpectedIncome: "Percentage of achieved income vs. expected target.",
-    expectedVsPrincipalIncome: "Expected income ratio vs total active principal.",
+    expectedVsPrincipalIncome: "Expected income ratio vs the amount invested.",
     totalIncome: "Total Income",
     incomeYearLabel: "Income {year}",
     collectedTransactions: "collected transactions",
     depositedTransactions: "deposited transactions",
-    performanceVsPrincipal: "vs active principal",
+    performanceVsPrincipal: "vs amount invested",
     capitalGains: "Capital Gains",
     activePositions: "active positions",
     dividendsCapital: "income + capital gains",
@@ -188,7 +236,7 @@ const TRANSLATIONS = {
     collectedCountLink: "{n} collected",
     depositedCountLink: "{n} deposited",
     expectedEquals: "Expected =",
-    ofPrincipalShort: "of principal",
+    ofPrincipalShort: "of amount invested",
     inclCash: "incl. cash",
     allScheduledLink: "All scheduled transactions →",
     allScheduledLinkN: "All scheduled transactions ({n}) →",
@@ -212,7 +260,7 @@ const TRANSLATIONS = {
     highLabel: "High",
     transactionStatusLabel: "Transaction Status",
     allPortfolios: "All Portfolios",
-    totalCapitalLabel: "Total Capital",
+    totalCapitalLabel: "Total amount invested",
     grandTotalLabel: "Grand Total",
     totalLabel: "Total",
     investmentVolumeRiskMatrix: "Investment Volume vs Risk Matrix",
@@ -242,14 +290,14 @@ const TRANSLATIONS = {
     stProfitsByRisk: "Profits by risk level",
     stProfitsByStatus: "Profits by status",
     stStatusDateNote: "year follows the status date",
-    stCapitalByRisk: "Capital by risk level",
+    stCapitalByRisk: "Amount invested by risk level",
     stCapitalSub: "At cost · cash excluded",
     stAllocationSub: "Current value by portfolio type",
     stPriceByRisk: "Price change by risk level",
     stFundingTitle: "Funding sources",
     stFundingSub: "{n} sources · click a source to see its investments",
     stRisk: "Risk",
-    stCapital: "Capital",
+    stCapital: "Amount invested",
     stShare: "Share",
     stType: "Type",
     stValue: "Value",
@@ -309,16 +357,17 @@ const TRANSLATIONS = {
     editInModal: "Edit",
     deleteItem: "Delete",
     archivedFilter: "Archived",
-    smartStatusLabel: "All Smart Status",
+    smartStatusLabel: "Smart status",
     smartStatusColumn: "Smart Status",
     smartStatusUpcoming: "Upcoming",
-    smartStatusLate: "Late",
+    smartStatusLate: "Late payment",
     smartStatusDefaulted: "Defaulted",
     smartStatusEarly: "Early Payment",
     smartStatusOnTime: "On Time",
     smartStatusOverdue: "Overdue",
     daysCount: "{n} days",
     smartStatusSearchPlaceholder: "Filter by smart status",
+    smartStatusAll: "All Smart Status",
     transactionDateRange: "Transaction Date Range",
     dateFrom: "From",
     dateTo: "To",
@@ -418,7 +467,7 @@ const TRANSLATIONS = {
     totalReturn: "Total Return",
     priceReturn: "Price Return",
     incomeReturn: "Income Return",
-    principal: "Principal",
+    principal: "Amount invested",
     unitPurchasePrice: "Unit Purchase Price",
     currentValue: "Current Value",
     noRecords: "No records yet.",
@@ -435,6 +484,10 @@ const TRANSLATIONS = {
     undoAction: "Undo",
     closeNotice: "Close",
     searchPortfoliosPlaceholder: "Search portfolios…",
+    searchByInvestment: "Search investment",
+    txStatusGroup: "Transaction status · you can pick more than one",
+    tradeKindGroup: "Trade type · you can pick more than one",
+    clearCloseSearch: "Clear and close search",
     portfolioValueLabel: "Value",
     returnAmountLabel: "Return amount",
     viewInvestmentsCount: "View investments ({n})",
@@ -546,7 +599,7 @@ const TRANSLATIONS = {
     positions: "Positions",
     allocation: "Allocation",
     totalValue: "Total Value",
-    activeInvestmentValue: "Active Principal",
+    activeInvestmentValue: "Amount invested",
     usersName: "Name",
     usersEmail: "Email",
     usersLastLogin: "Last Login",
@@ -853,6 +906,15 @@ const TRANSLATIONS = {
     appTagline: "مدير الاستثمار الاحترافي",
     signIn: "تسجيل الدخول بجوجل",
     connecting: "جارٍ الاتصال...",
+    goingToGoogle: "جارٍ الانتقال إلى Google…",
+    signInNotCompleted: "لم يكتمل تسجيل الدخول. حاول مرة أخرى.",
+    openInBrowserTitle: "افتح Investaty في المتصفح",
+    openInBrowserBody: "تسجيل الدخول بحساب Google لا يعمل داخل هذا التطبيق. افتح الرابط في Chrome أو Safari.",
+    copyLink: "نسخ الرابط",
+    linkCopied: "تم نسخ الرابط ✓",
+    openInChrome: "فتح في Chrome",
+    inAppHint: "أو اضغط ⋯ في أعلى الشاشة ثم «فتح في المتصفح».",
+    continueAnyway: "المتابعة على أي حال",
     loadingApis: "تحميل واجهات Google...",
     privacyFirst: "خصوصية أولاً",
     driveSynced: "مزامنة Drive",
@@ -897,16 +959,17 @@ const TRANSLATIONS = {
     goodAfternoon: "مساء الخير",
     goodEvening: "طاب مساؤك",
     totalPortfolioValue: "إجمالي قيمة المحفظة",
-    totalActivePrincipal: "إجمالي أصل المبلغ النشط",
+    totalActivePrincipal: "المبلغ المستثمر",
+    amountInvestedHint: "تكلفة الاستثمارات النشطة، دون الكاش.",
     totalAnnualIncomeYear: "إجمالي دخل السنة {year}",
     expectedAnnualIncomeYear: "إجمالي الدخل المتوقع {year}",
     achievedVsExpectedIncome: "نسبة الدخل المُنجز مقابل الهدف المتوقع.",
-    expectedVsPrincipalIncome: "نسبة الدخل المتوقع مقابل إجمالي رأس المال النشط.",
+    expectedVsPrincipalIncome: "نسبة الدخل المتوقع مقابل المبلغ المستثمر.",
     totalIncome: "إجمالي الدخل",
     incomeYearLabel: "دخل عام {year}",
     collectedTransactions: "معاملات محصّلة",
     depositedTransactions: "معاملات مودعة",
-    performanceVsPrincipal: "مقابل أصل المبلغ النشط",
+    performanceVsPrincipal: "مقابل المبلغ المستثمر",
     capitalGains: "مكاسب رأس المال",
     activePositions: "مركز نشط",
     dividendsCapital: "دخل + مكاسب رأسمالية",
@@ -925,7 +988,7 @@ const TRANSLATIONS = {
     collectedCountLink: "{n} محصّلة",
     depositedCountLink: "{n} مودعة",
     expectedEquals: "المتوقع =",
-    ofPrincipalShort: "من رأس المال",
+    ofPrincipalShort: "من المبلغ المستثمر",
     inclCash: "منها نقد",
     allScheduledLink: "كل المعاملات المجدولة ←",
     allScheduledLinkN: "كل المعاملات المجدولة ({n}) ←",
@@ -949,7 +1012,7 @@ const TRANSLATIONS = {
     highLabel: "مرتفع",
     transactionStatusLabel: "حالة المعاملة",
     allPortfolios: "كل المحافظ",
-    totalCapitalLabel: "إجمالي رأس المال",
+    totalCapitalLabel: "إجمالي المبلغ المستثمر",
     grandTotalLabel: "الإجمالي الكلي",
     totalLabel: "الإجمالي",
     investmentVolumeRiskMatrix: "مصفوفة حجم الاستثمار مقابل المخاطرة",
@@ -979,14 +1042,14 @@ const TRANSLATIONS = {
     stProfitsByRisk: "الأرباح حسب المخاطرة",
     stProfitsByStatus: "الأرباح حسب الحالة",
     stStatusDateNote: "السنة حسب تاريخ الحالة",
-    stCapitalByRisk: "رأس المال حسب المخاطرة",
+    stCapitalByRisk: "المبلغ المستثمر حسب المخاطرة",
     stCapitalSub: "بالتكلفة · دون النقد",
     stAllocationSub: "القيمة الحالية حسب نوع المحفظة",
     stPriceByRisk: "تغيّر السعر حسب المخاطرة",
     stFundingTitle: "مصادر التمويل",
     stFundingSub: "{n} مصادر · اضغط على المصدر لعرض استثماراته",
     stRisk: "المخاطرة",
-    stCapital: "رأس المال",
+    stCapital: "المبلغ المستثمر",
     stShare: "النسبة",
     stType: "النوع",
     stValue: "القيمة",
@@ -1042,16 +1105,17 @@ const TRANSLATIONS = {
     editInModal: "تعديل",
     deleteItem: "حذف",
     archivedFilter: "المؤرشفة",
-    smartStatusLabel: "كل الحالات الذكية",
+    smartStatusLabel: "الحالة الذكية",
     smartStatusColumn: "الحالة الذكية",
     smartStatusUpcoming: "قادمة",
-    smartStatusLate: "متأخرة",
+    smartStatusLate: "سداد متأخر",
     smartStatusDefaulted: "متعثرة",
     smartStatusEarly: "سداد مبكر",
     smartStatusOnTime: "في الموعد",
     smartStatusOverdue: "متأخرة",
     daysCount: "{n} يوم",
     smartStatusSearchPlaceholder: "تصفية حسب الحالة الذكية",
+    smartStatusAll: "كل الحالات الذكية",
     transactionDateRange: "نطاق تاريخ المعاملة",
     dateFrom: "من",
     dateTo: "إلى",
@@ -1148,7 +1212,7 @@ const TRANSLATIONS = {
     totalReturn: "العائد الكلي",
     priceReturn: "عائد السعر",
     incomeReturn: "عائد الأرباح",
-    principal: "رأس المال",
+    principal: "المبلغ المستثمر",
     unitPurchasePrice: "سعر شراء الوحدة",
     currentValue: "القيمة الحالية",
     noRecords: "لا توجد سجلات بعد.",
@@ -1165,6 +1229,10 @@ const TRANSLATIONS = {
     undoAction: "تراجع",
     closeNotice: "إغلاق",
     searchPortfoliosPlaceholder: "ابحث في المحافظ…",
+    searchByInvestment: "ابحث باسم الاستثمار",
+    txStatusGroup: "حالة المعاملة · يمكنك اختيار أكثر من حالة",
+    tradeKindGroup: "نوع العملية · يمكنك اختيار أكثر من نوع",
+    clearCloseSearch: "مسح البحث وإغلاقه",
     portfolioValueLabel: "القيمة",
     returnAmountLabel: "قيمة العائد",
     viewInvestmentsCount: "عرض الاستثمارات ({n})",
@@ -1276,7 +1344,7 @@ const TRANSLATIONS = {
     positions: "مراكز",
     allocation: "التخصيص",
     totalValue: "القيمة الإجمالية",
-    activeInvestmentValue: "اصل المبلغ النشط",
+    activeInvestmentValue: "المبلغ المستثمر",
     usersName: "الاسم",
     usersEmail: "البريد الإلكتروني",
     usersLastLogin: "آخر تسجيل دخول",
@@ -1991,7 +2059,11 @@ function useGoogleAuth(lang = "en") {
       return null;
     }
   });
-  const [authLoading, setAuthLoading] = useState(false);
+  // CR-28 item 7: coming back from Google with a token, the app goes straight to the
+  // loading screen (never the login page) while the sign-in is finished.
+  const [authLoading, setAuthLoading] = useState(() => Boolean(GOOGLE_RETURN && !GOOGLE_RETURN.error));
+  const [returningFromGoogle, setReturningFromGoogle] = useState(() => Boolean(GOOGLE_RETURN && !GOOGLE_RETURN.error));
+  const [signInNotCompleted, setSignInNotCompleted] = useState(false);
   const [authError, setAuthError] = useState(null);
   const [gapiReady, setGapiReady] = useState(false);
   const [storageReady, setStorageReady] = useState(() => isLocalStorageAvailable());
@@ -2118,147 +2190,116 @@ function useGoogleAuth(lang = "en") {
     return () => { if (authTimeoutRef.current) clearTimeout(authTimeoutRef.current); };
   }, [authLog]);
 
+  const startGoogleRedirect = useCallback((prompt, isConsentRetry = false) => {
+    const state = randomGoogleState();
+    try {
+      sessionStorage.setItem(GOOGLE_STATE_KEY, state);
+      if (isConsentRetry) sessionStorage.setItem(GOOGLE_RETRY_KEY, "1");
+    } catch (_) {}
+    const params = new URLSearchParams({
+      client_id: CLIENT_ID,
+      redirect_uri: googleRedirectUri(),
+      response_type: "token",
+      scope: REQUIRED_SCOPES.join(" "),
+      include_granted_scopes: "true",
+      prompt,
+      state,
+    });
+    authLog("Redirecting to Google", { prompt, redirectUri: googleRedirectUri() });
+    window.location.assign(`https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`);
+  }, [authLog]);
+
+  // The token is back: the same checks as the old popup callback (scopes, profile).
+  const finishGoogleSignIn = useCallback(async (response) => {
+    const granted = String(response?.scope || "").split(/\s+/).filter(Boolean);
+    const grantedAllScopes = REQUIRED_SCOPES.every((scope) => granted.includes(scope));
+    authLog("Scope check", { grantedAllScopes });
+    if (!grantedAllScopes) {
+      setAuthLoading(false);
+      setReturningFromGoogle(false);
+      setAuthError(translations.drivePermissionRequired);
+      setUser(null);
+      setToken(null);
+      localStorage.removeItem(AUTH_STORAGE_KEY);
+      localStorage.removeItem(AUTH_CONSENT_STORAGE_KEY);
+      setHasGrantedConsent(false);
+      return;
+    }
+    localStorage.setItem(AUTH_CONSENT_STORAGE_KEY, "true");
+    setHasGrantedConsent(true);
+    const accessToken = response.access_token;
+    try {
+      authLog("Fetching user profile via OAuth userinfo endpoint");
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 15000);
+      const userRes = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
+        headers: { Authorization: `Bearer ${accessToken}` },
+        signal: controller.signal,
+      });
+      clearTimeout(timeout);
+      if (!userRes.ok) throw new Error(`userinfo ${userRes.status}`);
+      const userInfo = await userRes.json();
+      const normalizedUser = { ...userInfo, id: userInfo?.id || userInfo?.sub || null };
+      authLog("User profile loaded", { id: normalizedUser?.id, email: normalizedUser?.email });
+      setUser(normalizedUser);
+      setToken(accessToken);
+      localStorage.setItem(AUTH_LOGIN_DAY_KEY, todayIso());
+      markSignedInNow();
+      sessionStorage.setItem(POST_LOGIN_REDIRECT_KEY, "dashboard");
+    } catch (err) {
+      authLog("User profile fetch failed", err);
+      setSignInNotCompleted(true);
+    } finally {
+      authLog("Sign-in completed");
+      setAuthLoading(false);
+      setReturningFromGoogle(false);
+    }
+  }, [authLog, translations.drivePermissionRequired]);
+
+  // Once, on load: the return from Google (read before the first render, see GOOGLE_RETURN).
+  useEffect(() => {
+    const ret = GOOGLE_RETURN;
+    if (!ret || ret.consumed) return;
+    ret.consumed = true;
+    if (ret.error) {
+      authLog("Google sign-in not completed", { error: ret.error });
+      // Google asks for consent again: one more redirect with the consent prompt (no popup).
+      if ((ret.error === "consent_required" || ret.error === "interaction_required") && !ret.retried) {
+        setAuthLoading(true);
+        startGoogleRedirect("select_account consent", true);
+        return;
+      }
+      setSignInNotCompleted(true);
+      return;
+    }
+    clearStaleSessionStorage();
+    finishGoogleSignIn(ret);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Back from Google's page without signing in (the page comes back from the cache).
+  useEffect(() => {
+    const onShow = (event) => { if (event.persisted) setAuthLoading(false); };
+    window.addEventListener("pageshow", onShow);
+    return () => window.removeEventListener("pageshow", onShow);
+  }, []);
+
   const signIn = useCallback(() => {
-    authLog("Sign-in requested", { gapiReady, storageReady, hasGrantedConsent });
+    authLog("Sign-in requested", { storageReady, hasGrantedConsent });
     if (!storageReady) {
       const msg = "Local storage is blocked. Enable storage/cookies, then retry sign-in.";
       setAuthError(msg);
       window.alert(msg);
       return;
     }
-    if (!gapiReady) {
-      authLog("Sign-in aborted: APIs not ready");
-      return;
-    }
-
+    if (authLoading) return;
     clearStaleSessionStorage();
     setUser(null);
     setToken(null);
-
-    setAuthLoading(true);
     setAuthError(null);
-    const attemptId = Date.now();
-    activeAttemptRef.current = attemptId;
-
-    if (authTimeoutRef.current) clearTimeout(authTimeoutRef.current);
-    authTimeoutRef.current = setTimeout(() => {
-      if (activeAttemptRef.current !== attemptId) return;
-      authLog("Sign-in timed out waiting for callback", { attemptId });
-      setAuthLoading(false);
-      setAuthError("Sign-in timed out. Popup may be blocked or redirect origin is not allowed.");
-    }, 30000);
-
-    if (!tokenClientRef.current) {
-      authLog("Initializing Google token client");
-      tokenClientRef.current = window.google.accounts.oauth2.initTokenClient({
-        client_id: CLIENT_ID,
-        scope: REQUIRED_SCOPES.join(" "),
-        include_granted_scopes: true,
-        callback: async (response) => {
-          // Never log the token itself: only what helps to debug the sign-in.
-          authLog("Token callback received", {
-            hasAccessToken: Boolean(response?.access_token),
-            scope: response?.scope,
-            expiresIn: response?.expires_in,
-            error: response?.error,
-          });
-          if (authTimeoutRef.current) clearTimeout(authTimeoutRef.current);
-          if (activeAttemptRef.current !== attemptId) {
-            authLog("Ignoring stale callback", { attemptId, activeAttempt: activeAttemptRef.current });
-            return;
-          }
-
-          if (response?.error) {
-            authLog("Google callback error", response.error);
-            if (response.error === "consent_required" || response.error === "interaction_required") {
-              authLog("Retrying with consent prompt");
-              tokenClientRef.current.requestAccessToken({ prompt: "select_account consent" });
-              return;
-            }
-            setAuthLoading(false);
-            setAuthError(`Auth error: ${response.error}`);
-            return;
-          }
-
-          if (!response?.access_token) {
-            authLog("No access token in callback payload", { keys: Object.keys(response || {}) });
-            setAuthLoading(false);
-            setAuthError("Google returned no session token. Please retry (popup/redirect may be blocked).");
-            return;
-          }
-
-          const grantedAllScopes = window.google.accounts.oauth2.hasGrantedAllScopes(response, ...REQUIRED_SCOPES);
-          authLog("Scope check", { grantedAllScopes });
-          if (!grantedAllScopes) {
-            setAuthLoading(false);
-            setAuthError(translations.drivePermissionRequired);
-            setUser(null);
-            setToken(null);
-            localStorage.removeItem(AUTH_STORAGE_KEY);
-            localStorage.removeItem(AUTH_CONSENT_STORAGE_KEY);
-            setHasGrantedConsent(false);
-            return;
-          }
-
-          localStorage.setItem(AUTH_CONSENT_STORAGE_KEY, "true");
-          setHasGrantedConsent(true);
-          const accessToken = response.access_token;
-
-          try {
-            authLog("Fetching user profile via OAuth userinfo endpoint");
-            const controller = new AbortController();
-            const timeout = setTimeout(() => controller.abort(), 15000);
-            const userRes = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
-              headers: { Authorization: `Bearer ${accessToken}` },
-              signal: controller.signal,
-            });
-            clearTimeout(timeout);
-            if (!userRes.ok) throw new Error(`userinfo ${userRes.status}`);
-            const userInfo = await userRes.json();
-            const normalizedUser = { ...userInfo, id: userInfo?.id || userInfo?.sub || null };
-            authLog("User profile loaded", { id: normalizedUser?.id, email: normalizedUser?.email });
-            setUser(normalizedUser);
-            setToken(accessToken);
-            localStorage.setItem(AUTH_LOGIN_DAY_KEY, todayIso());
-            markSignedInNow();
-            sessionStorage.setItem(POST_LOGIN_REDIRECT_KEY, "dashboard");
-          } catch (err) {
-            authLog("User profile fetch failed; trying token payload fallback", err);
-            const payload = decodeJwtPayload(response.id_token);
-            if (payload?.sub || payload?.email) {
-              const fallbackUser = {
-                id: payload.sub || null,
-                email: payload.email || null,
-                name: payload.name || payload.given_name || "User",
-                picture: payload.picture || null,
-              };
-              setUser(fallbackUser);
-              setToken(accessToken);
-              localStorage.setItem(AUTH_LOGIN_DAY_KEY, todayIso());
-              markSignedInNow();
-              sessionStorage.setItem(POST_LOGIN_REDIRECT_KEY, "dashboard");
-              authLog("Fallback profile created from id_token", fallbackUser);
-            } else {
-              setAuthError("Signed in but could not fetch profile. Check API key / redirect origin / popup policies.");
-              setToken(accessToken);
-            }
-          } finally {
-            authLog("Sign-in callback completed");
-            setAuthLoading(false);
-          }
-        },
-      });
-    }
-
-    const prompt = hasGrantedConsent ? "select_account" : "select_account consent";
-    authLog("Requesting access token (forced account chooser)", {
-      prompt,
-      display: "popup",
-      attemptId,
-      note: "Using Google account chooser flow to avoid legacy hanging OAuth route",
-    });
-    tokenClientRef.current.requestAccessToken({ prompt });
-  }, [authLog, gapiReady, hasGrantedConsent, storageReady, clearStaleSessionStorage, translations.drivePermissionRequired]);
+    setSignInNotCompleted(false);
+    setAuthLoading(true);
+    startGoogleRedirect(hasGrantedConsent ? "select_account" : "select_account consent");
+  }, [authLog, authLoading, hasGrantedConsent, storageReady, clearStaleSessionStorage, startGoogleRedirect]);
 
   const signOut = useCallback((reason) => {
     authLog("Sign-out requested", { hasToken: Boolean(token) });
@@ -2285,8 +2326,8 @@ function useGoogleAuth(lang = "en") {
     }
   }, [user, token, authLog]);
 
-  return useMemo(() => ({ user, token, authLoading, authError, gapiReady, signIn, signOut, validateToken }), [
-    user, token, authLoading, authError, gapiReady, signIn, signOut, validateToken,
+  return useMemo(() => ({ user, token, authLoading, authError, gapiReady, signIn, signOut, validateToken, returningFromGoogle, signInNotCompleted }), [
+    user, token, authLoading, authError, gapiReady, signIn, signOut, validateToken, returningFromGoogle, signInNotCompleted,
   ]);
 }
 
@@ -3591,6 +3632,78 @@ const filterInputCss = (isRTL) => ({
   fontSize:"0.82rem",
 });
 
+// CR-28 item 5 / 8: the search is a 36px magnifier. A click opens a 240px box (180px at
+// least) with the focus inside and an ✕ at the end. It stays open while it holds text (so
+// a search is never active while hidden), closes when it loses focus empty, and Esc clears
+// it, closes it and gives the focus back to the magnifier. Emptied from outside (Clear
+// filters) it closes too.
+function IconSearchBox({ value, onChange, label }) {
+  const { t } = useApp();
+  const [open, setOpen] = useState(() => Boolean(String(value || "").trim()));
+  const inputRef = useRef(null);
+  const buttonRef = useRef(null);
+  const focusButtonRef = useRef(false);
+  const hasText = Boolean(String(value || "").trim());
+  const shown = open || hasText;
+  useEffect(() => { if (open) inputRef.current?.focus(); }, [open]);
+  useEffect(() => {
+    if (!hasText && open && document.activeElement !== inputRef.current) setOpen(false);
+  }, [hasText]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!shown && focusButtonRef.current) { focusButtonRef.current = false; buttonRef.current?.focus(); }
+  }, [shown]);
+  const close = (backToButton) => { onChange(""); setOpen(false); focusButtonRef.current = backToButton; };
+  if (!shown) {
+    return (
+      <button ref={buttonRef} type="button" onClick={() => setOpen(true)} aria-label={label} title={label}
+        style={{ flex:"none", width:"36px", height:"36px", display:"inline-flex", alignItems:"center", justifyContent:"center", border:`1px solid ${T.borderStrong}`, borderRadius:"6px", background:T.bgCard, color:T.textInk2, cursor:"pointer", padding:0 }}>
+        <Search size={16} aria-hidden="true"/>
+      </button>
+    );
+  }
+  return (
+    <label style={{ flex:"0 1 240px", minWidth:"180px", display:"flex", alignItems:"center", gap:"8px", height:"36px", boxSizing:"border-box", paddingInlineStart:"10px", paddingInlineEnd:"4px", border:`1px solid ${T.positive}`, borderRadius:"6px", background:T.bgCard, color:T.textMuted }}>
+      <Search size={16} aria-hidden="true" style={{ flex:"none" }}/>
+      <input ref={inputRef} value={value} onChange={(e) => onChange(e.target.value)} placeholder={label} aria-label={label}
+        onBlur={() => { if (!String(value || "").trim()) setOpen(false); }}
+        onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(true); } }}
+        style={{ border:"none", outline:"none", flex:1, minWidth:0, fontSize:"13px", background:"transparent", color:T.textPrimary, fontFamily:"inherit" }}/>
+      <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => close(true)} aria-label={t.clearCloseSearch} title={t.clearCloseSearch}
+        style={{ flex:"none", width:"28px", height:"28px", border:"none", borderRadius:"4px", background:"none", color:T.textMuted, fontSize:"14px", cursor:"pointer", padding:0 }}>✕</button>
+    </label>
+  );
+}
+
+// CR-28 item 8: buttons that can be picked together. "All" stands alone (an empty pick
+// list). Counts never change with the picks. On Income & Expenses picking every button
+// does not turn back into "All" (All hides cancelled and archived rows); on Buy & Sell it does.
+function MultiChipRow({ options, picks, onChange, label, foldBack = true }) {
+  const keys = options.map((option) => option.value);
+  const pick = (value) => {
+    if (!value) { onChange([]); return; }
+    const next = picks.includes(value) ? picks.filter((key) => key !== value) : [...picks, value];
+    onChange(foldBack && next.length >= keys.length ? [] : next);
+  };
+  const chip = (value, text, count, color) => {
+    const on = value ? picks.includes(value) : !picks.length;
+    return (
+      <button key={value || "all"} type="button" aria-pressed={on} onClick={() => pick(value)}
+        style={{ height:"28px", padding:"0 11px", borderRadius:"999px", border:`1px solid ${on ? T.textPrimary : T.borderStrong}`, background:on ? T.textPrimary : T.bgCard, color:on ? T.bgCard : (color || T.textPrimary), fontSize:"12px", fontWeight:600, cursor:"pointer", whiteSpace:"nowrap", flex:"none", fontFamily:"inherit" }}>
+        {on && value ? "✓ " : ""}{text} <span className="n">{count}</span>
+      </button>
+    );
+  };
+  return (
+    <div role="group" aria-label={label} style={{ display:"flex", gap:"6px", alignItems:"center", overflowX:"auto", maxWidth:"100%" }}>
+      {chip("", options.allLabel, options.allCount)}
+      {options.map((option) => chip(option.value, option.label, option.count, option.color))}
+    </div>
+  );
+}
+// The filter box of CR-28: buttons in the first row, the other filters in the second.
+const filterBoxCss = { display:"flex", flexDirection:"column", gap:"8px", padding:"8px 10px", marginBottom:"20px", background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"12px" };
+const filterRowCss = { display:"flex", flexWrap:"wrap", gap:"8px", alignItems:"center" };
+
 // CR-27 part 3: one "Clear filters" button for every page, with the look the Trading Plan
 // Center and Statistics already use. Shown only while a filter differs from its default.
 function ClearFiltersButton({ show, onClick }) {
@@ -3789,7 +3902,26 @@ function BrandingFooter({ text, isDark = false }) {
 // استيراد الإصدار من ملف package.json
 import { version } from '../package.json'; 
 function LoginPage() {
-  const { signIn, authLoading, gapiReady, authError, gatekeeperError, lockoutNotice, lang, setLang, t, isRTL, font } = useApp();
+  const { signIn, authLoading, signInNotCompleted, authError, gatekeeperError, lockoutNotice, lang, setLang, t, isRTL, font } = useApp();
+  // CR-28 item 7: inside WhatsApp / Instagram / Facebook a card replaces the Google button.
+  const [continueAnyway, setContinueAnyway] = useState(false);
+  const [linkCopied, setLinkCopied] = useState(false);
+  const appLink = typeof window !== "undefined" ? `${window.location.origin}/` : "";
+  const copyAppLink = async () => {
+    try {
+      await navigator.clipboard.writeText(appLink);
+    } catch (_) {
+      const area = document.createElement("textarea");
+      area.value = appLink;
+      document.body.appendChild(area);
+      area.select();
+      try { document.execCommand("copy"); } catch (__) {}
+      area.remove();
+    }
+    setLinkCopied(true);
+    setTimeout(() => setLinkCopied(false), 3000);
+  };
+  const chromeIntent = typeof window !== "undefined" ? `intent://${window.location.host}/#Intent;scheme=https;package=com.android.chrome;end` : "";
   const [sessionExpiredNotice, setSessionExpiredNotice] = useState(false);
   const [sessionExpiredMessage, setSessionExpiredMessage] = useState("");
 
@@ -3863,27 +3995,59 @@ function LoginPage() {
           ))}
         </div>
 
-        {/* Sign in button */}
-        <button onClick={signIn} disabled={!gapiReady||authLoading} style={{
+        {/* CR-28 item 7: cancelled at Google or an error: a short notice above the button. */}
+        {signInNotCompleted && !authLoading && (
+          <div role="status" style={{ display:"flex", alignItems:"flex-start", gap:"8px", marginBottom:"12px", padding:"10px 14px", background:"rgba(245,158,11,0.15)", border:"1px solid rgba(245,158,11,0.35)", borderRadius:"8px", color:"rgba(251,191,36,0.95)", fontSize:"0.78rem", textAlign:"start" }}>
+            <Info size={15} aria-hidden="true" style={{ flex:"none", marginTop:"1px" }}/>
+            <span>{t.signInNotCompleted}</span>
+          </div>
+        )}
+
+        {IN_APP_BROWSER && !continueAnyway ? (
+          <>
+            <div style={{ padding:"18px", borderRadius:"14px", background:"rgba(255,255,255,0.06)", border:"1px solid rgba(255,255,255,0.15)", textAlign:"start" }}>
+              <div style={{ display:"flex", alignItems:"center", gap:"10px", marginBottom:"8px" }}>
+                <Globe size={20} color={T.emerald} aria-hidden="true"/>
+                <h2 style={{ margin:0, fontSize:"1rem", fontWeight:700, color:"#f8fafc" }}>{t.openInBrowserTitle}</h2>
+              </div>
+              <p style={{ margin:"0 0 14px", fontSize:"0.82rem", lineHeight:1.6, color:"rgba(255,255,255,0.7)" }}>{t.openInBrowserBody}</p>
+              <button type="button" onClick={copyAppLink}
+                style={{ width:"100%", height:"44px", borderRadius:"10px", border:"none", background:"#047857", color:"#fff", fontSize:"0.9rem", fontWeight:600, cursor:"pointer", fontFamily:font }}>
+                {linkCopied ? t.linkCopied : t.copyLink}
+              </button>
+              <span role="status" style={{ position:"absolute", width:"1px", height:"1px", overflow:"hidden", clip:"rect(0 0 0 0)", whiteSpace:"nowrap" }}>{linkCopied ? t.linkCopied : ""}</span>
+              {IS_ANDROID && (
+                <a href={chromeIntent}
+                  style={{ display:"flex", alignItems:"center", justifyContent:"center", width:"100%", height:"44px", marginTop:"8px", boxSizing:"border-box", borderRadius:"10px", border:"1px solid rgba(255,255,255,0.6)", color:"#fff", fontSize:"0.9rem", fontWeight:600, textDecoration:"none" }}>
+                  {t.openInChrome}
+                </a>
+              )}
+              <p style={{ margin:"12px 0 0", fontSize:"12px", color:"rgba(255,255,255,0.55)" }}>{t.inAppHint}</p>
+            </div>
+            <button type="button" onClick={() => setContinueAnyway(true)}
+              style={{ marginTop:"12px", background:"none", border:"none", color:"rgba(255,255,255,0.6)", fontSize:"0.78rem", textDecoration:"underline", cursor:"pointer", fontFamily:font }}>
+              {t.continueAnyway}
+            </button>
+          </>
+        ) : (
+        <button type="button" onClick={signIn} disabled={authLoading} aria-busy={authLoading || undefined} style={{
           display:"flex",alignItems:"center",justifyContent:"center",gap:"10px",
-          width:"100%",padding:"13px 24px",borderRadius:"10px",border:"none",cursor:(!gapiReady||authLoading)?"not-allowed":"pointer",
+          width:"100%",minHeight:"48px",padding:"13px 24px",borderRadius:"10px",border:"none",cursor:authLoading?"not-allowed":"pointer",
           background:authLoading?"rgba(255,255,255,0.06)":"rgba(255,255,255,0.08)",
           color:authLoading?"rgba(255,255,255,0.4)":"#fff",fontSize:"0.95rem",fontWeight:500,
           transition:"all 0.2s",boxShadow:authLoading?"none":"0 0 0 1px rgba(255,255,255,0.12)",
           fontFamily:font,
         }}
-          onMouseEnter={e=>{ if(!authLoading&&gapiReady) e.currentTarget.style.background="rgba(255,255,255,0.14)"; }}
+          onMouseEnter={e=>{ if(!authLoading) e.currentTarget.style.background="rgba(255,255,255,0.14)"; }}
           onMouseLeave={e=>{ e.currentTarget.style.background=authLoading?"rgba(255,255,255,0.06)":"rgba(255,255,255,0.08)"; }}
         >
           {authLoading
-            ? <><div style={{ width:"16px",height:"16px",border:"2px solid rgba(255,255,255,0.2)",borderTopColor:"rgba(255,255,255,0.8)",borderRadius:"50%",animation:"spin 0.8s linear infinite" }}/>{t.connecting}</>
+            ? <><div aria-hidden="true" style={{ width:"16px",height:"16px",border:"2px solid rgba(255,255,255,0.2)",borderTopColor:"rgba(255,255,255,0.8)",borderRadius:"50%",animation:"spin 0.8s linear infinite" }}/>{t.goingToGoogle}</>
             : <><GoogleIcon />{t.signIn}</>
           }
         </button>
-
-        {!gapiReady && !authError && (
-          <p style={{ marginTop:"12px",fontSize:"0.74rem",color:`${T.emerald}80` }}>{t.loadingApis}</p>
         )}
+
         {sessionExpiredNotice && (
           <div style={{ marginTop:"14px",padding:"10px 14px",background:"rgba(245,158,11,0.15)",border:"1px solid rgba(245,158,11,0.35)",borderRadius:"8px",color:"rgba(251,191,36,0.95)",fontSize:"0.76rem" }}>
             ⚠ {sessionExpiredMessage || t.sessionExpiredSecurity}
@@ -4670,7 +4834,8 @@ const formatTransactionRemainingTime = (tx, t = {}) => {
   if (isTransactionDone(tx)) return t.done || "Done";
   const days = transactionRemainingDays(tx);
   if (!Number.isFinite(days)) return "—";
-  if (days < 0) return t.smartStatusLate || "Late";
+  // Past due and not paid yet = Overdue (CR-28 item 9: "Late" now means paid late).
+  if (days < 0) return t.smartStatusOverdue || "Overdue";
   return `${Math.max(days, 0)}${t.days || "d"}`;
 };
 const remainingTimeBadgeColor = (tx) => {
@@ -4732,29 +4897,35 @@ const smartStatusColor = (status) => {
   if (status === "defaulted") return T.negative;
   return T.textMuted;
 };
-// CR-26: the one Status column of the Transactions table. It joins the stored status, the
-// smart status (CR-07) and the remaining time: Scheduled · N days, Overdue · N days (1–90),
-// Defaulted · N days (91+), Collected, Deposited, Cancelled. Same rules, one cell.
-const transactionUnifiedStatus = (tx, t) => {
-  const muted = { color:T.textSecondary, bg:T.bgApp };
-  if (isCancelledTransaction(tx)) return { label:t.cancelled, ...muted, strike:true };
-  const smart = transactionSmartStatus(tx);
-  const smartNote = smart ? smartStatusText(smart, t) : "";
-  if (isCollectedTransaction(tx)) return { label:t.collected, color:T.positive, bg:T.positiveBg, title:smartNote };
-  if (isDepositedTransaction(tx)) return { label:t.deposited, color:"var(--teal)", bg:"var(--teal-bg)", title:smartNote };
-  if (isScheduledTransaction(tx)) {
-    const due = toDateOnly(tx?.dueDate || tx?.due_date);
-    if (!due) return { label:t.scheduled, color:T.info, bg:T.infoBg };
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const diff = Math.round((due - today) / 86400000);
-    if (smart === "defaulted") return { label:`${t.smartStatusDefaulted} · ${fillTemplate(t.daysCount, { n: -diff })}`, color:T.negative, bg:T.negativeBg, bold:true };
-    if (smart === "overdue") return { label:`${t.smartStatusOverdue} · ${fillTemplate(t.daysCount, { n: -diff })}`, color:T.negative, bg:T.negativeBg };
-    return { label:`${t.scheduled} · ${fillTemplate(t.daysCount, { n: Math.max(diff, 0) })}`, color:diff <= 7 ? T.warning : T.info, bg:diff <= 7 ? T.warningBg : T.infoBg };
-  }
+// CR-28 item 9 (changes CR-26 ثانيًا item 1): the Status column shows the stored status
+// only, with no days; the smart status (CR-07) is back in its own column after it.
+const transactionStoredStatus = (tx, t) => {
+  if (isCancelledTransaction(tx)) return { label:t.cancelled, color:T.textSecondary, bg:T.bgApp, strike:true };
+  if (isCollectedTransaction(tx)) return { label:t.collected, color:T.positive, bg:T.positiveBg };
+  if (isDepositedTransaction(tx)) return { label:t.deposited, color:"var(--teal)", bg:"var(--teal-bg)" };
+  if (isScheduledTransaction(tx)) return { label:t.scheduled, color:T.info, bg:T.infoBg };
   const color = statusColor(tx?.status);
   return { label:transactionStatusLabel(tx?.status, t) || "—", color, bg:tint(color, 12) };
 };
+// The smart status cell: colored like smartStatusColor, with the days the CR-26 cell had
+// (Upcoming · N days, Overdue · N days for 1–90, Defaulted · N days from 91, in bold).
+// Late payment, Early payment and On time have no days. No smart status (cancelled) = null.
+const transactionSmartCell = (tx, t) => {
+  const smart = transactionSmartStatus(tx);
+  if (!smart) return null;
+  const label = smartStatusText(smart, t);
+  const due = toDateOnly(tx?.dueDate || tx?.due_date);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const diff = due ? Math.round((due - today) / 86400000) : 0;
+  if (smart === "upcoming") return { label:`${label} · ${fillTemplate(t.daysCount, { n: Math.max(diff, 0) })}`, color:T.info, bg:T.infoBg };
+  if (smart === "overdue") return { label:`${label} · ${fillTemplate(t.daysCount, { n: -diff })}`, color:T.negative, bg:T.negativeBg };
+  if (smart === "defaulted") return { label:`${label} · ${fillTemplate(t.daysCount, { n: -diff })}`, color:T.negative, bg:T.negativeBg, bold:true };
+  if (smart === "late") return { label, color:T.warning, bg:T.warningBg };
+  if (smart === "early") return { label, color:T.positive, bg:T.positiveBg };
+  return { label, color:T.info, bg:T.infoBg };
+};
+const statusChipCss = (st) => ({ display:"inline-flex", alignItems:"center", minHeight:"24px", padding:"2px 10px", borderRadius:"6px", fontSize:"12px", fontWeight:st.bold ? 800 : 600, whiteSpace:"nowrap", color:st.color, background:st.bg, textDecoration:st.strike ? "line-through" : "none" });
 // CR-26 item 6.4 (Prince approved; BA final list): the dates behind a status, only from the
 // stored due / deposited / collected dates; an empty one is left out. Steps follow the fixed
 // lifecycle order Due → Deposited → Collected into cash (or Cancelled), whatever the dates.
@@ -5096,7 +5267,6 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
     .filter(tx=>tx.status==="scheduled"&&tx.dueDate)
     .filter((tx)=>!hideLateCashFlow || !isLateRemainingTransaction(tx))
     .sort((a,b)=>transactionRemainingDays(a)-transactionRemainingDays(b));
-  const upcoming = upcomingAll.slice(0, 5);
 
   // Funding source distribution chart + modal dataset
   const fundingDistribution = [...new Set([...(safeDb?.settings?.fundingSources || []), ...investments.flatMap((inv) => (inv.funding || []).map((f) => f.source).filter(Boolean))])]
@@ -5149,21 +5319,26 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
   const [openFundingSource, setOpenFundingSource] = useState("");
   const [showAllFunding, setShowAllFunding] = useState(false);
   const isMobileView = useIsMobile();
+  // CR-28 (designer, the Prince): a bigger, comfortable font in row 2; the fixed card is
+  // 480px and shows 8 upcoming rows (46px) and 11 funding sources. The phone keeps 5 of each.
+  const upcomingLimit = isMobileView ? 5 : 8;
+  const fundingLimit = isMobileView ? 5 : 11;
+  const upcoming = upcomingAll.slice(0, upcomingLimit);
   const cashInPortfolios = totalPortfolioValue - holdingsValue;
   const totalIncomeValue = realizedIncomeTransactions.reduce((sum, tx)=>sum + toBaseAmount(safeDb, parseFloat(tx.amount)||0, portfolioCurrency(safeDb, tx.portfolioId), baseCurrency), 0);
   const yearText = String(currentYear);
   const card = { background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"16px", padding:"16px", minWidth:0 };
   // CR-26 items 3.3–3.5: on a computer the three cards have one fixed height; each list
   // scrolls inside its card and the link / button stays at the bottom. Phones: natural height.
-  const fixedCard = isMobileView ? card : { ...card, height:"420px", boxSizing:"border-box", display:"flex", flexDirection:"column" };
+  const fixedCard = isMobileView ? card : { ...card, height:"480px", boxSizing:"border-box", display:"flex", flexDirection:"column" };
   const cardList = isMobileView ? {} : { flex:1, minHeight:0, overflowY:"auto" };
   const kpiLabel = { fontSize:"12px", color:T.textSecondary };
   const kpiValue = { fontSize:"24px", fontWeight:700, color:T.textPrimary, marginTop:"2px" };
   const kpiSub = { fontSize:"12px", color:T.textSecondary, marginTop:"4px" };
   const h2 = { margin:0, fontSize:"16px", fontWeight:600, color:T.textPrimary };
-  const sub = { fontSize:"12px", color:T.textSecondary, margin:"2px 0 8px" };
+  const sub = { fontSize:"13px", color:T.textSecondary, margin:"2px 0 8px" };
   const linkBtn = (color) => ({ background:"none", border:"none", padding:0, cursor:"pointer", color, fontWeight:600, fontSize:"12px", fontFamily:"inherit" });
-  const barRow = { display:"grid", gridTemplateColumns:"minmax(0,1.5fr) minmax(32px,0.8fr) 54px auto", gap:"8px", alignItems:"center", padding:"7px 6px", borderTop:`1px solid ${T.border}`, fontSize:"13px", color:T.textPrimary };
+  const barRow = { display:"grid", gridTemplateColumns:"minmax(0,1.5fr) minmax(32px,0.8fr) 58px minmax(84px,auto)", gap:"8px", alignItems:"center", padding:"9px 6px", borderTop:`1px solid ${T.border}`, fontSize:"14px", color:T.textPrimary };
   const Bar_ = ({ pct }) => <span style={{ height:"8px", borderRadius:"4px", background:T.track, overflow:"hidden", display:"block" }}><span style={{ display:"block", height:"100%", width:`${Math.max(0, Math.min(100, pct))}%`, borderRadius:"4px", background:T.bar }}/></span>;
   const maxAlloc = Math.max(0, ...pieData.map((d) => d.value));
   const fundingSorted = [...fundingDistribution].sort((a, b) => b.value - a.value);
@@ -5204,7 +5379,12 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
       {/* KPI row: principal, value, year income, total income */}
       <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(220px, 1fr))", gap:"12px", marginTop:"16px" }}>
         <div style={card}>
-          <div style={kpiLabel}>{t.totalActivePrincipal}</div>
+          <div style={{ ...kpiLabel, display:"flex", alignItems:"center", gap:"4px" }}>
+            {t.totalActivePrincipal}
+            {/* CR-28: what the amount means, on hover and on keyboard focus. */}
+            <span tabIndex={0} role="img" aria-label={t.amountInvestedHint} data-app-tooltip={t.amountInvestedHint}
+              style={{ display:"inline-flex", color:T.textMuted, cursor:"help", borderRadius:"50%" }}><Info size={13} aria-hidden="true"/></span>
+          </div>
           <div style={kpiValue}>{fmtMoney(activePrincipal, { currency:baseCurrency })}</div>
           <div style={kpiSub}>{activeHoldings.length} {t.activePositions}</div>
         </div>
@@ -5222,7 +5402,8 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
           <div style={kpiLabel}>{fillTemplate(t.incomeOfYear, { year: yearText })}</div>
           <div style={{ display:"flex", alignItems:"baseline", gap:"6px", flexWrap:"wrap", marginTop:"2px" }}>
             <span style={{ fontSize:"24px", fontWeight:700 }}>{fmtMoney(totalAnnualIncome, { currency:baseCurrency })}</span>
-            <span style={{ fontSize:"12px", color:T.textSecondary }}>{t.ofExpected} {fmtMoney(expectedAnnualIncome, { currency:baseCurrency })}</span>
+            {/* CR-28: the expected figure is bold in the main text colour. */}
+            <span style={{ fontSize:"13px", color:T.textSecondary }}>{t.ofExpected} <span style={{ fontSize:"15px", fontWeight:700, color:T.textPrimary }}>{fmtMoney(expectedAnnualIncome, { currency:baseCurrency })}</span></span>
           </div>
           <div role="meter" aria-label={t.achievedWord} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(achievedIncomePct)} style={{ height:"8px", borderRadius:"4px", background:T.track, marginTop:"8px", overflow:"hidden" }}>
             <div style={{ height:"100%", width:`${Math.min(100, achievedIncomePct)}%`, borderRadius:"4px", background:T.bar }}/>
@@ -5261,16 +5442,19 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
               const inv = (db.investments||[]).find((x) => x.id === tx.investmentId);
               const investmentName = inv?.name || tx.investmentName || "";
               const chip = flowChip(tx);
+              // CR-28: "<portfolio> - <income type>", cut with "..." and the full text on hover.
+              const portfolioName = (db.portfolios || []).find((x) => x.id === tx.portfolioId)?.name || "";
+              const subLine = [portfolioName, tx.category].filter(Boolean).join(" - ");
               return (
                 <button key={tx.id || i} type="button" className="dash-row" onClick={() => openTransaction(tx, investmentName)}
-                  style={{ display:"flex", justifyContent:"space-between", alignItems:"center", gap:"10px", width:"100%", padding:"9px 6px", border:"none", borderTop:`1px solid ${T.border}`, background:"transparent", color:"inherit", textAlign:"start", cursor:investmentName ? "pointer" : "default", borderRadius:"6px", fontFamily:"inherit" }}>
+                  style={{ display:"flex", justifyContent:"space-between", alignItems:"center", gap:"10px", width:"100%", padding:isMobileView ? "7px 6px" : "2px 6px", minHeight:isMobileView ? "48px" : "46px", boxSizing:"border-box", border:"none", borderTop:`1px solid ${T.border}`, background:"transparent", color:"inherit", textAlign:"start", cursor:investmentName ? "pointer" : "default", borderRadius:"6px", fontFamily:"inherit" }}>
                   <span style={{ minWidth:0 }}>
-                    <span style={{ display:"block", fontSize:"13px", fontWeight:600, color:T.textPrimary, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{investmentName || "—"}</span>
-                    <span style={{ display:"block", fontSize:"12px", color:T.textSecondary }}>{tx.category}</span>
+                    <span title={investmentName || undefined} style={{ display:"block", fontSize:"14px", lineHeight:"20px", fontWeight:600, color:T.textPrimary, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{investmentName || "—"}</span>
+                    <span title={subLine || undefined} style={{ display:"block", fontSize:"13px", lineHeight:"18px", color:T.textSecondary, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{subLine}</span>
                   </span>
                   <span style={{ display:"flex", alignItems:"center", gap:"8px", flex:"none" }}>
-                    <span style={{ fontSize:"13px", fontWeight:700, color:T.positive }}>{fmtMoney(tx.amount, { currency:portfolioCurrency(db, tx.portfolioId), sign:"+" })}</span>
-                    <span style={{ fontSize:"12px", fontWeight:600, padding:"2px 8px", borderRadius:"6px", whiteSpace:"nowrap", background:chip.bg, color:chip.color }}>{formatTransactionRemainingTime(tx, t)}</span>
+                    <span style={{ fontSize:"14px", lineHeight:"20px", fontWeight:700, color:T.positive }}>{fmtMoney(tx.amount, { currency:portfolioCurrency(db, tx.portfolioId), sign:"+" })}</span>
+                    <span style={{ fontSize:"12px", lineHeight:"18px", fontWeight:600, padding:"1px 8px", borderRadius:"6px", whiteSpace:"nowrap", background:chip.bg, color:chip.color }}>{formatTransactionRemainingTime(tx, t)}</span>
                   </span>
                 </button>
               );
@@ -5291,7 +5475,7 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
                 <span dir="auto" style={{ fontWeight:600, minWidth:0, overflowWrap:"anywhere", textAlign:"start" }}>{d.name}</span>
                 <Bar_ pct={maxAlloc > 0 ? (d.value / maxAlloc) * 100 : 0}/>
                 <span className="n" style={{ fontWeight:700, textAlign:"end" }}>{fmtPct(d.pct)}</span>
-                <span style={{ fontSize:"12px", color:T.textSecondary, textAlign:"end" }}>{fmtMoney(d.value, { currency:baseCurrency })}</span>
+                <span style={{ fontSize:"13px", color:T.textSecondary, textAlign:"end" }}>{fmtMoney(d.value, { currency:baseCurrency })}</span>
               </div>
             ))}
           </div>
@@ -5303,22 +5487,22 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
           <div style={cardList}>
           {fundingSorted.length === 0
             ? <EmptyState text={t.noFunding} />
-            : (showAllFunding ? fundingSorted : fundingSorted.slice(0, 5)).map((row) => {
+            : (showAllFunding ? fundingSorted : fundingSorted.slice(0, fundingLimit)).map((row) => {
               const open = openFundingSource === row.name;
               return (
                 <div key={row.name} style={{ borderTop:`1px solid ${T.border}` }}>
                   <button type="button" className="dash-row" onClick={() => setOpenFundingSource(open ? "" : row.name)} aria-expanded={open}
                     data-app-tooltip={`${row.name} · ${moneyText(row.value, { currency:baseCurrency })} · ${fmtPct(row.pct)}`}
-                    style={{ ...barRow, borderTop:"none", width:"100%", border:"none", background:"transparent", cursor:"pointer", textAlign:"start", fontFamily:"inherit", borderRadius:"6px" }}>
-                    <span style={{ fontWeight:600, display:"flex", gap:"4px", minWidth:0, alignItems:"baseline" }}><span dir="auto" style={{ minWidth:0, overflowWrap:"anywhere", textAlign:"start" }}>{row.name}</span> <span style={{ color:T.textSecondary, fontWeight:400 }}>{open ? "▴" : "▾"}</span></span>
+                    style={{ ...barRow, borderTop:"none", width:"100%", border:"none", background:"transparent", cursor:"pointer", textAlign:"start", fontFamily:"inherit", borderRadius:"6px", ...(isMobileView ? {} : { padding:"5px 6px", lineHeight:"20px" }) }}>
+                    <span style={{ fontWeight:600, display:"flex", gap:"4px", minWidth:0, alignItems:"baseline" }}><span dir="auto" style={isMobileView ? { minWidth:0, overflowWrap:"anywhere", textAlign:"start" } : { minWidth:0, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap", textAlign:"start" }}>{row.name}</span> <span style={{ color:T.textSecondary, fontWeight:400 }}>{open ? "▴" : "▾"}</span></span>
                     <Bar_ pct={maxFunding > 0 ? (row.value / maxFunding) * 100 : 0}/>
                     <span className="n" style={{ fontWeight:700, textAlign:"end" }}>{fmtPct(row.pct)}</span>
-                    <span style={{ fontSize:"12px", color:T.textSecondary, textAlign:"end" }}>{fmtMoney(row.value, { currency:baseCurrency })}</span>
+                    <span style={{ fontSize:"13px", color:T.textSecondary, textAlign:"end" }}>{fmtMoney(row.value, { currency:baseCurrency })}</span>
                   </button>
                   {open && (
                     <div style={{ margin:"0 6px 8px", padding:"6px 10px", borderRadius:"8px", background:T.surface2, display:"flex", flexDirection:"column", gap:"4px" }}>
                       {row.investments.map((inv) => (
-                        <div key={inv.id} style={{ display:"flex", justifyContent:"space-between", gap:"8px", fontSize:"12px", color:T.textInk2 }}>
+                        <div key={inv.id} style={{ display:"flex", justifyContent:"space-between", gap:"8px", fontSize:"13px", color:T.textInk2 }}>
                           <span style={{ minWidth:0, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{inv.name}</span>
                           <span>{fmtMoney(inv.amount, { currency:inv.currency || baseCurrency })}</span>
                         </div>
@@ -5329,7 +5513,7 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
               );
             })}
           </div>
-          {fundingSorted.length > 5 && (
+          {fundingSorted.length > fundingLimit && (
             <button type="button" aria-expanded={showAllFunding} onClick={() => setShowAllFunding((v) => !v)}
               style={{ ...linkBtn(T.positive), display:"block", marginTop:"8px", fontSize:"13px", flex:"none", textAlign:"start" }}>
               {showAllFunding ? t.showLess : fillTemplate(t.showAllSources, { n: fundingSorted.length })}
@@ -5620,10 +5804,13 @@ function PortfoliosTab({ onQuickAddInvestment, onViewInvestments, onOpenTradingP
       </div>
 
       <div style={{ display:"flex", flexWrap:"wrap", gap:"8px", alignItems:"center", marginTop:"16px", padding:"10px", background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"12px" }}>
-        <label style={{ flex:"0 1 240px", display:"flex", alignItems:"center", gap:"8px", height:"36px", padding:"0 10px", border:`1px solid ${T.borderStrong}`, borderRadius:"8px", color:T.textSecondary, minWidth:"160px" }}>
-          <Search size={15}/>
-          <input value={searchTerm} onChange={(e)=>setSearchTerm(e.target.value)} placeholder={t.searchPortfoliosPlaceholder} aria-label={t.searchPortfoliosPlaceholder} style={{ border:"none", outline:"none", flex:1, minWidth:0, fontSize:"13px", background:"transparent", color:T.textPrimary, fontFamily:"inherit" }}/>
-        </label>
+        <IconSearchBox value={searchTerm} onChange={setSearchTerm} label={t.searchPortfoliosPlaceholder}/>
+        {/* CR-28 (the Prince): search, then targets, then the status buttons. */}
+        <select value={filterTarget} onChange={(e)=>setFilterTarget(e.target.value)} aria-label={t.investmentTargets}
+          style={{ height:"36px", border:`1px solid ${T.borderStrong}`, borderRadius:"8px", padding:"0 10px", fontSize:"13px", background:T.bgCard, color:T.textPrimary, fontFamily:"inherit", maxWidth:"100%" }}>
+          <option value="">{t.investmentTargets}</option>
+          {(db?.settings?.investmentTargets||[]).map((v) => <option key={v} value={v}>{v}</option>)}
+        </select>
         <div className="pf-chips" style={{ display:"flex", gap:"6px", alignItems:"center", overflowX:"auto", maxWidth:"100%" }}>
           {[{ value:"", label:t.allLabel }, ...statusOpts, { value:ARCHIVED_FILTER, label:t.archivedFilter }].map((opt) => {
             const on = filterStatus === opt.value;
@@ -5635,11 +5822,6 @@ function PortfoliosTab({ onQuickAddInvestment, onViewInvestments, onOpenTradingP
             );
           })}
         </div>
-        <select value={filterTarget} onChange={(e)=>setFilterTarget(e.target.value)} aria-label={t.investmentTargets}
-          style={{ height:"36px", border:`1px solid ${T.borderStrong}`, borderRadius:"8px", padding:"0 10px", fontSize:"13px", background:T.bgCard, color:T.textPrimary, marginInlineStart:"auto", fontFamily:"inherit", maxWidth:"100%" }}>
-          <option value="">{t.investmentTargets}</option>
-          {(db?.settings?.investmentTargets||[]).map((v) => <option key={v} value={v}>{v}</option>)}
-        </select>
         {/* CR-27 part 3: the same button as the other pages (the empty state keeps its own). */}
         <ClearFiltersButton show={Boolean(searchTerm.trim() || filterTarget || filterStatus)} onClick={() => { setSearchTerm(""); setFilterTarget(""); setFilterStatus(""); }}/>
       </div>
@@ -5709,8 +5891,8 @@ function PortfoliosTab({ onQuickAddInvestment, onViewInvestments, onOpenTradingP
               {!isCollapsed && (
                 <>
                   <div style={{ display:"grid", gridTemplateColumns:"repeat(2, minmax(0, 1fr))", gap:"8px", marginTop:"12px" }}>
-                    <button type="button" onClick={() => onViewInvestments?.(p, { status: "Active" })} className="dash-row" style={{ ...tile, textAlign:"start", cursor:"pointer", color:"inherit", fontFamily:"inherit" }}>
-                      <span style={tileLabel}>{t.activeInvestmentValue}</span>
+                    <button type="button" onClick={() => onViewInvestments?.(p, { status: "Active" })} title={t.amountInvestedHint} className="dash-row" style={{ ...tile, textAlign:"start", cursor:"pointer", color:"inherit", fontFamily:"inherit" }}>
+                      <span style={tileLabel}>{t.activeInvestmentValue} {isRTL ? "←" : "→"}</span>
                       <span style={{ fontSize:"15px", fontWeight:700, color:T.info }}>{fmtMoney(activePrincipal,{currency:cur})}</span>
                     </button>
                     <div style={tile}>
@@ -6469,7 +6651,8 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
   const [filterStartDate, setFilterStartDate] = useState("");
   const [filterEndDate, setFilterEndDate] = useState("");
   const [filterDateField, setFilterDateField] = useState("start");
-  const [filterStatus, setFilterStatus] = useState("");
+  // CR-28: the page opens on "Active" (its default; Clear filters comes back to it).
+  const [filterStatus, setFilterStatus] = useState(DEFAULT_INVESTMENT_STATUS);
   const [filterPortfolio, setFilterPortfolio] = useState("");
   const [filterInvestmentMethod, setFilterInvestmentMethod] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
@@ -6503,7 +6686,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
     setFilterStartDate("");
     setFilterEndDate("");
     setFilterDateField("start");
-    setFilterStatus("");
+    setFilterStatus(DEFAULT_INVESTMENT_STATUS);
     setFilterPortfolio("");
     setFilterInvestmentMethod("");
     setSearchOpen(false);
@@ -6553,7 +6736,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
     setFilterStartDate(saved.filterStartDate || "");
     setFilterEndDate(saved.filterEndDate || "");
     setFilterDateField(saved.filterDateField || "start");
-    setFilterStatus(saved.filterStatus || "");
+    setFilterStatus(saved.filterStatus ?? DEFAULT_INVESTMENT_STATUS);
     setFilterPortfolio(saved.filterPortfolio || "");
     setFilterInvestmentMethod(saved.filterInvestmentMethod || "");
     setSearchTerm(saved.searchTerm || "");
@@ -6602,14 +6785,16 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
   }, [navigationFilter]);
   // CR-27 part 3: any filter away from its default, and clearing them all (the saved
   // filters too). Sorting and the open / closed portfolios stay.
-  const investmentFiltersOn = Boolean(filterStartDate || filterEndDate || filterDateField !== "start" || filterStatus
+  const investmentFiltersOn = Boolean(filterStartDate || filterEndDate || filterDateField !== "start" || filterStatus !== DEFAULT_INVESTMENT_STATUS
     || filterPortfolio || filterInvestmentMethod || searchTerm.trim());
   const clearInvestmentFilters = () => {
-    setFilterStartDate(""); setFilterEndDate(""); setFilterDateField("start"); setFilterStatus("");
+    setFilterStartDate(""); setFilterEndDate(""); setFilterDateField("start"); setFilterStatus(DEFAULT_INVESTMENT_STATUS);
     setFilterPortfolio(""); setFilterInvestmentMethod(""); setSearchTerm(""); setSearchOpen(false);
     localStorage.removeItem("investments_filters_v1");
   };
-  const filteredInvestments = investments.filter((inv) => {
+  // CR-28: every filter but the status is the same for all status buttons, so each
+  // button's count is exactly the rows it shows (cash rows not counted).
+  const matchesInvestmentFilters = (inv, status) => {
     const startRaw = inv.startDate || inv.purchaseDate || "";
     const endRaw = inv.endDate || "";
     const normalizedTitle = (inv.name || "").toLowerCase();
@@ -6619,12 +6804,14 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
     const toDate = toDateOnly(filterEndDate);
     const fromMatch = !fromDate || (targetDate && targetDate >= fromDate);
     const toMatch = !toDate || (targetDate && targetDate <= toDate); // CR-27: both days included
-    const statusMatch = !filterStatus || (filterStatus === ARCHIVED_FILTER ? Boolean(inv.is_hidden) : (!inv.is_hidden && inv.status === filterStatus));
+    const statusMatch = status === ARCHIVED_FILTER ? Boolean(inv.is_hidden) : (!inv.is_hidden && (!status || inv.status === status));
     const portfolioMatch = !filterPortfolio || inv.portfolioId === filterPortfolio;
     const methodMatch = !filterInvestmentMethod || (inv.investmentMethod || "") === filterInvestmentMethod;
     const searchMatch = !searchTerm.trim() || normalizedTitle.includes(searchTerm.toLowerCase().trim());
-    return fromMatch && toMatch && statusMatch && portfolioMatch && methodMatch && searchMatch && (filterStatus===ARCHIVED_FILTER ? true : !inv.is_hidden);
-  });
+    return fromMatch && toMatch && statusMatch && portfolioMatch && methodMatch && searchMatch;
+  };
+  const filteredInvestments = investments.filter((inv) => matchesInvestmentFilters(inv, filterStatus));
+  const investmentStatusCount = (status) => investments.filter((inv) => !isCashInvestment(inv) && matchesInvestmentFilters(inv, status)).length;
 
   return (
     <div dir={isRTL?"rtl":"ltr"} style={{ fontFamily:font }}>
@@ -6643,29 +6830,6 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
           )}
         </div>
         <div style={{ display:"flex", alignItems:"center", gap:"8px", flexWrap:"wrap" }}>
-          <div style={{ display:"flex", alignItems:"center", gap:"6px", background:T.surface2, border:`1px solid ${T.border}`, borderRadius:"10px", padding:"4px 6px", overflow:"hidden" }}>
-            <button onClick={() => setSearchOpen((v) => { const next = !v; if (!next) setSearchTerm(""); return next; })} style={{ border:"none", background:"transparent", color:T.textSecondary, cursor:"pointer", display:"flex", padding:"4px" }}>
-              <Search size={14} />
-            </button>
-            <input
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              onFocus={() => setSearchOpen(true)}
-              placeholder={isRTL ? "ابحث بالعنوان..." : "Search title..."}
-              style={{
-                width: searchOpen ? "180px" : "0px",
-                opacity: searchOpen ? 1 : 0,
-                transition: "all 0.25s ease",
-                border: "none",
-                outline: "none",
-                background: "transparent",
-                color: T.textPrimary,
-                fontSize: "0.8rem",
-                padding: searchOpen ? "4px" : "0",
-                textAlign: isRTL ? "right" : "left",
-              }}
-            />
-          </div>
           <Btn size="sm" variant="secondary" onClick={()=>setCollapsedPortfolios(Object.fromEntries(portfolios.map((p)=>[p.id,false])))}>{t.expandAll}</Btn>
           <Btn size="sm" variant="secondary" onClick={()=>setCollapsedPortfolios(Object.fromEntries(portfolios.map((p)=>[p.id,true])))}>{t.collapseAll}</Btn>
           <Btn icon={<Plus size={15}/>} onClick={()=>{
@@ -6680,8 +6844,22 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
       </div>
 
 
-      <div style={{ ...filterBarCss, justifyContent:"flex-start" }}>
-        <Select value={filterStatus} onChange={e=>setFilterStatus(e.target.value)} options={[{ value:"", label:t.investmentStatuses }, ...statusOpts, { value:ARCHIVED_FILTER, label:t.archivedFilter }]} isRTL={isRTL} style={{ ...filterInputCss(isRTL), flex:"0 0 auto", width:"fit-content", minWidth:"120px", maxWidth:"150px" }} />
+      {/* CR-28 (Prince: row above the filters): status buttons with counts, inside one box
+          with the filters. The "All statuses" list is gone; the buttons do its job. */}
+      <div style={{ display:"flex", flexDirection:"column", gap:"8px", padding:"8px 10px", marginBottom:"20px", background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"12px" }}>
+      <div role="group" aria-label={t.status} style={{ display:"flex", gap:"6px", alignItems:"center", overflowX:"auto", maxWidth:"100%" }}>
+        {[{ value:"", label:t.allLabel }, ...statusOpts, { value:ARCHIVED_FILTER, label:t.archivedFilter }].map((opt) => {
+          const on = filterStatus === opt.value;
+          return (
+            <button key={opt.value || "all"} type="button" onClick={() => setFilterStatus(opt.value)} aria-pressed={on}
+              style={{ height:"28px", padding:"0 11px", borderRadius:"999px", border:`1px solid ${on ? T.textPrimary : T.borderStrong}`, background:on ? T.textPrimary : T.bgCard, color:on ? T.bgCard : T.textPrimary, fontSize:"12px", fontWeight:600, cursor:"pointer", whiteSpace:"nowrap", flex:"none", fontFamily:"inherit" }}>
+              {opt.label} <span className="n">{investmentStatusCount(opt.value)}</span>
+            </button>
+          );
+        })}
+      </div>
+      <div style={{ ...filterBarCss, justifyContent:"flex-start", marginBottom:0, padding:0, background:"transparent", border:"none", borderRadius:0 }}>
+        <IconSearchBox value={searchTerm} onChange={setSearchTerm} label={t.searchByInvestment}/>
         <SearchableSingleSelect
           options={portfolios.map((p)=>({ value:p.id, label:p.name }))}
           value={filterPortfolio}
@@ -6724,6 +6902,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
           />
         </div>
         <ClearFiltersButton show={investmentFiltersOn} onClick={clearInvestmentFilters}/>
+      </div>
       </div>
 
       {/* Grouped by portfolio */}
@@ -8577,7 +8756,9 @@ const formatDateDisplay = (value) => {
 const TX_SORT_KEYS = ["date", "dueDate", "depositedAt", "collectedAt", "remainingTime"];
 // Drop the sort an earlier build of CR-22 had saved.
 try { localStorage.removeItem("transactions_sort_v1"); } catch (_) {}
-const EMPTY_TRADE_FILTERS = { portfolioId:"", investmentId:"", kind:"", startDate:"", endDate:"" };
+// CR-28 item 8: "kinds" can hold several types (none = all); "search" matches the investment name.
+const EMPTY_TRADE_FILTERS = { portfolioId:"", investmentId:"", kinds:[], search:"", startDate:"", endDate:"" };
+const tradeFiltersOn = (filters) => Object.keys(EMPTY_TRADE_FILTERS).some((key) => (Array.isArray(filters?.[key]) ? filters[key].length : filters?.[key]));
 // CR-22: dateSort "" keeps the default (newest first); "asc" / "desc" come from the Date
 // header. Rows without a date always go last.
 function filterTradesForPanel(db, portfolios, filters = EMPTY_TRADE_FILTERS, dateSort = "") {
@@ -8588,7 +8769,13 @@ function filterTradesForPanel(db, portfolios, filters = EMPTY_TRADE_FILTERS, dat
     .filter((x) => portfolioIds.has(x.portfolioId))
     .filter((x) => !filters.portfolioId || x.portfolioId === filters.portfolioId)
     .filter((x) => !filters.investmentId || x.investmentId === filters.investmentId)
-    .filter((x) => !filters.kind || x.kind === filters.kind)
+    .filter((x) => !(filters.kinds || []).length || filters.kinds.includes(x.kind))
+    .filter((x) => {
+      const query = String(filters.search || "").trim().toLowerCase();
+      if (!query) return true;
+      const name = (db?.investments || []).find((inv) => inv.id === x.investmentId)?.name || "";
+      return name.toLowerCase().includes(query);
+    })
     .filter((x) => {
       const date = toDateOnly(x.date);
       return (!from || (date && date >= from)) && (!to || (date && date <= to));
@@ -8613,11 +8800,9 @@ function TradesPanel({ onEditTrade, filters = EMPTY_TRADE_FILTERS, onFiltersChan
   const setFilter = (key) => (value) => onFiltersChange?.({ ...filters, [key]: value });
   const filterPortfolio = filters.portfolioId;
   const filterInvestment = filters.investmentId;
-  const filterKind = filters.kind;
   const filterStartDate = filters.startDate;
   const filterEndDate = filters.endDate;
   const setFilterInvestment = setFilter("investmentId");
-  const setFilterKind = setFilter("kind");
   const [notice, setNotice] = useState("");
   const portfolios = visible(db?.portfolios || []);
   const portfolioIds = new Set(portfolios.map((p) => p.id));
@@ -8694,22 +8879,26 @@ function TradesPanel({ onEditTrade, filters = EMPTY_TRADE_FILTERS, onFiltersChan
         {summaryBox(t.totalSells, totalSells, T.warning)}
         {summaryBox(t.netRealized, netRealized, netRealized >= 0 ? T.positive : T.negative)}
       </div>
-      <div style={{ ...filterBarCss, marginBottom:"20px" }}>
+      <div style={filterBoxCss}>
+      <MultiChipRow label={t.tradeKindGroup} picks={filters.kinds || []} onChange={(kinds) => onFiltersChange?.({ ...filters, kinds })}
+        options={Object.assign(["buy", "sell", "deposit", "withdraw"].map((kind) => ({ value:kind, label:kindLabel(kind), color:kindColor(kind),
+          count:filterTradesForPanel(db, portfolios, { ...filters, kinds:[kind] }).length })),
+          { allLabel:t.allLabel, allCount:filterTradesForPanel(db, portfolios, { ...filters, kinds:[] }).length })}/>
+      <div style={filterRowCss}>
+        <IconSearchBox value={filters.search || ""} onChange={(search) => onFiltersChange?.({ ...filters, search })} label={t.searchByInvestment}/>
         <SearchableSingleSelect options={portfolios.map((p) => ({ value:p.id, label:p.name }))} value={filterPortfolio}
           onChange={(value) => onFiltersChange?.({ ...filters, portfolioId: value, investmentId: "" })} placeholder={t.allPortfolios} searchPlaceholder={t.allPortfolios}
           font={font} minWidth="220px" variant="lightFilter" isRTL={isRTL}/>
         <SearchableSingleSelect options={investmentFilterOptions.map((inv) => ({ value:inv.id, label:inv.name }))} value={filterInvestment}
           onChange={setFilterInvestment} placeholder={t.filterByInvestment} searchPlaceholder={t.filterByInvestment}
           font={font} minWidth="220px" variant="lightFilter" isRTL={isRTL}/>
-        <Select value={filterKind} onChange={(e) => setFilterKind(e.target.value)}
-          options={[{ value:"", label:t.tradeKind }, ...["buy", "sell", "deposit", "withdraw"].map((k) => ({ value:k, label:kindLabel(k) }))]}
-          isRTL={isRTL} style={{ ...filterInputCss(isRTL), flex:"0 0 auto", width:"fit-content", minWidth:"120px" }}/>
         <DateRangeFilter startDate={filterStartDate} endDate={filterEndDate}
           onChange={(start, end) => onFiltersChange?.({ ...filters, startDate: start, endDate: end })}
           onClear={() => onFiltersChange?.({ ...filters, startDate: "", endDate: "" })}
           isRTL={isRTL} label={t.transactionDateRange} clearLabel={t.clearDateRange}/>
         {/* CR-27 part 3: also clears the investment chip from a link; the date sort stays. */}
-        <ClearFiltersButton show={Object.keys(EMPTY_TRADE_FILTERS).some((key) => filters[key])} onClick={() => onFiltersChange?.({ ...EMPTY_TRADE_FILTERS })}/>
+        <ClearFiltersButton show={tradeFiltersOn(filters)} onClick={() => onFiltersChange?.({ ...EMPTY_TRADE_FILTERS })}/>
+      </div>
       </div>
       {notice && <div style={{ color:T.negative, fontSize:"0.8rem", marginBottom:"10px" }}>{notice}</div>}
       {tradeGroups.length > 0 && (
@@ -9131,7 +9320,12 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
   const [txForm, setTxForm] = useState(null);
   const openTxForm = (request) => setTxForm({ key: Date.now() + Math.random(), ...request });
   const [filterPortfolio, setFilterPortfolio] = useState("");
-  const [filterStatus, setFilterStatus] = useState("");
+  // CR-28 item 8: several statuses can be picked (none = All). filterStatus is the one
+  // pick when there is exactly one (the date-range rule of CR-27 part 2 and the links use it).
+  const [statusPicks, setStatusPicks] = useState([]);
+  const [txSearch, setTxSearch] = useState("");
+  const filterStatus = statusPicks.length === 1 ? statusPicks[0] : "";
+  const setFilterStatus = (value) => setStatusPicks(value ? [value] : []);
   // CR-26 (BA): a Dashboard count link opens exactly the rows it counts (by id); a chip clears it.
   const [filterIds, setFilterIds] = useState(null);
   // CR-26 item 1.8 / 6.4: on a phone each transaction is a card with its dates and "Details".
@@ -9185,21 +9379,25 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
   const getTransactionsSmartStatus = transactionSmartStatus;
   const allTx = db?.transactions||[];
   const filteredIdSet = filterIds ? new Set(filterIds) : null;
-  const filtered = allTx.filter((tx) => {
+  // CR-28 item 8 (BA): statuses are OR (CR-03 kept: cancelled only under Cancelled,
+  // archived only under Archive).
+  const matchesOneStatus = (tx, value) => {
+    if (value === ARCHIVED_FILTER) return Boolean(tx.is_hidden);
+    if (tx.is_hidden) return false;
+    if (value === "cancelled") return isCancelledTransaction(tx);
+    if (value === "scheduled") return isScheduledTransaction(tx) && !isCancelledTransaction(tx);
+    if (value === "deposited") return isDepositedTransaction(tx) && !isCollectedTransaction(tx) && !isCancelledTransaction(tx);
+    if (value === "collected") return isCollectedTransaction(tx) && !isCancelledTransaction(tx);
+    if (value.startsWith(CUSTOM_STATUS_FILTER)) return sameStatus(tx.status, value.slice(CUSTOM_STATUS_FILTER.length));
+    return tx.status === value;
+  };
+  const txSearchText = txSearch.trim().toLowerCase();
+  const matchesIncomeFilters = (tx, picks) => {
+    const soleStatus = picks.length === 1 ? picks[0] : "";
     if (filteredIdSet && !filteredIdSet.has(String(tx.id))) return false;
+    if (txSearchText && !String(allInvestments.find((inv) => inv.id === tx.investmentId)?.name || "").toLowerCase().includes(txSearchText)) return false;
     const portfolioMatch = !filterPortfolio || tx.portfolioId===filterPortfolio;
-    const statusMatch = (() => {
-      if (filterStatus === ARCHIVED_FILTER) return Boolean(tx.is_hidden);
-      if (tx.is_hidden) return false;
-      if (!filterStatus) return true;
-      // CR-03: a cancelled transaction only shows under Cancelled.
-      if (filterStatus === "cancelled") return isCancelledTransaction(tx);
-      if (filterStatus === "scheduled") return isScheduledTransaction(tx) && !isCancelledTransaction(tx);
-      if (filterStatus === "deposited") return isDepositedTransaction(tx) && !isCollectedTransaction(tx) && !isCancelledTransaction(tx);
-      if (filterStatus === "collected") return isCollectedTransaction(tx) && !isCancelledTransaction(tx);
-      if (filterStatus.startsWith(CUSTOM_STATUS_FILTER)) return sameStatus(tx.status, filterStatus.slice(CUSTOM_STATUS_FILTER.length));
-      return tx.status === filterStatus;
-    })();
+    const statusMatch = picks.length ? picks.some((value) => matchesOneStatus(tx, value)) : !tx.is_hidden;
     const investmentMatch = !filterInvestment || tx.investmentId===filterInvestment;
     const methodMatch = !filterInvestmentMethod || (investmentMethodById.get(tx.investmentId) || "") === filterInvestmentMethod;
     const smartStatus = getTransactionsSmartStatus(tx);
@@ -9208,9 +9406,9 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
       ? (tx.collectedAt || tx.collected_at)
       : filterDateField === "depositedAt"
         ? (tx.depositedAt || tx.deposited_at)
-        : filterStatus === "collected"
+        : soleStatus === "collected"
           ? (tx.collectedAt || tx.collected_at)
-          : filterStatus === "deposited"
+          : soleStatus === "deposited"
             ? (tx.depositedAt || tx.deposited_at)
             : (tx.date || tx.created_at);
     const parsedTxDate = toDateOnly(contextDateValue);
@@ -9220,7 +9418,25 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
     // CR-27 part 2: the range includes both days.
     const endMatch = !parsedEndDate || (parsedTxDate && parsedTxDate <= parsedEndDate);
     return portfolioMatch && statusMatch && investmentMatch && methodMatch && smartStatusMatch && startMatch && endMatch;
-  });
+  };
+  const filtered = allTx.filter((tx) => matchesIncomeFilters(tx, statusPicks));
+  const incomeChipCount = (value) => allTx.filter((tx) => matchesIncomeFilters(tx, value ? [value] : [])).length;
+  // CR-28 item 8: the smart status list is single-select, AND with the buttons. It sits
+  // just before the date range (on the phone: under the buttons, full width), green when set.
+  const smartStatusSelect = (
+    <SearchableSingleSelect
+      options={smartStatusOptions}
+      value={filterSmartStatus}
+      onChange={setFilterSmartStatus}
+      placeholder={t.smartStatusAll}
+      searchPlaceholder={t.smartStatusSearchPlaceholder}
+      font={font}
+      minWidth={isMobileList ? "100%" : "220px"}
+      variant="lightFilter"
+      isRTL={isRTL}
+      markWhenSet
+    />
+  );
   const getRemainingSortValue = (tx) => {
     if (isLateRemainingTransaction(tx)) return Number.NEGATIVE_INFINITY;
     if (isTransactionDone(tx)) return Number.POSITIVE_INFINITY;
@@ -9444,7 +9660,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [filterPortfolio, filterStatus, filterInvestment, filterInvestmentMethod, filterSmartStatus, filterStartDate, filterEndDate, pageSize, sortConfig, filterIds]);
+  }, [filterPortfolio, statusPicks, txSearch, filterInvestment, filterInvestmentMethod, filterSmartStatus, filterStartDate, filterEndDate, pageSize, sortConfig, filterIds]);
 
   useEffect(() => {
     setGoToPageInput(String(safePage));
@@ -9487,10 +9703,10 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
     : "";
   // CR-27 part 3: the Income & Expenses filters, the Dashboard ids filter and the
   // investment from a link. The sort and the page size stay.
-  const incomeFiltersOn = Boolean(filterIds || filterPortfolio || filterStatus || filterInvestment || filterInvestmentMethod
+  const incomeFiltersOn = Boolean(filterIds || filterPortfolio || statusPicks.length || txSearch.trim() || filterInvestment || filterInvestmentMethod
     || filterSmartStatus || filterStartDate || filterEndDate || filterDateField);
   const clearIncomeFilters = () => {
-    setFilterIds(null); setFilterPortfolio(""); setFilterStatus(""); setFilterInvestment(""); setFilterInvestmentMethod("");
+    setFilterIds(null); setFilterPortfolio(""); setFilterStatus(""); setTxSearch(""); setFilterInvestment(""); setFilterInvestmentMethod("");
     setFilterSmartStatus(""); setFilterStartDate(""); setFilterEndDate(""); setFilterDateField(""); setCurrentPage(1);
   };
   const clearLinkedInvestment = () => {
@@ -9550,7 +9766,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
       {/* CR-21: two tabs. CR-25: each with its count after the filters. */}
       <div style={{ display:"flex", gap:"6px", marginBottom:"14px", borderBottom:`1px solid ${T.border}` }}>
         {[{ key:"income", label:t.incomeExpensesTab, count:totalRecords }, { key:"trades", label:t.buySellTab, count:tradeTabCount }].map((tab) => (
-          <button key={tab.key} type="button" onClick={() => setActiveTxTab(tab.key)}
+          <button key={tab.key} type="button" onClick={() => { if (tab.key !== activeTxTab) { setStatusPicks([]); setTradeFilters((prev) => ({ ...prev, kinds:[] })); } setActiveTxTab(tab.key); }}
             style={{ background:"none", border:"none", borderBottom:`2px solid ${activeTxTab === tab.key ? T.emerald : "transparent"}`, color:activeTxTab === tab.key ? T.textPrimary : T.textMuted, fontWeight:600, fontSize:"0.85rem", padding:"8px 12px", cursor:"pointer", marginBottom:"-1px" }}>
             {tab.label}
             <span style={{ marginInlineStart:"6px", fontSize:"0.7rem", padding:"1px 7px", borderRadius:"100px", background:T.bgApp, border:`1px solid ${T.border}`, color:T.textSecondary }}>{tab.count}</span>
@@ -9592,7 +9808,12 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
           <span style={{ color:T.negative }}>{fmtMoney(totalExp, { currency:headerCurrency, decimals:2, sign:"-" })}</span>
         </div>
       </div>
-      <div style={{ ...filterBarCss, marginBottom:"20px" }}>
+      <div style={filterBoxCss}>
+      <MultiChipRow label={t.txStatusGroup} picks={statusPicks} onChange={setStatusPicks} foldBack={false}
+        options={Object.assign(statusFilterOptions.map((option) => ({ ...option, count:incomeChipCount(option.value) })), { allLabel:t.allLabel, allCount:incomeChipCount("") })}/>
+      {isMobileList && smartStatusSelect}
+      <div style={filterRowCss}>
+        <IconSearchBox value={txSearch} onChange={setTxSearch} label={t.searchByInvestment}/>
         <SearchableSingleSelect
           options={portfolios.map((p)=>({ value:p.id, label:p.name }))}
           value={filterPortfolio}
@@ -9615,28 +9836,6 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
           variant="lightFilter"
           isRTL={isRTL}
         />
-        <SearchableSingleSelect
-          options={smartStatusOptions}
-          value={filterSmartStatus}
-          onChange={setFilterSmartStatus}
-          placeholder={t.smartStatusLabel}
-          searchPlaceholder={t.smartStatusSearchPlaceholder}
-          font={font}
-          minWidth="220px"
-          variant="lightFilter"
-          isRTL={isRTL}
-        />
-        <SearchableSingleSelect
-          options={statusFilterOptions}
-          value={filterStatus}
-          onChange={setFilterStatus}
-          placeholder={t.allStatuses}
-          searchPlaceholder={t.transactionStatusLabel}
-          font={font}
-          minWidth="220px"
-          variant="lightFilter"
-          isRTL={isRTL}
-        />
         <Select
           value={filterInvestmentMethod}
           onChange={(e)=>setFilterInvestmentMethod(e.target.value)}
@@ -9644,6 +9843,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
           isRTL={isRTL}
           style={{ ...filterInputCss(isRTL), flex:"0 0 auto", width:"fit-content", minWidth:"165px", maxWidth:"210px" }}
         />
+        {!isMobileList && smartStatusSelect}
         <DateRangeFilter
           startDate={filterStartDate}
           endDate={filterEndDate}
@@ -9655,6 +9855,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
         />
         <ClearFiltersButton show={incomeFiltersOn} onClick={clearIncomeFilters}/>
       </div>
+      </div>
 
       <Card style={{ overflow:"visible" }}>
         {sorted.length===0
@@ -9664,7 +9865,8 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
               {paginatedTransactions.map((tx, i) => {
                 const txRowId = tx?.id ?? `tx-card-${i}`;
                 const inv = visible(db?.investments||[]).find((item) => item.id === tx.investmentId);
-                const st = transactionUnifiedStatus(tx, t);
+                const st = transactionStoredStatus(tx, t);
+                const smartCell = transactionSmartCell(tx, t);
                 const steps = transactionDateSteps(tx, t);
                 return (
                   <div key={txRowId} style={{ padding:"12px 14px", borderBottom:i < paginatedTransactions.length - 1 ? `1px solid ${T.border}` : "none", display:"flex", flexDirection:"column", gap:"6px" }}>
@@ -9678,7 +9880,10 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
                       </div>
                     </div>
                     <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", gap:"8px", flexWrap:"wrap" }}>
-                      <span style={{ display:"inline-flex", alignItems:"center", minHeight:"24px", padding:"2px 10px", borderRadius:"6px", fontSize:"12px", fontWeight:st.bold ? 800 : 600, whiteSpace:"nowrap", color:st.color, background:st.bg, textDecoration:st.strike ? "line-through" : "none" }}>{st.label}</span>
+                      <span style={{ display:"inline-flex", alignItems:"center", gap:"6px", flexWrap:"wrap" }}>
+                        {smartCell && <span style={statusChipCss(smartCell)}>{smartCell.label}</span>}
+                        <span style={statusChipCss(st)}>{st.label}</span>
+                      </span>
                       <div style={{ display:"flex", alignItems:"center", gap:"6px", position:"relative" }}>
                         <Btn size="sm" variant="secondary" onClick={() => openView(tx)}>{t.txDetails}</Btn>
                         <button type="button" aria-label={t.settings} onClick={(e)=>setOpenMenu(openMenu?.id===txRowId ? null : { id: txRowId, anchorEl: e.currentTarget })}
@@ -9704,6 +9909,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
                     { label:t.amount },
                     { label:t.transactionType },
                     { label:t.status, sortKey:"remainingTime" },
+                    { label:t.smartStatusLabel },
                     { label:t.depositedDate, sortKey:"depositedAt" },
                     { label:t.collectedDate, sortKey:"collectedAt" },
                     { label:"" },
@@ -9742,12 +9948,18 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
                       <td style={{ padding:"11px 14px",textAlign:isRTL?"right":"left" }}><Chip color={tx.type==="income"?T.positive:T.negative}>{tx.type==="income"?t.income:t.expense}</Chip></td>
                       <td style={{ padding:"11px 14px",textAlign:isRTL?"right":"left" }}>
                         {(() => {
-                          const st = transactionUnifiedStatus(tx, t);
+                          const st = transactionStoredStatus(tx, t);
                           // BA: a cancelled row's tooltip says "Cancelled" only, with no date.
-                          const dateTip = isCancelledTransaction(tx) ? t.txCancelledNote : transactionDateSteps(tx, t).map((s) => s.text).concat(st.title ? [st.title] : []).join("\n");
+                          const dateTip = isCancelledTransaction(tx) ? t.txCancelledNote : transactionDateSteps(tx, t).map((s) => s.text).join("\n");
                           return (
-                            <span tabIndex={0} data-app-tooltip={dateTip || undefined} aria-label={dateTip ? `${st.label}. ${dateTip.replace(/\n/g, ". ")}` : undefined} style={{ cursor:"default", display:"inline-flex", alignItems:"center", minHeight:"24px", padding:"2px 10px", borderRadius:"6px", fontSize:"12px", fontWeight:st.bold ? 800 : 600, whiteSpace:"nowrap", color:st.color, background:st.bg, textDecoration:st.strike ? "line-through" : "none" }}>{st.label}</span>
+                            <span tabIndex={0} data-app-tooltip={dateTip || undefined} aria-label={dateTip ? `${st.label}. ${dateTip.replace(/\n/g, ". ")}` : undefined} style={{ cursor:"default", ...statusChipCss(st) }}>{st.label}</span>
                           );
+                        })()}
+                      </td>
+                      <td style={{ padding:"11px 14px",textAlign:isRTL?"right":"left" }}>
+                        {(() => {
+                          const smartCell = transactionSmartCell(tx, t);
+                          return smartCell ? <span style={statusChipCss(smartCell)}>{smartCell.label}</span> : <span style={{ color:T.textMuted }}>—</span>;
                         })()}
                       </td>
                       <td style={{ padding:"11px 14px",color:T.textSecondary,textAlign:isRTL?"right":"left" }}>{formatDateDisplay(tx.depositedAt || tx.deposited_at) || "—"}</td>
@@ -10558,7 +10770,7 @@ function SettingsTab() {
   );
 }
 
-function SearchableSingleSelect({ options, value, onChange, placeholder, searchPlaceholder, font, minWidth = "220px", variant = "dark", isRTL = false }) {
+function SearchableSingleSelect({ options, value, onChange, placeholder, searchPlaceholder, font, minWidth = "220px", variant = "dark", isRTL = false, markWhenSet = false }) {
   const { t: tr } = useApp();
   const noMatchesText = tr?.noMatches || "No matches";
   const [open, setOpen] = useState(false);
@@ -10607,7 +10819,7 @@ function SearchableSingleSelect({ options, value, onChange, placeholder, searchP
 
   return (
     <div ref={ref} style={{ position:"relative", minWidth }}>
-      <button type="button" onClick={()=>setOpen((v)=>!v)} style={{ width:"100%", display:"flex", alignItems:"center", justifyContent:"space-between", gap:"8px", padding:"9px 10px", border:palette.buttonBorder, borderRadius:"8px", background:palette.buttonBg, color:palette.buttonColor, fontFamily:font, fontSize:"0.8rem", cursor:"pointer", minHeight:"38px" }}>
+      <button type="button" onClick={()=>setOpen((v)=>!v)} style={{ width:"100%", display:"flex", alignItems:"center", justifyContent:"space-between", gap:"8px", padding:"9px 10px", border:markWhenSet && value ? `1px solid ${T.positive}` : palette.buttonBorder, borderRadius:"8px", background:palette.buttonBg, color:palette.buttonColor, fontFamily:font, fontSize:"0.8rem", cursor:"pointer", minHeight:"38px" }}>
         <span style={{ whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis", textAlign:isRTL?"right":"left", flex:1 }}>{selected?.label || placeholder}</span>
         <ChevronDown size={14} style={{ transform:open?"rotate(180deg)":"rotate(0deg)", transition:"transform 0.2s" }} />
       </button>
@@ -10656,6 +10868,7 @@ function StatisticsTab() {
   const [statsView, setStatsView] = useState({});
   const [moreFiltersOpen, setMoreFiltersOpen] = useState(false);
   const [openStatsFunding, setOpenStatsFunding] = useState("");
+  const [showAllStatsFunding, setShowAllStatsFunding] = useState(false);
   const moreFiltersRef = useRef(null);
   const isMobileView = useIsMobile(760);
   useEffect(() => {
@@ -10861,6 +11074,13 @@ function StatisticsTab() {
   // ── CR-26 Statistics view. Every number below comes from the calculations above, unchanged,
   // except the monthly chart's cancelled rule (BA, part ثانيًا item 7). ──
   const isMobileHeader = useIsMobile();
+  // CR-28 (the Prince): on a computer the funding card shows the top 5 sources (chart and
+  // table) so it stays close in height to the two cards beside it; "Show all" opens the
+  // rest. The table's Total row always counts every source. The phone shows them all.
+  const statsPhone = useIsMobile(760);
+  const STATS_FUNDING_TOP = 5;
+  const fundingCut = !statsPhone && !showAllStatsFunding;
+  const fundingHasMore = !statsPhone && fundingRows.length > STATS_FUNDING_TOP;
   // CR-10: risk colours run from green (lowest level) to red (highest); Unspecified is grey.
   const RISK_SCALE = ["#16a34a", "#65a30d", "#ca8a04", "#ea580c", "#dc2626", "#9f1239"];
   const riskChartColor = (index) => {
@@ -11070,7 +11290,7 @@ function StatisticsTab() {
   // BA (part ثانيًا item 4): a funding source opens its investments in place.
   const fundingChart = (fundingBars.length ? (
     <div style={{ marginTop:"10px" }}>
-      {fundingBars.map((f) => {
+      {(fundingCut ? fundingBars.slice(0, STATS_FUNDING_TOP) : fundingBars).map((f) => {
         const open = openStatsFunding === f.name;
         return (
           <div key={f.name} style={{ borderTop:`1px solid ${T.border}` }}>
@@ -11104,7 +11324,7 @@ function StatisticsTab() {
   const totalRowLabel = { v:t.totalLabel };
   const sections = [
     {
-      id:"monthly", full:true, title:t.stMonthlyProfits,
+      id:"monthly", title:t.stMonthlyProfits,
       sub:`${periodSub} · ${fillTemplate(t.stPeriodTotal, { v: iso(plain(monthGrandTotal)) })}`,
       chart:monthlyChart,
       table:renderTable([t.month, t.stRealized, t.stExpected, t.totalLabel], [
@@ -11147,12 +11367,23 @@ function StatisticsTab() {
     {
       id:"funding", title:t.stFundingTitle, sub:fillTemplate(t.stFundingSub, { n: fundingRows.length }),
       chart:fundingChart,
+      footer:fundingHasMore ? (
+        <button type="button" aria-expanded={showAllStatsFunding} onClick={() => setShowAllStatsFunding((v) => !v)}
+          style={{ background:"none", border:"none", padding:0, cursor:"pointer", color:T.positive, fontSize:"13px", fontWeight:600, fontFamily:"inherit" }}>
+          {showAllStatsFunding ? `${t.showLess} ▴` : `${fillTemplate(t.showAllSources, { n: fundingRows.length })} ▾`}
+        </button>
+      ) : null,
       table:renderTable([t.stSource, t.amount, t.stShare, t.stInvestments], [
-        ...fundingRows.map((row) => ({ cells:[{ v:row.source }, numCell(plain(row.total)), shareCell(row.total, fundingTotal), numCell(String(row.breakdown?.length || 0))] })),
+        ...(fundingCut ? fundingRows.slice(0, STATS_FUNDING_TOP) : fundingRows).map((row) => ({ cells:[{ v:row.source }, numCell(plain(row.total)), shareCell(row.total, fundingTotal), numCell(String(row.breakdown?.length || 0))] })),
         { total:true, cells:[totalRowLabel, numCell(plain(fundingTotal)), numCell(fmtPct(fundingTotal ? 100 : 0)), numCell(String(fundingRows.reduce((sum, row) => sum + (row.breakdown?.length || 0), 0)))] },
       ]),
     },
   ];
+  // CR-28 (the Prince): the cards sit side by side in fixed rows, each row holding cards of
+  // the same kind so their heights are close; cards in a row stretch to the same height, so
+  // there are no gaps. A card that wraps alone fills its line. On the phone: one column.
+  const STATS_ROWS = [["monthly"], ["incRisk", "capital", "price"], ["incStatus", "allocation", "funding"]];
+  const sectionById = Object.fromEntries(sections.map((sec) => [sec.id, sec]));
 
   // Filters: years as buttons; the rest inside "More filters", each active one as a chip.
   const filterDefs = [
@@ -11256,11 +11487,18 @@ function StatisticsTab() {
         ))}
       </div>
 
-      <div style={{ display:"grid", gridTemplateColumns:isMobileView ? "minmax(0, 1fr)" : "repeat(auto-fit, minmax(min(440px, 100%), 1fr))", gap:"12px", marginTop:"12px", alignItems:"start" }}>
-        {sections.map((sec) => {
+      {STATS_ROWS.map((ids) => (
+        <div key={ids.join("-")} style={{ display:"flex", flexWrap:"wrap", gap:"12px", alignItems:"stretch", marginTop:"12px" }}>
+          {ids.map((id) => sectionById[id]).filter(Boolean).map((sec) => renderSection(sec))}
+        </div>
+      ))}
+    </div>
+  );
+  function renderSection(sec) {
           const view = statsView[sec.id] || "chart";
           return (
-            <section key={sec.id} aria-label={sec.title} style={{ gridColumn:!isMobileView && sec.full ? "1 / -1" : "auto", background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"16px", padding:"16px", minWidth:0 }}>
+            <section key={sec.id} aria-label={sec.title}
+              style={{ flex:"1 1 340px", display:"flex", flexDirection:"column", background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"16px", padding:"16px", minWidth:0, boxSizing:"border-box" }}>
               <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", gap:"8px" }}>
                 <div style={{ minWidth:0 }}>
                   <h2 style={{ margin:0, fontSize:"16px", fontWeight:600, color:T.textPrimary }}>{sec.title}</h2>
@@ -11277,12 +11515,10 @@ function StatisticsTab() {
                 </div>
               </div>
               {view === "chart" ? sec.chart : sec.table}
+              {sec.footer && <div style={{ marginTop:"auto", paddingTop:"10px", borderTop:`1px solid ${T.border}` }}>{sec.footer}</div>}
             </section>
           );
-        })}
-      </div>
-    </div>
-  );
+  }
 }
 
 // CR-24: the Users page while emergency mode is on: no user list, only the switch to turn it off.
@@ -12044,7 +12280,7 @@ function EmergencyPage() {
 }
 
 function AppContent() {
-  const { user, token, dbLoading, db, t, usersConfigReady, userSyncDone, syncError, emergencyOffer } = useApp();
+  const { user, token, dbLoading, db, t, usersConfigReady, userSyncDone, syncError, emergencyOffer, returningFromGoogle } = useApp();
   const [screen, setScreen] = useState("loading");
   // CR-26 item 12: the app opens when the loading screen has counted to 100.
   const [loaderDone, setLoaderDone] = useState(false);
@@ -12054,7 +12290,8 @@ function AppContent() {
 
   useEffect(() => {
     if (!user?.id || !token) {
-      setScreen("login");
+      // CR-28 item 7: back from Google, the loading screen shows while the sign-in finishes.
+      setScreen(returningFromGoogle ? "loading" : "login");
       return;
     }
     if (emergencyOffer) {
@@ -12067,7 +12304,7 @@ function AppContent() {
       return;
     }
     setScreen(loaderDone ? "main" : "loading");
-  }, [user?.id, token, usersConfigReady, userSyncDone, dbLoading, db, emergencyOffer, loaderDone]);
+  }, [user?.id, token, usersConfigReady, userSyncDone, dbLoading, db, emergencyOffer, loaderDone, returningFromGoogle]);
 
   if (screen === "login") return <LoginPage/>;
   if (screen === "emergency") return <EmergencyPage/>;

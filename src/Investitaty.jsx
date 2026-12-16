@@ -367,6 +367,7 @@ const TRANSLATIONS = {
     smartStatusOverdue: "Overdue",
     daysCount: "{n} days",
     smartStatusSearchPlaceholder: "Filter by smart status",
+    smartStatusAll: "All Smart Status",
     transactionDateRange: "Transaction Date Range",
     dateFrom: "From",
     dateTo: "To",
@@ -1114,6 +1115,7 @@ const TRANSLATIONS = {
     smartStatusOverdue: "متأخرة",
     daysCount: "{n} يوم",
     smartStatusSearchPlaceholder: "تصفية حسب الحالة الذكية",
+    smartStatusAll: "كل الحالات الذكية",
     transactionDateRange: "نطاق تاريخ المعاملة",
     dateFrom: "من",
     dateTo: "إلى",
@@ -9426,7 +9428,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
       options={smartStatusOptions}
       value={filterSmartStatus}
       onChange={setFilterSmartStatus}
-      placeholder={t.smartStatusLabel}
+      placeholder={t.smartStatusAll}
       searchPlaceholder={t.smartStatusSearchPlaceholder}
       font={font}
       minWidth={isMobileList ? "100%" : "220px"}

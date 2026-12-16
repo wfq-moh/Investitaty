@@ -5318,8 +5318,8 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
   const [showAllFunding, setShowAllFunding] = useState(false);
   const isMobileView = useIsMobile();
   // CR-28 (designer, the Prince): a bigger, comfortable font in row 2; the fixed card is
-  // 480px and shows 7 upcoming rows (46px) and 11 funding sources. The phone keeps 5 of each.
-  const upcomingLimit = isMobileView ? 5 : 7;
+  // 480px and shows 8 upcoming rows (46px) and 11 funding sources. The phone keeps 5 of each.
+  const upcomingLimit = isMobileView ? 5 : 8;
   const fundingLimit = isMobileView ? 5 : 11;
   const upcoming = upcomingAll.slice(0, upcomingLimit);
   const cashInPortfolios = totalPortfolioValue - holdingsValue;

@@ -86,6 +86,8 @@ const DISABLE_SUPABASE = pkg.disableSupabase === true;
 // CR-27: version of the rule that turns income into cash movements (2 = Deposited goes
 // into the cash, Collected goes out of it). Data saved under an older rule is migrated once.
 const CASH_RULE_VERSION = 2;
+// CR-28: the status the Investments page opens on.
+const DEFAULT_INVESTMENT_STATUS = "Active";
 const INITIAL_SCHEMA = {
   settings: {
     portfolioTypes:   ["Real Estate", "Stocks", "Crypto", "Bonds", "Commodities", "ETF", "Private Equity"],
@@ -5651,7 +5653,7 @@ function PortfoliosTab({ onQuickAddInvestment, onViewInvestments, onOpenTradingP
           })}
         </div>
         <select value={filterTarget} onChange={(e)=>setFilterTarget(e.target.value)} aria-label={t.investmentTargets}
-          style={{ height:"36px", border:`1px solid ${T.borderStrong}`, borderRadius:"8px", padding:"0 10px", fontSize:"13px", background:T.bgCard, color:T.textPrimary, marginInlineStart:"auto", fontFamily:"inherit", maxWidth:"100%" }}>
+          style={{ height:"36px", border:`1px solid ${T.borderStrong}`, borderRadius:"8px", padding:"0 10px", fontSize:"13px", background:T.bgCard, color:T.textPrimary, fontFamily:"inherit", maxWidth:"100%" }}>
           <option value="">{t.investmentTargets}</option>
           {(db?.settings?.investmentTargets||[]).map((v) => <option key={v} value={v}>{v}</option>)}
         </select>
@@ -6484,7 +6486,8 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
   const [filterStartDate, setFilterStartDate] = useState("");
   const [filterEndDate, setFilterEndDate] = useState("");
   const [filterDateField, setFilterDateField] = useState("start");
-  const [filterStatus, setFilterStatus] = useState("");
+  // CR-28: the page opens on "Active" (its default; Clear filters comes back to it).
+  const [filterStatus, setFilterStatus] = useState(DEFAULT_INVESTMENT_STATUS);
   const [filterPortfolio, setFilterPortfolio] = useState("");
   const [filterInvestmentMethod, setFilterInvestmentMethod] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
@@ -6518,7 +6521,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
     setFilterStartDate("");
     setFilterEndDate("");
     setFilterDateField("start");
-    setFilterStatus("");
+    setFilterStatus(DEFAULT_INVESTMENT_STATUS);
     setFilterPortfolio("");
     setFilterInvestmentMethod("");
     setSearchOpen(false);
@@ -6568,7 +6571,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
     setFilterStartDate(saved.filterStartDate || "");
     setFilterEndDate(saved.filterEndDate || "");
     setFilterDateField(saved.filterDateField || "start");
-    setFilterStatus(saved.filterStatus || "");
+    setFilterStatus(saved.filterStatus ?? DEFAULT_INVESTMENT_STATUS);
     setFilterPortfolio(saved.filterPortfolio || "");
     setFilterInvestmentMethod(saved.filterInvestmentMethod || "");
     setSearchTerm(saved.searchTerm || "");
@@ -6617,14 +6620,16 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
   }, [navigationFilter]);
   // CR-27 part 3: any filter away from its default, and clearing them all (the saved
   // filters too). Sorting and the open / closed portfolios stay.
-  const investmentFiltersOn = Boolean(filterStartDate || filterEndDate || filterDateField !== "start" || filterStatus
+  const investmentFiltersOn = Boolean(filterStartDate || filterEndDate || filterDateField !== "start" || filterStatus !== DEFAULT_INVESTMENT_STATUS
     || filterPortfolio || filterInvestmentMethod || searchTerm.trim());
   const clearInvestmentFilters = () => {
-    setFilterStartDate(""); setFilterEndDate(""); setFilterDateField("start"); setFilterStatus("");
+    setFilterStartDate(""); setFilterEndDate(""); setFilterDateField("start"); setFilterStatus(DEFAULT_INVESTMENT_STATUS);
     setFilterPortfolio(""); setFilterInvestmentMethod(""); setSearchTerm(""); setSearchOpen(false);
     localStorage.removeItem("investments_filters_v1");
   };
-  const filteredInvestments = investments.filter((inv) => {
+  // CR-28: every filter but the status is the same for all status buttons, so each
+  // button's count is exactly the rows it shows (cash rows not counted).
+  const matchesInvestmentFilters = (inv, status) => {
     const startRaw = inv.startDate || inv.purchaseDate || "";
     const endRaw = inv.endDate || "";
     const normalizedTitle = (inv.name || "").toLowerCase();
@@ -6634,12 +6639,14 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
     const toDate = toDateOnly(filterEndDate);
     const fromMatch = !fromDate || (targetDate && targetDate >= fromDate);
     const toMatch = !toDate || (targetDate && targetDate <= toDate); // CR-27: both days included
-    const statusMatch = !filterStatus || (filterStatus === ARCHIVED_FILTER ? Boolean(inv.is_hidden) : (!inv.is_hidden && inv.status === filterStatus));
+    const statusMatch = status === ARCHIVED_FILTER ? Boolean(inv.is_hidden) : (!inv.is_hidden && (!status || inv.status === status));
     const portfolioMatch = !filterPortfolio || inv.portfolioId === filterPortfolio;
     const methodMatch = !filterInvestmentMethod || (inv.investmentMethod || "") === filterInvestmentMethod;
     const searchMatch = !searchTerm.trim() || normalizedTitle.includes(searchTerm.toLowerCase().trim());
-    return fromMatch && toMatch && statusMatch && portfolioMatch && methodMatch && searchMatch && (filterStatus===ARCHIVED_FILTER ? true : !inv.is_hidden);
-  });
+    return fromMatch && toMatch && statusMatch && portfolioMatch && methodMatch && searchMatch;
+  };
+  const filteredInvestments = investments.filter((inv) => matchesInvestmentFilters(inv, filterStatus));
+  const investmentStatusCount = (status) => investments.filter((inv) => !isCashInvestment(inv) && matchesInvestmentFilters(inv, status)).length;
 
   return (
     <div dir={isRTL?"rtl":"ltr"} style={{ fontFamily:font }}>
@@ -6695,8 +6702,21 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
       </div>
 
 
-      <div style={{ ...filterBarCss, justifyContent:"flex-start" }}>
-        <Select value={filterStatus} onChange={e=>setFilterStatus(e.target.value)} options={[{ value:"", label:t.investmentStatuses }, ...statusOpts, { value:ARCHIVED_FILTER, label:t.archivedFilter }]} isRTL={isRTL} style={{ ...filterInputCss(isRTL), flex:"0 0 auto", width:"fit-content", minWidth:"120px", maxWidth:"150px" }} />
+      {/* CR-28 (Prince: row above the filters): status buttons with counts, inside one box
+          with the filters. The "All statuses" list is gone; the buttons do its job. */}
+      <div style={{ display:"flex", flexDirection:"column", gap:"8px", padding:"8px 10px", marginBottom:"20px", background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"12px" }}>
+      <div role="group" aria-label={t.status} style={{ display:"flex", gap:"6px", alignItems:"center", overflowX:"auto", maxWidth:"100%" }}>
+        {[{ value:"", label:t.allLabel }, ...statusOpts, { value:ARCHIVED_FILTER, label:t.archivedFilter }].map((opt) => {
+          const on = filterStatus === opt.value;
+          return (
+            <button key={opt.value || "all"} type="button" onClick={() => setFilterStatus(opt.value)} aria-pressed={on}
+              style={{ height:"28px", padding:"0 11px", borderRadius:"999px", border:`1px solid ${on ? T.textPrimary : T.borderStrong}`, background:on ? T.textPrimary : T.bgCard, color:on ? T.bgCard : T.textPrimary, fontSize:"12px", fontWeight:600, cursor:"pointer", whiteSpace:"nowrap", flex:"none", fontFamily:"inherit" }}>
+              {opt.label} <span className="n">{investmentStatusCount(opt.value)}</span>
+            </button>
+          );
+        })}
+      </div>
+      <div style={{ ...filterBarCss, justifyContent:"flex-start", marginBottom:0 }}>
         <SearchableSingleSelect
           options={portfolios.map((p)=>({ value:p.id, label:p.name }))}
           value={filterPortfolio}
@@ -6739,6 +6759,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
           />
         </div>
         <ClearFiltersButton show={investmentFiltersOn} onClick={clearInvestmentFilters}/>
+      </div>
       </div>
 
       {/* Grouped by portfolio */}

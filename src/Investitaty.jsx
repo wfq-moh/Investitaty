@@ -160,16 +160,17 @@ const TRANSLATIONS = {
     goodAfternoon: "Good afternoon",
     goodEvening: "Good evening",
     totalPortfolioValue: "Total Portfolio Value",
-    totalActivePrincipal: "Total Active Principal",
+    totalActivePrincipal: "Amount invested",
+    amountInvestedHint: "Cost of active investments, cash excluded.",
     totalAnnualIncomeYear: "Total Annual Income {year}",
     expectedAnnualIncomeYear: "Expected Annual Income {year}",
     achievedVsExpectedIncome: "Percentage of achieved income vs. expected target.",
-    expectedVsPrincipalIncome: "Expected income ratio vs total active principal.",
+    expectedVsPrincipalIncome: "Expected income ratio vs the amount invested.",
     totalIncome: "Total Income",
     incomeYearLabel: "Income {year}",
     collectedTransactions: "collected transactions",
     depositedTransactions: "deposited transactions",
-    performanceVsPrincipal: "vs active principal",
+    performanceVsPrincipal: "vs amount invested",
     capitalGains: "Capital Gains",
     activePositions: "active positions",
     dividendsCapital: "income + capital gains",
@@ -188,7 +189,7 @@ const TRANSLATIONS = {
     collectedCountLink: "{n} collected",
     depositedCountLink: "{n} deposited",
     expectedEquals: "Expected =",
-    ofPrincipalShort: "of principal",
+    ofPrincipalShort: "of amount invested",
     inclCash: "incl. cash",
     allScheduledLink: "All scheduled transactions →",
     allScheduledLinkN: "All scheduled transactions ({n}) →",
@@ -212,7 +213,7 @@ const TRANSLATIONS = {
     highLabel: "High",
     transactionStatusLabel: "Transaction Status",
     allPortfolios: "All Portfolios",
-    totalCapitalLabel: "Total Capital",
+    totalCapitalLabel: "Total amount invested",
     grandTotalLabel: "Grand Total",
     totalLabel: "Total",
     investmentVolumeRiskMatrix: "Investment Volume vs Risk Matrix",
@@ -242,14 +243,14 @@ const TRANSLATIONS = {
     stProfitsByRisk: "Profits by risk level",
     stProfitsByStatus: "Profits by status",
     stStatusDateNote: "year follows the status date",
-    stCapitalByRisk: "Capital by risk level",
+    stCapitalByRisk: "Amount invested by risk level",
     stCapitalSub: "At cost · cash excluded",
     stAllocationSub: "Current value by portfolio type",
     stPriceByRisk: "Price change by risk level",
     stFundingTitle: "Funding sources",
     stFundingSub: "{n} sources · click a source to see its investments",
     stRisk: "Risk",
-    stCapital: "Capital",
+    stCapital: "Amount invested",
     stShare: "Share",
     stType: "Type",
     stValue: "Value",
@@ -418,7 +419,7 @@ const TRANSLATIONS = {
     totalReturn: "Total Return",
     priceReturn: "Price Return",
     incomeReturn: "Income Return",
-    principal: "Principal",
+    principal: "Amount invested",
     unitPurchasePrice: "Unit Purchase Price",
     currentValue: "Current Value",
     noRecords: "No records yet.",
@@ -546,7 +547,7 @@ const TRANSLATIONS = {
     positions: "Positions",
     allocation: "Allocation",
     totalValue: "Total Value",
-    activeInvestmentValue: "Active Principal",
+    activeInvestmentValue: "Amount invested",
     usersName: "Name",
     usersEmail: "Email",
     usersLastLogin: "Last Login",
@@ -897,16 +898,17 @@ const TRANSLATIONS = {
     goodAfternoon: "مساء الخير",
     goodEvening: "طاب مساؤك",
     totalPortfolioValue: "إجمالي قيمة المحفظة",
-    totalActivePrincipal: "إجمالي أصل المبلغ النشط",
+    totalActivePrincipal: "المبلغ المستثمر",
+    amountInvestedHint: "تكلفة الاستثمارات النشطة، دون الكاش.",
     totalAnnualIncomeYear: "إجمالي دخل السنة {year}",
     expectedAnnualIncomeYear: "إجمالي الدخل المتوقع {year}",
     achievedVsExpectedIncome: "نسبة الدخل المُنجز مقابل الهدف المتوقع.",
-    expectedVsPrincipalIncome: "نسبة الدخل المتوقع مقابل إجمالي رأس المال النشط.",
+    expectedVsPrincipalIncome: "نسبة الدخل المتوقع مقابل المبلغ المستثمر.",
     totalIncome: "إجمالي الدخل",
     incomeYearLabel: "دخل عام {year}",
     collectedTransactions: "معاملات محصّلة",
     depositedTransactions: "معاملات مودعة",
-    performanceVsPrincipal: "مقابل أصل المبلغ النشط",
+    performanceVsPrincipal: "مقابل المبلغ المستثمر",
     capitalGains: "مكاسب رأس المال",
     activePositions: "مركز نشط",
     dividendsCapital: "دخل + مكاسب رأسمالية",
@@ -925,7 +927,7 @@ const TRANSLATIONS = {
     collectedCountLink: "{n} محصّلة",
     depositedCountLink: "{n} مودعة",
     expectedEquals: "المتوقع =",
-    ofPrincipalShort: "من رأس المال",
+    ofPrincipalShort: "من المبلغ المستثمر",
     inclCash: "منها نقد",
     allScheduledLink: "كل المعاملات المجدولة ←",
     allScheduledLinkN: "كل المعاملات المجدولة ({n}) ←",
@@ -949,7 +951,7 @@ const TRANSLATIONS = {
     highLabel: "مرتفع",
     transactionStatusLabel: "حالة المعاملة",
     allPortfolios: "كل المحافظ",
-    totalCapitalLabel: "إجمالي رأس المال",
+    totalCapitalLabel: "إجمالي المبلغ المستثمر",
     grandTotalLabel: "الإجمالي الكلي",
     totalLabel: "الإجمالي",
     investmentVolumeRiskMatrix: "مصفوفة حجم الاستثمار مقابل المخاطرة",
@@ -979,14 +981,14 @@ const TRANSLATIONS = {
     stProfitsByRisk: "الأرباح حسب المخاطرة",
     stProfitsByStatus: "الأرباح حسب الحالة",
     stStatusDateNote: "السنة حسب تاريخ الحالة",
-    stCapitalByRisk: "رأس المال حسب المخاطرة",
+    stCapitalByRisk: "المبلغ المستثمر حسب المخاطرة",
     stCapitalSub: "بالتكلفة · دون النقد",
     stAllocationSub: "القيمة الحالية حسب نوع المحفظة",
     stPriceByRisk: "تغيّر السعر حسب المخاطرة",
     stFundingTitle: "مصادر التمويل",
     stFundingSub: "{n} مصادر · اضغط على المصدر لعرض استثماراته",
     stRisk: "المخاطرة",
-    stCapital: "رأس المال",
+    stCapital: "المبلغ المستثمر",
     stShare: "النسبة",
     stType: "النوع",
     stValue: "القيمة",
@@ -1148,7 +1150,7 @@ const TRANSLATIONS = {
     totalReturn: "العائد الكلي",
     priceReturn: "عائد السعر",
     incomeReturn: "عائد الأرباح",
-    principal: "رأس المال",
+    principal: "المبلغ المستثمر",
     unitPurchasePrice: "سعر شراء الوحدة",
     currentValue: "القيمة الحالية",
     noRecords: "لا توجد سجلات بعد.",
@@ -1276,7 +1278,7 @@ const TRANSLATIONS = {
     positions: "مراكز",
     allocation: "التخصيص",
     totalValue: "القيمة الإجمالية",
-    activeInvestmentValue: "اصل المبلغ النشط",
+    activeInvestmentValue: "المبلغ المستثمر",
     usersName: "الاسم",
     usersEmail: "البريد الإلكتروني",
     usersLastLogin: "آخر تسجيل دخول",
@@ -5208,7 +5210,12 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
       {/* KPI row: principal, value, year income, total income */}
       <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(220px, 1fr))", gap:"12px", marginTop:"16px" }}>
         <div style={card}>
-          <div style={kpiLabel}>{t.totalActivePrincipal}</div>
+          <div style={{ ...kpiLabel, display:"flex", alignItems:"center", gap:"4px" }}>
+            {t.totalActivePrincipal}
+            {/* CR-28: what the amount means, on hover and on keyboard focus. */}
+            <span tabIndex={0} role="img" aria-label={t.amountInvestedHint} data-app-tooltip={t.amountInvestedHint}
+              style={{ display:"inline-flex", color:T.textMuted, cursor:"help", borderRadius:"50%" }}><Info size={13} aria-hidden="true"/></span>
+          </div>
           <div style={kpiValue}>{fmtMoney(activePrincipal, { currency:baseCurrency })}</div>
           <div style={kpiSub}>{activeHoldings.length} {t.activePositions}</div>
         </div>
@@ -5717,8 +5724,8 @@ function PortfoliosTab({ onQuickAddInvestment, onViewInvestments, onOpenTradingP
               {!isCollapsed && (
                 <>
                   <div style={{ display:"grid", gridTemplateColumns:"repeat(2, minmax(0, 1fr))", gap:"8px", marginTop:"12px" }}>
-                    <button type="button" onClick={() => onViewInvestments?.(p, { status: "Active" })} className="dash-row" style={{ ...tile, textAlign:"start", cursor:"pointer", color:"inherit", fontFamily:"inherit" }}>
-                      <span style={tileLabel}>{t.activeInvestmentValue}</span>
+                    <button type="button" onClick={() => onViewInvestments?.(p, { status: "Active" })} title={t.amountInvestedHint} className="dash-row" style={{ ...tile, textAlign:"start", cursor:"pointer", color:"inherit", fontFamily:"inherit" }}>
+                      <span style={tileLabel}>{t.activeInvestmentValue} {isRTL ? "←" : "→"}</span>
                       <span style={{ fontSize:"15px", fontWeight:700, color:T.info }}>{fmtMoney(activePrincipal,{currency:cur})}</span>
                     </button>
                     <div style={tile}>

@@ -74,6 +74,42 @@ const markSignedInNow = () => {
 };
 const USERS_POLL_INTERVAL_MS = 5000;
 const AUTH_DEBUG_PREFIX = "[AuthFlow]";
+// ─── CR-28 item 7: Google sign-in by a full-page redirect (no popup anywhere) ──────
+// The OAuth implicit flow gives the same 1-hour access token as the old popup. A random
+// state is kept in sessionStorage before leaving and checked on return; the token is
+// taken out of the address at once, before anything is drawn, so a refresh or the Back
+// button never uses it again.
+const GOOGLE_STATE_KEY = "investaty_google_state_v1";
+const GOOGLE_RETRY_KEY = "investaty_google_consent_retry_v1";
+const googleRedirectUri = () => `${window.location.origin}/`;
+const GOOGLE_RETURN = (() => {
+  if (typeof window === "undefined") return null;
+  const hash = String(window.location.hash || "");
+  if (!/(^#|&)(access_token|error|state)=/.test(hash)) return null;
+  const params = new URLSearchParams(hash.slice(1));
+  if (!params.has("state")) return null;
+  let expected = null;
+  let retried = false;
+  try {
+    expected = sessionStorage.getItem(GOOGLE_STATE_KEY);
+    retried = sessionStorage.getItem(GOOGLE_RETRY_KEY) === "1";
+    sessionStorage.removeItem(GOOGLE_STATE_KEY);
+    sessionStorage.removeItem(GOOGLE_RETRY_KEY);
+  } catch (_) {}
+  try { window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search); } catch (_) {}
+  if (!expected || params.get("state") !== expected) return { error: "state_mismatch", retried };
+  if (params.get("error")) return { error: params.get("error"), retried };
+  if (!params.get("access_token")) return { error: "no_token", retried };
+  return { access_token: params.get("access_token"), scope: params.get("scope") || "", expires_in: params.get("expires_in"), retried };
+})();
+const randomGoogleState = () => {
+  const bytes = new Uint8Array(16);
+  window.crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+};
+// WhatsApp, Instagram and Facebook browsers: Google refuses sign-in there.
+const IN_APP_BROWSER = typeof navigator !== "undefined" && /WhatsApp|Instagram|FBAN|FBAV|FB_IAB|FBIOS|FB4A/i.test(navigator.userAgent || "");
+const IS_ANDROID = typeof navigator !== "undefined" && /Android/i.test(navigator.userAgent || "");
 const ARCHIVED_FILTER = "__archived__";
 // CR-03: a filter value for a custom transaction status from Settings (prefix + its name).
 const CUSTOM_STATUS_FILTER = "__status__:";
@@ -122,6 +158,15 @@ const TRANSLATIONS = {
     appTagline: "Professional Investment Manager",
     signIn: "Sign in with Google",
     connecting: "Connecting...",
+    goingToGoogle: "Going to Google…",
+    signInNotCompleted: "Sign-in wasn’t completed. Please try again.",
+    openInBrowserTitle: "Open Investaty in your browser",
+    openInBrowserBody: "Google sign-in doesn’t work inside this app. Open the link in Chrome or Safari.",
+    copyLink: "Copy link",
+    linkCopied: "Link copied ✓",
+    openInChrome: "Open in Chrome",
+    inAppHint: "Or tap ⋯ at the top of the screen, then “Open in browser”.",
+    continueAnyway: "Continue anyway",
     loadingApis: "Loading Google APIs...",
     privacyFirst: "Privacy-First",
     driveSynced: "Drive-Synced",
@@ -861,6 +906,15 @@ const TRANSLATIONS = {
     appTagline: "مدير الاستثمار الاحترافي",
     signIn: "تسجيل الدخول بجوجل",
     connecting: "جارٍ الاتصال...",
+    goingToGoogle: "جارٍ الانتقال إلى Google…",
+    signInNotCompleted: "لم يكتمل تسجيل الدخول. حاول مرة أخرى.",
+    openInBrowserTitle: "افتح Investaty في المتصفح",
+    openInBrowserBody: "تسجيل الدخول بحساب Google لا يعمل داخل هذا التطبيق. افتح الرابط في Chrome أو Safari.",
+    copyLink: "نسخ الرابط",
+    linkCopied: "تم نسخ الرابط ✓",
+    openInChrome: "فتح في Chrome",
+    inAppHint: "أو اضغط ⋯ في أعلى الشاشة ثم «فتح في المتصفح».",
+    continueAnyway: "المتابعة على أي حال",
     loadingApis: "تحميل واجهات Google...",
     privacyFirst: "خصوصية أولاً",
     driveSynced: "مزامنة Drive",
@@ -2005,7 +2059,11 @@ function useGoogleAuth(lang = "en") {
       return null;
     }
   });
-  const [authLoading, setAuthLoading] = useState(false);
+  // CR-28 item 7: coming back from Google with a token, the app goes straight to the
+  // loading screen (never the login page) while the sign-in is finished.
+  const [authLoading, setAuthLoading] = useState(() => Boolean(GOOGLE_RETURN && !GOOGLE_RETURN.error));
+  const [returningFromGoogle, setReturningFromGoogle] = useState(() => Boolean(GOOGLE_RETURN && !GOOGLE_RETURN.error));
+  const [signInNotCompleted, setSignInNotCompleted] = useState(false);
   const [authError, setAuthError] = useState(null);
   const [gapiReady, setGapiReady] = useState(false);
   const [storageReady, setStorageReady] = useState(() => isLocalStorageAvailable());
@@ -2132,147 +2190,116 @@ function useGoogleAuth(lang = "en") {
     return () => { if (authTimeoutRef.current) clearTimeout(authTimeoutRef.current); };
   }, [authLog]);
 
+  const startGoogleRedirect = useCallback((prompt, isConsentRetry = false) => {
+    const state = randomGoogleState();
+    try {
+      sessionStorage.setItem(GOOGLE_STATE_KEY, state);
+      if (isConsentRetry) sessionStorage.setItem(GOOGLE_RETRY_KEY, "1");
+    } catch (_) {}
+    const params = new URLSearchParams({
+      client_id: CLIENT_ID,
+      redirect_uri: googleRedirectUri(),
+      response_type: "token",
+      scope: REQUIRED_SCOPES.join(" "),
+      include_granted_scopes: "true",
+      prompt,
+      state,
+    });
+    authLog("Redirecting to Google", { prompt, redirectUri: googleRedirectUri() });
+    window.location.assign(`https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`);
+  }, [authLog]);
+
+  // The token is back: the same checks as the old popup callback (scopes, profile).
+  const finishGoogleSignIn = useCallback(async (response) => {
+    const granted = String(response?.scope || "").split(/\s+/).filter(Boolean);
+    const grantedAllScopes = REQUIRED_SCOPES.every((scope) => granted.includes(scope));
+    authLog("Scope check", { grantedAllScopes });
+    if (!grantedAllScopes) {
+      setAuthLoading(false);
+      setReturningFromGoogle(false);
+      setAuthError(translations.drivePermissionRequired);
+      setUser(null);
+      setToken(null);
+      localStorage.removeItem(AUTH_STORAGE_KEY);
+      localStorage.removeItem(AUTH_CONSENT_STORAGE_KEY);
+      setHasGrantedConsent(false);
+      return;
+    }
+    localStorage.setItem(AUTH_CONSENT_STORAGE_KEY, "true");
+    setHasGrantedConsent(true);
+    const accessToken = response.access_token;
+    try {
+      authLog("Fetching user profile via OAuth userinfo endpoint");
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 15000);
+      const userRes = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
+        headers: { Authorization: `Bearer ${accessToken}` },
+        signal: controller.signal,
+      });
+      clearTimeout(timeout);
+      if (!userRes.ok) throw new Error(`userinfo ${userRes.status}`);
+      const userInfo = await userRes.json();
+      const normalizedUser = { ...userInfo, id: userInfo?.id || userInfo?.sub || null };
+      authLog("User profile loaded", { id: normalizedUser?.id, email: normalizedUser?.email });
+      setUser(normalizedUser);
+      setToken(accessToken);
+      localStorage.setItem(AUTH_LOGIN_DAY_KEY, todayIso());
+      markSignedInNow();
+      sessionStorage.setItem(POST_LOGIN_REDIRECT_KEY, "dashboard");
+    } catch (err) {
+      authLog("User profile fetch failed", err);
+      setSignInNotCompleted(true);
+    } finally {
+      authLog("Sign-in completed");
+      setAuthLoading(false);
+      setReturningFromGoogle(false);
+    }
+  }, [authLog, translations.drivePermissionRequired]);
+
+  // Once, on load: the return from Google (read before the first render, see GOOGLE_RETURN).
+  useEffect(() => {
+    const ret = GOOGLE_RETURN;
+    if (!ret || ret.consumed) return;
+    ret.consumed = true;
+    if (ret.error) {
+      authLog("Google sign-in not completed", { error: ret.error });
+      // Google asks for consent again: one more redirect with the consent prompt (no popup).
+      if ((ret.error === "consent_required" || ret.error === "interaction_required") && !ret.retried) {
+        setAuthLoading(true);
+        startGoogleRedirect("select_account consent", true);
+        return;
+      }
+      setSignInNotCompleted(true);
+      return;
+    }
+    clearStaleSessionStorage();
+    finishGoogleSignIn(ret);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Back from Google's page without signing in (the page comes back from the cache).
+  useEffect(() => {
+    const onShow = (event) => { if (event.persisted) setAuthLoading(false); };
+    window.addEventListener("pageshow", onShow);
+    return () => window.removeEventListener("pageshow", onShow);
+  }, []);
+
   const signIn = useCallback(() => {
-    authLog("Sign-in requested", { gapiReady, storageReady, hasGrantedConsent });
+    authLog("Sign-in requested", { storageReady, hasGrantedConsent });
     if (!storageReady) {
       const msg = "Local storage is blocked. Enable storage/cookies, then retry sign-in.";
       setAuthError(msg);
       window.alert(msg);
       return;
     }
-    if (!gapiReady) {
-      authLog("Sign-in aborted: APIs not ready");
-      return;
-    }
-
+    if (authLoading) return;
     clearStaleSessionStorage();
     setUser(null);
     setToken(null);
-
-    setAuthLoading(true);
     setAuthError(null);
-    const attemptId = Date.now();
-    activeAttemptRef.current = attemptId;
-
-    if (authTimeoutRef.current) clearTimeout(authTimeoutRef.current);
-    authTimeoutRef.current = setTimeout(() => {
-      if (activeAttemptRef.current !== attemptId) return;
-      authLog("Sign-in timed out waiting for callback", { attemptId });
-      setAuthLoading(false);
-      setAuthError("Sign-in timed out. Popup may be blocked or redirect origin is not allowed.");
-    }, 30000);
-
-    if (!tokenClientRef.current) {
-      authLog("Initializing Google token client");
-      tokenClientRef.current = window.google.accounts.oauth2.initTokenClient({
-        client_id: CLIENT_ID,
-        scope: REQUIRED_SCOPES.join(" "),
-        include_granted_scopes: true,
-        callback: async (response) => {
-          // Never log the token itself: only what helps to debug the sign-in.
-          authLog("Token callback received", {
-            hasAccessToken: Boolean(response?.access_token),
-            scope: response?.scope,
-            expiresIn: response?.expires_in,
-            error: response?.error,
-          });
-          if (authTimeoutRef.current) clearTimeout(authTimeoutRef.current);
-          if (activeAttemptRef.current !== attemptId) {
-            authLog("Ignoring stale callback", { attemptId, activeAttempt: activeAttemptRef.current });
-            return;
-          }
-
-          if (response?.error) {
-            authLog("Google callback error", response.error);
-            if (response.error === "consent_required" || response.error === "interaction_required") {
-              authLog("Retrying with consent prompt");
-              tokenClientRef.current.requestAccessToken({ prompt: "select_account consent" });
-              return;
-            }
-            setAuthLoading(false);
-            setAuthError(`Auth error: ${response.error}`);
-            return;
-          }
-
-          if (!response?.access_token) {
-            authLog("No access token in callback payload", { keys: Object.keys(response || {}) });
-            setAuthLoading(false);
-            setAuthError("Google returned no session token. Please retry (popup/redirect may be blocked).");
-            return;
-          }
-
-          const grantedAllScopes = window.google.accounts.oauth2.hasGrantedAllScopes(response, ...REQUIRED_SCOPES);
-          authLog("Scope check", { grantedAllScopes });
-          if (!grantedAllScopes) {
-            setAuthLoading(false);
-            setAuthError(translations.drivePermissionRequired);
-            setUser(null);
-            setToken(null);
-            localStorage.removeItem(AUTH_STORAGE_KEY);
-            localStorage.removeItem(AUTH_CONSENT_STORAGE_KEY);
-            setHasGrantedConsent(false);
-            return;
-          }
-
-          localStorage.setItem(AUTH_CONSENT_STORAGE_KEY, "true");
-          setHasGrantedConsent(true);
-          const accessToken = response.access_token;
-
-          try {
-            authLog("Fetching user profile via OAuth userinfo endpoint");
-            const controller = new AbortController();
-            const timeout = setTimeout(() => controller.abort(), 15000);
-            const userRes = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
-              headers: { Authorization: `Bearer ${accessToken}` },
-              signal: controller.signal,
-            });
-            clearTimeout(timeout);
-            if (!userRes.ok) throw new Error(`userinfo ${userRes.status}`);
-            const userInfo = await userRes.json();
-            const normalizedUser = { ...userInfo, id: userInfo?.id || userInfo?.sub || null };
-            authLog("User profile loaded", { id: normalizedUser?.id, email: normalizedUser?.email });
-            setUser(normalizedUser);
-            setToken(accessToken);
-            localStorage.setItem(AUTH_LOGIN_DAY_KEY, todayIso());
-            markSignedInNow();
-            sessionStorage.setItem(POST_LOGIN_REDIRECT_KEY, "dashboard");
-          } catch (err) {
-            authLog("User profile fetch failed; trying token payload fallback", err);
-            const payload = decodeJwtPayload(response.id_token);
-            if (payload?.sub || payload?.email) {
-              const fallbackUser = {
-                id: payload.sub || null,
-                email: payload.email || null,
-                name: payload.name || payload.given_name || "User",
-                picture: payload.picture || null,
-              };
-              setUser(fallbackUser);
-              setToken(accessToken);
-              localStorage.setItem(AUTH_LOGIN_DAY_KEY, todayIso());
-              markSignedInNow();
-              sessionStorage.setItem(POST_LOGIN_REDIRECT_KEY, "dashboard");
-              authLog("Fallback profile created from id_token", fallbackUser);
-            } else {
-              setAuthError("Signed in but could not fetch profile. Check API key / redirect origin / popup policies.");
-              setToken(accessToken);
-            }
-          } finally {
-            authLog("Sign-in callback completed");
-            setAuthLoading(false);
-          }
-        },
-      });
-    }
-
-    const prompt = hasGrantedConsent ? "select_account" : "select_account consent";
-    authLog("Requesting access token (forced account chooser)", {
-      prompt,
-      display: "popup",
-      attemptId,
-      note: "Using Google account chooser flow to avoid legacy hanging OAuth route",
-    });
-    tokenClientRef.current.requestAccessToken({ prompt });
-  }, [authLog, gapiReady, hasGrantedConsent, storageReady, clearStaleSessionStorage, translations.drivePermissionRequired]);
+    setSignInNotCompleted(false);
+    setAuthLoading(true);
+    startGoogleRedirect(hasGrantedConsent ? "select_account" : "select_account consent");
+  }, [authLog, authLoading, hasGrantedConsent, storageReady, clearStaleSessionStorage, startGoogleRedirect]);
 
   const signOut = useCallback((reason) => {
     authLog("Sign-out requested", { hasToken: Boolean(token) });
@@ -2299,8 +2326,8 @@ function useGoogleAuth(lang = "en") {
     }
   }, [user, token, authLog]);
 
-  return useMemo(() => ({ user, token, authLoading, authError, gapiReady, signIn, signOut, validateToken }), [
-    user, token, authLoading, authError, gapiReady, signIn, signOut, validateToken,
+  return useMemo(() => ({ user, token, authLoading, authError, gapiReady, signIn, signOut, validateToken, returningFromGoogle, signInNotCompleted }), [
+    user, token, authLoading, authError, gapiReady, signIn, signOut, validateToken, returningFromGoogle, signInNotCompleted,
   ]);
 }
 
@@ -3876,7 +3903,26 @@ function BrandingFooter({ text, isDark = false }) {
 // استيراد الإصدار من ملف package.json
 import { version } from '../package.json'; 
 function LoginPage() {
-  const { signIn, authLoading, gapiReady, authError, gatekeeperError, lockoutNotice, lang, setLang, t, isRTL, font } = useApp();
+  const { signIn, authLoading, signInNotCompleted, authError, gatekeeperError, lockoutNotice, lang, setLang, t, isRTL, font } = useApp();
+  // CR-28 item 7: inside WhatsApp / Instagram / Facebook a card replaces the Google button.
+  const [continueAnyway, setContinueAnyway] = useState(false);
+  const [linkCopied, setLinkCopied] = useState(false);
+  const appLink = typeof window !== "undefined" ? `${window.location.origin}/` : "";
+  const copyAppLink = async () => {
+    try {
+      await navigator.clipboard.writeText(appLink);
+    } catch (_) {
+      const area = document.createElement("textarea");
+      area.value = appLink;
+      document.body.appendChild(area);
+      area.select();
+      try { document.execCommand("copy"); } catch (__) {}
+      area.remove();
+    }
+    setLinkCopied(true);
+    setTimeout(() => setLinkCopied(false), 3000);
+  };
+  const chromeIntent = typeof window !== "undefined" ? `intent://${window.location.host}/#Intent;scheme=https;package=com.android.chrome;end` : "";
   const [sessionExpiredNotice, setSessionExpiredNotice] = useState(false);
   const [sessionExpiredMessage, setSessionExpiredMessage] = useState("");
 
@@ -3950,27 +3996,59 @@ function LoginPage() {
           ))}
         </div>
 
-        {/* Sign in button */}
-        <button onClick={signIn} disabled={!gapiReady||authLoading} style={{
+        {/* CR-28 item 7: cancelled at Google or an error: a short notice above the button. */}
+        {signInNotCompleted && !authLoading && (
+          <div role="status" style={{ display:"flex", alignItems:"flex-start", gap:"8px", marginBottom:"12px", padding:"10px 14px", background:"rgba(245,158,11,0.15)", border:"1px solid rgba(245,158,11,0.35)", borderRadius:"8px", color:"rgba(251,191,36,0.95)", fontSize:"0.78rem", textAlign:"start" }}>
+            <Info size={15} aria-hidden="true" style={{ flex:"none", marginTop:"1px" }}/>
+            <span>{t.signInNotCompleted}</span>
+          </div>
+        )}
+
+        {IN_APP_BROWSER && !continueAnyway ? (
+          <>
+            <div style={{ padding:"18px", borderRadius:"14px", background:"rgba(255,255,255,0.06)", border:"1px solid rgba(255,255,255,0.15)", textAlign:"start" }}>
+              <div style={{ display:"flex", alignItems:"center", gap:"10px", marginBottom:"8px" }}>
+                <Globe size={20} color={T.emerald} aria-hidden="true"/>
+                <h2 style={{ margin:0, fontSize:"1rem", fontWeight:700, color:"#f8fafc" }}>{t.openInBrowserTitle}</h2>
+              </div>
+              <p style={{ margin:"0 0 14px", fontSize:"0.82rem", lineHeight:1.6, color:"rgba(255,255,255,0.7)" }}>{t.openInBrowserBody}</p>
+              <button type="button" onClick={copyAppLink}
+                style={{ width:"100%", height:"44px", borderRadius:"10px", border:"none", background:"#047857", color:"#fff", fontSize:"0.9rem", fontWeight:600, cursor:"pointer", fontFamily:font }}>
+                {linkCopied ? t.linkCopied : t.copyLink}
+              </button>
+              <span role="status" style={{ position:"absolute", width:"1px", height:"1px", overflow:"hidden", clip:"rect(0 0 0 0)", whiteSpace:"nowrap" }}>{linkCopied ? t.linkCopied : ""}</span>
+              {IS_ANDROID && (
+                <a href={chromeIntent}
+                  style={{ display:"flex", alignItems:"center", justifyContent:"center", width:"100%", height:"44px", marginTop:"8px", boxSizing:"border-box", borderRadius:"10px", border:"1px solid rgba(255,255,255,0.6)", color:"#fff", fontSize:"0.9rem", fontWeight:600, textDecoration:"none" }}>
+                  {t.openInChrome}
+                </a>
+              )}
+              <p style={{ margin:"12px 0 0", fontSize:"12px", color:"rgba(255,255,255,0.55)" }}>{t.inAppHint}</p>
+            </div>
+            <button type="button" onClick={() => setContinueAnyway(true)}
+              style={{ marginTop:"12px", background:"none", border:"none", color:"rgba(255,255,255,0.6)", fontSize:"0.78rem", textDecoration:"underline", cursor:"pointer", fontFamily:font }}>
+              {t.continueAnyway}
+            </button>
+          </>
+        ) : (
+        <button type="button" onClick={signIn} disabled={authLoading} aria-busy={authLoading || undefined} style={{
           display:"flex",alignItems:"center",justifyContent:"center",gap:"10px",
-          width:"100%",padding:"13px 24px",borderRadius:"10px",border:"none",cursor:(!gapiReady||authLoading)?"not-allowed":"pointer",
+          width:"100%",minHeight:"48px",padding:"13px 24px",borderRadius:"10px",border:"none",cursor:authLoading?"not-allowed":"pointer",
           background:authLoading?"rgba(255,255,255,0.06)":"rgba(255,255,255,0.08)",
           color:authLoading?"rgba(255,255,255,0.4)":"#fff",fontSize:"0.95rem",fontWeight:500,
           transition:"all 0.2s",boxShadow:authLoading?"none":"0 0 0 1px rgba(255,255,255,0.12)",
           fontFamily:font,
         }}
-          onMouseEnter={e=>{ if(!authLoading&&gapiReady) e.currentTarget.style.background="rgba(255,255,255,0.14)"; }}
+          onMouseEnter={e=>{ if(!authLoading) e.currentTarget.style.background="rgba(255,255,255,0.14)"; }}
           onMouseLeave={e=>{ e.currentTarget.style.background=authLoading?"rgba(255,255,255,0.06)":"rgba(255,255,255,0.08)"; }}
         >
           {authLoading
-            ? <><div style={{ width:"16px",height:"16px",border:"2px solid rgba(255,255,255,0.2)",borderTopColor:"rgba(255,255,255,0.8)",borderRadius:"50%",animation:"spin 0.8s linear infinite" }}/>{t.connecting}</>
+            ? <><div aria-hidden="true" style={{ width:"16px",height:"16px",border:"2px solid rgba(255,255,255,0.2)",borderTopColor:"rgba(255,255,255,0.8)",borderRadius:"50%",animation:"spin 0.8s linear infinite" }}/>{t.goingToGoogle}</>
             : <><GoogleIcon />{t.signIn}</>
           }
         </button>
-
-        {!gapiReady && !authError && (
-          <p style={{ marginTop:"12px",fontSize:"0.74rem",color:`${T.emerald}80` }}>{t.loadingApis}</p>
         )}
+
         {sessionExpiredNotice && (
           <div style={{ marginTop:"14px",padding:"10px 14px",background:"rgba(245,158,11,0.15)",border:"1px solid rgba(245,158,11,0.35)",borderRadius:"8px",color:"rgba(251,191,36,0.95)",fontSize:"0.76rem" }}>
             ⚠ {sessionExpiredMessage || t.sessionExpiredSecurity}
@@ -12208,7 +12286,7 @@ function EmergencyPage() {
 }
 
 function AppContent() {
-  const { user, token, dbLoading, db, t, usersConfigReady, userSyncDone, syncError, emergencyOffer } = useApp();
+  const { user, token, dbLoading, db, t, usersConfigReady, userSyncDone, syncError, emergencyOffer, returningFromGoogle } = useApp();
   const [screen, setScreen] = useState("loading");
   // CR-26 item 12: the app opens when the loading screen has counted to 100.
   const [loaderDone, setLoaderDone] = useState(false);
@@ -12218,7 +12296,8 @@ function AppContent() {
 
   useEffect(() => {
     if (!user?.id || !token) {
-      setScreen("login");
+      // CR-28 item 7: back from Google, the loading screen shows while the sign-in finishes.
+      setScreen(returningFromGoogle ? "loading" : "login");
       return;
     }
     if (emergencyOffer) {
@@ -12231,7 +12310,7 @@ function AppContent() {
       return;
     }
     setScreen(loaderDone ? "main" : "loading");
-  }, [user?.id, token, usersConfigReady, userSyncDone, dbLoading, db, emergencyOffer, loaderDone]);
+  }, [user?.id, token, usersConfigReady, userSyncDone, dbLoading, db, emergencyOffer, loaderDone, returningFromGoogle]);
 
   if (screen === "login") return <LoginPage/>;
   if (screen === "emergency") return <EmergencyPage/>;

@@ -10,7 +10,9 @@ let supabase;
 
 if (hasSupabaseConfig) {
   // ده السطر اللي هينور الشاشة يا قائد
-  supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  // CR-28 item 7: the Google sign-in comes back with its token in the URL fragment; Supabase
+  // must not read it as one of its own sessions (the app never signs in through Supabase).
+  supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { detectSessionInUrl: false } });
 } else {
   console.error('[Supabase] البيانات ناقصة يا قائد!');
   // ده لضمان إن الموقع ما يضربش لو الداتا مش موجودة

@@ -486,7 +486,6 @@ const TRANSLATIONS = {
     searchByInvestment: "Search investment",
     txStatusGroup: "Transaction status · you can pick more than one",
     tradeKindGroup: "Trade type · you can pick more than one",
-    expensesChip: "Expenses",
     clearCloseSearch: "Clear and close search",
     portfolioValueLabel: "Value",
     returnAmountLabel: "Return amount",
@@ -1231,7 +1230,6 @@ const TRANSLATIONS = {
     searchByInvestment: "ابحث باسم الاستثمار",
     txStatusGroup: "حالة المعاملة · يمكنك اختيار أكثر من حالة",
     tradeKindGroup: "نوع العملية · يمكنك اختيار أكثر من نوع",
-    expensesChip: "المصروفات",
     clearCloseSearch: "مسح البحث وإغلاقه",
     portfolioValueLabel: "القيمة",
     returnAmountLabel: "قيمة العائد",
@@ -3674,16 +3672,15 @@ function IconSearchBox({ value, onChange, label }) {
   );
 }
 
-// CR-28 item 8: status / type buttons that can be picked together. "All" stands alone
-// (an empty pick list); picking every button turns back into "All". Counts never change
-// with the picks.
-const EXPENSE_CHIP = "__expense__";
-function MultiChipRow({ options, picks, onChange, label }) {
+// CR-28 item 8: buttons that can be picked together. "All" stands alone (an empty pick
+// list). Counts never change with the picks. On Income & Expenses picking every button
+// does not turn back into "All" (All hides cancelled and archived rows); on Buy & Sell it does.
+function MultiChipRow({ options, picks, onChange, label, foldBack = true }) {
   const keys = options.map((option) => option.value);
   const pick = (value) => {
     if (!value) { onChange([]); return; }
     const next = picks.includes(value) ? picks.filter((key) => key !== value) : [...picks, value];
-    onChange(next.length >= keys.length ? [] : next);
+    onChange(foldBack && next.length >= keys.length ? [] : next);
   };
   const chip = (value, text, count, color) => {
     const on = value ? picks.includes(value) : !picks.length;
@@ -9374,8 +9371,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
   const allTx = db?.transactions||[];
   const filteredIdSet = filterIds ? new Set(filterIds) : null;
   // CR-28 item 8 (BA): statuses are OR (CR-03 kept: cancelled only under Cancelled,
-  // archived only under Archive). "Expenses" is a type: alone it is every expense, with
-  // statuses it is AND (expenses in those statuses).
+  // archived only under Archive).
   const matchesOneStatus = (tx, value) => {
     if (value === ARCHIVED_FILTER) return Boolean(tx.is_hidden);
     if (tx.is_hidden) return false;
@@ -9389,12 +9385,10 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
   const txSearchText = txSearch.trim().toLowerCase();
   const matchesIncomeFilters = (tx, picks) => {
     const soleStatus = picks.length === 1 ? picks[0] : "";
-    const statusOnly = picks.filter((key) => key !== EXPENSE_CHIP);
     if (filteredIdSet && !filteredIdSet.has(String(tx.id))) return false;
     if (txSearchText && !String(allInvestments.find((inv) => inv.id === tx.investmentId)?.name || "").toLowerCase().includes(txSearchText)) return false;
-    if (picks.includes(EXPENSE_CHIP) && tx.type !== "expense") return false;
     const portfolioMatch = !filterPortfolio || tx.portfolioId===filterPortfolio;
-    const statusMatch = statusOnly.length ? statusOnly.some((value) => matchesOneStatus(tx, value)) : !tx.is_hidden;
+    const statusMatch = picks.length ? picks.some((value) => matchesOneStatus(tx, value)) : !tx.is_hidden;
     const investmentMatch = !filterInvestment || tx.investmentId===filterInvestment;
     const methodMatch = !filterInvestmentMethod || (investmentMethodById.get(tx.investmentId) || "") === filterInvestmentMethod;
     const smartStatus = getTransactionsSmartStatus(tx);
@@ -9418,6 +9412,22 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
   };
   const filtered = allTx.filter((tx) => matchesIncomeFilters(tx, statusPicks));
   const incomeChipCount = (value) => allTx.filter((tx) => matchesIncomeFilters(tx, value ? [value] : [])).length;
+  // CR-28 item 8: the smart status list is single-select, AND with the buttons. It sits
+  // after the date range (on the phone: under the buttons, full width), green when set.
+  const smartStatusSelect = (
+    <SearchableSingleSelect
+      options={smartStatusOptions}
+      value={filterSmartStatus}
+      onChange={setFilterSmartStatus}
+      placeholder={t.smartStatusLabel}
+      searchPlaceholder={t.smartStatusSearchPlaceholder}
+      font={font}
+      minWidth={isMobileList ? "100%" : "220px"}
+      variant="lightFilter"
+      isRTL={isRTL}
+      markWhenSet
+    />
+  );
   const getRemainingSortValue = (tx) => {
     if (isLateRemainingTransaction(tx)) return Number.NEGATIVE_INFINITY;
     if (isTransactionDone(tx)) return Number.POSITIVE_INFINITY;
@@ -9790,12 +9800,9 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
         </div>
       </div>
       <div style={filterBoxCss}>
-      <MultiChipRow label={t.txStatusGroup} picks={statusPicks} onChange={setStatusPicks}
-        options={Object.assign([
-          ...statusFilterOptions.filter((option) => option.value !== ARCHIVED_FILTER),
-          { value:EXPENSE_CHIP, label:t.expensesChip, color:T.warning },
-          ...statusFilterOptions.filter((option) => option.value === ARCHIVED_FILTER),
-        ].map((option) => ({ ...option, count:incomeChipCount(option.value) })), { allLabel:t.allLabel, allCount:incomeChipCount("") })}/>
+      <MultiChipRow label={t.txStatusGroup} picks={statusPicks} onChange={setStatusPicks} foldBack={false}
+        options={Object.assign(statusFilterOptions.map((option) => ({ ...option, count:incomeChipCount(option.value) })), { allLabel:t.allLabel, allCount:incomeChipCount("") })}/>
+      {isMobileList && smartStatusSelect}
       <div style={filterRowCss}>
         <IconSearchBox value={txSearch} onChange={setTxSearch} label={t.searchByInvestment}/>
         <SearchableSingleSelect
@@ -9820,17 +9827,6 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
           variant="lightFilter"
           isRTL={isRTL}
         />
-        <SearchableSingleSelect
-          options={smartStatusOptions}
-          value={filterSmartStatus}
-          onChange={setFilterSmartStatus}
-          placeholder={t.smartStatusLabel}
-          searchPlaceholder={t.smartStatusSearchPlaceholder}
-          font={font}
-          minWidth="220px"
-          variant="lightFilter"
-          isRTL={isRTL}
-        />
         <Select
           value={filterInvestmentMethod}
           onChange={(e)=>setFilterInvestmentMethod(e.target.value)}
@@ -9847,6 +9843,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
           label={t.transactionDateRange}
           clearLabel={t.clearDateRange}
         />
+        {!isMobileList && smartStatusSelect}
         <ClearFiltersButton show={incomeFiltersOn} onClick={clearIncomeFilters}/>
       </div>
       </div>
@@ -10753,7 +10750,7 @@ function SettingsTab() {
   );
 }
 
-function SearchableSingleSelect({ options, value, onChange, placeholder, searchPlaceholder, font, minWidth = "220px", variant = "dark", isRTL = false }) {
+function SearchableSingleSelect({ options, value, onChange, placeholder, searchPlaceholder, font, minWidth = "220px", variant = "dark", isRTL = false, markWhenSet = false }) {
   const { t: tr } = useApp();
   const noMatchesText = tr?.noMatches || "No matches";
   const [open, setOpen] = useState(false);
@@ -10802,7 +10799,7 @@ function SearchableSingleSelect({ options, value, onChange, placeholder, searchP
 
   return (
     <div ref={ref} style={{ position:"relative", minWidth }}>
-      <button type="button" onClick={()=>setOpen((v)=>!v)} style={{ width:"100%", display:"flex", alignItems:"center", justifyContent:"space-between", gap:"8px", padding:"9px 10px", border:palette.buttonBorder, borderRadius:"8px", background:palette.buttonBg, color:palette.buttonColor, fontFamily:font, fontSize:"0.8rem", cursor:"pointer", minHeight:"38px" }}>
+      <button type="button" onClick={()=>setOpen((v)=>!v)} style={{ width:"100%", display:"flex", alignItems:"center", justifyContent:"space-between", gap:"8px", padding:"9px 10px", border:markWhenSet && value ? `1px solid ${T.positive}` : palette.buttonBorder, borderRadius:"8px", background:palette.buttonBg, color:palette.buttonColor, fontFamily:font, fontSize:"0.8rem", cursor:"pointer", minHeight:"38px" }}>
         <span style={{ whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis", textAlign:isRTL?"right":"left", flex:1 }}>{selected?.label || placeholder}</span>
         <ChevronDown size={14} style={{ transform:open?"rotate(180deg)":"rotate(0deg)", transition:"transform 0.2s" }} />
       </button>

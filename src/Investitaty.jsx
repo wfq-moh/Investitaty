@@ -5317,9 +5317,9 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
   const [openFundingSource, setOpenFundingSource] = useState("");
   const [showAllFunding, setShowAllFunding] = useState(false);
   const isMobileView = useIsMobile();
-  // CR-28 (designer): compact rows show the most rows that fit in the fixed 420px card
-  // (8 upcoming rows, 11 funding sources). The phone keeps its 48px rows and 5 of each.
-  const upcomingLimit = isMobileView ? 5 : 8;
+  // CR-28 (designer, the Prince): a bigger, comfortable font in row 2; the fixed card is
+  // 480px and shows 7 upcoming rows (46px) and 11 funding sources. The phone keeps 5 of each.
+  const upcomingLimit = isMobileView ? 5 : 7;
   const fundingLimit = isMobileView ? 5 : 11;
   const upcoming = upcomingAll.slice(0, upcomingLimit);
   const cashInPortfolios = totalPortfolioValue - holdingsValue;
@@ -5328,15 +5328,15 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
   const card = { background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"16px", padding:"16px", minWidth:0 };
   // CR-26 items 3.3–3.5: on a computer the three cards have one fixed height; each list
   // scrolls inside its card and the link / button stays at the bottom. Phones: natural height.
-  const fixedCard = isMobileView ? card : { ...card, height:"420px", boxSizing:"border-box", display:"flex", flexDirection:"column" };
+  const fixedCard = isMobileView ? card : { ...card, height:"480px", boxSizing:"border-box", display:"flex", flexDirection:"column" };
   const cardList = isMobileView ? {} : { flex:1, minHeight:0, overflowY:"auto" };
   const kpiLabel = { fontSize:"12px", color:T.textSecondary };
   const kpiValue = { fontSize:"24px", fontWeight:700, color:T.textPrimary, marginTop:"2px" };
   const kpiSub = { fontSize:"12px", color:T.textSecondary, marginTop:"4px" };
   const h2 = { margin:0, fontSize:"16px", fontWeight:600, color:T.textPrimary };
-  const sub = { fontSize:"12px", color:T.textSecondary, margin:"2px 0 8px" };
+  const sub = { fontSize:"13px", color:T.textSecondary, margin:"2px 0 8px" };
   const linkBtn = (color) => ({ background:"none", border:"none", padding:0, cursor:"pointer", color, fontWeight:600, fontSize:"12px", fontFamily:"inherit" });
-  const barRow = { display:"grid", gridTemplateColumns:"minmax(0,1.5fr) minmax(32px,0.8fr) 54px auto", gap:"8px", alignItems:"center", padding:"7px 6px", borderTop:`1px solid ${T.border}`, fontSize:"13px", color:T.textPrimary };
+  const barRow = { display:"grid", gridTemplateColumns:"minmax(0,1.5fr) minmax(32px,0.8fr) 58px minmax(84px,auto)", gap:"8px", alignItems:"center", padding:"9px 6px", borderTop:`1px solid ${T.border}`, fontSize:"14px", color:T.textPrimary };
   const Bar_ = ({ pct }) => <span style={{ height:"8px", borderRadius:"4px", background:T.track, overflow:"hidden", display:"block" }}><span style={{ display:"block", height:"100%", width:`${Math.max(0, Math.min(100, pct))}%`, borderRadius:"4px", background:T.bar }}/></span>;
   const maxAlloc = Math.max(0, ...pieData.map((d) => d.value));
   const fundingSorted = [...fundingDistribution].sort((a, b) => b.value - a.value);
@@ -5445,14 +5445,14 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
               const subLine = [portfolioName, tx.category].filter(Boolean).join(" - ");
               return (
                 <button key={tx.id || i} type="button" className="dash-row" onClick={() => openTransaction(tx, investmentName)}
-                  style={{ display:"flex", justifyContent:"space-between", alignItems:"center", gap:"10px", width:"100%", padding:isMobileView ? "7px 6px" : "2px 6px", minHeight:isMobileView ? "48px" : "38px", boxSizing:"border-box", border:"none", borderTop:`1px solid ${T.border}`, background:"transparent", color:"inherit", textAlign:"start", cursor:investmentName ? "pointer" : "default", borderRadius:"6px", fontFamily:"inherit" }}>
+                  style={{ display:"flex", justifyContent:"space-between", alignItems:"center", gap:"10px", width:"100%", padding:isMobileView ? "7px 6px" : "2px 6px", minHeight:isMobileView ? "48px" : "46px", boxSizing:"border-box", border:"none", borderTop:`1px solid ${T.border}`, background:"transparent", color:"inherit", textAlign:"start", cursor:investmentName ? "pointer" : "default", borderRadius:"6px", fontFamily:"inherit" }}>
                   <span style={{ minWidth:0 }}>
-                    <span title={investmentName || undefined} style={{ display:"block", fontSize:"13px", lineHeight:"17px", fontWeight:600, color:T.textPrimary, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{investmentName || "—"}</span>
-                    <span title={subLine || undefined} style={{ display:"block", fontSize:"12px", lineHeight:"16px", color:T.textSecondary, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{subLine}</span>
+                    <span title={investmentName || undefined} style={{ display:"block", fontSize:"14px", lineHeight:"20px", fontWeight:600, color:T.textPrimary, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{investmentName || "—"}</span>
+                    <span title={subLine || undefined} style={{ display:"block", fontSize:"13px", lineHeight:"18px", color:T.textSecondary, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{subLine}</span>
                   </span>
                   <span style={{ display:"flex", alignItems:"center", gap:"8px", flex:"none" }}>
-                    <span style={{ fontSize:"13px", fontWeight:700, color:T.positive }}>{fmtMoney(tx.amount, { currency:portfolioCurrency(db, tx.portfolioId), sign:"+" })}</span>
-                    <span style={{ fontSize:isMobileView ? "12px" : "11px", lineHeight:"16px", fontWeight:600, padding:"1px 8px", borderRadius:"6px", whiteSpace:"nowrap", background:chip.bg, color:chip.color }}>{formatTransactionRemainingTime(tx, t)}</span>
+                    <span style={{ fontSize:"14px", lineHeight:"20px", fontWeight:700, color:T.positive }}>{fmtMoney(tx.amount, { currency:portfolioCurrency(db, tx.portfolioId), sign:"+" })}</span>
+                    <span style={{ fontSize:"12px", lineHeight:"18px", fontWeight:600, padding:"1px 8px", borderRadius:"6px", whiteSpace:"nowrap", background:chip.bg, color:chip.color }}>{formatTransactionRemainingTime(tx, t)}</span>
                   </span>
                 </button>
               );
@@ -5473,7 +5473,7 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
                 <span dir="auto" style={{ fontWeight:600, minWidth:0, overflowWrap:"anywhere", textAlign:"start" }}>{d.name}</span>
                 <Bar_ pct={maxAlloc > 0 ? (d.value / maxAlloc) * 100 : 0}/>
                 <span className="n" style={{ fontWeight:700, textAlign:"end" }}>{fmtPct(d.pct)}</span>
-                <span style={{ fontSize:"12px", color:T.textSecondary, textAlign:"end" }}>{fmtMoney(d.value, { currency:baseCurrency })}</span>
+                <span style={{ fontSize:"13px", color:T.textSecondary, textAlign:"end" }}>{fmtMoney(d.value, { currency:baseCurrency })}</span>
               </div>
             ))}
           </div>
@@ -5491,16 +5491,16 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
                 <div key={row.name} style={{ borderTop:`1px solid ${T.border}` }}>
                   <button type="button" className="dash-row" onClick={() => setOpenFundingSource(open ? "" : row.name)} aria-expanded={open}
                     data-app-tooltip={`${row.name} · ${moneyText(row.value, { currency:baseCurrency })} · ${fmtPct(row.pct)}`}
-                    style={{ ...barRow, borderTop:"none", width:"100%", border:"none", background:"transparent", cursor:"pointer", textAlign:"start", fontFamily:"inherit", borderRadius:"6px", ...(isMobileView ? {} : { padding:"3px 6px", lineHeight:"18px" }) }}>
+                    style={{ ...barRow, borderTop:"none", width:"100%", border:"none", background:"transparent", cursor:"pointer", textAlign:"start", fontFamily:"inherit", borderRadius:"6px", ...(isMobileView ? {} : { padding:"5px 6px", lineHeight:"20px" }) }}>
                     <span style={{ fontWeight:600, display:"flex", gap:"4px", minWidth:0, alignItems:"baseline" }}><span dir="auto" style={isMobileView ? { minWidth:0, overflowWrap:"anywhere", textAlign:"start" } : { minWidth:0, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap", textAlign:"start" }}>{row.name}</span> <span style={{ color:T.textSecondary, fontWeight:400 }}>{open ? "▴" : "▾"}</span></span>
                     <Bar_ pct={maxFunding > 0 ? (row.value / maxFunding) * 100 : 0}/>
                     <span className="n" style={{ fontWeight:700, textAlign:"end" }}>{fmtPct(row.pct)}</span>
-                    <span style={{ fontSize:"12px", color:T.textSecondary, textAlign:"end" }}>{fmtMoney(row.value, { currency:baseCurrency })}</span>
+                    <span style={{ fontSize:"13px", color:T.textSecondary, textAlign:"end" }}>{fmtMoney(row.value, { currency:baseCurrency })}</span>
                   </button>
                   {open && (
                     <div style={{ margin:"0 6px 8px", padding:"6px 10px", borderRadius:"8px", background:T.surface2, display:"flex", flexDirection:"column", gap:"4px" }}>
                       {row.investments.map((inv) => (
-                        <div key={inv.id} style={{ display:"flex", justifyContent:"space-between", gap:"8px", fontSize:"12px", color:T.textInk2 }}>
+                        <div key={inv.id} style={{ display:"flex", justifyContent:"space-between", gap:"8px", fontSize:"13px", color:T.textInk2 }}>
                           <span style={{ minWidth:0, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{inv.name}</span>
                           <span>{fmtMoney(inv.amount, { currency:inv.currency || baseCurrency })}</span>
                         </div>

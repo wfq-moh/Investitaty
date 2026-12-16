@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useLayoutEffect, createContext, useContext, useCallback, useRef, useMemo, useId } from "react";
+import React, { useState, useEffect, createContext, useContext, useCallback, useRef, useMemo, useId } from "react";
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid } from "recharts";
 import {
   X, Trash2, Check, Edit3, MoreVertical, BookOpen,
@@ -11314,7 +11314,7 @@ function StatisticsTab() {
   const totalRowLabel = { v:t.totalLabel };
   const sections = [
     {
-      id:"monthly", full:true, title:t.stMonthlyProfits,
+      id:"monthly", title:t.stMonthlyProfits,
       sub:`${periodSub} · ${fillTemplate(t.stPeriodTotal, { v: iso(plain(monthGrandTotal)) })}`,
       chart:monthlyChart,
       table:renderTable([t.month, t.stRealized, t.stExpected, t.totalLabel], [
@@ -11363,38 +11363,11 @@ function StatisticsTab() {
       ]),
     },
   ];
-  // CR-28: each card goes to the shorter column when the page opens or the width changes,
-  // never when a card grows (a source opened, chart / table), so cards don't jump.
-  const statsTwoColumns = !useIsMobile(892);
-  const flowSections = sections.filter((sec) => !sec.full);
-  const statsCardRefs = useRef({});
-  const flowIdsRef = useRef([]);
-  flowIdsRef.current = flowSections.map((sec) => sec.id);
-  const [statsColumnOf, setStatsColumnOf] = useState({});
-  const placeStatsCards = useCallback(() => {
-    const heights = [0, 0];
-    const next = {};
-    flowIdsRef.current.forEach((id) => {
-      const column = heights[1] < heights[0] ? 1 : 0;
-      next[id] = column;
-      heights[column] += (statsCardRefs.current[id]?.offsetHeight || 0) + 12;
-    });
-    setStatsColumnOf((prev) => (Object.keys(next).every((id) => prev[id] === next[id]) && Object.keys(prev).length === Object.keys(next).length ? prev : next));
-  }, []);
-  useLayoutEffect(() => { if (statsTwoColumns) placeStatsCards(); }, [statsTwoColumns, placeStatsCards]);
-  useEffect(() => {
-    if (!statsTwoColumns) return undefined;
-    let lastWidth = window.innerWidth;
-    let frame = 0;
-    const onResize = () => {
-      if (window.innerWidth === lastWidth) return;
-      lastWidth = window.innerWidth;
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(placeStatsCards);
-    };
-    window.addEventListener("resize", onResize);
-    return () => { window.removeEventListener("resize", onResize); cancelAnimationFrame(frame); };
-  }, [statsTwoColumns, placeStatsCards]);
+  // CR-28 (the Prince): the cards sit side by side in fixed rows, each row holding cards of
+  // the same kind so their heights are close; cards in a row stretch to the same height, so
+  // there are no gaps. A card that wraps alone fills its line. On the phone: one column.
+  const STATS_ROWS = [["monthly"], ["incRisk", "capital", "price"], ["incStatus", "allocation"], ["funding"]];
+  const sectionById = Object.fromEntries(sections.map((sec) => [sec.id, sec]));
 
   // Filters: years as buttons; the rest inside "More filters", each active one as a chip.
   const filterDefs = [
@@ -11498,29 +11471,18 @@ function StatisticsTab() {
         ))}
       </div>
 
-      {/* CR-28: full-width cards (monthly profits) get a row of their own; the others go in
-          two columns that each stack with no gaps. Below 892px: one column, original order. */}
-      {sections.filter((sec) => sec.full).map((sec) => renderSection(sec))}
-      {statsTwoColumns ? (
-        <div style={{ display:"flex", gap:"12px", alignItems:"flex-start", marginTop:"12px" }}>
-          {[0, 1].map((column) => (
-            <div key={column} style={{ flex:"1 1 0", minWidth:0, display:"flex", flexDirection:"column", gap:"12px" }}>
-              {flowSections.filter((sec, index) => (statsColumnOf[sec.id] ?? index % 2) === column).map((sec) => renderSection(sec, true))}
-            </div>
-          ))}
+      {STATS_ROWS.map((ids) => (
+        <div key={ids.join("-")} style={{ display:"flex", flexWrap:"wrap", gap:"12px", alignItems:"stretch", marginTop:"12px" }}>
+          {ids.map((id) => sectionById[id]).filter(Boolean).map((sec) => renderSection(sec))}
         </div>
-      ) : (
-        <div style={{ display:"flex", flexDirection:"column", gap:"12px", marginTop:"12px" }}>
-          {flowSections.map((sec) => renderSection(sec, true))}
-        </div>
-      )}
+      ))}
     </div>
   );
-  function renderSection(sec, inFlow = false) {
+  function renderSection(sec) {
           const view = statsView[sec.id] || "chart";
           return (
-            <section key={sec.id} ref={inFlow ? (el) => { statsCardRefs.current[sec.id] = el; } : undefined} aria-label={sec.title}
-              style={{ marginTop:inFlow ? 0 : "12px", background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"16px", padding:"16px", minWidth:0, boxSizing:"border-box" }}>
+            <section key={sec.id} aria-label={sec.title}
+              style={{ flex:"1 1 340px", background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"16px", padding:"16px", minWidth:0, boxSizing:"border-box" }}>
               <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", gap:"8px" }}>
                 <div style={{ minWidth:0 }}>
                   <h2 style={{ margin:0, fontSize:"16px", fontWeight:600, color:T.textPrimary }}>{sec.title}</h2>

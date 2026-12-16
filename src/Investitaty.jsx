@@ -438,6 +438,8 @@ const TRANSLATIONS = {
     undoAction: "Undo",
     closeNotice: "Close",
     searchPortfoliosPlaceholder: "Search portfolios…",
+    searchByInvestment: "Search investment",
+    clearCloseSearch: "Clear and close search",
     portfolioValueLabel: "Value",
     returnAmountLabel: "Return amount",
     viewInvestmentsCount: "View investments ({n})",
@@ -1169,6 +1171,8 @@ const TRANSLATIONS = {
     undoAction: "تراجع",
     closeNotice: "إغلاق",
     searchPortfoliosPlaceholder: "ابحث في المحافظ…",
+    searchByInvestment: "ابحث باسم الاستثمار",
+    clearCloseSearch: "مسح البحث وإغلاقه",
     portfolioValueLabel: "القيمة",
     returnAmountLabel: "قيمة العائد",
     viewInvestmentsCount: "عرض الاستثمارات ({n})",
@@ -3595,6 +3599,48 @@ const filterInputCss = (isRTL) => ({
   fontSize:"0.82rem",
 });
 
+// CR-28 item 5 / 8: the search is a 36px magnifier. A click opens a 240px box (180px at
+// least) with the focus inside and an ✕ at the end. It stays open while it holds text (so
+// a search is never active while hidden), closes when it loses focus empty, and Esc clears
+// it, closes it and gives the focus back to the magnifier. Emptied from outside (Clear
+// filters) it closes too.
+function IconSearchBox({ value, onChange, label }) {
+  const { t } = useApp();
+  const [open, setOpen] = useState(() => Boolean(String(value || "").trim()));
+  const inputRef = useRef(null);
+  const buttonRef = useRef(null);
+  const focusButtonRef = useRef(false);
+  const hasText = Boolean(String(value || "").trim());
+  const shown = open || hasText;
+  useEffect(() => { if (open) inputRef.current?.focus(); }, [open]);
+  useEffect(() => {
+    if (!hasText && open && document.activeElement !== inputRef.current) setOpen(false);
+  }, [hasText]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!shown && focusButtonRef.current) { focusButtonRef.current = false; buttonRef.current?.focus(); }
+  }, [shown]);
+  const close = (backToButton) => { onChange(""); setOpen(false); focusButtonRef.current = backToButton; };
+  if (!shown) {
+    return (
+      <button ref={buttonRef} type="button" onClick={() => setOpen(true)} aria-label={label} title={label}
+        style={{ flex:"none", width:"36px", height:"36px", display:"inline-flex", alignItems:"center", justifyContent:"center", border:`1px solid ${T.borderStrong}`, borderRadius:"6px", background:T.bgCard, color:T.textInk2, cursor:"pointer", padding:0 }}>
+        <Search size={16} aria-hidden="true"/>
+      </button>
+    );
+  }
+  return (
+    <label style={{ flex:"0 1 240px", minWidth:"180px", display:"flex", alignItems:"center", gap:"8px", height:"36px", boxSizing:"border-box", paddingInlineStart:"10px", paddingInlineEnd:"4px", border:`1px solid ${T.positive}`, borderRadius:"6px", background:T.bgCard, color:T.textMuted }}>
+      <Search size={16} aria-hidden="true" style={{ flex:"none" }}/>
+      <input ref={inputRef} value={value} onChange={(e) => onChange(e.target.value)} placeholder={label} aria-label={label}
+        onBlur={() => { if (!String(value || "").trim()) setOpen(false); }}
+        onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(true); } }}
+        style={{ border:"none", outline:"none", flex:1, minWidth:0, fontSize:"13px", background:"transparent", color:T.textPrimary, fontFamily:"inherit" }}/>
+      <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => close(true)} aria-label={t.clearCloseSearch} title={t.clearCloseSearch}
+        style={{ flex:"none", width:"28px", height:"28px", border:"none", borderRadius:"4px", background:"none", color:T.textMuted, fontSize:"14px", cursor:"pointer", padding:0 }}>✕</button>
+    </label>
+  );
+}
+
 // CR-27 part 3: one "Clear filters" button for every page, with the look the Trading Plan
 // Center and Statistics already use. Shown only while a filter differs from its default.
 function ClearFiltersButton({ show, onClick }) {
@@ -5637,10 +5683,7 @@ function PortfoliosTab({ onQuickAddInvestment, onViewInvestments, onOpenTradingP
       </div>
 
       <div style={{ display:"flex", flexWrap:"wrap", gap:"8px", alignItems:"center", marginTop:"16px", padding:"10px", background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"12px" }}>
-        <label style={{ flex:"0 1 240px", display:"flex", alignItems:"center", gap:"8px", height:"36px", padding:"0 10px", border:`1px solid ${T.borderStrong}`, borderRadius:"8px", color:T.textSecondary, minWidth:"160px" }}>
-          <Search size={15}/>
-          <input value={searchTerm} onChange={(e)=>setSearchTerm(e.target.value)} placeholder={t.searchPortfoliosPlaceholder} aria-label={t.searchPortfoliosPlaceholder} style={{ border:"none", outline:"none", flex:1, minWidth:0, fontSize:"13px", background:"transparent", color:T.textPrimary, fontFamily:"inherit" }}/>
-        </label>
+        <IconSearchBox value={searchTerm} onChange={setSearchTerm} label={t.searchPortfoliosPlaceholder}/>
         {/* CR-28 (the Prince): search, then targets, then the status buttons. */}
         <select value={filterTarget} onChange={(e)=>setFilterTarget(e.target.value)} aria-label={t.investmentTargets}
           style={{ height:"36px", border:`1px solid ${T.borderStrong}`, borderRadius:"8px", padding:"0 10px", fontSize:"13px", background:T.bgCard, color:T.textPrimary, fontFamily:"inherit", maxWidth:"100%" }}>
@@ -6666,29 +6709,6 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
           )}
         </div>
         <div style={{ display:"flex", alignItems:"center", gap:"8px", flexWrap:"wrap" }}>
-          <div style={{ display:"flex", alignItems:"center", gap:"6px", background:T.surface2, border:`1px solid ${T.border}`, borderRadius:"10px", padding:"4px 6px", overflow:"hidden" }}>
-            <button onClick={() => setSearchOpen((v) => { const next = !v; if (!next) setSearchTerm(""); return next; })} style={{ border:"none", background:"transparent", color:T.textSecondary, cursor:"pointer", display:"flex", padding:"4px" }}>
-              <Search size={14} />
-            </button>
-            <input
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              onFocus={() => setSearchOpen(true)}
-              placeholder={isRTL ? "ابحث بالعنوان..." : "Search title..."}
-              style={{
-                width: searchOpen ? "180px" : "0px",
-                opacity: searchOpen ? 1 : 0,
-                transition: "all 0.25s ease",
-                border: "none",
-                outline: "none",
-                background: "transparent",
-                color: T.textPrimary,
-                fontSize: "0.8rem",
-                padding: searchOpen ? "4px" : "0",
-                textAlign: isRTL ? "right" : "left",
-              }}
-            />
-          </div>
           <Btn size="sm" variant="secondary" onClick={()=>setCollapsedPortfolios(Object.fromEntries(portfolios.map((p)=>[p.id,false])))}>{t.expandAll}</Btn>
           <Btn size="sm" variant="secondary" onClick={()=>setCollapsedPortfolios(Object.fromEntries(portfolios.map((p)=>[p.id,true])))}>{t.collapseAll}</Btn>
           <Btn icon={<Plus size={15}/>} onClick={()=>{
@@ -6718,6 +6738,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
         })}
       </div>
       <div style={{ ...filterBarCss, justifyContent:"flex-start", marginBottom:0, padding:0, background:"transparent", border:"none", borderRadius:0 }}>
+        <IconSearchBox value={searchTerm} onChange={setSearchTerm} label={t.searchByInvestment}/>
         <SearchableSingleSelect
           options={portfolios.map((p)=>({ value:p.id, label:p.name }))}
           value={filterPortfolio}

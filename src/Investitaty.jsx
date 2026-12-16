@@ -439,6 +439,9 @@ const TRANSLATIONS = {
     closeNotice: "Close",
     searchPortfoliosPlaceholder: "Search portfolios…",
     searchByInvestment: "Search investment",
+    txStatusGroup: "Transaction status · you can pick more than one",
+    tradeKindGroup: "Trade type · you can pick more than one",
+    expensesChip: "Expenses",
     clearCloseSearch: "Clear and close search",
     portfolioValueLabel: "Value",
     returnAmountLabel: "Return amount",
@@ -1172,6 +1175,9 @@ const TRANSLATIONS = {
     closeNotice: "إغلاق",
     searchPortfoliosPlaceholder: "ابحث في المحافظ…",
     searchByInvestment: "ابحث باسم الاستثمار",
+    txStatusGroup: "حالة المعاملة · يمكنك اختيار أكثر من حالة",
+    tradeKindGroup: "نوع العملية · يمكنك اختيار أكثر من نوع",
+    expensesChip: "المصروفات",
     clearCloseSearch: "مسح البحث وإغلاقه",
     portfolioValueLabel: "القيمة",
     returnAmountLabel: "قيمة العائد",
@@ -3640,6 +3646,37 @@ function IconSearchBox({ value, onChange, label }) {
     </label>
   );
 }
+
+// CR-28 item 8: status / type buttons that can be picked together. "All" stands alone
+// (an empty pick list); picking every button turns back into "All". Counts never change
+// with the picks.
+const EXPENSE_CHIP = "__expense__";
+function MultiChipRow({ options, picks, onChange, label }) {
+  const keys = options.map((option) => option.value);
+  const pick = (value) => {
+    if (!value) { onChange([]); return; }
+    const next = picks.includes(value) ? picks.filter((key) => key !== value) : [...picks, value];
+    onChange(next.length >= keys.length ? [] : next);
+  };
+  const chip = (value, text, count, color) => {
+    const on = value ? picks.includes(value) : !picks.length;
+    return (
+      <button key={value || "all"} type="button" aria-pressed={on} onClick={() => pick(value)}
+        style={{ height:"28px", padding:"0 11px", borderRadius:"999px", border:`1px solid ${on ? T.textPrimary : T.borderStrong}`, background:on ? T.textPrimary : T.bgCard, color:on ? T.bgCard : (color || T.textPrimary), fontSize:"12px", fontWeight:600, cursor:"pointer", whiteSpace:"nowrap", flex:"none", fontFamily:"inherit" }}>
+        {on && value ? "✓ " : ""}{text} <span className="n">{count}</span>
+      </button>
+    );
+  };
+  return (
+    <div role="group" aria-label={label} style={{ display:"flex", gap:"6px", alignItems:"center", overflowX:"auto", maxWidth:"100%" }}>
+      {chip("", options.allLabel, options.allCount)}
+      {options.map((option) => chip(option.value, option.label, option.count, option.color))}
+    </div>
+  );
+}
+// The filter box of CR-28: buttons in the first row, the other filters in the second.
+const filterBoxCss = { display:"flex", flexDirection:"column", gap:"8px", padding:"8px 10px", marginBottom:"20px", background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"12px" };
+const filterRowCss = { display:"flex", flexWrap:"wrap", gap:"8px", alignItems:"center" };
 
 // CR-27 part 3: one "Clear filters" button for every page, with the look the Trading Plan
 // Center and Statistics already use. Shown only while a filter differs from its default.
@@ -8635,7 +8672,9 @@ const formatDateDisplay = (value) => {
 const TX_SORT_KEYS = ["date", "dueDate", "depositedAt", "collectedAt", "remainingTime"];
 // Drop the sort an earlier build of CR-22 had saved.
 try { localStorage.removeItem("transactions_sort_v1"); } catch (_) {}
-const EMPTY_TRADE_FILTERS = { portfolioId:"", investmentId:"", kind:"", startDate:"", endDate:"" };
+// CR-28 item 8: "kinds" can hold several types (none = all); "search" matches the investment name.
+const EMPTY_TRADE_FILTERS = { portfolioId:"", investmentId:"", kinds:[], search:"", startDate:"", endDate:"" };
+const tradeFiltersOn = (filters) => Object.keys(EMPTY_TRADE_FILTERS).some((key) => (Array.isArray(filters?.[key]) ? filters[key].length : filters?.[key]));
 // CR-22: dateSort "" keeps the default (newest first); "asc" / "desc" come from the Date
 // header. Rows without a date always go last.
 function filterTradesForPanel(db, portfolios, filters = EMPTY_TRADE_FILTERS, dateSort = "") {
@@ -8646,7 +8685,13 @@ function filterTradesForPanel(db, portfolios, filters = EMPTY_TRADE_FILTERS, dat
     .filter((x) => portfolioIds.has(x.portfolioId))
     .filter((x) => !filters.portfolioId || x.portfolioId === filters.portfolioId)
     .filter((x) => !filters.investmentId || x.investmentId === filters.investmentId)
-    .filter((x) => !filters.kind || x.kind === filters.kind)
+    .filter((x) => !(filters.kinds || []).length || filters.kinds.includes(x.kind))
+    .filter((x) => {
+      const query = String(filters.search || "").trim().toLowerCase();
+      if (!query) return true;
+      const name = (db?.investments || []).find((inv) => inv.id === x.investmentId)?.name || "";
+      return name.toLowerCase().includes(query);
+    })
     .filter((x) => {
       const date = toDateOnly(x.date);
       return (!from || (date && date >= from)) && (!to || (date && date <= to));
@@ -8671,11 +8716,9 @@ function TradesPanel({ onEditTrade, filters = EMPTY_TRADE_FILTERS, onFiltersChan
   const setFilter = (key) => (value) => onFiltersChange?.({ ...filters, [key]: value });
   const filterPortfolio = filters.portfolioId;
   const filterInvestment = filters.investmentId;
-  const filterKind = filters.kind;
   const filterStartDate = filters.startDate;
   const filterEndDate = filters.endDate;
   const setFilterInvestment = setFilter("investmentId");
-  const setFilterKind = setFilter("kind");
   const [notice, setNotice] = useState("");
   const portfolios = visible(db?.portfolios || []);
   const portfolioIds = new Set(portfolios.map((p) => p.id));
@@ -8752,22 +8795,26 @@ function TradesPanel({ onEditTrade, filters = EMPTY_TRADE_FILTERS, onFiltersChan
         {summaryBox(t.totalSells, totalSells, T.warning)}
         {summaryBox(t.netRealized, netRealized, netRealized >= 0 ? T.positive : T.negative)}
       </div>
-      <div style={{ ...filterBarCss, marginBottom:"20px" }}>
+      <div style={filterBoxCss}>
+      <MultiChipRow label={t.tradeKindGroup} picks={filters.kinds || []} onChange={(kinds) => onFiltersChange?.({ ...filters, kinds })}
+        options={Object.assign(["buy", "sell", "deposit", "withdraw"].map((kind) => ({ value:kind, label:kindLabel(kind), color:kindColor(kind),
+          count:filterTradesForPanel(db, portfolios, { ...filters, kinds:[kind] }).length })),
+          { allLabel:t.allLabel, allCount:filterTradesForPanel(db, portfolios, { ...filters, kinds:[] }).length })}/>
+      <div style={filterRowCss}>
+        <IconSearchBox value={filters.search || ""} onChange={(search) => onFiltersChange?.({ ...filters, search })} label={t.searchByInvestment}/>
         <SearchableSingleSelect options={portfolios.map((p) => ({ value:p.id, label:p.name }))} value={filterPortfolio}
           onChange={(value) => onFiltersChange?.({ ...filters, portfolioId: value, investmentId: "" })} placeholder={t.allPortfolios} searchPlaceholder={t.allPortfolios}
           font={font} minWidth="220px" variant="lightFilter" isRTL={isRTL}/>
         <SearchableSingleSelect options={investmentFilterOptions.map((inv) => ({ value:inv.id, label:inv.name }))} value={filterInvestment}
           onChange={setFilterInvestment} placeholder={t.filterByInvestment} searchPlaceholder={t.filterByInvestment}
           font={font} minWidth="220px" variant="lightFilter" isRTL={isRTL}/>
-        <Select value={filterKind} onChange={(e) => setFilterKind(e.target.value)}
-          options={[{ value:"", label:t.tradeKind }, ...["buy", "sell", "deposit", "withdraw"].map((k) => ({ value:k, label:kindLabel(k) }))]}
-          isRTL={isRTL} style={{ ...filterInputCss(isRTL), flex:"0 0 auto", width:"fit-content", minWidth:"120px" }}/>
         <DateRangeFilter startDate={filterStartDate} endDate={filterEndDate}
           onChange={(start, end) => onFiltersChange?.({ ...filters, startDate: start, endDate: end })}
           onClear={() => onFiltersChange?.({ ...filters, startDate: "", endDate: "" })}
           isRTL={isRTL} label={t.transactionDateRange} clearLabel={t.clearDateRange}/>
         {/* CR-27 part 3: also clears the investment chip from a link; the date sort stays. */}
-        <ClearFiltersButton show={Object.keys(EMPTY_TRADE_FILTERS).some((key) => filters[key])} onClick={() => onFiltersChange?.({ ...EMPTY_TRADE_FILTERS })}/>
+        <ClearFiltersButton show={tradeFiltersOn(filters)} onClick={() => onFiltersChange?.({ ...EMPTY_TRADE_FILTERS })}/>
+      </div>
       </div>
       {notice && <div style={{ color:T.negative, fontSize:"0.8rem", marginBottom:"10px" }}>{notice}</div>}
       {tradeGroups.length > 0 && (
@@ -9189,7 +9236,12 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
   const [txForm, setTxForm] = useState(null);
   const openTxForm = (request) => setTxForm({ key: Date.now() + Math.random(), ...request });
   const [filterPortfolio, setFilterPortfolio] = useState("");
-  const [filterStatus, setFilterStatus] = useState("");
+  // CR-28 item 8: several statuses can be picked (none = All). filterStatus is the one
+  // pick when there is exactly one (the date-range rule of CR-27 part 2 and the links use it).
+  const [statusPicks, setStatusPicks] = useState([]);
+  const [txSearch, setTxSearch] = useState("");
+  const filterStatus = statusPicks.length === 1 ? statusPicks[0] : "";
+  const setFilterStatus = (value) => setStatusPicks(value ? [value] : []);
   // CR-26 (BA): a Dashboard count link opens exactly the rows it counts (by id); a chip clears it.
   const [filterIds, setFilterIds] = useState(null);
   // CR-26 item 1.8 / 6.4: on a phone each transaction is a card with its dates and "Details".
@@ -9243,21 +9295,28 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
   const getTransactionsSmartStatus = transactionSmartStatus;
   const allTx = db?.transactions||[];
   const filteredIdSet = filterIds ? new Set(filterIds) : null;
-  const filtered = allTx.filter((tx) => {
+  // CR-28 item 8 (BA): statuses are OR (CR-03 kept: cancelled only under Cancelled,
+  // archived only under Archive). "Expenses" is a type: alone it is every expense, with
+  // statuses it is AND (expenses in those statuses).
+  const matchesOneStatus = (tx, value) => {
+    if (value === ARCHIVED_FILTER) return Boolean(tx.is_hidden);
+    if (tx.is_hidden) return false;
+    if (value === "cancelled") return isCancelledTransaction(tx);
+    if (value === "scheduled") return isScheduledTransaction(tx) && !isCancelledTransaction(tx);
+    if (value === "deposited") return isDepositedTransaction(tx) && !isCollectedTransaction(tx) && !isCancelledTransaction(tx);
+    if (value === "collected") return isCollectedTransaction(tx) && !isCancelledTransaction(tx);
+    if (value.startsWith(CUSTOM_STATUS_FILTER)) return sameStatus(tx.status, value.slice(CUSTOM_STATUS_FILTER.length));
+    return tx.status === value;
+  };
+  const txSearchText = txSearch.trim().toLowerCase();
+  const matchesIncomeFilters = (tx, picks) => {
+    const soleStatus = picks.length === 1 ? picks[0] : "";
+    const statusOnly = picks.filter((key) => key !== EXPENSE_CHIP);
     if (filteredIdSet && !filteredIdSet.has(String(tx.id))) return false;
+    if (txSearchText && !String(allInvestments.find((inv) => inv.id === tx.investmentId)?.name || "").toLowerCase().includes(txSearchText)) return false;
+    if (picks.includes(EXPENSE_CHIP) && tx.type !== "expense") return false;
     const portfolioMatch = !filterPortfolio || tx.portfolioId===filterPortfolio;
-    const statusMatch = (() => {
-      if (filterStatus === ARCHIVED_FILTER) return Boolean(tx.is_hidden);
-      if (tx.is_hidden) return false;
-      if (!filterStatus) return true;
-      // CR-03: a cancelled transaction only shows under Cancelled.
-      if (filterStatus === "cancelled") return isCancelledTransaction(tx);
-      if (filterStatus === "scheduled") return isScheduledTransaction(tx) && !isCancelledTransaction(tx);
-      if (filterStatus === "deposited") return isDepositedTransaction(tx) && !isCollectedTransaction(tx) && !isCancelledTransaction(tx);
-      if (filterStatus === "collected") return isCollectedTransaction(tx) && !isCancelledTransaction(tx);
-      if (filterStatus.startsWith(CUSTOM_STATUS_FILTER)) return sameStatus(tx.status, filterStatus.slice(CUSTOM_STATUS_FILTER.length));
-      return tx.status === filterStatus;
-    })();
+    const statusMatch = statusOnly.length ? statusOnly.some((value) => matchesOneStatus(tx, value)) : !tx.is_hidden;
     const investmentMatch = !filterInvestment || tx.investmentId===filterInvestment;
     const methodMatch = !filterInvestmentMethod || (investmentMethodById.get(tx.investmentId) || "") === filterInvestmentMethod;
     const smartStatus = getTransactionsSmartStatus(tx);
@@ -9266,9 +9325,9 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
       ? (tx.collectedAt || tx.collected_at)
       : filterDateField === "depositedAt"
         ? (tx.depositedAt || tx.deposited_at)
-        : filterStatus === "collected"
+        : soleStatus === "collected"
           ? (tx.collectedAt || tx.collected_at)
-          : filterStatus === "deposited"
+          : soleStatus === "deposited"
             ? (tx.depositedAt || tx.deposited_at)
             : (tx.date || tx.created_at);
     const parsedTxDate = toDateOnly(contextDateValue);
@@ -9278,7 +9337,9 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
     // CR-27 part 2: the range includes both days.
     const endMatch = !parsedEndDate || (parsedTxDate && parsedTxDate <= parsedEndDate);
     return portfolioMatch && statusMatch && investmentMatch && methodMatch && smartStatusMatch && startMatch && endMatch;
-  });
+  };
+  const filtered = allTx.filter((tx) => matchesIncomeFilters(tx, statusPicks));
+  const incomeChipCount = (value) => allTx.filter((tx) => matchesIncomeFilters(tx, value ? [value] : [])).length;
   const getRemainingSortValue = (tx) => {
     if (isLateRemainingTransaction(tx)) return Number.NEGATIVE_INFINITY;
     if (isTransactionDone(tx)) return Number.POSITIVE_INFINITY;
@@ -9502,7 +9563,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [filterPortfolio, filterStatus, filterInvestment, filterInvestmentMethod, filterSmartStatus, filterStartDate, filterEndDate, pageSize, sortConfig, filterIds]);
+  }, [filterPortfolio, statusPicks, txSearch, filterInvestment, filterInvestmentMethod, filterSmartStatus, filterStartDate, filterEndDate, pageSize, sortConfig, filterIds]);
 
   useEffect(() => {
     setGoToPageInput(String(safePage));
@@ -9545,10 +9606,10 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
     : "";
   // CR-27 part 3: the Income & Expenses filters, the Dashboard ids filter and the
   // investment from a link. The sort and the page size stay.
-  const incomeFiltersOn = Boolean(filterIds || filterPortfolio || filterStatus || filterInvestment || filterInvestmentMethod
+  const incomeFiltersOn = Boolean(filterIds || filterPortfolio || statusPicks.length || txSearch.trim() || filterInvestment || filterInvestmentMethod
     || filterSmartStatus || filterStartDate || filterEndDate || filterDateField);
   const clearIncomeFilters = () => {
-    setFilterIds(null); setFilterPortfolio(""); setFilterStatus(""); setFilterInvestment(""); setFilterInvestmentMethod("");
+    setFilterIds(null); setFilterPortfolio(""); setFilterStatus(""); setTxSearch(""); setFilterInvestment(""); setFilterInvestmentMethod("");
     setFilterSmartStatus(""); setFilterStartDate(""); setFilterEndDate(""); setFilterDateField(""); setCurrentPage(1);
   };
   const clearLinkedInvestment = () => {
@@ -9608,7 +9669,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
       {/* CR-21: two tabs. CR-25: each with its count after the filters. */}
       <div style={{ display:"flex", gap:"6px", marginBottom:"14px", borderBottom:`1px solid ${T.border}` }}>
         {[{ key:"income", label:t.incomeExpensesTab, count:totalRecords }, { key:"trades", label:t.buySellTab, count:tradeTabCount }].map((tab) => (
-          <button key={tab.key} type="button" onClick={() => setActiveTxTab(tab.key)}
+          <button key={tab.key} type="button" onClick={() => { if (tab.key !== activeTxTab) { setStatusPicks([]); setTradeFilters((prev) => ({ ...prev, kinds:[] })); } setActiveTxTab(tab.key); }}
             style={{ background:"none", border:"none", borderBottom:`2px solid ${activeTxTab === tab.key ? T.emerald : "transparent"}`, color:activeTxTab === tab.key ? T.textPrimary : T.textMuted, fontWeight:600, fontSize:"0.85rem", padding:"8px 12px", cursor:"pointer", marginBottom:"-1px" }}>
             {tab.label}
             <span style={{ marginInlineStart:"6px", fontSize:"0.7rem", padding:"1px 7px", borderRadius:"100px", background:T.bgApp, border:`1px solid ${T.border}`, color:T.textSecondary }}>{tab.count}</span>
@@ -9650,7 +9711,15 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
           <span style={{ color:T.negative }}>{fmtMoney(totalExp, { currency:headerCurrency, decimals:2, sign:"-" })}</span>
         </div>
       </div>
-      <div style={{ ...filterBarCss, marginBottom:"20px" }}>
+      <div style={filterBoxCss}>
+      <MultiChipRow label={t.txStatusGroup} picks={statusPicks} onChange={setStatusPicks}
+        options={Object.assign([
+          ...statusFilterOptions.filter((option) => option.value !== ARCHIVED_FILTER),
+          { value:EXPENSE_CHIP, label:t.expensesChip, color:T.warning },
+          ...statusFilterOptions.filter((option) => option.value === ARCHIVED_FILTER),
+        ].map((option) => ({ ...option, count:incomeChipCount(option.value) })), { allLabel:t.allLabel, allCount:incomeChipCount("") })}/>
+      <div style={filterRowCss}>
+        <IconSearchBox value={txSearch} onChange={setTxSearch} label={t.searchByInvestment}/>
         <SearchableSingleSelect
           options={portfolios.map((p)=>({ value:p.id, label:p.name }))}
           value={filterPortfolio}
@@ -9684,17 +9753,6 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
           variant="lightFilter"
           isRTL={isRTL}
         />
-        <SearchableSingleSelect
-          options={statusFilterOptions}
-          value={filterStatus}
-          onChange={setFilterStatus}
-          placeholder={t.allStatuses}
-          searchPlaceholder={t.transactionStatusLabel}
-          font={font}
-          minWidth="220px"
-          variant="lightFilter"
-          isRTL={isRTL}
-        />
         <Select
           value={filterInvestmentMethod}
           onChange={(e)=>setFilterInvestmentMethod(e.target.value)}
@@ -9712,6 +9770,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
           clearLabel={t.clearDateRange}
         />
         <ClearFiltersButton show={incomeFiltersOn} onClick={clearIncomeFilters}/>
+      </div>
       </div>
 
       <Card style={{ overflow:"visible" }}>

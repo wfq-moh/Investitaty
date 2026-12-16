@@ -5641,6 +5641,12 @@ function PortfoliosTab({ onQuickAddInvestment, onViewInvestments, onOpenTradingP
           <Search size={15}/>
           <input value={searchTerm} onChange={(e)=>setSearchTerm(e.target.value)} placeholder={t.searchPortfoliosPlaceholder} aria-label={t.searchPortfoliosPlaceholder} style={{ border:"none", outline:"none", flex:1, minWidth:0, fontSize:"13px", background:"transparent", color:T.textPrimary, fontFamily:"inherit" }}/>
         </label>
+        {/* CR-28 (the Prince): search, then targets, then the status buttons. */}
+        <select value={filterTarget} onChange={(e)=>setFilterTarget(e.target.value)} aria-label={t.investmentTargets}
+          style={{ height:"36px", border:`1px solid ${T.borderStrong}`, borderRadius:"8px", padding:"0 10px", fontSize:"13px", background:T.bgCard, color:T.textPrimary, fontFamily:"inherit", maxWidth:"100%" }}>
+          <option value="">{t.investmentTargets}</option>
+          {(db?.settings?.investmentTargets||[]).map((v) => <option key={v} value={v}>{v}</option>)}
+        </select>
         <div className="pf-chips" style={{ display:"flex", gap:"6px", alignItems:"center", overflowX:"auto", maxWidth:"100%" }}>
           {[{ value:"", label:t.allLabel }, ...statusOpts, { value:ARCHIVED_FILTER, label:t.archivedFilter }].map((opt) => {
             const on = filterStatus === opt.value;
@@ -5652,11 +5658,6 @@ function PortfoliosTab({ onQuickAddInvestment, onViewInvestments, onOpenTradingP
             );
           })}
         </div>
-        <select value={filterTarget} onChange={(e)=>setFilterTarget(e.target.value)} aria-label={t.investmentTargets}
-          style={{ height:"36px", border:`1px solid ${T.borderStrong}`, borderRadius:"8px", padding:"0 10px", fontSize:"13px", background:T.bgCard, color:T.textPrimary, fontFamily:"inherit", maxWidth:"100%" }}>
-          <option value="">{t.investmentTargets}</option>
-          {(db?.settings?.investmentTargets||[]).map((v) => <option key={v} value={v}>{v}</option>)}
-        </select>
         {/* CR-27 part 3: the same button as the other pages (the empty state keeps its own). */}
         <ClearFiltersButton show={Boolean(searchTerm.trim() || filterTarget || filterStatus)} onClick={() => { setSearchTerm(""); setFilterTarget(""); setFilterStatus(""); }}/>
       </div>
@@ -6716,7 +6717,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
           );
         })}
       </div>
-      <div style={{ ...filterBarCss, justifyContent:"flex-start", marginBottom:0 }}>
+      <div style={{ ...filterBarCss, justifyContent:"flex-start", marginBottom:0, padding:0, background:"transparent", border:"none", borderRadius:0 }}>
         <SearchableSingleSelect
           options={portfolios.map((p)=>({ value:p.id, label:p.name }))}
           value={filterPortfolio}

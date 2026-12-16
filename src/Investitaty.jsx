@@ -1,4 +1,4 @@
-import React, { useState, useEffect, createContext, useContext, useCallback, useRef, useMemo, useId } from "react";
+import React, { useState, useEffect, useLayoutEffect, createContext, useContext, useCallback, useRef, useMemo, useId } from "react";
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid } from "recharts";
 import {
   X, Trash2, Check, Edit3, MoreVertical, BookOpen,
@@ -11189,6 +11189,38 @@ function StatisticsTab() {
       ]),
     },
   ];
+  // CR-28: each card goes to the shorter column when the page opens or the width changes,
+  // never when a card grows (a source opened, chart / table), so cards don't jump.
+  const statsTwoColumns = !useIsMobile(892);
+  const flowSections = sections.filter((sec) => !sec.full);
+  const statsCardRefs = useRef({});
+  const flowIdsRef = useRef([]);
+  flowIdsRef.current = flowSections.map((sec) => sec.id);
+  const [statsColumnOf, setStatsColumnOf] = useState({});
+  const placeStatsCards = useCallback(() => {
+    const heights = [0, 0];
+    const next = {};
+    flowIdsRef.current.forEach((id) => {
+      const column = heights[1] < heights[0] ? 1 : 0;
+      next[id] = column;
+      heights[column] += (statsCardRefs.current[id]?.offsetHeight || 0) + 12;
+    });
+    setStatsColumnOf((prev) => (Object.keys(next).every((id) => prev[id] === next[id]) && Object.keys(prev).length === Object.keys(next).length ? prev : next));
+  }, []);
+  useLayoutEffect(() => { if (statsTwoColumns) placeStatsCards(); }, [statsTwoColumns, placeStatsCards]);
+  useEffect(() => {
+    if (!statsTwoColumns) return undefined;
+    let lastWidth = window.innerWidth;
+    let frame = 0;
+    const onResize = () => {
+      if (window.innerWidth === lastWidth) return;
+      lastWidth = window.innerWidth;
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(placeStatsCards);
+    };
+    window.addEventListener("resize", onResize);
+    return () => { window.removeEventListener("resize", onResize); cancelAnimationFrame(frame); };
+  }, [statsTwoColumns, placeStatsCards]);
 
   // Filters: years as buttons; the rest inside "More filters", each active one as a chip.
   const filterDefs = [
@@ -11292,11 +11324,29 @@ function StatisticsTab() {
         ))}
       </div>
 
-      <div style={{ display:"grid", gridTemplateColumns:isMobileView ? "minmax(0, 1fr)" : "repeat(auto-fit, minmax(min(440px, 100%), 1fr))", gap:"12px", marginTop:"12px", alignItems:"start" }}>
-        {sections.map((sec) => {
+      {/* CR-28: full-width cards (monthly profits) get a row of their own; the others go in
+          two columns that each stack with no gaps. Below 892px: one column, original order. */}
+      {sections.filter((sec) => sec.full).map((sec) => renderSection(sec))}
+      {statsTwoColumns ? (
+        <div style={{ display:"flex", gap:"12px", alignItems:"flex-start", marginTop:"12px" }}>
+          {[0, 1].map((column) => (
+            <div key={column} style={{ flex:"1 1 0", minWidth:0, display:"flex", flexDirection:"column", gap:"12px" }}>
+              {flowSections.filter((sec, index) => (statsColumnOf[sec.id] ?? index % 2) === column).map((sec) => renderSection(sec, true))}
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div style={{ display:"flex", flexDirection:"column", gap:"12px", marginTop:"12px" }}>
+          {flowSections.map((sec) => renderSection(sec, true))}
+        </div>
+      )}
+    </div>
+  );
+  function renderSection(sec, inFlow = false) {
           const view = statsView[sec.id] || "chart";
           return (
-            <section key={sec.id} aria-label={sec.title} style={{ gridColumn:!isMobileView && sec.full ? "1 / -1" : "auto", background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"16px", padding:"16px", minWidth:0 }}>
+            <section key={sec.id} ref={inFlow ? (el) => { statsCardRefs.current[sec.id] = el; } : undefined} aria-label={sec.title}
+              style={{ marginTop:inFlow ? 0 : "12px", background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"16px", padding:"16px", minWidth:0, boxSizing:"border-box" }}>
               <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", gap:"8px" }}>
                 <div style={{ minWidth:0 }}>
                   <h2 style={{ margin:0, fontSize:"16px", fontWeight:600, color:T.textPrimary }}>{sec.title}</h2>
@@ -11315,10 +11365,7 @@ function StatisticsTab() {
               {view === "chart" ? sec.chart : sec.table}
             </section>
           );
-        })}
-      </div>
-    </div>
-  );
+  }
 }
 
 // CR-24: the Users page while emergency mode is on: no user list, only the switch to turn it off.

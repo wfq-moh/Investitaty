@@ -10972,10 +10972,12 @@ function StatisticsTab() {
     return years;
   });
   // The date that puts an income in a year in the Statistics tables: collected by its
-  // collection date, deposited by its deposit date, otherwise its transaction date.
+  // collection date, deposited by its deposit date, scheduled by its due date (CR-29 part 1
+  // item 5: the date the money is expected to land), otherwise its transaction date.
   const statusAttributionDate = (tx) => {
     if (isCollectedTransaction(tx)) return tx.collectedAt || tx.collected_at || tx.date || tx.created_at;
     if (isDepositedTransaction(tx)) return tx.depositedAt || tx.deposited_at || tx.date || tx.created_at;
+    if (isScheduledTransaction(tx)) return tx.dueDate || tx.due_date || tx.date || tx.created_at;
     return tx.date || tx.created_at;
   };
   const yearlyRows = [...new Set([
@@ -11029,28 +11031,42 @@ function StatisticsTab() {
     }
   });
 
+  // CR-29 part 2 (the Prince, BA rules): the price gain or loss of a year, sales left out.
+  // Current year: exactly the Dashboard's set (active, cash excluded) at the effective
+  // price, so "invested" is the Amount invested and the gain is the Dashboard's value delta.
+  // Past years: the investments held that year (cash excluded) at the last price recorded
+  // in that year, else the current price. The price-by-risk cards use the same numbers.
+  const investedByYear = {};
+  const valueByYear = {};
   visibleYears.forEach((year) => {
     if (year > currentYear) return;
     lossByYearRisk[year] = lossByYearRisk[year] || emptyRiskRow();
+    investedByYear[year] = 0;
+    valueByYear[year] = 0;
     filteredInvestments.forEach((inv) => {
       if (isCashInvestment(inv)) return;
-      const risk = toRiskBucket(inv?.risk);
-      const investmentStart = new Date(inv.startDate || inv.purchaseDate || inv.created_at || Date.now()).getFullYear();
-      const investmentEndRaw = inv.endDate ? new Date(inv.endDate).getFullYear() : currentYear;
-      const investmentEnd = Number.isFinite(investmentEndRaw) ? investmentEndRaw : currentYear;
-      if (!Number.isFinite(investmentStart) || year < investmentStart || year > investmentEnd) return;
-
-      const entriesForYear = priceHistory
-        .filter((entry) => entry.investmentId === inv.id && new Date(entry.timestamp || entry.created_at || Date.now()).getFullYear() === year)
-        .sort((a, b) => new Date(b.timestamp || b.created_at || 0) - new Date(a.timestamp || a.created_at || 0));
-      const latest = entriesForYear[0];
-      if (!latest && year < currentYear) return;
-      const baselinePerUnit = Number(inv.purchasePrice ?? 0);
-      const currentPerUnit = Number(latest?.currentPrice ?? inv.currentPrice ?? 0);
-      const qty = Number(inv.quantity) || 0;
-      const yearDelta = (currentPerUnit - baselinePerUnit) * qty;
-      if (!Number.isFinite(yearDelta) || yearDelta === 0) return;
-      lossByYearRisk[year][risk] += toBaseAmount(db, yearDelta, portfolioCurrency(db, inv.portfolioId), primaryCurrency);
+      let perUnit;
+      if (year === currentYear) {
+        if (!isActiveInvestment(inv)) return;
+        perUnit = effectiveCurrentPrice(db, inv);
+      } else {
+        const investmentStart = new Date(inv.startDate || inv.purchaseDate || inv.created_at || Date.now()).getFullYear();
+        const investmentEndRaw = inv.endDate ? new Date(inv.endDate).getFullYear() : currentYear;
+        const investmentEnd = Number.isFinite(investmentEndRaw) ? investmentEndRaw : currentYear;
+        if (!Number.isFinite(investmentStart) || year < investmentStart || year > investmentEnd) return;
+        const latest = priceHistory
+          .filter((entry) => entry.investmentId === inv.id && new Date(entry.timestamp || entry.created_at || Date.now()).getFullYear() === year)
+          .sort((a, b) => new Date(b.timestamp || b.created_at || 0) - new Date(a.timestamp || a.created_at || 0))[0];
+        const recorded = Number(latest?.currentPrice);
+        perUnit = latest && Number.isFinite(recorded) ? recorded : effectiveCurrentPrice(db, inv);
+      }
+      const currency = portfolioCurrency(db, inv.portfolioId);
+      const invested = toBaseAmount(db, costBasis(inv), currency, primaryCurrency);
+      const value = toBaseAmount(db, (parseFloat(inv.quantity) || 0) * (Number(perUnit) || 0), currency, primaryCurrency);
+      if (!Number.isFinite(invested) || !Number.isFinite(value)) return;
+      investedByYear[year] += invested;
+      valueByYear[year] += value;
+      lossByYearRisk[year][toRiskBucket(inv?.risk)] += value - invested;
     });
   });
 

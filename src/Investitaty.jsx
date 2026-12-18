@@ -272,6 +272,7 @@ const TRANSLATIONS = {
     stMoreFilters: "More filters",
     stDone: "Done",
     stRemoveFilter: "Remove filter: {f}",
+    dateType: "Date type",
     stViewAs: "View as",
     stChart: "Chart",
     stTable: "Table",
@@ -1049,6 +1050,7 @@ const TRANSLATIONS = {
     stMoreFilters: "فلاتر أكثر",
     stDone: "تم",
     stRemoveFilter: "إزالة الفلتر: {f}",
+    dateType: "نوع التاريخ",
     stViewAs: "طريقة العرض",
     stChart: "رسم",
     stTable: "جدول",
@@ -3771,7 +3773,84 @@ function ClearFiltersButton({ show, onClick }) {
   );
 }
 
-function DateRangeFilter({ startDate, endDate, onChange, onClear, isRTL, label, clearLabel, panelTop }) {
+// CR-29 part 3: one filter bar, like Statistics: the status buttons, the search, "More filters"
+// (with the count of active filters inside it), a removable chip per active filter, then Clear.
+// The panel only moves the same filters; each one filters exactly as before. On the phone the
+// buttons keep their row, the rest goes on the next one, and the panel opens in the page.
+const dateRangeText = (start, end) => `${start || "--"} → ${end || "--"}`;
+function MoreFiltersBar({ chips, search, fields, extra, onClearPanel, showClear, onClearAll }) {
+  const { t } = useApp();
+  const phone = useIsMobile(760);
+  const [open, setOpen] = useState(false);
+  const wrapRef = useRef(null);
+  const buttonRef = useRef(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    const onDown = (e) => { if (!phone && wrapRef.current && !wrapRef.current.contains(e.target)) setOpen(false); };
+    const onKey = (e) => { if (e.key === "Escape" && !e.defaultPrevented) { setOpen(false); buttonRef.current?.focus(); } };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => { document.removeEventListener("mousedown", onDown); document.removeEventListener("keydown", onKey); };
+  }, [open, phone]);
+  const active = fields.filter((f) => f.active);
+  const moreButton = (
+    <button ref={buttonRef} type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open}
+      style={{ height:"36px", padding:"0 12px", borderRadius:"8px", border:`1px solid ${T.borderStrong}`, background:T.bgCard, color:T.textPrimary, fontSize:"13px", fontWeight:600, cursor:"pointer", display:"inline-flex", alignItems:"center", gap:"6px", fontFamily:"inherit", flex:"none" }}>
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>
+      {t.stMoreFilters}
+      {active.length > 0 && <span className="n" style={{ minWidth:"18px", height:"18px", padding:"0 5px", boxSizing:"border-box", borderRadius:"999px", background:T.primary, color:"#fff", fontSize:"11px", display:"inline-flex", alignItems:"center", justifyContent:"center" }}>{active.length}</span>}
+    </button>
+  );
+  const activeChips = active.map((f) => (
+    <button key={f.key} type="button" onClick={f.onRemove} aria-label={fillTemplate(t.stRemoveFilter, { f: f.label })}
+      style={{ height:"28px", padding:"0 10px", borderRadius:"999px", border:`1px solid ${T.borderStrong}`, background:T.surface2, color:T.textInk2, fontSize:"12px", fontWeight:600, cursor:"pointer", fontFamily:"inherit", maxWidth:"100%", overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>
+      {f.label}: <span dir="auto">{f.valueText}</span> ✕
+    </button>
+  ));
+  const clear = <ClearFiltersButton show={showClear} onClick={() => { onClearAll(); setOpen(false); }}/>;
+  const row = { display:"flex", flexWrap:"wrap", gap:"8px", alignItems:"center" };
+  const panel = open && (
+    <div role="dialog" aria-label={t.stMoreFilters}
+      style={phone
+        ? { marginTop:"8px", background:"var(--surface-2)", border:"1px solid var(--line-strong)", borderRadius:"12px", padding:"12px" }
+        : { position:"absolute", top:"calc(100% + 6px)", insetInlineStart:0, zIndex:20, width:"min(640px, 100%)", boxSizing:"border-box", background:T.bgCard, border:"1px solid var(--line-strong)", borderRadius:"12px", boxShadow:"var(--menu-shadow)", padding:"14px" }}>
+      <div style={{ display:"grid", gridTemplateColumns:phone ? "minmax(0, 1fr)" : "repeat(auto-fill, minmax(180px, 1fr))", gap:"10px" }}>
+        {fields.map((f) => (
+          <div key={f.key} style={{ display:"flex", flexDirection:"column", gap:"4px", minWidth:0 }}>
+            <span style={{ fontSize:"12px", fontWeight:600, color:T.textSecondary }}>{f.label}</span>
+            {f.control}
+          </div>
+        ))}
+      </div>
+      {extra}
+      <div style={{ display:"flex", gap:"8px", marginTop:"12px" }}>
+        <Btn onClick={() => { setOpen(false); buttonRef.current?.focus(); }}>{t.stDone}</Btn>
+        <Btn variant="secondary" onClick={onClearPanel}>{t.clearFilters}</Btn>
+      </div>
+    </div>
+  );
+  return (
+    <div ref={wrapRef} style={{ position:"relative", display:"flex", flexDirection:"column", gap:"8px", padding:"8px 10px", marginBottom:"20px", background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"12px" }}>
+      {phone ? (
+        <>
+          {chips}
+          <div style={row}>{search}{moreButton}{activeChips}{clear}</div>
+        </>
+      ) : (
+        <div style={row}>
+          {chips}
+          <span aria-hidden="true" style={{ width:"1px", height:"24px", background:T.borderStrong, margin:"0 2px", flex:"none" }}/>
+          {search}{moreButton}{activeChips}{clear}
+        </div>
+      )}
+      {panel}
+    </div>
+  );
+}
+// Native selects inside the panel: full width, "All" first (40px / 16px on the phone).
+const panelSelectCss = (isRTL, phone) => ({ ...filterInputCss(isRTL), width:"100%", minWidth:0, boxSizing:"border-box", ...(phone ? { minHeight:"40px", fontSize:"16px" } : {}) });
+
+function DateRangeFilter({ startDate, endDate, onChange, onClear, isRTL, label, clearLabel, panelTop, fullWidth = false }) {
   const { t } = useApp();
   const startLabel = t?.dateFrom || "From";
   const endLabel = t?.dateTo || "To";
@@ -3794,7 +3873,7 @@ function DateRangeFilter({ startDate, endDate, onChange, onClear, isRTL, label, 
         : label;
 
   return (
-    <div ref={wrapRef} style={{ position:"relative", width:"240px", maxWidth:"100%" }}>
+    <div ref={wrapRef} style={{ position:"relative", width:fullWidth ? "100%" : "240px", maxWidth:"100%" }}>
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
@@ -6883,6 +6962,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
   }, [navigationFilter]);
   // CR-27 part 3: any filter away from its default, and clearing them all (the saved
   // filters too). Sorting and the open / closed portfolios stay.
+  const investmentsPhone = useIsMobile(760);
   const investmentFiltersOn = Boolean(filterStartDate || filterEndDate || filterDateField !== "start" || filterStatus !== DEFAULT_INVESTMENT_STATUS
     || filterPortfolio || filterInvestmentMethod || searchTerm.trim());
   const clearInvestmentFilters = () => {
@@ -6942,66 +7022,57 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
       </div>
 
 
-      {/* CR-28 (Prince: row above the filters): status buttons with counts, inside one box
-          with the filters. The "All statuses" list is gone; the buttons do its job. */}
-      <div style={{ display:"flex", flexDirection:"column", gap:"8px", padding:"8px 10px", marginBottom:"20px", background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"12px" }}>
-      <div role="group" aria-label={t.status} style={{ display:"flex", gap:"6px", alignItems:"center", overflowX:"auto", maxWidth:"100%" }}>
-        {[{ value:"", label:t.allLabel }, ...statusOpts, { value:ARCHIVED_FILTER, label:t.archivedFilter }].map((opt) => {
-          const on = filterStatus === opt.value;
-          return (
-            <button key={opt.value || "all"} type="button" onClick={() => setFilterStatus(opt.value)} aria-pressed={on}
-              style={{ height:"28px", padding:"0 11px", borderRadius:"999px", border:`1px solid ${on ? T.textPrimary : T.borderStrong}`, background:on ? T.textPrimary : T.bgCard, color:on ? T.bgCard : T.textPrimary, fontSize:"12px", fontWeight:600, cursor:"pointer", whiteSpace:"nowrap", flex:"none", fontFamily:"inherit" }}>
-              {opt.label} <span className="n">{investmentStatusCount(opt.value)}</span>
-            </button>
-          );
-        })}
-      </div>
-      <div style={{ ...filterBarCss, justifyContent:"flex-start", marginBottom:0, padding:0, background:"transparent", border:"none", borderRadius:0 }}>
-        <IconSearchBox value={searchTerm} onChange={setSearchTerm} label={t.searchByInvestment}/>
-        <SearchableSingleSelect
-          options={portfolios.map((p)=>({ value:p.id, label:p.name }))}
-          value={filterPortfolio}
-          onChange={setFilterPortfolio}
-          placeholder={t.allPortfolios}
-          searchPlaceholder={t.allPortfolios}
-          font={font}
-          minWidth="220px"
-          variant="lightFilter"
-          isRTL={isRTL}
-        />
-        <Select
-          value={filterInvestmentMethod}
-          onChange={e=>setFilterInvestmentMethod(e.target.value)}
-          options={[{ value:"", label:t.investmentMethod }, ...methodOpts]}
-          isRTL={isRTL}
-          style={{ ...filterInputCss(isRTL), flex:"0 0 auto", width:"fit-content", minWidth:"165px", maxWidth:"210px" }}
-        />
-        <div>
-          <DateRangeFilter
-            startDate={filterStartDate}
-            endDate={filterEndDate}
-            onChange={(start, end) => { setFilterStartDate(start); setFilterEndDate(end); }}
-            onClear={() => { setFilterStartDate(""); setFilterEndDate(""); }}
-            isRTL={isRTL}
-            label={t.investmentDateRange || t.transactionDateRange}
-            clearLabel={t.clearDateRange}
-            panelTop={(
-              <div style={{ display:"flex", alignItems:"center", gap:"14px", minHeight:"20px", justifyContent:isRTL?"flex-end":"flex-start" }}>
-                <label style={{ display:"inline-flex", alignItems:"center", gap:"6px", fontSize:"0.78rem", color:T.textSecondary }}>
-                  <input type="radio" name="investments-date-field" value="start" checked={filterDateField === "start"} onChange={()=>setFilterDateField("start")} />
-                  {t.startDate}
-                </label>
-                <label style={{ display:"inline-flex", alignItems:"center", gap:"6px", fontSize:"0.78rem", color:T.textSecondary }}>
-                  <input type="radio" name="investments-date-field" value="end" checked={filterDateField === "end"} onChange={()=>setFilterDateField("end")} />
-                  {t.endDate}
-                </label>
-              </div>
-            )}
-          />
-        </div>
-        <ClearFiltersButton show={investmentFiltersOn} onClick={clearInvestmentFilters}/>
-      </div>
-      </div>
+      {/* CR-28: status buttons with counts. CR-29 part 3: the other filters sit in "More filters". */}
+      <MoreFiltersBar
+        chips={(
+          <div role="group" aria-label={t.status} style={{ display:"flex", gap:"6px", alignItems:"center", overflowX:"auto", maxWidth:"100%" }}>
+            {[{ value:"", label:t.allLabel }, ...statusOpts, { value:ARCHIVED_FILTER, label:t.archivedFilter }].map((opt) => {
+              const on = filterStatus === opt.value;
+              return (
+                <button key={opt.value || "all"} type="button" onClick={() => setFilterStatus(opt.value)} aria-pressed={on}
+                  style={{ height:"28px", padding:"0 11px", borderRadius:"999px", border:`1px solid ${on ? T.textPrimary : T.borderStrong}`, background:on ? T.textPrimary : T.bgCard, color:on ? T.bgCard : T.textPrimary, fontSize:"12px", fontWeight:600, cursor:"pointer", whiteSpace:"nowrap", flex:"none", fontFamily:"inherit" }}>
+                  {opt.label} <span className="n">{investmentStatusCount(opt.value)}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+        search={<IconSearchBox value={searchTerm} onChange={setSearchTerm} label={t.searchByInvestment}/>}
+        fields={[
+          {
+            key:"portfolio", label:t.portfolio, active:Boolean(filterPortfolio), valueText:portfolios.find((p) => p.id === filterPortfolio)?.name || filterPortfolio, onRemove:() => setFilterPortfolio(""),
+            control:<SearchableSingleSelect options={portfolios.map((p)=>({ value:p.id, label:p.name }))} value={filterPortfolio} onChange={setFilterPortfolio} placeholder={t.allLabel} searchPlaceholder={t.allPortfolios} font={font} minWidth="0" variant="lightFilter" isRTL={isRTL}/>,
+          },
+          {
+            key:"method", label:t.investmentMethod, active:Boolean(filterInvestmentMethod), valueText:filterInvestmentMethod, onRemove:() => setFilterInvestmentMethod(""),
+            control:<select value={filterInvestmentMethod} onChange={(e)=>setFilterInvestmentMethod(e.target.value)} aria-label={t.investmentMethod} style={panelSelectCss(isRTL, investmentsPhone)}>
+              <option value="">{t.allLabel}</option>
+              {methodOpts.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+            </select>,
+          },
+          {
+            key:"dates", label:t.investmentDateRange || t.transactionDateRange, active:Boolean(filterStartDate || filterEndDate), valueText:dateRangeText(filterStartDate, filterEndDate),
+            onRemove:() => { setFilterStartDate(""); setFilterEndDate(""); },
+            control:<DateRangeFilter startDate={filterStartDate} endDate={filterEndDate} onChange={(start, end) => { setFilterStartDate(start); setFilterEndDate(end); }}
+              onClear={() => { setFilterStartDate(""); setFilterEndDate(""); }} isRTL={isRTL} label={t.allLabel} clearLabel={t.clearDateRange} fullWidth/>,
+          },
+        ]}
+        extra={(
+          // "Date type" (start by default): not counted, not a chip; the panel's Clear resets it.
+          <div role="radiogroup" aria-label={t.dateType} style={{ display:"flex", alignItems:"center", flexWrap:"wrap", gap:"14px", marginTop:"10px" }}>
+            <span style={{ fontSize:"12px", fontWeight:600, color:T.textSecondary }}>{t.dateType}</span>
+            {[{ value:"start", label:t.startDate }, { value:"end", label:t.endDate }].map((o) => (
+              <label key={o.value} style={{ display:"inline-flex", alignItems:"center", gap:"6px", fontSize:"13px", color:T.textPrimary, cursor:"pointer" }}>
+                <input type="radio" name="investments-date-field" value={o.value} checked={filterDateField === o.value} onChange={()=>setFilterDateField(o.value)}/>
+                {o.label}
+              </label>
+            ))}
+          </div>
+        )}
+        onClearPanel={() => { setFilterPortfolio(""); setFilterInvestmentMethod(""); setFilterStartDate(""); setFilterEndDate(""); setFilterDateField("start"); }}
+        showClear={investmentFiltersOn}
+        onClearAll={clearInvestmentFilters}
+      />
 
       {/* Grouped by portfolio */}
       {portfolios.length === 0
@@ -8977,27 +9048,41 @@ function TradesPanel({ onEditTrade, filters = EMPTY_TRADE_FILTERS, onFiltersChan
         {summaryBox(t.totalSells, totalSells, T.warning)}
         {summaryBox(t.netRealized, netRealized, netRealized >= 0 ? T.positive : T.negative)}
       </div>
-      <div style={filterBoxCss}>
-      <MultiChipRow label={t.tradeKindGroup} picks={filters.kinds || []} onChange={(kinds) => onFiltersChange?.({ ...filters, kinds })}
-        options={Object.assign(["buy", "sell", "deposit", "withdraw"].map((kind) => ({ value:kind, label:kindLabel(kind), color:kindColor(kind),
-          count:filterTradesForPanel(db, portfolios, { ...filters, kinds:[kind] }).length })),
-          { allLabel:t.allLabel, allCount:filterTradesForPanel(db, portfolios, { ...filters, kinds:[] }).length })}/>
-      <div style={filterRowCss}>
-        <IconSearchBox value={filters.search || ""} onChange={(search) => onFiltersChange?.({ ...filters, search })} label={t.searchByInvestment}/>
-        <SearchableSingleSelect options={portfolios.map((p) => ({ value:p.id, label:p.name }))} value={filterPortfolio}
-          onChange={(value) => onFiltersChange?.({ ...filters, portfolioId: value, investmentId: "" })} placeholder={t.allPortfolios} searchPlaceholder={t.allPortfolios}
-          font={font} minWidth="220px" variant="lightFilter" isRTL={isRTL}/>
-        <SearchableSingleSelect options={investmentFilterOptions.map((inv) => ({ value:inv.id, label:inv.name }))} value={filterInvestment}
-          onChange={setFilterInvestment} placeholder={t.filterByInvestment} searchPlaceholder={t.filterByInvestment}
-          font={font} minWidth="220px" variant="lightFilter" isRTL={isRTL}/>
-        <DateRangeFilter startDate={filterStartDate} endDate={filterEndDate}
-          onChange={(start, end) => onFiltersChange?.({ ...filters, startDate: start, endDate: end })}
-          onClear={() => onFiltersChange?.({ ...filters, startDate: "", endDate: "" })}
-          isRTL={isRTL} label={t.transactionDateRange} clearLabel={t.clearDateRange}/>
-        {/* CR-27 part 3: also clears the investment chip from a link; the date sort stays. */}
-        <ClearFiltersButton show={tradeFiltersOn(filters)} onClick={() => onFiltersChange?.({ ...EMPTY_TRADE_FILTERS })}/>
-      </div>
-      </div>
+      <MoreFiltersBar
+        chips={<MultiChipRow label={t.tradeKindGroup} picks={filters.kinds || []} onChange={(kinds) => onFiltersChange?.({ ...filters, kinds })}
+          options={Object.assign(["buy", "sell", "deposit", "withdraw"].map((kind) => ({ value:kind, label:kindLabel(kind), color:kindColor(kind),
+            count:filterTradesForPanel(db, portfolios, { ...filters, kinds:[kind] }).length })),
+            { allLabel:t.allLabel, allCount:filterTradesForPanel(db, portfolios, { ...filters, kinds:[] }).length })}/>}
+        search={<IconSearchBox value={filters.search || ""} onChange={(search) => onFiltersChange?.({ ...filters, search })} label={t.searchByInvestment}/>}
+        fields={[
+          {
+            key:"portfolio", label:t.portfolio, active:Boolean(filterPortfolio), valueText:portfolios.find((p) => p.id === filterPortfolio)?.name || filterPortfolio,
+            onRemove:() => onFiltersChange?.({ ...filters, portfolioId:"", investmentId:"" }),
+            control:<SearchableSingleSelect options={portfolios.map((p) => ({ value:p.id, label:p.name }))} value={filterPortfolio}
+              onChange={(value) => onFiltersChange?.({ ...filters, portfolioId: value, investmentId: "" })} placeholder={t.allLabel} searchPlaceholder={t.allPortfolios}
+              font={font} minWidth="0" variant="lightFilter" isRTL={isRTL}/>,
+          },
+          {
+            key:"investment", label:t.investment, active:Boolean(filterInvestment), valueText:visible(investments).find((inv) => inv.id === filterInvestment)?.name || filterInvestment,
+            onRemove:() => setFilterInvestment(""),
+            control:<SearchableSingleSelect options={investmentFilterOptions.map((inv) => ({ value:inv.id, label:inv.name }))} value={filterInvestment}
+              onChange={setFilterInvestment} placeholder={t.allLabel} searchPlaceholder={t.filterByInvestment}
+              font={font} minWidth="0" variant="lightFilter" isRTL={isRTL}/>,
+          },
+          {
+            key:"dates", label:t.transactionDateRange, active:Boolean(filterStartDate || filterEndDate), valueText:dateRangeText(filterStartDate, filterEndDate),
+            onRemove:() => onFiltersChange?.({ ...filters, startDate:"", endDate:"" }),
+            control:<DateRangeFilter startDate={filterStartDate} endDate={filterEndDate}
+              onChange={(start, end) => onFiltersChange?.({ ...filters, startDate: start, endDate: end })}
+              onClear={() => onFiltersChange?.({ ...filters, startDate: "", endDate: "" })}
+              isRTL={isRTL} label={t.allLabel} clearLabel={t.clearDateRange} fullWidth/>,
+          },
+        ]}
+        onClearPanel={() => onFiltersChange?.({ ...filters, portfolioId:"", investmentId:"", startDate:"", endDate:"" })}
+        showClear={tradeFiltersOn(filters)}
+        // CR-27 part 3: also clears the investment chip from a link; the date sort stays.
+        onClearAll={() => onFiltersChange?.({ ...EMPTY_TRADE_FILTERS })}
+      />
       {notice && <div style={{ color:T.negative, fontSize:"0.8rem", marginBottom:"10px" }}>{notice}</div>}
       {tradeGroups.length > 0 && (
         <div style={{ display:"flex", gap:"8px", justifyContent:"flex-end", marginBottom:"10px" }}>
@@ -9906,54 +9991,48 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
           <span style={{ color:T.negative }}>{fmtMoney(totalExp, { currency:headerCurrency, decimals:2, sign:"-" })}</span>
         </div>
       </div>
-      <div style={filterBoxCss}>
-      <MultiChipRow label={t.txStatusGroup} picks={statusPicks} onChange={setStatusPicks} foldBack={false}
-        options={Object.assign(statusFilterOptions.map((option) => ({ ...option, count:incomeChipCount(option.value) })), { allLabel:t.allLabel, allCount:incomeChipCount("") })}/>
-      {isMobileList && smartStatusSelect}
-      <div style={filterRowCss}>
-        <IconSearchBox value={txSearch} onChange={setTxSearch} label={t.searchByInvestment}/>
-        <SearchableSingleSelect
-          options={portfolios.map((p)=>({ value:p.id, label:p.name }))}
-          value={filterPortfolio}
-          onChange={onPortfolioFilterChange}
-          placeholder={t.allPortfolios}
-          searchPlaceholder={t.allPortfolios}
-          font={font}
-          minWidth="220px"
-          variant="lightFilter"
-          isRTL={isRTL}
-        />
-        <SearchableSingleSelect
-          options={investmentsForFilter.map(i=>({ value:i.id, label:i.name }))}
-          value={filterInvestment}
-          onChange={setFilterInvestment}
-          placeholder={t.filterByInvestment}
-          searchPlaceholder={t.filterByInvestment}
-          font={font}
-          minWidth="220px"
-          variant="lightFilter"
-          isRTL={isRTL}
-        />
-        <Select
-          value={filterInvestmentMethod}
-          onChange={(e)=>setFilterInvestmentMethod(e.target.value)}
-          options={[{ value:"", label:t.investmentMethod }, ...investmentMethodOpts]}
-          isRTL={isRTL}
-          style={{ ...filterInputCss(isRTL), flex:"0 0 auto", width:"fit-content", minWidth:"165px", maxWidth:"210px" }}
-        />
-        {!isMobileList && smartStatusSelect}
-        <DateRangeFilter
-          startDate={filterStartDate}
-          endDate={filterEndDate}
-          onChange={(start, end) => { setFilterStartDate(start); setFilterEndDate(end); }}
-          onClear={() => { setFilterStartDate(""); setFilterEndDate(""); }}
-          isRTL={isRTL}
-          label={t.transactionDateRange}
-          clearLabel={t.clearDateRange}
-        />
-        <ClearFiltersButton show={incomeFiltersOn} onClick={clearIncomeFilters}/>
-      </div>
-      </div>
+      <MoreFiltersBar
+        chips={<MultiChipRow label={t.txStatusGroup} picks={statusPicks} onChange={setStatusPicks} foldBack={false}
+          options={Object.assign(statusFilterOptions.map((option) => ({ ...option, count:incomeChipCount(option.value) })), { allLabel:t.allLabel, allCount:incomeChipCount("") })}/>}
+        search={<IconSearchBox value={txSearch} onChange={setTxSearch} label={t.searchByInvestment}/>}
+        fields={[
+          {
+            key:"portfolio", label:t.portfolio, active:Boolean(filterPortfolio), valueText:portfolios.find((p) => p.id === filterPortfolio)?.name || filterPortfolio,
+            onRemove:() => onPortfolioFilterChange(""),
+            control:<SearchableSingleSelect options={portfolios.map((p)=>({ value:p.id, label:p.name }))} value={filterPortfolio} onChange={onPortfolioFilterChange}
+              placeholder={t.allLabel} searchPlaceholder={t.allPortfolios} font={font} minWidth="0" variant="lightFilter" isRTL={isRTL}/>,
+          },
+          {
+            key:"investment", label:t.investment, active:Boolean(filterInvestment), valueText:visible(db?.investments || []).find((inv) => inv.id === filterInvestment)?.name || filterInvestment,
+            onRemove:() => setFilterInvestment(""),
+            control:<SearchableSingleSelect options={investmentsForFilter.map(i=>({ value:i.id, label:i.name }))} value={filterInvestment} onChange={setFilterInvestment}
+              placeholder={t.allLabel} searchPlaceholder={t.filterByInvestment} font={font} minWidth="0" variant="lightFilter" isRTL={isRTL}/>,
+          },
+          {
+            key:"method", label:t.investmentMethod, active:Boolean(filterInvestmentMethod), valueText:filterInvestmentMethod, onRemove:() => setFilterInvestmentMethod(""),
+            control:<select value={filterInvestmentMethod} onChange={(e)=>setFilterInvestmentMethod(e.target.value)} aria-label={t.investmentMethod} style={panelSelectCss(isRTL, isMobileList)}>
+              <option value="">{t.allLabel}</option>
+              {investmentMethodOpts.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+            </select>,
+          },
+          {
+            // CR-28 item 8: single-select, AND with the buttons.
+            key:"smart", label:t.smartStatusLabel, active:Boolean(filterSmartStatus), valueText:smartStatusOptions.find((o) => o.value === filterSmartStatus)?.label || filterSmartStatus,
+            onRemove:() => setFilterSmartStatus(""),
+            control:<SearchableSingleSelect options={smartStatusOptions} value={filterSmartStatus} onChange={setFilterSmartStatus} placeholder={t.smartStatusAll}
+              searchPlaceholder={t.smartStatusSearchPlaceholder} font={font} minWidth="0" variant="lightFilter" isRTL={isRTL} markWhenSet/>,
+          },
+          {
+            key:"dates", label:t.transactionDateRange, active:Boolean(filterStartDate || filterEndDate), valueText:dateRangeText(filterStartDate, filterEndDate),
+            onRemove:() => { setFilterStartDate(""); setFilterEndDate(""); },
+            control:<DateRangeFilter startDate={filterStartDate} endDate={filterEndDate} onChange={(start, end) => { setFilterStartDate(start); setFilterEndDate(end); }}
+              onClear={() => { setFilterStartDate(""); setFilterEndDate(""); }} isRTL={isRTL} label={t.allLabel} clearLabel={t.clearDateRange} fullWidth/>,
+          },
+        ]}
+        onClearPanel={() => { setFilterPortfolio(""); setFilterInvestment(""); setFilterInvestmentMethod(""); setFilterSmartStatus(""); setFilterStartDate(""); setFilterEndDate(""); setFilterDateField(""); setCurrentPage(1); }}
+        showClear={incomeFiltersOn}
+        onClearAll={clearIncomeFilters}
+      />
 
       <Card style={{ overflow:"visible" }}>
         {sorted.length===0
@@ -11650,7 +11729,7 @@ function StatisticsTab() {
           <button type="button" onClick={clearAllFilters} style={{ height:"28px", padding:"0 8px", border:"none", background:"transparent", color:T.positive, fontSize:"12px", fontWeight:700, cursor:"pointer", fontFamily:"inherit" }}>{t.clearFilters}</button>
         )}
         {moreFiltersOpen && (
-          <div role="dialog" aria-label={t.stMoreFilters} style={{ position:"absolute", top:"calc(100% + 6px)", insetInlineStart:0, zIndex:10, width:"min(640px, 100%)", boxSizing:"border-box", background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"12px", boxShadow:"0 12px 32px rgba(15,23,42,.16)", padding:"14px" }}>
+          <div role="dialog" aria-label={t.stMoreFilters} style={{ position:"absolute", top:"calc(100% + 6px)", insetInlineStart:0, zIndex:10, width:"min(640px, 100%)", boxSizing:"border-box", background:isMobileView ? "var(--surface-2)" : T.bgCard, border:"1px solid var(--line-strong)", borderRadius:"12px", boxShadow:"var(--menu-shadow)", padding:"14px" }}>
             <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fill, minmax(180px, 1fr))", gap:"10px" }}>
               {filterDefs.map((f) => (
                 <label key={f.key} style={{ display:"flex", flexDirection:"column", gap:"4px", fontSize:"12px", fontWeight:600, color:T.textSecondary }}>

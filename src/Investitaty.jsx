@@ -4118,7 +4118,7 @@ function LoginPage() {
       <div style={{ position:"relative",zIndex:1,textAlign:"center",maxWidth:"400px",width:"100%",animation:"fadeUp 0.4s ease both" }}>
         {/* Logo */}
         <div style={{ display:"flex",justifyContent:"center",marginBottom:"24px" }}>
-          <img src="/images/logo.svg" alt="Investaty logo" style={{ width:"68px",height:"68px",borderRadius:"18px",boxShadow:`0 0 40px ${T.emerald}20` }} />
+          <img src="/images/investaty-app-icon.svg" alt="Investaty logo" style={{ width:"68px",height:"68px",display:"block",borderRadius:"16px",boxShadow:`0 0 40px ${T.emerald}20` }} />
         </div>
         <h1 style={{ fontSize:"2rem",fontWeight:700,letterSpacing:isRTL?"0.02em":"0.12em",color:"#f8fafc",marginBottom:"6px" }}>
           {t.appName}
@@ -4330,9 +4330,7 @@ function LoadingScreen({ message, failed = false, onFinished }) {
     <div dir={isRTL ? "rtl" : "ltr"} style={{ minHeight:"100vh", boxSizing:"border-box", display:"flex", flexDirection:"column", alignItems:"center", background:T.bgApp, color:T.textPrimary, fontFamily:T.fontSans, padding:"20px 20px 24px" }}>
       <div style={{ flex:1, width:"100%", maxWidth:"420px", display:"flex", flexDirection:"column", justifyContent:"center", gap:"20px", padding:"32px 0" }}>
         <span style={{ display:"flex", alignItems:"center", justifyContent:"center", gap:"8px" }}>
-          <span style={{ width:"32px", height:"32px", borderRadius:"9px", background:"#10b981", display:"flex", alignItems:"center", justifyContent:"center" }}>
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="m3 17 6-6 4 4 8-8"/></svg>
-          </span>
+          <img src={theme === "dark" ? "/images/investaty-app-icon-dark.svg" : "/images/investaty-app-icon.svg"} alt="" width="32" height="32" style={{ display:"block", flex:"none" }}/>
           <span style={{ fontWeight:700, fontSize:"17px", letterSpacing:"0.04em", color:T.textPrimary }}>INVESTATY</span>
         </span>
         <div style={{ textAlign:"center" }}>
@@ -4510,7 +4508,7 @@ function Sidebar({ activeTab, setActiveTab, isOpen, setIsOpen, isMobile, mobileO
         )}
         {expanded && (
           <span style={{ display:"flex", alignItems:"center", gap:"8px", minWidth:0 }}>
-            <img src="/images/logo.svg" alt="" style={{ width:"28px", height:"28px", borderRadius:"8px", flex:"none" }}/>
+            <img src="/images/investaty-app-icon-dark.svg" alt="" width="28" height="28" style={{ display:"block", flex:"none" }}/>
             <span style={{ color:"#f1f5f9", fontSize:"15px", fontWeight:700, letterSpacing:"0.06em" }}>INVESTATY</span>
           </span>
         )}

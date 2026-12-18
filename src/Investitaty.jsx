@@ -11214,6 +11214,8 @@ function StatisticsTab() {
   // table) so it stays close in height to the two cards beside it; "Show all" opens the
   // rest. The table's Total row always counts every source. The phone shows them all.
   const statsPhone = useIsMobile(760);
+  // CR-29 (designer, WCAG 1.4.10 Reflow): below 360px the card shows one block per year.
+  const statsNarrow = useIsMobile(360);
   const STATS_FUNDING_TOP = 5;
   const fundingCut = !statsPhone && !showAllStatsFunding;
   const fundingHasMore = !statsPhone && fundingRows.length > STATS_FUNDING_TOP;
@@ -11709,6 +11711,25 @@ function StatisticsTab() {
           <div style={{ padding:"10px 0 4px", fontSize:"14px", color:T.textMuted }}>{t.gainLossNoData}</div>
         ) : (
           <>
+            {statsNarrow ? (
+              <div style={{ marginTop:"8px" }}>
+                {gainLossCols.map((r, i) => (
+                  <div key={r.year} style={{ paddingTop:i ? "8px" : 0, marginTop:i ? "8px" : 0, borderTop:i ? `1px solid ${T.border}` : "none" }}>
+                    {many && <div style={{ fontSize:"12px", fontWeight:600, color:r.empty ? T.textMuted : T.textSecondary, marginBottom:"4px" }}><span className="n" style={{ direction:"ltr", unicodeBidi:"isolate" }}>{r.year}</span></div>}
+                    <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(120px, 1fr))", gap:"8px 12px" }}>
+                      {cols.map((c) => (
+                        <div key={c.key} style={{ minWidth:0, textAlign:"start" }}>
+                          <div style={{ fontSize:"11px", color:T.textMuted }}>{c.label}</div>
+                          <div style={{ fontSize:"14px", fontWeight:c.net ? 700 : 600, color:r.empty ? T.textMuted : c.color(r), overflowWrap:"anywhere" }}>
+                            <span className="n" style={{ direction:"ltr", unicodeBidi:"isolate" }}>{r.empty ? "—" : c.value(r)}</span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (<>
             {/* QA B1: a number is never cut. On the phone the columns size to their numbers and the
                 table scrolls sideways if it still does not fit. */}
             <div style={{ overflowX:"auto", marginTop:"8px" }}>
@@ -11734,6 +11755,7 @@ function StatisticsTab() {
               </tbody>
             </table>
             </div>
+            </>)}
             <div style={{ marginTop:"6px", fontSize:"11px", color:T.textMuted }}>{one ? t.gainLossNoteOne : t.gainLossNoteMany}</div>
           </>
         )}

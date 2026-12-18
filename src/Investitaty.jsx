@@ -273,6 +273,7 @@ const TRANSLATIONS = {
     stDone: "Done",
     stRemoveFilter: "Remove filter: {f}",
     dateType: "Date type",
+    activeFiltersCount: "{n} active",
     stViewAs: "View as",
     stChart: "Chart",
     stTable: "Table",
@@ -1051,6 +1052,7 @@ const TRANSLATIONS = {
     stDone: "تم",
     stRemoveFilter: "إزالة الفلتر: {f}",
     dateType: "نوع التاريخ",
+    activeFiltersCount: "المفعّل: {n}",
     stViewAs: "طريقة العرض",
     stChart: "رسم",
     stTable: "جدول",
@@ -3777,6 +3779,7 @@ function ClearFiltersButton({ show, onClick }) {
 // (with the count of active filters inside it), a removable chip per active filter, then Clear.
 // The panel only moves the same filters; each one filters exactly as before. On the phone the
 // buttons keep their row, the rest goes on the next one, and the panel opens in the page.
+const PanelPhoneContext = createContext(false);
 const dateRangeText = (start, end) => `${start || "--"} → ${end || "--"}`;
 function MoreFiltersBar({ chips, search, fields, extra, onClearPanel, showClear, onClearAll }) {
   const { t } = useApp();
@@ -3784,6 +3787,7 @@ function MoreFiltersBar({ chips, search, fields, extra, onClearPanel, showClear,
   const [open, setOpen] = useState(false);
   const wrapRef = useRef(null);
   const buttonRef = useRef(null);
+  const idBase = useId();
   useEffect(() => {
     if (!open) return undefined;
     const onDown = (e) => { if (!phone && wrapRef.current && !wrapRef.current.contains(e.target)) setOpen(false); };
@@ -3795,6 +3799,7 @@ function MoreFiltersBar({ chips, search, fields, extra, onClearPanel, showClear,
   const active = fields.filter((f) => f.active);
   const moreButton = (
     <button ref={buttonRef} type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open}
+      aria-label={active.length ? `${t.stMoreFilters}, ${fillTemplate(t.activeFiltersCount, { n: active.length })}` : undefined}
       style={{ height:"36px", padding:"0 12px", borderRadius:"8px", border:`1px solid ${T.borderStrong}`, background:T.bgCard, color:T.textPrimary, fontSize:"13px", fontWeight:600, cursor:"pointer", display:"inline-flex", alignItems:"center", gap:"6px", fontFamily:"inherit", flex:"none" }}>
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>
       {t.stMoreFilters}
@@ -3816,9 +3821,9 @@ function MoreFiltersBar({ chips, search, fields, extra, onClearPanel, showClear,
         : { position:"absolute", top:"calc(100% + 6px)", insetInlineStart:0, zIndex:20, width:"min(640px, 100%)", boxSizing:"border-box", background:T.bgCard, border:"1px solid var(--line-strong)", borderRadius:"12px", boxShadow:"var(--menu-shadow)", padding:"14px" }}>
       <div style={{ display:"grid", gridTemplateColumns:phone ? "minmax(0, 1fr)" : "repeat(auto-fill, minmax(180px, 1fr))", gap:"10px" }}>
         {fields.map((f) => (
-          <div key={f.key} style={{ display:"flex", flexDirection:"column", gap:"4px", minWidth:0 }}>
-            <span style={{ fontSize:"12px", fontWeight:600, color:T.textSecondary }}>{f.label}</span>
-            {f.control}
+          <div key={f.key} role="group" aria-labelledby={`${idBase}-${f.key}`} style={{ display:"flex", flexDirection:"column", gap:"4px", minWidth:0 }}>
+            <span id={`${idBase}-${f.key}`} style={{ fontSize:"12px", fontWeight:600, color:T.textSecondary }}>{f.label}</span>
+            <PanelPhoneContext.Provider value={phone}>{f.control}</PanelPhoneContext.Provider>
           </div>
         ))}
       </div>
@@ -3852,6 +3857,7 @@ const panelSelectCss = (isRTL, phone) => ({ ...filterInputCss(isRTL), flex:"none
 
 function DateRangeFilter({ startDate, endDate, onChange, onClear, isRTL, label, clearLabel, panelTop, fullWidth = false }) {
   const { t } = useApp();
+  const big = useContext(PanelPhoneContext);
   const startLabel = t?.dateFrom || "From";
   const endLabel = t?.dateTo || "To";
   const [open, setOpen] = useState(false);
@@ -3877,9 +3883,9 @@ function DateRangeFilter({ startDate, endDate, onChange, onClear, isRTL, label, 
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        style={{ ...filterInputCss(isRTL), width:"100%", display:"flex", alignItems:"center", justifyContent:"space-between", cursor:"pointer", textAlign:isRTL?"right":"left" }}
+        style={{ ...filterInputCss(isRTL), width:"100%", display:"flex", alignItems:"center", justifyContent:"space-between", cursor:"pointer", textAlign:isRTL?"right":"left", ...(big ? { minHeight:"40px", fontSize:"16px" } : {}) }}
       >
-        <span style={{ color:(startDate || endDate) ? T.textPrimary : T.textMuted, fontSize:"0.82rem" }}>{displayValue}</span>
+        <span style={{ color:(startDate || endDate) ? T.textPrimary : T.textMuted, fontSize:big ? "16px" : "0.82rem" }}>{displayValue}</span>
         <CalendarClock size={14} color={T.textMuted} />
       </button>
       {open && (
@@ -3890,9 +3896,9 @@ function DateRangeFilter({ startDate, endDate, onChange, onClear, isRTL, label, 
               {/* CR-27 part 2: the end can't be before the start. A start after the end moves
                   the end to the start; an end typed before the start is not taken. */}
               <input type="date" value={startDate} max={endDate || undefined} aria-label={startLabel}
-                onChange={(e)=>{ const next = e.target.value; onChange(next, next && endDate && endDate < next ? next : endDate); }} style={{ ...filterInputCss(isRTL), minHeight:"34px" }} />
+                onChange={(e)=>{ const next = e.target.value; onChange(next, next && endDate && endDate < next ? next : endDate); }} style={{ ...filterInputCss(isRTL), minHeight:big ? "40px" : "34px", ...(big ? { fontSize:"16px" } : {}) }} />
               <input type="date" value={endDate} min={startDate || undefined} aria-label={endLabel}
-                onChange={(e)=>{ const next = e.target.value; if (next && startDate && next < startDate) return; onChange(startDate, next); }} style={{ ...filterInputCss(isRTL), minHeight:"34px" }} />
+                onChange={(e)=>{ const next = e.target.value; if (next && startDate && next < startDate) return; onChange(startDate, next); }} style={{ ...filterInputCss(isRTL), minHeight:big ? "40px" : "34px", ...(big ? { fontSize:"16px" } : {}) }} />
             </>
             <button type="button" onClick={()=>{ onClear(); setOpen(false); }} style={{ background:"none", border:`1px solid ${T.border}`, borderRadius:"8px", padding:"6px 10px", cursor:"pointer", fontSize:"0.78rem", color:T.textSecondary }}>{clearLabel}</button>
           </div>
@@ -10949,6 +10955,7 @@ function SettingsTab() {
 
 function SearchableSingleSelect({ options, value, onChange, placeholder, searchPlaceholder, font, minWidth = "220px", variant = "dark", isRTL = false, markWhenSet = false }) {
   const { t: tr } = useApp();
+  const big = useContext(PanelPhoneContext);
   const noMatchesText = tr?.noMatches || "No matches";
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -10996,7 +11003,7 @@ function SearchableSingleSelect({ options, value, onChange, placeholder, searchP
 
   return (
     <div ref={ref} style={{ position:"relative", minWidth }}>
-      <button type="button" onClick={()=>setOpen((v)=>!v)} style={{ width:"100%", display:"flex", alignItems:"center", justifyContent:"space-between", gap:"8px", padding:"9px 10px", border:markWhenSet && value ? `1px solid ${T.positive}` : palette.buttonBorder, borderRadius:"8px", background:palette.buttonBg, color:palette.buttonColor, fontFamily:font, fontSize:"0.8rem", cursor:"pointer", minHeight:"38px" }}>
+      <button type="button" onClick={()=>setOpen((v)=>!v)} style={{ width:"100%", display:"flex", alignItems:"center", justifyContent:"space-between", gap:"8px", padding:"9px 10px", border:markWhenSet && value ? `1px solid ${T.positive}` : palette.buttonBorder, borderRadius:"8px", background:palette.buttonBg, color:palette.buttonColor, fontFamily:font, fontSize:big ? "16px" : "0.8rem", cursor:"pointer", minHeight:big ? "40px" : "38px" }}>
         <span style={{ whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis", textAlign:isRTL?"right":"left", flex:1 }}>{selected?.label || placeholder}</span>
         <ChevronDown size={14} style={{ transform:open?"rotate(180deg)":"rotate(0deg)", transition:"transform 0.2s" }} />
       </button>
@@ -11004,7 +11011,7 @@ function SearchableSingleSelect({ options, value, onChange, placeholder, searchP
         <div style={{ position:"absolute", top:"calc(100% + 6px)", left:0, right:0, border:palette.panelBorder, borderRadius:"10px", background:palette.panelBg, zIndex:30, padding:"10px", boxShadow:palette.shadow }}>
           <div style={{ display:"flex", alignItems:"center", gap:"6px", border:"1px solid color-mix(in srgb, var(--muted) 25%, transparent)", borderRadius:"8px", padding:"6px 8px", marginBottom:"8px", color:palette.muted }}>
             <Search size={14} />
-            <input value={query} onChange={(e)=>setQuery(e.target.value)} placeholder={searchPlaceholder} style={{ flex:1, border:"none", outline:"none", background:"transparent", color:palette.inputColor, fontSize:"0.78rem", fontFamily:font, textAlign:isRTL?"right":"left" }} />
+            <input value={query} onChange={(e)=>setQuery(e.target.value)} placeholder={searchPlaceholder} style={{ flex:1, border:"none", outline:"none", background:"transparent", color:palette.inputColor, fontSize:big ? "16px" : "0.78rem", fontFamily:font, textAlign:isRTL?"right":"left" }} />
           </div>
           <div style={{ maxHeight:"200px", overflowY:"auto", borderTop:palette.divider, marginTop:"6px", paddingTop:"6px" }}>
             <button type="button" onClick={()=>{onChange(""); setOpen(false); setQuery("");}} style={{ width:"100%", textAlign:isRTL?"right":"left", border:"none", background:"transparent", color:palette.buttonColor, fontSize:"0.78rem", padding:"6px 4px", cursor:"pointer", borderRadius:"6px" }} onMouseEnter={(e)=>{e.currentTarget.style.background=palette.optionHoverBg;}} onMouseLeave={(e)=>{e.currentTarget.style.background="transparent";}}>{placeholder}</button>
@@ -11710,7 +11717,7 @@ function StatisticsTab() {
           </div>
         )}
         <span aria-hidden="true" style={{ width:"1px", height:"24px", background:T.borderStrong, margin:"0 4px" }}/>
-        <button type="button" onClick={() => setMoreFiltersOpen((v) => !v)} aria-expanded={moreFiltersOpen}
+        <button type="button" onClick={() => setMoreFiltersOpen((v) => !v)} aria-expanded={moreFiltersOpen} aria-label={activeFilters.length ? `${t.stMoreFilters}, ${fillTemplate(t.activeFiltersCount, { n: activeFilters.length })}` : undefined}
           style={{ height:"32px", padding:"0 12px", borderRadius:"8px", border:`1px solid ${T.borderStrong}`, background:T.bgCard, color:T.textPrimary, fontSize:"13px", fontWeight:600, cursor:"pointer", display:"inline-flex", alignItems:"center", gap:"6px", fontFamily:"inherit" }}>
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>
           {t.stMoreFilters}

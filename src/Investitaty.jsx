@@ -283,11 +283,12 @@ const TRANSLATIONS = {
     stIncomeInPeriod: "Income in period",
     stIncomeSub: "Realized, of expected {e} · {p}",
     stPriceChange: "Price change",
-    gainLossTitle: "Gain or loss this year",
+    gainLossTitle: "Gain or loss for the year",
+    latestChosenYear: "Latest selected year",
     gainLossItem: "Item",
     gainLossInvested: "Amount invested",
     gainLossPrice: "Price gain or loss",
-    gainLossIncome: "Income received this year",
+    gainLossIncome: "Income received in the year",
     gainLossNet: "Net",
     gainLossEachYear: "Each year on its own · ",
     gainLossNoteOne: "Net = price gain or loss + income. Gains or losses from sales are not included.",
@@ -1047,11 +1048,12 @@ const TRANSLATIONS = {
     stIncomeInPeriod: "دخل الفترة",
     stIncomeSub: "المحقق من المتوقع {e} · {p}",
     stPriceChange: "تغيّر السعر",
-    gainLossTitle: "كم ربحنا أو خسرنا هذا العام",
+    gainLossTitle: "كم ربحنا أو خسرنا في العام",
+    latestChosenYear: "آخر سنة مختارة",
     gainLossItem: "البند",
     gainLossInvested: "المبلغ المستثمر",
     gainLossPrice: "ربح أو خسارة السعر",
-    gainLossIncome: "الأرباح المستلمة هذا العام",
+    gainLossIncome: "الأرباح المستلمة في العام",
     gainLossNet: "الصافي",
     gainLossEachYear: "كل سنة على حدة · ",
     gainLossNoteOne: "الصافي = ربح أو خسارة السعر + الأرباح. لا يشمل أرباح أو خسائر البيع.",
@@ -11477,6 +11479,7 @@ function StatisticsTab() {
     },
     {
       id:"price", title:t.stPriceByRisk, chartTitle:priceChartManyYears && priceChartYear ? `${t.stPriceByRisk} · ${priceChartYear}` : null,
+      chartSub:priceChartManyYears && priceChartYear ? `${t.latestChosenYear} · ${periodSub}` : null,
       sub:gainLossYears.length === 1 ? `${periodSub} · ${fillTemplate(t.stPeriodNet, { v: iso(signedNum(periodPriceChange)) })}` : periodSub,
       chart:priceChart,
       table:renderTable([t.yearLabel, ...riskHeaderLabels, t.totalLabel], fromMatrix(lossRows, true)),
@@ -11667,7 +11670,7 @@ function StatisticsTab() {
               <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", gap:"8px" }}>
                 <div style={{ minWidth:0 }}>
                   <h2 style={{ margin:0, fontSize:"16px", fontWeight:600, color:T.textPrimary }}>{view === "chart" && sec.chartTitle ? sec.chartTitle : sec.title}</h2>
-                  <div style={{ fontSize:"12px", color:T.textSecondary }}>{sec.sub}</div>
+                  <div style={{ fontSize:"12px", color:T.textSecondary }}>{view === "chart" && sec.chartSub ? sec.chartSub : sec.sub}</div>
                 </div>
                 <div role="group" aria-label={t.stViewAs} style={{ display:"flex", gap:"2px", padding:"2px", borderRadius:"8px", background:T.bgApp, flex:"none" }}>
                   {[["chart", t.stChart], ["table", t.stTable]].map(([k, label]) => {

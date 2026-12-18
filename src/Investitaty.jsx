@@ -11123,7 +11123,7 @@ function StatisticsTab() {
 
   const lossRows = visibleYears.map((year) => {
     if (year > currentYear) {
-      return { key:`loss-${year}`, values:[String(year), ...riskColumns.map(() => "-"), "-"] };
+      return { key:`loss-${year}`, values:[String(year), ...riskColumns.map(() => "—"), "—"] };
     }
     const values = riskValues(lossByYearRisk[year]);
     return { key:`loss-${year}`, values:[String(year), ...values, sumNumbers(values)] };

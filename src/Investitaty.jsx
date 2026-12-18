@@ -11695,7 +11695,7 @@ function StatisticsTab() {
       { key:"net", label:t.gainLossNet, value:(r) => signedNum(r.net), color:(r) => signedColor(r.net), net:true },
     ];
     // The cell keeps the page direction; only the number is LTR, so it sits right under its label.
-    const cell = { textAlign:"start", paddingInlineEnd:"14px", paddingTop:"4px", paddingBottom:"4px", paddingInlineStart:0 };
+    const cell = { textAlign:"start", paddingInlineEnd:statsPhone ? "8px" : "14px", paddingTop:"4px", paddingBottom:"4px", paddingInlineStart:0 };
     const head = { ...cell, fontSize:statsPhone ? "11px" : "12px", fontWeight:600, color:T.textMuted, verticalAlign:"bottom", borderBottom:`1px solid ${T.border}` };
     return (
       <section aria-label={typeof title === "string" ? title : t.gainLossTitle} style={{ flex:statsPhone ? "1 1 280px" : "3 1 520px", background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"16px", padding:"14px 16px", minWidth:0, boxSizing:"border-box" }}>
@@ -11709,7 +11709,10 @@ function StatisticsTab() {
           <div style={{ padding:"10px 0 4px", fontSize:"14px", color:T.textMuted }}>{t.gainLossNoData}</div>
         ) : (
           <>
-            <table style={{ width:"100%", tableLayout:"fixed", borderCollapse:"collapse", marginTop:"8px" }}>
+            {/* QA B1: a number is never cut. On the phone the columns size to their numbers and the
+                table scrolls sideways if it still does not fit. */}
+            <div style={{ overflowX:"auto", marginTop:"8px" }}>
+            <table style={{ width:"100%", tableLayout:statsPhone ? "auto" : "fixed", borderCollapse:"collapse" }}>
               {many && <colgroup><col style={{ width:statsPhone ? "44px" : "64px" }}/>{cols.map((c) => <col key={c.key}/>)}</colgroup>}
               <thead>
                 <tr>
@@ -11722,7 +11725,7 @@ function StatisticsTab() {
                   <tr key={r.year}>
                     {many && <th scope="row" style={{ ...cell, fontSize:statsPhone ? "12px" : "13px", fontWeight:600, color:r.empty ? T.textMuted : T.textSecondary }}><span className="n" style={{ direction:"ltr", unicodeBidi:"isolate" }}>{r.year}</span></th>}
                     {cols.map((c) => (
-                      <td key={c.key} style={{ ...cell, fontSize:statsPhone ? "13px" : "15px", fontWeight:c.net ? 700 : 600, color:r.empty ? T.textMuted : c.color(r), whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis" }}>
+                      <td key={c.key} style={{ ...cell, fontSize:statsPhone ? "13px" : "15px", fontWeight:c.net ? 700 : 600, color:r.empty ? T.textMuted : c.color(r), whiteSpace:"nowrap" }}>
                         <span className="n" style={{ direction:"ltr", unicodeBidi:"isolate" }}>{r.empty ? "—" : c.value(r)}</span>
                       </td>
                     ))}
@@ -11730,6 +11733,7 @@ function StatisticsTab() {
                 ))}
               </tbody>
             </table>
+            </div>
             <div style={{ marginTop:"6px", fontSize:"11px", color:T.textMuted }}>{one ? t.gainLossNoteOne : t.gainLossNoteMany}</div>
           </>
         )}

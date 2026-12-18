@@ -283,6 +283,18 @@ const TRANSLATIONS = {
     stIncomeInPeriod: "Income in period",
     stIncomeSub: "Realized, of expected {e} · {p}",
     stPriceChange: "Price change",
+    gainLossTitle: "Did we gain or lose",
+    gainLossItem: "Item",
+    gainLossInvested: "We put in",
+    gainLossPrice: "Price gain or loss",
+    gainLossIncome: "Income received this year",
+    gainLossNet: "Net",
+    gainLossEachYear: "Each year on its own · ",
+    gainLossNoteOne: "Net = price gain or loss + income. Sales are not counted.",
+    gainLossNoteMany: "Net = price + income. Years are not added together, because each year is measured from the purchase price.",
+    gainLossNoData: "No data for this year",
+    gainLossNoDataShort: "no data",
+    yearsNotAdded: "Years are not added together: each year is measured from the purchase price.",
     stPriceChangeSub: "Versus purchase price, by year",
     stPeriod: "Period: {p}",
     stPeriodTotal: "total {v}",
@@ -1035,6 +1047,18 @@ const TRANSLATIONS = {
     stIncomeInPeriod: "دخل الفترة",
     stIncomeSub: "المحقق من المتوقع {e} · {p}",
     stPriceChange: "تغيّر السعر",
+    gainLossTitle: "كسبنا ولا خسرنا كام",
+    gainLossItem: "البند",
+    gainLossInvested: "دخّلنا",
+    gainLossPrice: "مكسب أو خسارة السعر",
+    gainLossIncome: "أرباح نزلت السنة دي",
+    gainLossNet: "الصافي",
+    gainLossEachYear: "كل سنة لوحدها · ",
+    gainLossNoteOne: "الصافي = مكسب أو خسارة السعر + الأرباح. البيع مش داخل في الحسبة.",
+    gainLossNoteMany: "الصافي = السعر + الأرباح. السنين ما بتتجمعش على بعض، لأن كل سنة محسوبة من سعر الشراء.",
+    gainLossNoData: "مفيش بيانات للسنة دي",
+    gainLossNoDataShort: "مفيش بيانات",
+    yearsNotAdded: "السنين ما بتتجمعش على بعض، لأن كل سنة محسوبة من سعر الشراء.",
     stPriceChangeSub: "مقارنة بسعر الشراء، حسب السنة",
     stPeriod: "الفترة: {p}",
     stPeriodTotal: "الإجمالي {v}",
@@ -11038,11 +11062,13 @@ function StatisticsTab() {
   // in that year, else the current price. The price-by-risk cards use the same numbers.
   const investedByYear = {};
   const valueByYear = {};
+  const heldCountByYear = {};
   visibleYears.forEach((year) => {
     if (year > currentYear) return;
     lossByYearRisk[year] = lossByYearRisk[year] || emptyRiskRow();
     investedByYear[year] = 0;
     valueByYear[year] = 0;
+    heldCountByYear[year] = 0;
     filteredInvestments.forEach((inv) => {
       if (isCashInvestment(inv)) return;
       let perUnit;
@@ -11066,6 +11092,7 @@ function StatisticsTab() {
       if (!Number.isFinite(invested) || !Number.isFinite(value)) return;
       investedByYear[year] += invested;
       valueByYear[year] += value;
+      heldCountByYear[year] += 1;
       lossByYearRisk[year][toRiskBucket(inv?.risk)] += value - invested;
     });
   });
@@ -11100,7 +11127,9 @@ function StatisticsTab() {
     return { key:`loss-${year}`, values:[String(year), ...values, sumNumbers(values)] };
   });
   const lossTotals = columnTotals(lossRows);
-  lossRows.push({ key:"loss-total", isTotal:true, values:[t.totalLabel, ...lossTotals, sumNumbers(lossTotals)] });
+  // CR-29 part 2 item 6 (BA): the Total row that would add the YEARS shows a dash, since each
+  // year is measured from the purchase price. Totals across risk levels within a year stay.
+  lossRows.push({ key:"loss-total", isTotal:true, noYearSum:true, values:[t.totalLabel, ...lossTotals.map(() => "—"), "—"] });
 
   const portfolioById = new Map(portfolios.map((portfolio) => [portfolio.id, portfolio]));
   const allocationByType = {};
@@ -11196,6 +11225,21 @@ function StatisticsTab() {
   const periodAchievedPct = periodExpected > 0 ? (periodRealized / periodExpected) * 100 : 0;
   // KPI 3 (BA): the loss-analysis table's total for the chosen years, unchanged.
   const periodPriceChange = sumNumbers(lossTotals);
+  // CR-29 part 2: the "Did we gain or lose" card, one column per chosen year (oldest first),
+  // never added together. Income = deposited + collected income landing in that year.
+  // A year after this one has no prices yet, so it shows as empty ("no data").
+  const gainLossYears = [...visibleYears].sort((a, b) => a - b);
+  const gainLossCols = gainLossYears.map((year) => {
+    const invested = investedByYear[year] || 0;
+    const price = (valueByYear[year] || 0) - invested;
+    const income = filteredTransactions
+      .filter((tx) => tx.type === "income" && realizedDate(tx) && new Date(realizedDate(tx)).getFullYear() === year)
+      .reduce((sum, tx) => sum + toBase(tx), 0);
+    const empty = !heldCountByYear[year] && isZeroAmount(income);
+    return { year, invested, price, income, net:price + income, empty };
+  });
+  const gainLossAllEmpty = !gainLossCols.length || gainLossCols.every((col) => col.empty);
+  const signedColor = (v) => (isZeroAmount(v) ? T.textPrimary : v > 0 ? T.positive : T.negative);
 
   // Monthly profits: the old monthly figure, split into realized (collected/deposited) and
   // expected (the rest). CR-26 (BA): cancelled in any spelling is left out.
@@ -11279,7 +11323,7 @@ function StatisticsTab() {
           {rows.map((row, ri) => (
             <tr key={ri} style={{ background:row.total ? T.surface2 : "transparent", fontWeight:row.total ? 700 : 400 }}>
               {row.cells.map((c, ci) => (
-                <td key={ci} className={c.num ? "n" : undefined} dir={c.num ? undefined : "auto"} style={{ padding:"8px 10px", borderBottom:`1px solid ${T.border}`, textAlign:c.num ? "end" : "start", color:c.color || T.textPrimary }}>{c.v}</td>
+                <td key={ci} className={c.num ? "n" : undefined} dir={c.num ? undefined : "auto"} data-app-tooltip={c.tip || undefined} tabIndex={c.tip ? 0 : undefined} aria-label={c.tip ? `${c.v} ${c.tip}` : undefined} style={{ padding:"8px 10px", borderBottom:`1px solid ${T.border}`, textAlign:c.num ? "end" : "start", color:c.color || T.textPrimary }}>{c.v}</td>
               ))}
             </tr>
           ))}
@@ -11291,6 +11335,7 @@ function StatisticsTab() {
     total:row.isTotal,
     cells:row.values.map((v, i) => {
       if (i === 0) return { v };
+      if (row.noYearSum) return { ...numCell(v, T.textMuted), tip:t.yearsNotAdded };
       if (typeof v !== "number") return numCell(v);
       return signed ? numCell(signedNum(v), v > 0 ? T.positive : v < 0 ? T.negative : undefined) : numCell(plain(v));
     }),
@@ -11427,7 +11472,7 @@ function StatisticsTab() {
     },
     {
       id:"price", title:t.stPriceByRisk,
-      sub:`${periodSub} · ${fillTemplate(t.stPeriodNet, { v: iso(signedNum(periodPriceChange)) })}`,
+      sub:gainLossYears.length === 1 ? `${periodSub} · ${fillTemplate(t.stPeriodNet, { v: iso(signedNum(periodPriceChange)) })}` : periodSub,
       chart:priceChart,
       table:renderTable([t.yearLabel, ...riskHeaderLabels, t.totalLabel], fromMatrix(lossRows, true)),
     },
@@ -11485,11 +11530,6 @@ function StatisticsTab() {
       // QA S1: the expected amount keeps the currency symbol / icon (CR-19), so it is a <Money>.
       sub:(() => { const [before, rest = ""] = String(t.stIncomeSub).split("{e}"); return <>{before}{fmtMoney(periodExpected, { currency:primaryCurrency })}{rest.replace("{p}", fmtPct(periodAchievedPct))}</>; })(), color:T.textPrimary,
     },
-    {
-      key:"price", label:`${t.stPriceChange} · ${periodText}`,
-      value:fmtMoney(periodPriceChange, { currency:primaryCurrency, sign:isZeroAmount(periodPriceChange) ? undefined : (periodPriceChange > 0 ? "+" : "-") }),
-      sub:t.stPriceChangeSub, color:periodPriceChange > 0 && !isZeroAmount(periodPriceChange) ? T.positive : periodPriceChange < 0 && !isZeroAmount(periodPriceChange) ? T.negative : T.textPrimary,
-    },
   ];
 
   return (
@@ -11544,14 +11584,16 @@ function StatisticsTab() {
         )}
       </div>
 
-      <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(min(240px, 100%), 1fr))", gap:"12px", marginTop:"16px" }}>
+      {/* CR-29: two tiles and the "Did we gain or lose" card (twice as wide; alone on its line when narrow). */}
+      <div style={{ display:"flex", flexWrap:"wrap", gap:"12px", alignItems:"stretch", marginTop:"16px" }}>
         {kpis.map((k) => (
-          <div key={k.key} style={{ background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"16px", padding:"16px", minWidth:0 }}>
+          <div key={k.key} style={{ flex:`1 1 ${statsPhone ? "280px" : "220px"}`, background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"16px", padding:"16px", minWidth:0 }}>
             <div style={{ fontSize:"13px", color:T.textSecondary }}>{k.label}</div>
             <div style={{ fontSize:"24px", fontWeight:700, color:k.color }}>{k.value}</div>
             <div style={{ fontSize:"12px", color:T.textSecondary }}>{k.sub}</div>
           </div>
         ))}
+        {renderGainLossCard()}
       </div>
 
       {STATS_ROWS.map((ids) => (
@@ -11561,6 +11603,57 @@ function StatisticsTab() {
       ))}
     </div>
   );
+  function renderGainLossCard() {
+    const one = gainLossYears.length === 1;
+    const cellPad = statsPhone ? "6px 4px" : "6px 8px";
+    const rows = [
+      { key:"invested", label:t.gainLossInvested, value:(col) => plain(col.invested), color:() => T.textPrimary },
+      { key:"price", label:t.gainLossPrice, value:(col) => signedNum(col.price), color:(col) => signedColor(col.price) },
+      { key:"income", label:t.gainLossIncome, value:(col) => (isZeroAmount(col.income) ? plain(0) : `+${formatMoneyNumber(col.income, 2)}`), color:(col) => (isZeroAmount(col.income) ? T.textPrimary : T.positive) },
+      { key:"net", label:t.gainLossNet, value:(col) => signedNum(col.net), color:(col) => signedColor(col.net), net:true },
+    ];
+    return (
+      <section aria-label={t.gainLossTitle} style={{ flex:`2 1 ${statsPhone ? "280px" : "420px"}`, background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"16px", padding:"16px", minWidth:0, boxSizing:"border-box" }}>
+        <h2 style={{ margin:0, fontSize:"16px", fontWeight:600, color:T.textPrimary }}>{one ? <>{t.gainLossTitle} · <span className="n">{gainLossYears[0]}</span></> : t.gainLossTitle}</h2>
+        <div style={{ fontSize:"12px", color:T.textSecondary, display:"flex", alignItems:"center", gap:"4px", flexWrap:"wrap" }}>
+          {!one && <span>{t.gainLossEachYear}</span>}<span>{t.stAmountsIn}</span><CurrencyMark currency={primaryCurrency}/><span>· {t.stCashExcluded}</span>
+        </div>
+        {gainLossAllEmpty ? (
+          <div style={{ padding:"24px 8px", textAlign:"center", fontSize:"14px", color:T.textMuted }}>{t.gainLossNoData}</div>
+        ) : (
+          <>
+            <div style={{ overflowX:"auto", marginTop:"8px" }}>
+              <table style={{ width:"100%", borderCollapse:"collapse", fontSize:statsPhone ? "13px" : "14px" }}>
+                <thead>
+                  <tr>
+                    <th style={{ fontSize:"12px", fontWeight:600, color:T.textSecondary, padding:cellPad, borderBottom:`1px solid ${T.borderStrong}`, textAlign:"start" }}>{t.gainLossItem}</th>
+                    {gainLossCols.map((col) => (
+                      <th key={col.year} className="n" style={{ fontSize:"12px", fontWeight:600, color:T.textSecondary, padding:cellPad, borderBottom:`1px solid ${T.borderStrong}`, textAlign:"end", whiteSpace:"nowrap" }}>
+                        {col.empty ? <>{col.year} · {t.gainLossNoDataShort}</> : col.year}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((row) => (
+                    <tr key={row.key}>
+                      <td style={{ padding:row.net ? (statsPhone ? "8px 4px" : "8px") : cellPad, borderTop:row.net ? `2px solid ${T.borderStrong}` : "none", borderBottom:row.net ? "none" : `1px solid ${T.border}`, color:T.textPrimary, fontWeight:row.net ? 700 : 400, fontSize:row.net ? (statsPhone ? "15px" : "16px") : undefined }}>{row.label}</td>
+                      {gainLossCols.map((col) => (
+                        <td key={col.year} className="n" style={{ padding:row.net ? (statsPhone ? "8px 4px" : "8px") : cellPad, borderTop:row.net ? `2px solid ${T.borderStrong}` : "none", borderBottom:row.net ? "none" : `1px solid ${T.border}`, textAlign:"end", whiteSpace:"nowrap", fontWeight:row.net ? 700 : 400, fontSize:row.net ? (statsPhone ? "15px" : "16px") : undefined, color:col.empty ? T.textMuted : row.color(col) }}>
+                          {col.empty ? "—" : row.value(col)}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div style={{ marginTop:"8px", fontSize:"12px", color:T.textSecondary }}>{one ? t.gainLossNoteOne : t.gainLossNoteMany}</div>
+          </>
+        )}
+      </section>
+    );
+  }
   function renderSection(sec) {
           const view = statsView[sec.id] || "chart";
           return (

@@ -2136,6 +2136,8 @@ function useGoogleAuth(lang = "en") {
     sessionStorage.removeItem(POST_LOGIN_REDIRECT_KEY);
   }, []);
 
+  // QA R2: true = valid, false = Google says the token is invalid or expired, null = unknown
+  // (network error, a request cut by a reload, a Google outage). Only false may sign out.
   const validateToken = useCallback(async (tokenToValidate) => {
     const activeToken = tokenToValidate || token;
     if (!activeToken) return false;
@@ -2145,12 +2147,12 @@ function useGoogleAuth(lang = "en") {
         headers: { "Content-Type": "application/x-www-form-urlencoded" },
         body: new URLSearchParams({ access_token: activeToken }),
       });
-      if (!res.ok) return false;
+      if (!res.ok) return res.status === 400 || res.status === 401 ? false : null;
       const data = await res.json();
       const expiresIn = Number(data?.expires_in || 0);
       return Number.isFinite(expiresIn) && expiresIn > 0;
     } catch (_) {
-      return false;
+      return null;
     }
   }, [token]);
 
@@ -2943,7 +2945,8 @@ function AppProvider({ children }) {
         }
       }
       const tokenValid = await auth.validateToken(auth.token);
-      if (cancelled || tokenValid) return;
+      // QA R2: sign out only when Google really says no; never during a reload or on a network error.
+      if (cancelled || pageIsUnloading || tokenValid !== false) return;
       recordSignOutReason("google-token-invalid (checked on load; Google tokens last ~60 min)");
       localStorage.setItem(SESSION_EXPIRED_NOTICE_KEY, "1");
       localStorage.setItem(SESSION_EXPIRED_MESSAGE_KEY, "Session expired or connection failed. Please log in again.");

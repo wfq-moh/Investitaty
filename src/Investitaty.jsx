@@ -1,4 +1,5 @@
-import React, { useState, useEffect, createContext, useContext, useCallback, useRef, useMemo, useId } from "react";
+import React, { useState, useEffect, useLayoutEffect, createContext, useContext, useCallback, useRef, useMemo, useId } from "react";
+import { createPortal } from "react-dom";
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid } from "recharts";
 import {
   X, Trash2, Check, Edit3, MoreVertical, BookOpen,
@@ -271,6 +272,9 @@ const TRANSLATIONS = {
     stMoreFilters: "More filters",
     stDone: "Done",
     stRemoveFilter: "Remove filter: {f}",
+    dateType: "Date type",
+    activeFiltersCount: "{n} active",
+    listSep: ", ",
     stViewAs: "View as",
     stChart: "Chart",
     stTable: "Table",
@@ -281,7 +285,32 @@ const TRANSLATIONS = {
     stCashExcluded: "Cash excluded",
     stIncomeInPeriod: "Income in period",
     stIncomeSub: "Realized, of expected {e} · {p}",
+    stIncomeRealizedLine: "Realized {p}",
+    stIncomeExpectedLine: "Expected {e}",
     stPriceChange: "Price change",
+    gainLossTitle: "Gain or loss for the year",
+    latestChosenYear: "Latest selected year",
+    gainLossItem: "Item",
+    gainLossInvested: "Amount invested",
+    gainLossPrice: "Price gain or loss",
+    gainLossIncome: "Income received",
+    gainLossTitleTwo: "Gain or loss for the 2 years",
+    gainLossTitleFew: "Gain or loss for the {n} years",
+    gainLossTitleMany: "Gain or loss for the {n} years",
+    yearsCountTwo: "2 years",
+    yearsCountFew: "{n} years",
+    yearsCountMany: "{n} years",
+    olderYears: "Older years",
+    pickYears: "Pick one or more",
+    searchYear: "Search a year",
+    noMatchingYear: "No matching year",
+    gainLossNet: "Net",
+    gainLossEachYear: "Each year on its own · ",
+    gainLossNoteOne: "Net = price gain or loss + income. Gains or losses from sales are not included.",
+    gainLossNoteMany: "Net = price gain or loss + income. Years are not added together, because each year is measured from the purchase price.",
+    gainLossNoData: "No data for this year",
+    gainLossNoDataShort: "no data",
+    yearsNotAdded: "Years are not added together, because each year is measured from the purchase price.",
     stPriceChangeSub: "Versus purchase price, by year",
     stPeriod: "Period: {p}",
     stPeriodTotal: "total {v}",
@@ -1023,6 +1052,9 @@ const TRANSLATIONS = {
     stMoreFilters: "فلاتر أكثر",
     stDone: "تم",
     stRemoveFilter: "إزالة الفلتر: {f}",
+    dateType: "نوع التاريخ",
+    activeFiltersCount: "المفعّل: {n}",
+    listSep: "، ",
     stViewAs: "طريقة العرض",
     stChart: "رسم",
     stTable: "جدول",
@@ -1033,7 +1065,32 @@ const TRANSLATIONS = {
     stCashExcluded: "دون النقد",
     stIncomeInPeriod: "دخل الفترة",
     stIncomeSub: "المحقق من المتوقع {e} · {p}",
+    stIncomeRealizedLine: "محقق {p}",
+    stIncomeExpectedLine: "متوقع {e}",
     stPriceChange: "تغيّر السعر",
+    gainLossTitle: "كم ربحنا أو خسرنا في العام",
+    latestChosenYear: "آخر سنة مختارة",
+    gainLossItem: "البند",
+    gainLossInvested: "المبلغ المستثمر",
+    gainLossPrice: "ربح أو خسارة السعر",
+    gainLossIncome: "الأرباح المستلمة",
+    gainLossTitleTwo: "كم ربحنا أو خسرنا في العامين",
+    gainLossTitleFew: "كم ربحنا أو خسرنا في {n} أعوام",
+    gainLossTitleMany: "كم ربحنا أو خسرنا في {n} عامًا",
+    yearsCountTwo: "عامين",
+    yearsCountFew: "{n} أعوام",
+    yearsCountMany: "{n} عامًا",
+    olderYears: "أعوام أقدم",
+    pickYears: "اختر عامًا أو أكثر",
+    searchYear: "ابحث عن عام",
+    noMatchingYear: "لا يوجد عام مطابق",
+    gainLossNet: "الصافي",
+    gainLossEachYear: "كل سنة على حدة · ",
+    gainLossNoteOne: "الصافي = ربح أو خسارة السعر + الأرباح. لا يشمل أرباح أو خسائر البيع.",
+    gainLossNoteMany: "الصافي = ربح أو خسارة السعر + الأرباح. لا تُجمع السنوات معًا، لأن كل سنة محسوبة من سعر الشراء.",
+    gainLossNoData: "لا توجد بيانات لهذا العام",
+    gainLossNoDataShort: "لا توجد بيانات",
+    yearsNotAdded: "لا تُجمع السنوات معًا، لأن كل سنة محسوبة من سعر الشراء.",
     stPriceChangeSub: "مقارنة بسعر الشراء، حسب السنة",
     stPeriod: "الفترة: {p}",
     stPeriodTotal: "الإجمالي {v}",
@@ -2085,6 +2142,8 @@ function useGoogleAuth(lang = "en") {
     sessionStorage.removeItem(POST_LOGIN_REDIRECT_KEY);
   }, []);
 
+  // QA R2: true = valid, false = Google says the token is invalid or expired, null = unknown
+  // (network error, a request cut by a reload, a Google outage). Only false may sign out.
   const validateToken = useCallback(async (tokenToValidate) => {
     const activeToken = tokenToValidate || token;
     if (!activeToken) return false;
@@ -2094,12 +2153,12 @@ function useGoogleAuth(lang = "en") {
         headers: { "Content-Type": "application/x-www-form-urlencoded" },
         body: new URLSearchParams({ access_token: activeToken }),
       });
-      if (!res.ok) return false;
+      if (!res.ok) return res.status === 400 || res.status === 401 ? false : null;
       const data = await res.json();
       const expiresIn = Number(data?.expires_in || 0);
       return Number.isFinite(expiresIn) && expiresIn > 0;
     } catch (_) {
-      return false;
+      return null;
     }
   }, [token]);
 
@@ -2892,7 +2951,8 @@ function AppProvider({ children }) {
         }
       }
       const tokenValid = await auth.validateToken(auth.token);
-      if (cancelled || tokenValid) return;
+      // QA R2: sign out only when Google really says no; never during a reload or on a network error.
+      if (cancelled || pageIsUnloading || tokenValid !== false) return;
       recordSignOutReason("google-token-invalid (checked on load; Google tokens last ~60 min)");
       localStorage.setItem(SESSION_EXPIRED_NOTICE_KEY, "1");
       localStorage.setItem(SESSION_EXPIRED_MESSAGE_KEY, "Session expired or connection failed. Please log in again.");
@@ -3717,8 +3777,89 @@ function ClearFiltersButton({ show, onClick }) {
   );
 }
 
-function DateRangeFilter({ startDate, endDate, onChange, onClear, isRTL, label, clearLabel, panelTop }) {
+// CR-29 part 3: one filter bar, like Statistics: the status buttons, the search, "More filters"
+// (with the count of active filters inside it), a removable chip per active filter, then Clear.
+// The panel only moves the same filters; each one filters exactly as before. On the phone the
+// buttons keep their row, the rest goes on the next one, and the panel opens in the page.
+const PanelPhoneContext = createContext(false);
+const dateRangeText = (start, end) => `${start || "--"} → ${end || "--"}`;
+function MoreFiltersBar({ chips, search, fields, extra, onClearPanel, showClear, onClearAll }) {
   const { t } = useApp();
+  const phone = useIsMobile(760);
+  const [open, setOpen] = useState(false);
+  const wrapRef = useRef(null);
+  const buttonRef = useRef(null);
+  const idBase = useId();
+  useEffect(() => {
+    if (!open) return undefined;
+    const onDown = (e) => { if (!phone && wrapRef.current && !wrapRef.current.contains(e.target)) setOpen(false); };
+    const onKey = (e) => { if (e.key === "Escape" && !e.defaultPrevented) { setOpen(false); buttonRef.current?.focus(); } };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => { document.removeEventListener("mousedown", onDown); document.removeEventListener("keydown", onKey); };
+  }, [open, phone]);
+  const active = fields.filter((f) => f.active);
+  const moreButton = (
+    <button ref={buttonRef} type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open}
+      aria-label={active.length ? `${t.stMoreFilters}${t.listSep}${fillTemplate(t.activeFiltersCount, { n: active.length })}` : undefined}
+      style={{ height:"36px", padding:"0 12px", borderRadius:"8px", border:`1px solid ${T.borderStrong}`, background:T.bgCard, color:T.textPrimary, fontSize:"13px", fontWeight:600, cursor:"pointer", display:"inline-flex", alignItems:"center", gap:"6px", fontFamily:"inherit", flex:"none" }}>
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>
+      {t.stMoreFilters}
+      {active.length > 0 && <span className="n" style={{ minWidth:"18px", height:"18px", padding:"0 5px", boxSizing:"border-box", borderRadius:"999px", background:T.primary, color:"#fff", fontSize:"11px", display:"inline-flex", alignItems:"center", justifyContent:"center" }}>{active.length}</span>}
+    </button>
+  );
+  const activeChips = active.map((f) => (
+    <button key={f.key} type="button" onClick={f.onRemove} aria-label={fillTemplate(t.stRemoveFilter, { f: f.label })}
+      style={{ height:"28px", padding:"0 10px", borderRadius:"999px", border:`1px solid ${T.borderStrong}`, background:T.surface2, color:T.textInk2, fontSize:"12px", fontWeight:600, cursor:"pointer", fontFamily:"inherit", maxWidth:"100%", overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>
+      {f.label}: <span dir="auto">{f.valueText}</span> ✕
+    </button>
+  ));
+  const clear = <ClearFiltersButton show={showClear} onClick={() => { onClearAll(); setOpen(false); }}/>;
+  const row = { display:"flex", flexWrap:"wrap", gap:"8px", alignItems:"center" };
+  const panel = open && (
+    <div role="dialog" aria-label={t.stMoreFilters}
+      style={phone
+        ? { marginTop:"8px", background:"var(--surface-2)", border:"1px solid var(--line-strong)", borderRadius:"12px", padding:"12px" }
+        : { position:"absolute", top:"calc(100% + 6px)", insetInlineStart:0, zIndex:20, width:"min(640px, 100%)", boxSizing:"border-box", background:T.bgCard, border:"1px solid var(--line-strong)", borderRadius:"12px", boxShadow:"var(--menu-shadow)", padding:"14px" }}>
+      <div style={{ display:"grid", gridTemplateColumns:phone ? "minmax(0, 1fr)" : "repeat(auto-fill, minmax(180px, 1fr))", gap:"10px" }}>
+        {fields.map((f) => (
+          <div key={f.key} role="group" aria-labelledby={`${idBase}-${f.key}`} style={{ display:"flex", flexDirection:"column", gap:"4px", minWidth:0 }}>
+            <span id={`${idBase}-${f.key}`} style={{ fontSize:"12px", fontWeight:600, color:T.textSecondary }}>{f.label}</span>
+            <PanelPhoneContext.Provider value={phone}>{f.control}</PanelPhoneContext.Provider>
+          </div>
+        ))}
+      </div>
+      {extra}
+      <div style={{ display:"flex", gap:"8px", marginTop:"12px" }}>
+        <Btn onClick={() => { setOpen(false); buttonRef.current?.focus(); }}>{t.stDone}</Btn>
+        <Btn variant="secondary" onClick={onClearPanel}>{t.clearFilters}</Btn>
+      </div>
+    </div>
+  );
+  return (
+    <div ref={wrapRef} style={{ position:"relative", display:"flex", flexDirection:"column", gap:"8px", padding:"8px 10px", marginBottom:"20px", background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"12px" }}>
+      {phone ? (
+        <>
+          {chips}
+          <div style={row}>{search}{moreButton}{activeChips}{clear}</div>
+        </>
+      ) : (
+        <div style={row}>
+          {chips}
+          <span aria-hidden="true" style={{ width:"1px", height:"24px", background:T.borderStrong, margin:"0 2px", flex:"none" }}/>
+          {search}{moreButton}{activeChips}{clear}
+        </div>
+      )}
+      {panel}
+    </div>
+  );
+}
+// Native selects inside the panel: full width, "All" first (40px / 16px on the phone).
+const panelSelectCss = (isRTL, phone) => ({ ...filterInputCss(isRTL), flex:"none", width:"100%", minWidth:0, boxSizing:"border-box", ...(phone ? { minHeight:"40px", fontSize:"16px" } : {}) });
+
+function DateRangeFilter({ startDate, endDate, onChange, onClear, isRTL, label, clearLabel, panelTop, fullWidth = false }) {
+  const { t } = useApp();
+  const big = useContext(PanelPhoneContext);
   const startLabel = t?.dateFrom || "From";
   const endLabel = t?.dateTo || "To";
   const [open, setOpen] = useState(false);
@@ -3740,13 +3881,13 @@ function DateRangeFilter({ startDate, endDate, onChange, onClear, isRTL, label, 
         : label;
 
   return (
-    <div ref={wrapRef} style={{ position:"relative", width:"240px", maxWidth:"100%" }}>
+    <div ref={wrapRef} style={{ position:"relative", width:fullWidth ? "100%" : "240px", maxWidth:"100%" }}>
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        style={{ ...filterInputCss(isRTL), width:"100%", display:"flex", alignItems:"center", justifyContent:"space-between", cursor:"pointer", textAlign:isRTL?"right":"left" }}
+        style={{ ...filterInputCss(isRTL), width:"100%", display:"flex", alignItems:"center", justifyContent:"space-between", cursor:"pointer", textAlign:isRTL?"right":"left", ...(big ? { minHeight:"40px", fontSize:"16px" } : {}) }}
       >
-        <span style={{ color:(startDate || endDate) ? T.textPrimary : T.textMuted, fontSize:"0.82rem" }}>{displayValue}</span>
+        <span style={{ color:(startDate || endDate) ? T.textPrimary : T.textMuted, fontSize:big ? "16px" : "0.82rem" }}>{displayValue}</span>
         <CalendarClock size={14} color={T.textMuted} />
       </button>
       {open && (
@@ -3757,9 +3898,9 @@ function DateRangeFilter({ startDate, endDate, onChange, onClear, isRTL, label, 
               {/* CR-27 part 2: the end can't be before the start. A start after the end moves
                   the end to the start; an end typed before the start is not taken. */}
               <input type="date" value={startDate} max={endDate || undefined} aria-label={startLabel}
-                onChange={(e)=>{ const next = e.target.value; onChange(next, next && endDate && endDate < next ? next : endDate); }} style={{ ...filterInputCss(isRTL), minHeight:"34px" }} />
+                onChange={(e)=>{ const next = e.target.value; onChange(next, next && endDate && endDate < next ? next : endDate); }} style={{ ...filterInputCss(isRTL), minHeight:big ? "40px" : "34px", ...(big ? { fontSize:"16px" } : {}) }} />
               <input type="date" value={endDate} min={startDate || undefined} aria-label={endLabel}
-                onChange={(e)=>{ const next = e.target.value; if (next && startDate && next < startDate) return; onChange(startDate, next); }} style={{ ...filterInputCss(isRTL), minHeight:"34px" }} />
+                onChange={(e)=>{ const next = e.target.value; if (next && startDate && next < startDate) return; onChange(startDate, next); }} style={{ ...filterInputCss(isRTL), minHeight:big ? "40px" : "34px", ...(big ? { fontSize:"16px" } : {}) }} />
             </>
             <button type="button" onClick={()=>{ onClear(); setOpen(false); }} style={{ background:"none", border:`1px solid ${T.border}`, borderRadius:"8px", padding:"6px 10px", cursor:"pointer", fontSize:"0.78rem", color:T.textSecondary }}>{clearLabel}</button>
           </div>
@@ -4306,6 +4447,48 @@ function Sidebar({ activeTab, setActiveTab, isOpen, setIsOpen, isMobile, mobileO
   const collapsed = !expanded;
   // Planning: a submenu that opens on hover or keyboard focus (desktop), an arrow on mobile.
   const [planningHover, setPlanningHover] = useState(false);
+  // Fix 2.2.1: the open side menu scrolls (overflow-y auto), which also cuts off anything
+  // sticking out sideways, so the submenu was hidden. It is now drawn on the page body
+  // (a portal), placed next to the Planning item.
+  const planningItemRef = useRef(null);
+  const planningMenuRef = useRef(null);
+  const [planningRect, setPlanningRect] = useState(null);
+  // Esc gives the focus back to Planning; that one focus must not open the menu again.
+  const skipPlanningReopenRef = useRef(false);
+  // Placed before the screen is drawn, so the menu (and Tab into it) is ready at once.
+  useLayoutEffect(() => {
+    if (!planningHover) return undefined;
+    const place = () => {
+      const r = planningItemRef.current?.getBoundingClientRect();
+      if (r) setPlanningRect({ top:r.top, left:r.left, right:r.right, height:r.height });
+    };
+    place();
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => { window.removeEventListener("resize", place); window.removeEventListener("scroll", place, true); };
+  }, [planningHover]);
+  // The menu now sits at the end of the page, so Tab is steered by hand to keep the old
+  // order: Planning → its pages → the next menu item (Shift+Tab goes back the same way).
+  const onPlanningKeyDown = (e) => {
+    const button = planningItemRef.current?.querySelector("button");
+    const items = Array.from(planningMenuRef.current?.querySelectorAll('[role="menuitem"]') || []);
+    if (e.key === "Escape") {
+      if (e.target !== button) { skipPlanningReopenRef.current = true; button?.focus(); skipPlanningReopenRef.current = false; }
+      setPlanningHover(false);
+      return;
+    }
+    if (e.key !== "Tab" || !planningHover || !items.length) return;
+    const at = items.indexOf(e.target);
+    if (!e.shiftKey && e.target === button) { e.preventDefault(); items[0].focus(); return; }
+    if (e.shiftKey && at === 0) { e.preventDefault(); button?.focus(); return; }
+    if (!e.shiftKey && at === items.length - 1) {
+      e.preventDefault();
+      const all = Array.from(planningItemRef.current?.closest("aside")?.querySelectorAll("button, select, [tabindex]:not([tabindex='-1'])") || []);
+      const next = all.find((el) => !planningItemRef.current.contains(el) && (planningItemRef.current.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING));
+      setPlanningHover(false);
+      next?.focus();
+    }
+  };
   const [mobileKidsOpen, setMobileKidsOpen] = useState(() => activeTab === "stockAnalysis");
   const go = (id) => { setActiveTab(id); setPlanningHover(false); if (isMobile) setMobileOpen(false); };
   const doSync = () => { if (!syncing) manualSync(); };
@@ -4369,22 +4552,24 @@ function Sidebar({ activeTab, setActiveTab, isOpen, setIsOpen, isMobile, mobileO
               );
             }
             return (
-              <div key={id} style={{ position:"relative" }}
+              <div key={id} ref={planningItemRef} style={{ position:"relative" }}
                 onMouseEnter={() => setPlanningHover(true)} onMouseLeave={() => setPlanningHover(false)}
-                onFocus={() => setPlanningHover(true)}
-                onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setPlanningHover(false); }}
-                onKeyDown={(e) => { if (e.key === "Escape") setPlanningHover(false); }}>
+                onFocus={() => { if (!skipPlanningReopenRef.current) setPlanningHover(true); }}
+                onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget) && !planningMenuRef.current?.contains(e.relatedTarget)) setPlanningHover(false); }}
+                onKeyDown={onPlanningKeyDown}>
                 <button type="button" onClick={() => go(target)} aria-current={activeTab === target ? "page" : undefined} aria-haspopup="true" aria-expanded={planningHover} aria-label={label} style={navLink(on)}>
                   <NavIcon name={id}/>{expanded && <><span style={{ flex:1 }}>{label}</span><span aria-hidden="true" style={{ fontSize:"13px", color:"#94a3b8" }}>{isRTL ? "‹" : "›"}</span></>}
                 </button>
-                {planningHover && (
-                  <>
-                    <div style={{ position:"absolute", top:0, insetInlineStart:"100%", width:"14px", height:"44px", zIndex:199 }}/>
-                    <div role="menu" style={{ position:"absolute", top:0, insetInlineStart:"calc(100% + 8px)", minWidth:"200px", padding:"8px", borderRadius:"10px", background:"#0f172a", border:"1px solid #334155", boxShadow:"0 8px 24px rgba(0,0,0,.35)", zIndex:200, display:"flex", flexDirection:"column", gap:"2px" }}>
+                {planningHover && planningRect && createPortal(
+                  <div ref={planningMenuRef} dir={isRTL ? "rtl" : "ltr"} style={{ fontFamily:font }}>
+                    {/* An invisible bridge over the 8px gap, so the mouse can reach the menu. */}
+                    <div style={{ position:"fixed", top:`${planningRect.top}px`, ...(isRTL ? { right:`${document.documentElement.clientWidth - planningRect.left}px` } : { left:`${planningRect.right}px` }), width:"14px", height:`${Math.max(planningRect.height, 44)}px`, zIndex:299 }}/>
+                    <div role="menu" style={{ position:"fixed", top:`${planningRect.top}px`, ...(isRTL ? { right:`${document.documentElement.clientWidth - planningRect.left + 8}px` } : { left:`${planningRect.right + 8}px` }), minWidth:"200px", padding:"8px", borderRadius:"10px", background:"#0f172a", border:"1px solid #334155", boxShadow:"0 8px 24px rgba(0,0,0,.35)", zIndex:300, display:"flex", flexDirection:"column", gap:"2px" }}>
                       {collapsed && <div style={{ padding:"4px 10px 6px", fontSize:"12px", fontWeight:700, color:"#94a3b8" }}>{label}</div>}
                       {children.map((k) => <button key={k.id} type="button" role="menuitem" onClick={() => go(k.id)} aria-current={activeTab === k.id ? "page" : undefined} style={{ ...navLink(activeTab === k.id), justifyContent:"flex-start", fontSize:"13px", whiteSpace:"nowrap" }}>{k.label}</button>)}
                     </div>
-                  </>
+                  </div>,
+                  document.body
                 )}
               </div>
             );
@@ -6785,6 +6970,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
   }, [navigationFilter]);
   // CR-27 part 3: any filter away from its default, and clearing them all (the saved
   // filters too). Sorting and the open / closed portfolios stay.
+  const investmentsPhone = useIsMobile(760);
   const investmentFiltersOn = Boolean(filterStartDate || filterEndDate || filterDateField !== "start" || filterStatus !== DEFAULT_INVESTMENT_STATUS
     || filterPortfolio || filterInvestmentMethod || searchTerm.trim());
   const clearInvestmentFilters = () => {
@@ -6844,66 +7030,57 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
       </div>
 
 
-      {/* CR-28 (Prince: row above the filters): status buttons with counts, inside one box
-          with the filters. The "All statuses" list is gone; the buttons do its job. */}
-      <div style={{ display:"flex", flexDirection:"column", gap:"8px", padding:"8px 10px", marginBottom:"20px", background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"12px" }}>
-      <div role="group" aria-label={t.status} style={{ display:"flex", gap:"6px", alignItems:"center", overflowX:"auto", maxWidth:"100%" }}>
-        {[{ value:"", label:t.allLabel }, ...statusOpts, { value:ARCHIVED_FILTER, label:t.archivedFilter }].map((opt) => {
-          const on = filterStatus === opt.value;
-          return (
-            <button key={opt.value || "all"} type="button" onClick={() => setFilterStatus(opt.value)} aria-pressed={on}
-              style={{ height:"28px", padding:"0 11px", borderRadius:"999px", border:`1px solid ${on ? T.textPrimary : T.borderStrong}`, background:on ? T.textPrimary : T.bgCard, color:on ? T.bgCard : T.textPrimary, fontSize:"12px", fontWeight:600, cursor:"pointer", whiteSpace:"nowrap", flex:"none", fontFamily:"inherit" }}>
-              {opt.label} <span className="n">{investmentStatusCount(opt.value)}</span>
-            </button>
-          );
-        })}
-      </div>
-      <div style={{ ...filterBarCss, justifyContent:"flex-start", marginBottom:0, padding:0, background:"transparent", border:"none", borderRadius:0 }}>
-        <IconSearchBox value={searchTerm} onChange={setSearchTerm} label={t.searchByInvestment}/>
-        <SearchableSingleSelect
-          options={portfolios.map((p)=>({ value:p.id, label:p.name }))}
-          value={filterPortfolio}
-          onChange={setFilterPortfolio}
-          placeholder={t.allPortfolios}
-          searchPlaceholder={t.allPortfolios}
-          font={font}
-          minWidth="220px"
-          variant="lightFilter"
-          isRTL={isRTL}
-        />
-        <Select
-          value={filterInvestmentMethod}
-          onChange={e=>setFilterInvestmentMethod(e.target.value)}
-          options={[{ value:"", label:t.investmentMethod }, ...methodOpts]}
-          isRTL={isRTL}
-          style={{ ...filterInputCss(isRTL), flex:"0 0 auto", width:"fit-content", minWidth:"165px", maxWidth:"210px" }}
-        />
-        <div>
-          <DateRangeFilter
-            startDate={filterStartDate}
-            endDate={filterEndDate}
-            onChange={(start, end) => { setFilterStartDate(start); setFilterEndDate(end); }}
-            onClear={() => { setFilterStartDate(""); setFilterEndDate(""); }}
-            isRTL={isRTL}
-            label={t.investmentDateRange || t.transactionDateRange}
-            clearLabel={t.clearDateRange}
-            panelTop={(
-              <div style={{ display:"flex", alignItems:"center", gap:"14px", minHeight:"20px", justifyContent:isRTL?"flex-end":"flex-start" }}>
-                <label style={{ display:"inline-flex", alignItems:"center", gap:"6px", fontSize:"0.78rem", color:T.textSecondary }}>
-                  <input type="radio" name="investments-date-field" value="start" checked={filterDateField === "start"} onChange={()=>setFilterDateField("start")} />
-                  {t.startDate}
-                </label>
-                <label style={{ display:"inline-flex", alignItems:"center", gap:"6px", fontSize:"0.78rem", color:T.textSecondary }}>
-                  <input type="radio" name="investments-date-field" value="end" checked={filterDateField === "end"} onChange={()=>setFilterDateField("end")} />
-                  {t.endDate}
-                </label>
-              </div>
-            )}
-          />
-        </div>
-        <ClearFiltersButton show={investmentFiltersOn} onClick={clearInvestmentFilters}/>
-      </div>
-      </div>
+      {/* CR-28: status buttons with counts. CR-29 part 3: the other filters sit in "More filters". */}
+      <MoreFiltersBar
+        chips={(
+          <div role="group" aria-label={t.status} style={{ display:"flex", gap:"6px", alignItems:"center", overflowX:"auto", maxWidth:"100%" }}>
+            {[{ value:"", label:t.allLabel }, ...statusOpts, { value:ARCHIVED_FILTER, label:t.archivedFilter }].map((opt) => {
+              const on = filterStatus === opt.value;
+              return (
+                <button key={opt.value || "all"} type="button" onClick={() => setFilterStatus(opt.value)} aria-pressed={on}
+                  style={{ height:"28px", padding:"0 11px", borderRadius:"999px", border:`1px solid ${on ? T.textPrimary : T.borderStrong}`, background:on ? T.textPrimary : T.bgCard, color:on ? T.bgCard : T.textPrimary, fontSize:"12px", fontWeight:600, cursor:"pointer", whiteSpace:"nowrap", flex:"none", fontFamily:"inherit" }}>
+                  {opt.label} <span className="n">{investmentStatusCount(opt.value)}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+        search={<IconSearchBox value={searchTerm} onChange={setSearchTerm} label={t.searchByInvestment}/>}
+        fields={[
+          {
+            key:"portfolio", label:t.portfolio, active:Boolean(filterPortfolio), valueText:portfolios.find((p) => p.id === filterPortfolio)?.name || filterPortfolio, onRemove:() => setFilterPortfolio(""),
+            control:<SearchableSingleSelect options={portfolios.map((p)=>({ value:p.id, label:p.name }))} value={filterPortfolio} onChange={setFilterPortfolio} placeholder={t.allLabel} searchPlaceholder={t.allPortfolios} font={font} minWidth="0" variant="lightFilter" isRTL={isRTL}/>,
+          },
+          {
+            key:"method", label:t.investmentMethod, active:Boolean(filterInvestmentMethod), valueText:filterInvestmentMethod, onRemove:() => setFilterInvestmentMethod(""),
+            control:<select value={filterInvestmentMethod} onChange={(e)=>setFilterInvestmentMethod(e.target.value)} aria-label={t.investmentMethod} style={panelSelectCss(isRTL, investmentsPhone)}>
+              <option value="">{t.allLabel}</option>
+              {methodOpts.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+            </select>,
+          },
+          {
+            key:"dates", label:t.investmentDateRange || t.transactionDateRange, active:Boolean(filterStartDate || filterEndDate), valueText:dateRangeText(filterStartDate, filterEndDate),
+            onRemove:() => { setFilterStartDate(""); setFilterEndDate(""); },
+            control:<DateRangeFilter startDate={filterStartDate} endDate={filterEndDate} onChange={(start, end) => { setFilterStartDate(start); setFilterEndDate(end); }}
+              onClear={() => { setFilterStartDate(""); setFilterEndDate(""); }} isRTL={isRTL} label={t.allLabel} clearLabel={t.clearDateRange} fullWidth/>,
+          },
+        ]}
+        extra={(
+          // "Date type" (start by default): not counted, not a chip; the panel's Clear resets it.
+          <div role="radiogroup" aria-label={t.dateType} style={{ display:"flex", alignItems:"center", flexWrap:"wrap", gap:"14px", marginTop:"10px" }}>
+            <span style={{ fontSize:"12px", fontWeight:600, color:T.textSecondary }}>{t.dateType}</span>
+            {[{ value:"start", label:t.startDate }, { value:"end", label:t.endDate }].map((o) => (
+              <label key={o.value} style={{ display:"inline-flex", alignItems:"center", gap:"6px", fontSize:"13px", color:T.textPrimary, cursor:"pointer" }}>
+                <input type="radio" name="investments-date-field" value={o.value} checked={filterDateField === o.value} onChange={()=>setFilterDateField(o.value)}/>
+                {o.label}
+              </label>
+            ))}
+          </div>
+        )}
+        onClearPanel={() => { setFilterPortfolio(""); setFilterInvestmentMethod(""); setFilterStartDate(""); setFilterEndDate(""); setFilterDateField("start"); }}
+        showClear={investmentFiltersOn}
+        onClearAll={clearInvestmentFilters}
+      />
 
       {/* Grouped by portfolio */}
       {portfolios.length === 0
@@ -8879,27 +9056,41 @@ function TradesPanel({ onEditTrade, filters = EMPTY_TRADE_FILTERS, onFiltersChan
         {summaryBox(t.totalSells, totalSells, T.warning)}
         {summaryBox(t.netRealized, netRealized, netRealized >= 0 ? T.positive : T.negative)}
       </div>
-      <div style={filterBoxCss}>
-      <MultiChipRow label={t.tradeKindGroup} picks={filters.kinds || []} onChange={(kinds) => onFiltersChange?.({ ...filters, kinds })}
-        options={Object.assign(["buy", "sell", "deposit", "withdraw"].map((kind) => ({ value:kind, label:kindLabel(kind), color:kindColor(kind),
-          count:filterTradesForPanel(db, portfolios, { ...filters, kinds:[kind] }).length })),
-          { allLabel:t.allLabel, allCount:filterTradesForPanel(db, portfolios, { ...filters, kinds:[] }).length })}/>
-      <div style={filterRowCss}>
-        <IconSearchBox value={filters.search || ""} onChange={(search) => onFiltersChange?.({ ...filters, search })} label={t.searchByInvestment}/>
-        <SearchableSingleSelect options={portfolios.map((p) => ({ value:p.id, label:p.name }))} value={filterPortfolio}
-          onChange={(value) => onFiltersChange?.({ ...filters, portfolioId: value, investmentId: "" })} placeholder={t.allPortfolios} searchPlaceholder={t.allPortfolios}
-          font={font} minWidth="220px" variant="lightFilter" isRTL={isRTL}/>
-        <SearchableSingleSelect options={investmentFilterOptions.map((inv) => ({ value:inv.id, label:inv.name }))} value={filterInvestment}
-          onChange={setFilterInvestment} placeholder={t.filterByInvestment} searchPlaceholder={t.filterByInvestment}
-          font={font} minWidth="220px" variant="lightFilter" isRTL={isRTL}/>
-        <DateRangeFilter startDate={filterStartDate} endDate={filterEndDate}
-          onChange={(start, end) => onFiltersChange?.({ ...filters, startDate: start, endDate: end })}
-          onClear={() => onFiltersChange?.({ ...filters, startDate: "", endDate: "" })}
-          isRTL={isRTL} label={t.transactionDateRange} clearLabel={t.clearDateRange}/>
-        {/* CR-27 part 3: also clears the investment chip from a link; the date sort stays. */}
-        <ClearFiltersButton show={tradeFiltersOn(filters)} onClick={() => onFiltersChange?.({ ...EMPTY_TRADE_FILTERS })}/>
-      </div>
-      </div>
+      <MoreFiltersBar
+        chips={<MultiChipRow label={t.tradeKindGroup} picks={filters.kinds || []} onChange={(kinds) => onFiltersChange?.({ ...filters, kinds })}
+          options={Object.assign(["buy", "sell", "deposit", "withdraw"].map((kind) => ({ value:kind, label:kindLabel(kind), color:kindColor(kind),
+            count:filterTradesForPanel(db, portfolios, { ...filters, kinds:[kind] }).length })),
+            { allLabel:t.allLabel, allCount:filterTradesForPanel(db, portfolios, { ...filters, kinds:[] }).length })}/>}
+        search={<IconSearchBox value={filters.search || ""} onChange={(search) => onFiltersChange?.({ ...filters, search })} label={t.searchByInvestment}/>}
+        fields={[
+          {
+            key:"portfolio", label:t.portfolio, active:Boolean(filterPortfolio), valueText:portfolios.find((p) => p.id === filterPortfolio)?.name || filterPortfolio,
+            onRemove:() => onFiltersChange?.({ ...filters, portfolioId:"", investmentId:"" }),
+            control:<SearchableSingleSelect options={portfolios.map((p) => ({ value:p.id, label:p.name }))} value={filterPortfolio}
+              onChange={(value) => onFiltersChange?.({ ...filters, portfolioId: value, investmentId: "" })} placeholder={t.allLabel} searchPlaceholder={t.allPortfolios}
+              font={font} minWidth="0" variant="lightFilter" isRTL={isRTL}/>,
+          },
+          {
+            key:"investment", label:t.investment, active:Boolean(filterInvestment), valueText:visible(investments).find((inv) => inv.id === filterInvestment)?.name || filterInvestment,
+            onRemove:() => setFilterInvestment(""),
+            control:<SearchableSingleSelect options={investmentFilterOptions.map((inv) => ({ value:inv.id, label:inv.name }))} value={filterInvestment}
+              onChange={setFilterInvestment} placeholder={t.allLabel} searchPlaceholder={t.filterByInvestment}
+              font={font} minWidth="0" variant="lightFilter" isRTL={isRTL}/>,
+          },
+          {
+            key:"dates", label:t.transactionDateRange, active:Boolean(filterStartDate || filterEndDate), valueText:dateRangeText(filterStartDate, filterEndDate),
+            onRemove:() => onFiltersChange?.({ ...filters, startDate:"", endDate:"" }),
+            control:<DateRangeFilter startDate={filterStartDate} endDate={filterEndDate}
+              onChange={(start, end) => onFiltersChange?.({ ...filters, startDate: start, endDate: end })}
+              onClear={() => onFiltersChange?.({ ...filters, startDate: "", endDate: "" })}
+              isRTL={isRTL} label={t.allLabel} clearLabel={t.clearDateRange} fullWidth/>,
+          },
+        ]}
+        onClearPanel={() => onFiltersChange?.({ ...filters, portfolioId:"", investmentId:"", startDate:"", endDate:"" })}
+        showClear={tradeFiltersOn(filters)}
+        // CR-27 part 3: also clears the investment chip from a link; the date sort stays.
+        onClearAll={() => onFiltersChange?.({ ...EMPTY_TRADE_FILTERS })}
+      />
       {notice && <div style={{ color:T.negative, fontSize:"0.8rem", marginBottom:"10px" }}>{notice}</div>}
       {tradeGroups.length > 0 && (
         <div style={{ display:"flex", gap:"8px", justifyContent:"flex-end", marginBottom:"10px" }}>
@@ -9808,54 +9999,48 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
           <span style={{ color:T.negative }}>{fmtMoney(totalExp, { currency:headerCurrency, decimals:2, sign:"-" })}</span>
         </div>
       </div>
-      <div style={filterBoxCss}>
-      <MultiChipRow label={t.txStatusGroup} picks={statusPicks} onChange={setStatusPicks} foldBack={false}
-        options={Object.assign(statusFilterOptions.map((option) => ({ ...option, count:incomeChipCount(option.value) })), { allLabel:t.allLabel, allCount:incomeChipCount("") })}/>
-      {isMobileList && smartStatusSelect}
-      <div style={filterRowCss}>
-        <IconSearchBox value={txSearch} onChange={setTxSearch} label={t.searchByInvestment}/>
-        <SearchableSingleSelect
-          options={portfolios.map((p)=>({ value:p.id, label:p.name }))}
-          value={filterPortfolio}
-          onChange={onPortfolioFilterChange}
-          placeholder={t.allPortfolios}
-          searchPlaceholder={t.allPortfolios}
-          font={font}
-          minWidth="220px"
-          variant="lightFilter"
-          isRTL={isRTL}
-        />
-        <SearchableSingleSelect
-          options={investmentsForFilter.map(i=>({ value:i.id, label:i.name }))}
-          value={filterInvestment}
-          onChange={setFilterInvestment}
-          placeholder={t.filterByInvestment}
-          searchPlaceholder={t.filterByInvestment}
-          font={font}
-          minWidth="220px"
-          variant="lightFilter"
-          isRTL={isRTL}
-        />
-        <Select
-          value={filterInvestmentMethod}
-          onChange={(e)=>setFilterInvestmentMethod(e.target.value)}
-          options={[{ value:"", label:t.investmentMethod }, ...investmentMethodOpts]}
-          isRTL={isRTL}
-          style={{ ...filterInputCss(isRTL), flex:"0 0 auto", width:"fit-content", minWidth:"165px", maxWidth:"210px" }}
-        />
-        {!isMobileList && smartStatusSelect}
-        <DateRangeFilter
-          startDate={filterStartDate}
-          endDate={filterEndDate}
-          onChange={(start, end) => { setFilterStartDate(start); setFilterEndDate(end); }}
-          onClear={() => { setFilterStartDate(""); setFilterEndDate(""); }}
-          isRTL={isRTL}
-          label={t.transactionDateRange}
-          clearLabel={t.clearDateRange}
-        />
-        <ClearFiltersButton show={incomeFiltersOn} onClick={clearIncomeFilters}/>
-      </div>
-      </div>
+      <MoreFiltersBar
+        chips={<MultiChipRow label={t.txStatusGroup} picks={statusPicks} onChange={setStatusPicks} foldBack={false}
+          options={Object.assign(statusFilterOptions.map((option) => ({ ...option, count:incomeChipCount(option.value) })), { allLabel:t.allLabel, allCount:incomeChipCount("") })}/>}
+        search={<IconSearchBox value={txSearch} onChange={setTxSearch} label={t.searchByInvestment}/>}
+        fields={[
+          {
+            key:"portfolio", label:t.portfolio, active:Boolean(filterPortfolio), valueText:portfolios.find((p) => p.id === filterPortfolio)?.name || filterPortfolio,
+            onRemove:() => onPortfolioFilterChange(""),
+            control:<SearchableSingleSelect options={portfolios.map((p)=>({ value:p.id, label:p.name }))} value={filterPortfolio} onChange={onPortfolioFilterChange}
+              placeholder={t.allLabel} searchPlaceholder={t.allPortfolios} font={font} minWidth="0" variant="lightFilter" isRTL={isRTL}/>,
+          },
+          {
+            key:"investment", label:t.investment, active:Boolean(filterInvestment), valueText:visible(db?.investments || []).find((inv) => inv.id === filterInvestment)?.name || filterInvestment,
+            onRemove:() => setFilterInvestment(""),
+            control:<SearchableSingleSelect options={investmentsForFilter.map(i=>({ value:i.id, label:i.name }))} value={filterInvestment} onChange={setFilterInvestment}
+              placeholder={t.allLabel} searchPlaceholder={t.filterByInvestment} font={font} minWidth="0" variant="lightFilter" isRTL={isRTL}/>,
+          },
+          {
+            key:"method", label:t.investmentMethod, active:Boolean(filterInvestmentMethod), valueText:filterInvestmentMethod, onRemove:() => setFilterInvestmentMethod(""),
+            control:<select value={filterInvestmentMethod} onChange={(e)=>setFilterInvestmentMethod(e.target.value)} aria-label={t.investmentMethod} style={panelSelectCss(isRTL, isMobileList)}>
+              <option value="">{t.allLabel}</option>
+              {investmentMethodOpts.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+            </select>,
+          },
+          {
+            // CR-28 item 8: single-select, AND with the buttons.
+            key:"smart", label:t.smartStatusLabel, active:Boolean(filterSmartStatus), valueText:smartStatusOptions.find((o) => o.value === filterSmartStatus)?.label || filterSmartStatus,
+            onRemove:() => setFilterSmartStatus(""),
+            control:<SearchableSingleSelect options={smartStatusOptions} value={filterSmartStatus} onChange={setFilterSmartStatus} placeholder={t.smartStatusAll}
+              searchPlaceholder={t.smartStatusSearchPlaceholder} font={font} minWidth="0" variant="lightFilter" isRTL={isRTL} markWhenSet/>,
+          },
+          {
+            key:"dates", label:t.transactionDateRange, active:Boolean(filterStartDate || filterEndDate), valueText:dateRangeText(filterStartDate, filterEndDate),
+            onRemove:() => { setFilterStartDate(""); setFilterEndDate(""); },
+            control:<DateRangeFilter startDate={filterStartDate} endDate={filterEndDate} onChange={(start, end) => { setFilterStartDate(start); setFilterEndDate(end); }}
+              onClear={() => { setFilterStartDate(""); setFilterEndDate(""); }} isRTL={isRTL} label={t.allLabel} clearLabel={t.clearDateRange} fullWidth/>,
+          },
+        ]}
+        onClearPanel={() => { setFilterPortfolio(""); setFilterInvestment(""); setFilterInvestmentMethod(""); setFilterSmartStatus(""); setFilterStartDate(""); setFilterEndDate(""); setFilterDateField(""); setCurrentPage(1); }}
+        showClear={incomeFiltersOn}
+        onClearAll={clearIncomeFilters}
+      />
 
       <Card style={{ overflow:"visible" }}>
         {sorted.length===0
@@ -10772,6 +10957,7 @@ function SettingsTab() {
 
 function SearchableSingleSelect({ options, value, onChange, placeholder, searchPlaceholder, font, minWidth = "220px", variant = "dark", isRTL = false, markWhenSet = false }) {
   const { t: tr } = useApp();
+  const big = useContext(PanelPhoneContext);
   const noMatchesText = tr?.noMatches || "No matches";
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -10819,7 +11005,7 @@ function SearchableSingleSelect({ options, value, onChange, placeholder, searchP
 
   return (
     <div ref={ref} style={{ position:"relative", minWidth }}>
-      <button type="button" onClick={()=>setOpen((v)=>!v)} style={{ width:"100%", display:"flex", alignItems:"center", justifyContent:"space-between", gap:"8px", padding:"9px 10px", border:markWhenSet && value ? `1px solid ${T.positive}` : palette.buttonBorder, borderRadius:"8px", background:palette.buttonBg, color:palette.buttonColor, fontFamily:font, fontSize:"0.8rem", cursor:"pointer", minHeight:"38px" }}>
+      <button type="button" onClick={()=>setOpen((v)=>!v)} style={{ width:"100%", display:"flex", alignItems:"center", justifyContent:"space-between", gap:"8px", padding:"9px 10px", border:markWhenSet && value ? `1px solid ${T.positive}` : palette.buttonBorder, borderRadius:"8px", background:palette.buttonBg, color:palette.buttonColor, fontFamily:font, fontSize:big ? "16px" : "0.8rem", cursor:"pointer", minHeight:big ? "40px" : "38px" }}>
         <span style={{ whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis", textAlign:isRTL?"right":"left", flex:1 }}>{selected?.label || placeholder}</span>
         <ChevronDown size={14} style={{ transform:open?"rotate(180deg)":"rotate(0deg)", transition:"transform 0.2s" }} />
       </button>
@@ -10827,7 +11013,7 @@ function SearchableSingleSelect({ options, value, onChange, placeholder, searchP
         <div style={{ position:"absolute", top:"calc(100% + 6px)", left:0, right:0, border:palette.panelBorder, borderRadius:"10px", background:palette.panelBg, zIndex:30, padding:"10px", boxShadow:palette.shadow }}>
           <div style={{ display:"flex", alignItems:"center", gap:"6px", border:"1px solid color-mix(in srgb, var(--muted) 25%, transparent)", borderRadius:"8px", padding:"6px 8px", marginBottom:"8px", color:palette.muted }}>
             <Search size={14} />
-            <input value={query} onChange={(e)=>setQuery(e.target.value)} placeholder={searchPlaceholder} style={{ flex:1, border:"none", outline:"none", background:"transparent", color:palette.inputColor, fontSize:"0.78rem", fontFamily:font, textAlign:isRTL?"right":"left" }} />
+            <input value={query} onChange={(e)=>setQuery(e.target.value)} placeholder={searchPlaceholder} style={{ flex:1, border:"none", outline:"none", background:"transparent", color:palette.inputColor, fontSize:big ? "16px" : "0.78rem", fontFamily:font, textAlign:isRTL?"right":"left" }} />
           </div>
           <div style={{ maxHeight:"200px", overflowY:"auto", borderTop:palette.divider, marginTop:"6px", paddingTop:"6px" }}>
             <button type="button" onClick={()=>{onChange(""); setOpen(false); setQuery("");}} style={{ width:"100%", textAlign:isRTL?"right":"left", border:"none", background:"transparent", color:palette.buttonColor, fontSize:"0.78rem", padding:"6px 4px", cursor:"pointer", borderRadius:"6px" }} onMouseEnter={(e)=>{e.currentTarget.style.background=palette.optionHoverBg;}} onMouseLeave={(e)=>{e.currentTarget.style.background="transparent";}}>{placeholder}</button>
@@ -10871,6 +11057,20 @@ function StatisticsTab() {
   const [showAllStatsFunding, setShowAllStatsFunding] = useState(false);
   const moreFiltersRef = useRef(null);
   const isMobileView = useIsMobile(760);
+  // CR-29 item 15: with more than 5 years, older years are picked from a searchable list.
+  const [olderYearsOpen, setOlderYearsOpen] = useState(false);
+  const [yearSearch, setYearSearch] = useState("");
+  const olderYearsRef = useRef(null);
+  const olderYearsButtonRef = useRef(null);
+  const closeOlderYears = (focusButton = false) => { setOlderYearsOpen(false); setYearSearch(""); if (focusButton) olderYearsButtonRef.current?.focus(); };
+  useEffect(() => {
+    if (!olderYearsOpen) return undefined;
+    const onDown = (e) => { if (olderYearsRef.current && !olderYearsRef.current.contains(e.target)) closeOlderYears(); };
+    const onKey = (e) => { if (e.key === "Escape") closeOlderYears(true); };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => { document.removeEventListener("mousedown", onDown); document.removeEventListener("keydown", onKey); };
+  }, [olderYearsOpen]);
   useEffect(() => {
     if (!moreFiltersOpen) return undefined;
     const onDown = (e) => { if (moreFiltersRef.current && !moreFiltersRef.current.contains(e.target)) setMoreFiltersOpen(false); };
@@ -10926,10 +11126,21 @@ function StatisticsTab() {
     for (let y = startYear; y <= maxYear; y += 1) years.push(y);
     return years;
   });
+  // The date that puts an income in a year in the Statistics tables: collected by its
+  // collection date, deposited by its deposit date, scheduled by its due date (CR-29 part 1
+  // item 5: the date the money is expected to land), otherwise its transaction date.
+  const statusAttributionDate = (tx) => {
+    if (isCollectedTransaction(tx)) return tx.collectedAt || tx.collected_at || tx.date || tx.created_at;
+    if (isDepositedTransaction(tx)) return tx.depositedAt || tx.deposited_at || tx.date || tx.created_at;
+    if (isScheduledTransaction(tx)) return tx.dueDate || tx.due_date || tx.date || tx.created_at;
+    return tx.date || tx.created_at;
+  };
   const yearlyRows = [...new Set([
     currentYear,
     ...lifecycleYears,
     ...filteredTransactions.map((tx) => new Date(tx.date || tx.created_at || Date.now()).getFullYear()),
+    // CR-29 part 1: the years incomes land in by their status date are listed too.
+    ...filteredTransactions.map((tx) => new Date(statusAttributionDate(tx) || Date.now()).getFullYear()),
     ...priceHistory
       .filter((entry) => filteredInvestmentIds.has(entry.investmentId))
       .map((entry) => new Date(entry.timestamp || entry.created_at || Date.now()).getFullYear()),
@@ -10955,16 +11166,13 @@ function StatisticsTab() {
   // "Deposited" all add up under one Deposited column with its UI-language label.
   const statusGroups = transactionStatusGroups(statuses, t);
   const statusColumnFor = (status) => statusGroupKey(status);
-  const statusAttributionDate = (tx) => {
-    if (isCollectedTransaction(tx)) return tx.collectedAt || tx.collected_at || tx.date || tx.created_at;
-    if (isDepositedTransaction(tx)) return tx.depositedAt || tx.deposited_at || tx.date || tx.created_at;
-    return tx.date || tx.created_at;
-  };
 
+  // CR-29 part 1 (the Prince: cash basis): profits by risk level go to the year of the
+  // status date, like the status and monthly tables, so the three agree for any year.
   filteredTransactions.forEach((tx) => {
-    const year = new Date(tx.date || tx.created_at || Date.now()).getFullYear();
     const statusYear = new Date(statusAttributionDate(tx) || Date.now()).getFullYear();
-    if (!Number.isFinite(year) || !Number.isFinite(statusYear)) return;
+    if (!Number.isFinite(statusYear)) return;
+    const year = statusYear;
     const inv = invById.get(tx.investmentId);
     const risk = toRiskBucket(inv?.risk);
     incomeByYearRisk[year] = incomeByYearRisk[year] || emptyRiskRow();
@@ -10978,28 +11186,45 @@ function StatisticsTab() {
     }
   });
 
+  // CR-29 part 2 (the Prince, BA rules): the price gain or loss of a year, sales left out.
+  // Current year: exactly the Dashboard's set (active, cash excluded) at the effective
+  // price, so "invested" is the Amount invested and the gain is the Dashboard's value delta.
+  // Past years: the investments held that year (cash excluded) at the last price recorded
+  // in that year, else the current price. The price-by-risk cards use the same numbers.
+  const investedByYear = {};
+  const valueByYear = {};
+  const heldCountByYear = {};
   visibleYears.forEach((year) => {
     if (year > currentYear) return;
     lossByYearRisk[year] = lossByYearRisk[year] || emptyRiskRow();
+    investedByYear[year] = 0;
+    valueByYear[year] = 0;
+    heldCountByYear[year] = 0;
     filteredInvestments.forEach((inv) => {
       if (isCashInvestment(inv)) return;
-      const risk = toRiskBucket(inv?.risk);
-      const investmentStart = new Date(inv.startDate || inv.purchaseDate || inv.created_at || Date.now()).getFullYear();
-      const investmentEndRaw = inv.endDate ? new Date(inv.endDate).getFullYear() : currentYear;
-      const investmentEnd = Number.isFinite(investmentEndRaw) ? investmentEndRaw : currentYear;
-      if (!Number.isFinite(investmentStart) || year < investmentStart || year > investmentEnd) return;
-
-      const entriesForYear = priceHistory
-        .filter((entry) => entry.investmentId === inv.id && new Date(entry.timestamp || entry.created_at || Date.now()).getFullYear() === year)
-        .sort((a, b) => new Date(b.timestamp || b.created_at || 0) - new Date(a.timestamp || a.created_at || 0));
-      const latest = entriesForYear[0];
-      if (!latest && year < currentYear) return;
-      const baselinePerUnit = Number(inv.purchasePrice ?? 0);
-      const currentPerUnit = Number(latest?.currentPrice ?? inv.currentPrice ?? 0);
-      const qty = Number(inv.quantity) || 0;
-      const yearDelta = (currentPerUnit - baselinePerUnit) * qty;
-      if (!Number.isFinite(yearDelta) || yearDelta === 0) return;
-      lossByYearRisk[year][risk] += toBaseAmount(db, yearDelta, portfolioCurrency(db, inv.portfolioId), primaryCurrency);
+      let perUnit;
+      if (year === currentYear) {
+        if (!isActiveInvestment(inv)) return;
+        perUnit = effectiveCurrentPrice(db, inv);
+      } else {
+        const investmentStart = new Date(inv.startDate || inv.purchaseDate || inv.created_at || Date.now()).getFullYear();
+        const investmentEndRaw = inv.endDate ? new Date(inv.endDate).getFullYear() : currentYear;
+        const investmentEnd = Number.isFinite(investmentEndRaw) ? investmentEndRaw : currentYear;
+        if (!Number.isFinite(investmentStart) || year < investmentStart || year > investmentEnd) return;
+        const latest = priceHistory
+          .filter((entry) => entry.investmentId === inv.id && new Date(entry.timestamp || entry.created_at || Date.now()).getFullYear() === year)
+          .sort((a, b) => new Date(b.timestamp || b.created_at || 0) - new Date(a.timestamp || a.created_at || 0))[0];
+        const recorded = Number(latest?.currentPrice);
+        perUnit = latest && Number.isFinite(recorded) ? recorded : effectiveCurrentPrice(db, inv);
+      }
+      const currency = portfolioCurrency(db, inv.portfolioId);
+      const invested = toBaseAmount(db, costBasis(inv), currency, primaryCurrency);
+      const value = toBaseAmount(db, (parseFloat(inv.quantity) || 0) * (Number(perUnit) || 0), currency, primaryCurrency);
+      if (!Number.isFinite(invested) || !Number.isFinite(value)) return;
+      investedByYear[year] += invested;
+      valueByYear[year] += value;
+      heldCountByYear[year] += 1;
+      lossByYearRisk[year][toRiskBucket(inv?.risk)] += value - invested;
     });
   });
 
@@ -11027,13 +11252,15 @@ function StatisticsTab() {
 
   const lossRows = visibleYears.map((year) => {
     if (year > currentYear) {
-      return { key:`loss-${year}`, values:[String(year), ...riskColumns.map(() => "-"), "-"] };
+      return { key:`loss-${year}`, values:[String(year), ...riskColumns.map(() => "—"), "—"] };
     }
     const values = riskValues(lossByYearRisk[year]);
     return { key:`loss-${year}`, values:[String(year), ...values, sumNumbers(values)] };
   });
   const lossTotals = columnTotals(lossRows);
-  lossRows.push({ key:"loss-total", isTotal:true, values:[t.totalLabel, ...lossTotals, sumNumbers(lossTotals)] });
+  // CR-29 part 2 item 6 (BA): the Total row that would add the YEARS shows a dash, since each
+  // year is measured from the purchase price. Totals across risk levels within a year stay.
+  lossRows.push({ key:"loss-total", isTotal:true, noYearSum:true, values:[t.totalLabel, ...lossTotals.map(() => "—"), "—"] });
 
   const portfolioById = new Map(portfolios.map((portfolio) => [portfolio.id, portfolio]));
   const allocationByType = {};
@@ -11078,6 +11305,8 @@ function StatisticsTab() {
   // table) so it stays close in height to the two cards beside it; "Show all" opens the
   // rest. The table's Total row always counts every source. The phone shows them all.
   const statsPhone = useIsMobile(760);
+  // CR-29 (designer, WCAG 1.4.10 Reflow): below 360px the card shows one block per year.
+  const statsNarrow = useIsMobile(360);
   const STATS_FUNDING_TOP = 5;
   const fundingCut = !statsPhone && !showAllStatsFunding;
   const fundingHasMore = !statsPhone && fundingRows.length > STATS_FUNDING_TOP;
@@ -11129,6 +11358,21 @@ function StatisticsTab() {
   const periodAchievedPct = periodExpected > 0 ? (periodRealized / periodExpected) * 100 : 0;
   // KPI 3 (BA): the loss-analysis table's total for the chosen years, unchanged.
   const periodPriceChange = sumNumbers(lossTotals);
+  // CR-29 part 2: the "Did we gain or lose" card, one column per chosen year (oldest first),
+  // never added together. Income = deposited + collected income landing in that year.
+  // A year after this one has no prices yet, so it shows as empty ("no data").
+  const gainLossYears = [...visibleYears].sort((a, b) => a - b);
+  const gainLossCols = gainLossYears.map((year) => {
+    const invested = investedByYear[year] || 0;
+    const price = (valueByYear[year] || 0) - invested;
+    const income = filteredTransactions
+      .filter((tx) => tx.type === "income" && realizedDate(tx) && new Date(realizedDate(tx)).getFullYear() === year)
+      .reduce((sum, tx) => sum + toBase(tx), 0);
+    const empty = !heldCountByYear[year] && isZeroAmount(income);
+    return { year, invested, price, income, net:price + income, empty };
+  });
+  const gainLossAllEmpty = !gainLossCols.length || gainLossCols.every((col) => col.empty);
+  const signedColor = (v) => (isZeroAmount(v) ? T.textPrimary : v > 0 ? T.positive : T.negative);
 
   // Monthly profits: the old monthly figure, split into realized (collected/deposited) and
   // expected (the rest). CR-26 (BA): cancelled in any spelling is left out.
@@ -11169,7 +11413,12 @@ function StatisticsTab() {
   const capitalTotal = sumNumbers(capitalValues);
   const capitalBars = barRows(riskColumns.map((_, i) => ({ name:riskHeaderLabels[i], dot:riskChartColor(i), value:capitalValues[i] || 0 })));
   const allocationBars = barRows(allocationData.map((row) => ({ name:row.name, value:row.value })));
-  const priceMax = Math.max(...lossTotals.map((v) => Math.abs(v || 0)), 1);
+  // CR-29 part 2 item 13 (BA): with several years the chart shows the latest chosen year
+  // (up to this one) only, since years don't add up; with one year it is that year.
+  const priceChartYear = [...visibleYears].filter((y) => y <= currentYear).sort((a, b) => b - a)[0];
+  const priceChartValues = riskValues(lossByYearRisk[priceChartYear] || emptyRiskRow());
+  const priceChartManyYears = visibleYears.length > 1;
+  const priceMax = Math.max(...priceChartValues.map((v) => Math.abs(v || 0)), 1);
   const fundingTotal = fundingRows.reduce((sum, row) => sum + row.total, 0);
   const fundingBars = barRows(fundingRows.map((row) => ({ name:row.source, value:row.total, breakdown:row.breakdown })));
 
@@ -11212,7 +11461,7 @@ function StatisticsTab() {
           {rows.map((row, ri) => (
             <tr key={ri} style={{ background:row.total ? T.surface2 : "transparent", fontWeight:row.total ? 700 : 400 }}>
               {row.cells.map((c, ci) => (
-                <td key={ci} className={c.num ? "n" : undefined} dir={c.num ? undefined : "auto"} style={{ padding:"8px 10px", borderBottom:`1px solid ${T.border}`, textAlign:c.num ? "end" : "start", color:c.color || T.textPrimary }}>{c.v}</td>
+                <td key={ci} className={c.num ? "n" : undefined} dir={c.num ? undefined : "auto"} data-app-tooltip={c.tip || undefined} tabIndex={c.tip ? 0 : undefined} aria-label={c.tip ? `${c.v} ${c.tip}` : undefined} style={{ padding:"8px 10px", borderBottom:`1px solid ${T.border}`, textAlign:c.num ? "end" : "start", color:c.color || T.textPrimary }}>{c.v}</td>
               ))}
             </tr>
           ))}
@@ -11224,6 +11473,7 @@ function StatisticsTab() {
     total:row.isTotal,
     cells:row.values.map((v, i) => {
       if (i === 0) return { v };
+      if (row.noYearSum) return { ...numCell(v, T.textMuted), tip:t.yearsNotAdded };
       if (typeof v !== "number") return numCell(v);
       return signed ? numCell(signedNum(v), v > 0 ? T.positive : v < 0 ? T.negative : undefined) : numCell(plain(v));
     }),
@@ -11270,7 +11520,7 @@ function StatisticsTab() {
   const priceChart = (
     <div style={{ marginTop:"10px" }}>
       {riskColumns.map((column, i) => {
-        const v = lossTotals[i] || 0;
+        const v = priceChartValues[i] || 0;
         if (column === UNSPECIFIED_RISK && !v) return null;
         return (
           <div key={column} title={`${riskHeaderLabels[i]} · ${signedNum(v)} ${curText}`} style={{ display:"grid", gridTemplateColumns:isMobileView ? "minmax(0, 1fr) minmax(80px, 1.6fr) 88px" : "minmax(0, 1fr) minmax(120px, 2fr) 96px", gap:"10px", alignItems:"center", padding:"8px 4px", borderTop:`1px solid ${T.border}`, fontSize:"13px" }}>
@@ -11359,8 +11609,9 @@ function StatisticsTab() {
       ]),
     },
     {
-      id:"price", title:t.stPriceByRisk,
-      sub:`${periodSub} · ${fillTemplate(t.stPeriodNet, { v: iso(signedNum(periodPriceChange)) })}`,
+      id:"price", title:t.stPriceByRisk, chartTitle:priceChartManyYears && priceChartYear ? `${t.stPriceByRisk} · ${priceChartYear}` : null,
+      chartSub:priceChartManyYears && priceChartYear ? `${t.latestChosenYear} · ${periodSub}` : null,
+      sub:gainLossYears.length === 1 ? `${periodSub} · ${fillTemplate(t.stPeriodNet, { v: iso(signedNum(periodPriceChange)) })}` : periodSub,
       chart:priceChart,
       table:renderTable([t.yearLabel, ...riskHeaderLabels, t.totalLabel], fromMatrix(lossRows, true)),
     },
@@ -11407,7 +11658,15 @@ function StatisticsTab() {
   // CR-27 part 3: the default is the current year with no other filter.
   const currentYearText = String(new Date().getFullYear());
   const yearsChanged = !(selectedYears.length === 1 && selectedYears[0] === currentYearText);
-  const clearAllFilters = () => { filterDefs.forEach((f) => { if (f.value) f.set(""); }); setSelectedYears([currentYearText]); setMoreFiltersOpen(false); };
+  const clearAllFilters = () => { filterDefs.forEach((f) => { if (f.value) f.set(""); }); setSelectedYears([currentYearText]); setMoreFiltersOpen(false); closeOlderYears(); };
+  const yearsPhrase = (n, two, few, many) => fillTemplate(n === 2 ? two : n <= 10 ? few : many, { n });
+  const recentYears = yearlyRows.slice(0, 5);
+  const olderYears = yearlyRows.slice(5);
+  const olderPicked = olderYears.filter((y) => selectedYears.includes(String(y)));
+  // Digits only, up to 4; Arabic and Persian digits read as Western ones.
+  const cleanYearSearch = (v) => String(v || "").replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x660)).replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x6F0)).replace(/\D/g, "").slice(0, 4);
+  const olderShown = olderYears.filter((y) => String(y).includes(yearSearch));
+  const olderLabel = !olderPicked.length ? t.olderYears : olderPicked.length === 1 ? String(olderPicked[0]) : yearsPhrase(olderPicked.length, t.yearsCountTwo, t.yearsCountFew, t.yearsCountMany);
   const toggleYear = (year) => setSelectedYears((prev) => (prev.includes(year) ? prev.filter((y) => y !== year) : [...prev, year]));
   const yearChipStyle = (on) => ({ height:"32px", padding:"0 12px", borderRadius:"999px", border:`1px solid ${on ? T.textPrimary : T.borderStrong}`, background:on ? T.textPrimary : T.bgCard, color:on ? T.bgCard : T.textPrimary, fontSize:"13px", fontWeight:600, cursor:"pointer", fontFamily:"inherit" });
 
@@ -11416,12 +11675,8 @@ function StatisticsTab() {
     {
       key:"income", label:`${t.stIncomeInPeriod} · ${periodText}`, value:fmtMoney(periodRealized, { currency:primaryCurrency }),
       // QA S1: the expected amount keeps the currency symbol / icon (CR-19), so it is a <Money>.
-      sub:(() => { const [before, rest = ""] = String(t.stIncomeSub).split("{e}"); return <>{before}{fmtMoney(periodExpected, { currency:primaryCurrency })}{rest.replace("{p}", fmtPct(periodAchievedPct))}</>; })(), color:T.textPrimary,
-    },
-    {
-      key:"price", label:`${t.stPriceChange} · ${periodText}`,
-      value:fmtMoney(periodPriceChange, { currency:primaryCurrency, sign:isZeroAmount(periodPriceChange) ? undefined : (periodPriceChange > 0 ? "+" : "-") }),
-      sub:t.stPriceChangeSub, color:periodPriceChange > 0 && !isZeroAmount(periodPriceChange) ? T.positive : periodPriceChange < 0 && !isZeroAmount(periodPriceChange) ? T.negative : T.textPrimary,
+      // CR-29 item 12.1: "Realized" on one line and "Expected" on the next.
+      sub:(() => { const [before, rest = ""] = String(t.stIncomeExpectedLine).split("{e}"); return <><span style={{ display:"block" }}>{fillTemplate(t.stIncomeRealizedLine, { p: fmtPct(periodAchievedPct) })}</span><span style={{ display:"block" }}>{before}{fmtMoney(periodExpected, { currency:primaryCurrency })}{rest}</span></>; })(), color:T.textPrimary,
     },
   ];
 
@@ -11433,12 +11688,38 @@ function StatisticsTab() {
       <div ref={moreFiltersRef} style={{ position:"relative", display:"flex", flexWrap:"wrap", gap:"8px", alignItems:"center", marginTop:"16px", padding:"10px", background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"12px" }}>
         <span style={{ fontSize:"13px", fontWeight:600, color:T.textSecondary }}>{t.yearLabel}</span>
         <button type="button" aria-pressed={!selectedYears.length} onClick={() => setSelectedYears([])} style={yearChipStyle(!selectedYears.length)}>{t.allYears}</button>
-        {yearlyRows.map((year) => {
+        {recentYears.map((year) => {
           const on = selectedYears.includes(String(year));
           return <button key={year} type="button" aria-pressed={on} onClick={() => toggleYear(String(year))} className="n" style={yearChipStyle(on)}>{year}</button>;
         })}
+        {olderYears.length > 0 && (
+          <div ref={olderYearsRef} style={{ position:"relative" }}>
+            <button ref={olderYearsButtonRef} type="button" aria-haspopup="true" aria-expanded={olderYearsOpen} onClick={() => (olderYearsOpen ? closeOlderYears() : setOlderYearsOpen(true))}
+              className={olderPicked.length === 1 ? "n" : undefined} style={{ ...yearChipStyle(olderPicked.length > 0), display:"inline-flex", alignItems:"center", gap:"6px" }}>
+              {olderLabel}<span aria-hidden="true" style={{ fontSize:"10px" }}>▾</span>
+            </button>
+            {olderYearsOpen && (
+              <div role="group" aria-label={t.pickYears} style={{ position:"absolute", top:"calc(100% + 6px)", insetInlineStart:0, zIndex:11, width:"180px", boxSizing:"border-box", background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"12px", boxShadow:"0 12px 32px rgba(15,23,42,0.16)", padding:"8px" }}>
+                <div style={{ fontSize:"12px", fontWeight:600, color:T.textSecondary, padding:"2px 4px 6px" }}>{t.pickYears}</div>
+                <input type="text" inputMode="numeric" autoFocus value={yearSearch} onChange={(e) => setYearSearch(cleanYearSearch(e.target.value))} placeholder={t.searchYear} aria-label={t.searchYear}
+                  style={{ width:"100%", boxSizing:"border-box", height:"32px", border:`1px solid ${T.borderStrong}`, borderRadius:"6px", padding:"0 8px", fontSize:"13px", background:T.bgCard, color:T.textPrimary, fontFamily:"inherit" }}/>
+                <div style={{ maxHeight:"260px", overflowY:"auto", marginTop:"6px" }}>
+                  {olderShown.length ? olderShown.map((year) => {
+                    const on = selectedYears.includes(String(year));
+                    return (
+                      <label key={year} style={{ display:"flex", alignItems:"center", gap:"8px", minHeight:statsPhone ? "40px" : "34px", padding:"0 4px", borderRadius:"6px", cursor:"pointer", fontSize:"13px", color:T.textPrimary }}>
+                        <input type="checkbox" checked={on} onChange={() => toggleYear(String(year))} style={{ width:"16px", height:"16px", margin:0, accentColor:T.textPrimary }}/>
+                        <span className="n">{year}</span>
+                      </label>
+                    );
+                  }) : <div style={{ padding:"10px 4px", fontSize:"13px", color:T.textMuted }}>{t.noMatchingYear}</div>}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
         <span aria-hidden="true" style={{ width:"1px", height:"24px", background:T.borderStrong, margin:"0 4px" }}/>
-        <button type="button" onClick={() => setMoreFiltersOpen((v) => !v)} aria-expanded={moreFiltersOpen}
+        <button type="button" onClick={() => setMoreFiltersOpen((v) => !v)} aria-expanded={moreFiltersOpen} aria-label={activeFilters.length ? `${t.stMoreFilters}${t.listSep}${fillTemplate(t.activeFiltersCount, { n: activeFilters.length })}` : undefined}
           style={{ height:"32px", padding:"0 12px", borderRadius:"8px", border:`1px solid ${T.borderStrong}`, background:T.bgCard, color:T.textPrimary, fontSize:"13px", fontWeight:600, cursor:"pointer", display:"inline-flex", alignItems:"center", gap:"6px", fontFamily:"inherit" }}>
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>
           {t.stMoreFilters}
@@ -11457,7 +11738,7 @@ function StatisticsTab() {
           <button type="button" onClick={clearAllFilters} style={{ height:"28px", padding:"0 8px", border:"none", background:"transparent", color:T.positive, fontSize:"12px", fontWeight:700, cursor:"pointer", fontFamily:"inherit" }}>{t.clearFilters}</button>
         )}
         {moreFiltersOpen && (
-          <div role="dialog" aria-label={t.stMoreFilters} style={{ position:"absolute", top:"calc(100% + 6px)", insetInlineStart:0, zIndex:10, width:"min(640px, 100%)", boxSizing:"border-box", background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"12px", boxShadow:"0 12px 32px rgba(15,23,42,.16)", padding:"14px" }}>
+          <div role="dialog" aria-label={t.stMoreFilters} style={{ position:"absolute", top:"calc(100% + 6px)", insetInlineStart:0, zIndex:10, width:"min(640px, 100%)", boxSizing:"border-box", background:isMobileView ? "var(--surface-2)" : T.bgCard, border:"1px solid var(--line-strong)", borderRadius:"12px", boxShadow:"var(--menu-shadow)", padding:"14px" }}>
             <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fill, minmax(180px, 1fr))", gap:"10px" }}>
               {filterDefs.map((f) => (
                 <label key={f.key} style={{ display:"flex", flexDirection:"column", gap:"4px", fontSize:"12px", fontWeight:600, color:T.textSecondary }}>
@@ -11477,14 +11758,16 @@ function StatisticsTab() {
         )}
       </div>
 
-      <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(min(240px, 100%), 1fr))", gap:"12px", marginTop:"16px" }}>
+      {/* CR-29 item 16: two tiles and the gain-or-loss card in one row; on the phone the card takes its own line. */}
+      <div style={{ display:"flex", flexWrap:"wrap", gap:"12px", alignItems:"stretch", marginTop:"16px" }}>
         {kpis.map((k) => (
-          <div key={k.key} style={{ background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"16px", padding:"16px", minWidth:0 }}>
+          <div key={k.key} style={{ flex:`1 1 ${statsPhone ? "140px" : "170px"}`, background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"16px", padding:"16px", minWidth:0, boxSizing:"border-box" }}>
             <div style={{ fontSize:"13px", color:T.textSecondary }}>{k.label}</div>
             <div style={{ fontSize:"24px", fontWeight:700, color:k.color }}>{k.value}</div>
             <div style={{ fontSize:"12px", color:T.textSecondary }}>{k.sub}</div>
           </div>
         ))}
+        {renderGainLossCard()}
       </div>
 
       {STATS_ROWS.map((ids) => (
@@ -11494,6 +11777,82 @@ function StatisticsTab() {
       ))}
     </div>
   );
+  function renderGainLossCard() {
+    const one = gainLossYears.length === 1;
+    const many = gainLossYears.length > 1;
+    const title = one ? <>{t.gainLossTitle} · <span className="n">{gainLossYears[0]}</span></> : yearsPhrase(gainLossYears.length, t.gainLossTitleTwo, t.gainLossTitleFew, t.gainLossTitleMany);
+    const cols = [
+      { key:"invested", label:t.gainLossInvested, value:(r) => plain(r.invested), color:() => T.textPrimary },
+      { key:"price", label:t.gainLossPrice, value:(r) => signedNum(r.price), color:(r) => signedColor(r.price) },
+      { key:"income", label:t.gainLossIncome, value:(r) => (isZeroAmount(r.income) ? plain(0) : `+${formatMoneyNumber(r.income, 2)}`), color:(r) => (isZeroAmount(r.income) ? T.textPrimary : T.positive) },
+      { key:"net", label:t.gainLossNet, value:(r) => signedNum(r.net), color:(r) => signedColor(r.net), net:true },
+    ];
+    // The cell keeps the page direction; only the number is LTR, so it sits right under its label.
+    const cell = { textAlign:"start", paddingInlineEnd:statsPhone ? "8px" : "14px", paddingTop:"4px", paddingBottom:"4px", paddingInlineStart:0 };
+    const head = { ...cell, fontSize:statsPhone ? "11px" : "12px", fontWeight:600, color:T.textMuted, verticalAlign:"bottom", borderBottom:`1px solid ${T.border}` };
+    return (
+      <section aria-label={typeof title === "string" ? title : t.gainLossTitle} style={{ flex:statsPhone ? "1 1 280px" : "3 1 520px", background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"16px", padding:"14px 16px", minWidth:0, boxSizing:"border-box" }}>
+        <div style={{ display:"flex", flexWrap:"wrap", alignItems:"baseline", columnGap:"8px", rowGap:"2px" }}>
+          <h2 style={{ margin:0, fontSize:"14px", fontWeight:700, color:T.textPrimary }}>{title}</h2>
+          <div style={{ fontSize:"12px", color:T.textMuted, display:"flex", alignItems:"center", gap:"4px", flexWrap:"wrap" }}>
+            {many && <span>{t.gainLossEachYear}</span>}<span>{t.stAmountsIn}</span><CurrencyMark currency={primaryCurrency}/><span>· {t.stCashExcluded}</span>
+          </div>
+        </div>
+        {gainLossAllEmpty ? (
+          <div style={{ padding:"10px 0 4px", fontSize:"14px", color:T.textMuted }}>{t.gainLossNoData}</div>
+        ) : (
+          <>
+            {statsNarrow ? (
+              <div style={{ marginTop:"8px" }}>
+                {gainLossCols.map((r, i) => (
+                  <div key={r.year} style={{ paddingTop:i ? "8px" : 0, marginTop:i ? "8px" : 0, borderTop:i ? `1px solid ${T.border}` : "none" }}>
+                    {many && <div style={{ fontSize:"12px", fontWeight:600, color:r.empty ? T.textMuted : T.textSecondary, marginBottom:"4px" }}><span className="n" style={{ direction:"ltr", unicodeBidi:"isolate" }}>{r.year}</span></div>}
+                    <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(120px, 1fr))", gap:"8px 12px" }}>
+                      {cols.map((c) => (
+                        <div key={c.key} style={{ minWidth:0, textAlign:"start" }}>
+                          <div style={{ fontSize:"11px", color:T.textMuted }}>{c.label}</div>
+                          <div style={{ fontSize:"14px", fontWeight:c.net ? 700 : 600, color:r.empty ? T.textMuted : c.color(r), overflowWrap:"anywhere" }}>
+                            <span className="n" style={{ direction:"ltr", unicodeBidi:"isolate" }}>{r.empty ? "—" : c.value(r)}</span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (<>
+            {/* QA B1: a number is never cut. On the phone the columns size to their numbers and the
+                table scrolls sideways if it still does not fit. */}
+            <div style={{ overflowX:"auto", marginTop:"8px" }}>
+            <table style={{ width:"100%", tableLayout:statsPhone ? "auto" : "fixed", borderCollapse:"collapse" }}>
+              {many && <colgroup><col style={{ width:statsPhone ? "44px" : "64px" }}/>{cols.map((c) => <col key={c.key}/>)}</colgroup>}
+              <thead>
+                <tr>
+                  {many && <th scope="col" style={head}>{t.yearLabel}</th>}
+                  {cols.map((c) => <th key={c.key} scope="col" style={head}>{c.label}</th>)}
+                </tr>
+              </thead>
+              <tbody>
+                {gainLossCols.map((r) => (
+                  <tr key={r.year}>
+                    {many && <th scope="row" style={{ ...cell, fontSize:statsPhone ? "12px" : "13px", fontWeight:600, color:r.empty ? T.textMuted : T.textSecondary }}><span className="n" style={{ direction:"ltr", unicodeBidi:"isolate" }}>{r.year}</span></th>}
+                    {cols.map((c) => (
+                      <td key={c.key} style={{ ...cell, fontSize:statsPhone ? "13px" : "15px", fontWeight:c.net ? 700 : 600, color:r.empty ? T.textMuted : c.color(r), whiteSpace:"nowrap" }}>
+                        <span className="n" style={{ direction:"ltr", unicodeBidi:"isolate" }}>{r.empty ? "—" : c.value(r)}</span>
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            </div>
+            </>)}
+            <div style={{ marginTop:"6px", fontSize:"11px", color:T.textMuted }}>{one ? t.gainLossNoteOne : t.gainLossNoteMany}</div>
+          </>
+        )}
+      </section>
+    );
+  }
   function renderSection(sec) {
           const view = statsView[sec.id] || "chart";
           return (
@@ -11501,8 +11860,8 @@ function StatisticsTab() {
               style={{ flex:"1 1 340px", display:"flex", flexDirection:"column", background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"16px", padding:"16px", minWidth:0, boxSizing:"border-box" }}>
               <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", gap:"8px" }}>
                 <div style={{ minWidth:0 }}>
-                  <h2 style={{ margin:0, fontSize:"16px", fontWeight:600, color:T.textPrimary }}>{sec.title}</h2>
-                  <div style={{ fontSize:"12px", color:T.textSecondary }}>{sec.sub}</div>
+                  <h2 style={{ margin:0, fontSize:"16px", fontWeight:600, color:T.textPrimary }}>{view === "chart" && sec.chartTitle ? sec.chartTitle : sec.title}</h2>
+                  <div style={{ fontSize:"12px", color:T.textSecondary }}>{view === "chart" && sec.chartSub ? sec.chartSub : sec.sub}</div>
                 </div>
                 <div role="group" aria-label={t.stViewAs} style={{ display:"flex", gap:"2px", padding:"2px", borderRadius:"8px", background:T.bgApp, flex:"none" }}>
                   {[["chart", t.stChart], ["table", t.stTable]].map(([k, label]) => {

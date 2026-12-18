@@ -1,4 +1,4 @@
-import React, { useState, useEffect, createContext, useContext, useCallback, useRef, useMemo, useId } from "react";
+import React, { useState, useEffect, useLayoutEffect, createContext, useContext, useCallback, useRef, useMemo, useId } from "react";
 import { createPortal } from "react-dom";
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid } from "recharts";
 import {
@@ -4313,7 +4313,10 @@ function Sidebar({ activeTab, setActiveTab, isOpen, setIsOpen, isMobile, mobileO
   const planningItemRef = useRef(null);
   const planningMenuRef = useRef(null);
   const [planningRect, setPlanningRect] = useState(null);
-  useEffect(() => {
+  // Esc gives the focus back to Planning; that one focus must not open the menu again.
+  const skipPlanningReopenRef = useRef(false);
+  // Placed before the screen is drawn, so the menu (and Tab into it) is ready at once.
+  useLayoutEffect(() => {
     if (!planningHover) return undefined;
     const place = () => {
       const r = planningItemRef.current?.getBoundingClientRect();
@@ -4329,7 +4332,11 @@ function Sidebar({ activeTab, setActiveTab, isOpen, setIsOpen, isMobile, mobileO
   const onPlanningKeyDown = (e) => {
     const button = planningItemRef.current?.querySelector("button");
     const items = Array.from(planningMenuRef.current?.querySelectorAll('[role="menuitem"]') || []);
-    if (e.key === "Escape") { setPlanningHover(false); button?.focus(); return; }
+    if (e.key === "Escape") {
+      if (e.target !== button) { skipPlanningReopenRef.current = true; button?.focus(); skipPlanningReopenRef.current = false; }
+      setPlanningHover(false);
+      return;
+    }
     if (e.key !== "Tab" || !planningHover || !items.length) return;
     const at = items.indexOf(e.target);
     if (!e.shiftKey && e.target === button) { e.preventDefault(); items[0].focus(); return; }
@@ -4407,7 +4414,7 @@ function Sidebar({ activeTab, setActiveTab, isOpen, setIsOpen, isMobile, mobileO
             return (
               <div key={id} ref={planningItemRef} style={{ position:"relative" }}
                 onMouseEnter={() => setPlanningHover(true)} onMouseLeave={() => setPlanningHover(false)}
-                onFocus={() => setPlanningHover(true)}
+                onFocus={() => { if (!skipPlanningReopenRef.current) setPlanningHover(true); }}
                 onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget) && !planningMenuRef.current?.contains(e.relatedTarget)) setPlanningHover(false); }}
                 onKeyDown={onPlanningKeyDown}>
                 <button type="button" onClick={() => go(target)} aria-current={activeTab === target ? "page" : undefined} aria-haspopup="true" aria-expanded={planningHover} aria-label={label} style={navLink(on)}>

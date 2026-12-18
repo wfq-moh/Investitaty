@@ -657,6 +657,7 @@ const TRANSLATIONS = {
     restoreBackupAction: "Restore",
     // CR-25: the Dashboard eye icon.
     hideAmounts: "Hide amounts",
+    amountsLabel: "Amounts",
     showAmounts: "Show amounts",
     // CR-25: reorder a Settings list.
     // CR-25: transactions inside the investment window.
@@ -1430,6 +1431,7 @@ const TRANSLATIONS = {
     restoreBackupAction: "استرجاع",
     // CR-25: the Dashboard eye icon.
     hideAmounts: "إخفاء المبالغ",
+    amountsLabel: "المبالغ",
     showAmounts: "إظهار المبالغ",
     // CR-25: reorder a Settings list.
     // CR-25: transactions inside the investment window.
@@ -2431,6 +2433,13 @@ function AppProvider({ children }) {
   const [theme, setThemeState] = useState(() => readTheme(themeAccountKey));
   useEffect(() => { setThemeState(readTheme(themeAccountKey)); }, [themeAccountKey]);
   const setTheme = useCallback((next) => { setThemeState(next); saveTheme(themeAccountKey, next); }, [themeAccountKey]);
+  // CR-30 part 2: hide amounts in the whole app (display only), per account on this browser.
+  const [hideAmounts, setHideAmountsState] = useState(() => readHiddenAmounts(themeAccountKey));
+  useEffect(() => { setHideAmountsState(readHiddenAmounts(themeAccountKey)); }, [themeAccountKey]);
+  const toggleHideAmounts = useCallback(() => setHideAmountsState((prev) => {
+    saveHiddenAmounts(themeAccountKey, !prev);
+    return !prev;
+  }), [themeAccountKey]);
   const setLang = useCallback((next) => {
     const value = validLang(next) || "en";
     setLangState(value);
@@ -3555,7 +3564,7 @@ function AppProvider({ children }) {
     ...auth, db, rawDb, fileId, syncing, saveQueued, syncError, dbLoading, loadStage, hasUnsavedChanges,
     updateDb, tryUpdateDb, softDelete, archiveItem, unarchiveItem, hardDeleteItem, patchItem, addItem,
     selectedCountry, setSelectedCountry,
-    lang, setLang, t, isRTL, font, theme, setTheme,
+    lang, setLang, t, isRTL, font, theme, setTheme, hideAmounts, toggleHideAmounts,
     usersConfig, usersConfigReady, currentRole, isBlocked, rolePermissions,
     updateUserEntry, deleteUserEntry, restoreUserEntry, userSyncDone,
     gatekeeperError: gatekeeperError ? (t[gatekeeperError] || gatekeeperError) : null,
@@ -3568,7 +3577,7 @@ function AppProvider({ children }) {
     auth, db, rawDb, fileId, syncing, saveQueued, syncError, dbLoading, loadStage, hasUnsavedChanges,
     updateDb, tryUpdateDb, softDelete, archiveItem, unarchiveItem, hardDeleteItem, patchItem, addItem,
     selectedCountry, setSelectedCountry,
-    lang, t, isRTL, font, theme, setTheme,
+    lang, t, isRTL, font, theme, setTheme, hideAmounts, toggleHideAmounts,
     usersConfig, usersConfigReady, currentRole, isBlocked, rolePermissions,
     updateUserEntry, deleteUserEntry, restoreUserEntry, gatekeeperError, lockoutNotice, userSyncDone,
     statusMigrationNotice, dismissStatusMigrationNotice,
@@ -4118,7 +4127,7 @@ function LoginPage() {
       <div style={{ position:"relative",zIndex:1,textAlign:"center",maxWidth:"400px",width:"100%",animation:"fadeUp 0.4s ease both" }}>
         {/* Logo */}
         <div style={{ display:"flex",justifyContent:"center",marginBottom:"24px" }}>
-          <img src="/images/logo.svg" alt="Investaty logo" style={{ width:"68px",height:"68px",borderRadius:"18px",boxShadow:`0 0 40px ${T.emerald}20` }} />
+          <img src="/images/investaty-app-icon.svg" alt="Investaty logo" style={{ width:"68px",height:"68px",display:"block",borderRadius:"16px",boxShadow:`0 0 40px ${T.emerald}20` }} />
         </div>
         <h1 style={{ fontSize:"2rem",fontWeight:700,letterSpacing:isRTL?"0.02em":"0.12em",color:"#f8fafc",marginBottom:"6px" }}>
           {t.appName}
@@ -4330,9 +4339,7 @@ function LoadingScreen({ message, failed = false, onFinished }) {
     <div dir={isRTL ? "rtl" : "ltr"} style={{ minHeight:"100vh", boxSizing:"border-box", display:"flex", flexDirection:"column", alignItems:"center", background:T.bgApp, color:T.textPrimary, fontFamily:T.fontSans, padding:"20px 20px 24px" }}>
       <div style={{ flex:1, width:"100%", maxWidth:"420px", display:"flex", flexDirection:"column", justifyContent:"center", gap:"20px", padding:"32px 0" }}>
         <span style={{ display:"flex", alignItems:"center", justifyContent:"center", gap:"8px" }}>
-          <span style={{ width:"32px", height:"32px", borderRadius:"9px", background:"#10b981", display:"flex", alignItems:"center", justifyContent:"center" }}>
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="m3 17 6-6 4 4 8-8"/></svg>
-          </span>
+          <img src={theme === "dark" ? "/images/investaty-app-icon-dark.svg" : "/images/investaty-app-icon.svg"} alt="" width="32" height="32" style={{ display:"block", flex:"none" }}/>
           <span style={{ fontWeight:700, fontSize:"17px", letterSpacing:"0.04em", color:T.textPrimary }}>INVESTATY</span>
         </span>
         <div style={{ textAlign:"center" }}>
@@ -4427,7 +4434,8 @@ function useSyncCard() {
 }
 
 function Sidebar({ activeTab, setActiveTab, isOpen, setIsOpen, isMobile, mobileOpen, setMobileOpen }) {
-  const { user, signOut, syncing, t, font, lang, setLang, isRTL, currentRole, manualSync, selectedCountry, setSelectedCountry, rawDb, theme, setTheme } = useApp();
+  const { user, signOut, syncing, t, font, lang, setLang, isRTL, currentRole, manualSync, selectedCountry, setSelectedCountry, rawDb, theme, setTheme, hideAmounts, toggleHideAmounts } = useApp();
+  const amountsLabel = hideAmounts ? t.showAmounts : t.hideAmounts;
   const canManageUsers = roleCanManageUsers(currentRole);
   const countries = rawDb?.settings?.countries || [];
   const sync = useSyncCard();
@@ -4510,7 +4518,7 @@ function Sidebar({ activeTab, setActiveTab, isOpen, setIsOpen, isMobile, mobileO
         )}
         {expanded && (
           <span style={{ display:"flex", alignItems:"center", gap:"8px", minWidth:0 }}>
-            <img src="/images/logo.svg" alt="" style={{ width:"28px", height:"28px", borderRadius:"8px", flex:"none" }}/>
+            <img src="/images/investaty-app-icon-dark.svg" alt="" width="28" height="28" style={{ display:"block", flex:"none" }}/>
             <span style={{ color:"#f1f5f9", fontSize:"15px", fontWeight:700, letterSpacing:"0.06em" }}>INVESTATY</span>
           </span>
         )}
@@ -4600,6 +4608,13 @@ function Sidebar({ activeTab, setActiveTab, isOpen, setIsOpen, isMobile, mobileO
                 <button type="button" onClick={() => setTheme("dark")} aria-pressed={theme === "dark"} style={seg(theme === "dark")}>{t.themeDark}</button>
               </div>
             </div>
+            <div>
+              <div style={smallLabel}>{t.amountsLabel}</div>
+              <button type="button" onClick={toggleHideAmounts} aria-pressed={hideAmounts} aria-label={amountsLabel}
+                style={{ ...segWrap, width:"100%", minHeight:"34px", alignItems:"center", gap:"8px", padding:"0 10px", border:"none", cursor:"pointer", color:hideAmounts ? "#fff" : "#cbd5e1", background:hideAmounts ? "rgba(255,255,255,.16)" : segWrap.background, fontSize:"12px", fontWeight:600, fontFamily:"inherit" }}>
+                {hideAmounts ? <EyeOff size={16}/> : <Eye size={16}/>}<span>{amountsLabel}</span>
+              </button>
+            </div>
             <label style={{ display:"flex", flexDirection:"column", gap:"4px", fontSize:"11px", color:"#94a3b8" }}>{t.country}
               <select value={selectedCountry?.name || ""} onChange={(e) => setSelectedCountry(e.target.value)} style={{ height:"34px", padding:"0 8px", borderRadius:"8px", border:"1px solid #1e293b", background:"#1e293b", color:"#f1f5f9", fontFamily:"inherit", fontSize:"13px", colorScheme:"dark" }}>
                 {countries.map((country) => <option key={country} value={country}>{country}</option>)}
@@ -4622,6 +4637,7 @@ function Sidebar({ activeTab, setActiveTab, isOpen, setIsOpen, isMobile, mobileO
           <div style={{ display:"flex", flexDirection:"column", alignItems:"center", gap:"4px" }}>
             <button type="button" onClick={() => setLang(lang === "en" ? "ar" : "en")} aria-label={t.language} data-tip={t.language} style={iconBtn}><NavIcon name="globe"/></button>
             <button type="button" onClick={() => setTheme(theme === "dark" ? "light" : "dark")} aria-label={t.themeLabel} data-tip={`${t.themeLabel}: ${theme === "dark" ? t.themeDark : t.themeLight}`} style={iconBtn}><NavIcon name="theme"/></button>
+            <button type="button" onClick={toggleHideAmounts} aria-pressed={hideAmounts} aria-label={amountsLabel} data-tip={amountsLabel} style={iconBtn}>{hideAmounts ? <EyeOff size={18}/> : <Eye size={18}/>}</button>
             <span role="img" tabIndex={0} aria-label={`${t.country}: ${selectedCountry?.name || "—"}`} data-tip={`${t.country}: ${selectedCountry?.name || "—"}`} style={{ ...iconBtn, cursor:"default" }}><NavIcon name="flag"/></span>
             <span role="img" tabIndex={0} aria-label={user?.name || user?.email || ""} data-tip={user?.name || user?.email || ""} style={{ width:"32px", height:"32px", borderRadius:"999px", background:"#334155", color:"#fff", display:"flex", alignItems:"center", justifyContent:"center", fontSize:"13px", fontWeight:700, overflow:"hidden" }}>
               {user?.picture ? <img src={user.picture} alt="" style={{ width:"100%", height:"100%", objectFit:"cover" }}/> : initial}
@@ -4667,13 +4683,17 @@ function Sidebar({ activeTab, setActiveTab, isOpen, setIsOpen, isMobile, mobileO
 
 // CR-26: the mobile header (dark, like the sidebar): menu, page title, theme switch.
 function MobileHeader({ title, onOpenMenu }) {
-  const { t, theme, setTheme } = useApp();
+  const { t, theme, setTheme, hideAmounts, toggleHideAmounts } = useApp();
+  const amountsLabel = hideAmounts ? t.showAmounts : t.hideAmounts;
   const btn = { width:"44px", height:"44px", border:"none", background:"transparent", color:"#fff", display:"flex", alignItems:"center", justifyContent:"center", cursor:"pointer", padding:0 };
   return (
     <header style={{ position:"sticky", top:"-16px", zIndex:60, margin:"-16px -16px 16px", background:"#0f172a", color:"#fff", padding:"6px 8px", display:"flex", alignItems:"center", justifyContent:"space-between", gap:"8px" }}>
       <button type="button" onClick={onOpenMenu} aria-label={t.openMenu} style={btn}><NavIcon name="menu" size={22}/></button>
       <span style={{ fontSize:"18px", fontWeight:700, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap", minWidth:0 }}>{title}</span>
-      <button type="button" onClick={() => setTheme(theme === "dark" ? "light" : "dark")} aria-label={t.switchTheme} style={btn}><NavIcon name="theme" size={20}/></button>
+      <span style={{ display:"flex", alignItems:"center", flex:"none" }}>
+        <button type="button" onClick={toggleHideAmounts} aria-pressed={hideAmounts} aria-label={amountsLabel} data-icon-tooltip={amountsLabel} style={btn}>{hideAmounts ? <EyeOff size={20}/> : <Eye size={20}/>}</button>
+        <button type="button" onClick={() => setTheme(theme === "dark" ? "light" : "dark")} aria-label={t.switchTheme} style={btn}><NavIcon name="theme" size={20}/></button>
+      </span>
     </header>
   );
 }
@@ -4691,6 +4711,7 @@ const roi = (inv, db) => { const c=costBasis(inv); return c>0?((curVal(inv, db)-
 
 const PlanInputField = React.memo(function PlanInputField({ id, label, value, onCommit, placeholder, showPercent = false, invalid = false, isEditing, isArabic }) {
   const inputId = useId();
+  const maskText = useMaskText();
   const stableId = id || inputId;
   const inputRef = useRef(null);
   const selectionRef = useRef({ start: null, end: null });
@@ -4717,7 +4738,7 @@ const PlanInputField = React.memo(function PlanInputField({ id, label, value, on
     return (
       <div className="w-[88px] shrink-0">
         {label && <label htmlFor={stableId} className={`text-[10px] text-slate-500 mb-1 ${isArabic ? "text-right" : "text-left"}`}>{label}</label>}
-        <div className={`h-9 px-2 flex items-center text-[13px] text-[#111827] ${isArabic ? "justify-end text-right" : "justify-start text-left"}`}>{value ? `${value}${showPercent ? "%" : ""}` : "—"}</div>
+        <div className={`h-9 px-2 flex items-center text-[13px] text-[#111827] ${isArabic ? "justify-end text-right" : "justify-start text-left"}`}>{value ? (showPercent ? `${value}%` : maskText(String(value))) : "—"}</div>
       </div>
     );
   }
@@ -4934,11 +4955,18 @@ const fmtMoneyText = (v, { currency="USD", decimals=2 } = {}) => {
 // The one display function: symbol and number together, never split over two lines,
 // kept left-to-right inside Arabic text, same colour and size as the number.
 // `sign` ("+" / "-") puts an explicit sign inside the amount, so it stays on the right side in Arabic.
-// CR-25: the Dashboard eye icon. Inside this provider every <Money> shows the same fixed
-// "****" (no currency mark), so the length never hints at the size of the amount.
+// CR-25 / CR-30 part 2: the eye icon (now app-wide). Inside this provider every <Money> shows the
+// same fixed "****" (no currency mark), so the length never hints at the size of the amount.
+// Add/Edit forms reset it to false, so typed values and in-form sums stay visible.
 const MONEY_MASK = "****";
 const MoneyMaskContext = createContext(false);
+// The key keeps its old name, so a choice made on the Dashboard before CR-30 carries over app-wide.
 const HIDE_AMOUNTS_KEY = "investaty_dashboard_hide_amounts_v1";
+// Text that is money, a unit price or a quantity, shown as "****" while amounts are hidden.
+const useMaskText = () => {
+  const masked = useContext(MoneyMaskContext);
+  return useCallback((text) => (masked ? MONEY_MASK : text), [masked]);
+};
 // Saved on this browser per account: { [accountKey]: true } while amounts are hidden.
 const readHiddenAmounts = (accountKey) => {
   if (!accountKey) return false;
@@ -5322,14 +5350,8 @@ function useIsMobile(breakpoint = 1024) {
 // ═══════════════════════════════════════════════════════════════════════════════
 function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInvestment, onOpenPortfolios, onViewPortfolioInvestments }) {
   const { db, t, isRTL, font, selectedCountry, user } = useApp();
-  // CR-25: hide money amounts (display only), remembered per account on this browser.
-  const amountsAccountKey = user?.id || user?.email || "";
-  const [hideAmounts, setHideAmounts] = useState(() => readHiddenAmounts(amountsAccountKey));
-  useEffect(() => { setHideAmounts(readHiddenAmounts(amountsAccountKey)); }, [amountsAccountKey]);
-  const toggleHideAmounts = () => setHideAmounts((prev) => {
-    saveHiddenAmounts(amountsAccountKey, !prev);
-    return !prev;
-  });
+  // CR-25 / CR-30 part 2: the app-wide "hide amounts" (the eye is in the menu / top bar now).
+  const hideAmounts = useContext(MoneyMaskContext);
   const moneyText = (value, options) => (hideAmounts ? MONEY_MASK : fmtMoneyText(value, options));
   const [sourceModal, setSourceModal] = useState(null);
   const [dashboardFundingLegendExpanded, setDashboardFundingLegendExpanded] = useState(false);
@@ -5538,7 +5560,6 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
   };
 
   return (
-    <MoneyMaskContext.Provider value={hideAmounts}>
     <div dir={isRTL?"rtl":"ltr"} style={{ fontFamily:font, color:T.textPrimary }}>
       {/* Page title */}
       <div style={{ display:"flex", flexWrap:"wrap", justifyContent:"space-between", alignItems:"flex-end", gap:"12px" }}>
@@ -5546,17 +5567,6 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
           <div style={{ fontSize:"13px", color:T.textSecondary }}>{greeting}</div>
           <div style={{ display:"flex", alignItems:"center", gap:"8px" }}>
             {!isMobileView && <h1 style={{ margin:0, fontSize:"24px", fontWeight:700, color:T.textPrimary }}>{t.dashboard}</h1>}
-            {/* CR-25: the eye icon; an eye with a slash while amounts are hidden. */}
-            <button
-              type="button"
-              onClick={toggleHideAmounts}
-              data-icon-tooltip={hideAmounts ? t.showAmounts : t.hideAmounts}
-              aria-label={hideAmounts ? t.showAmounts : t.hideAmounts}
-              aria-pressed={hideAmounts}
-              style={{ width:"36px", height:"36px", border:`1px solid ${T.border}`, borderRadius:"10px", background:T.bgCard, color:T.textInk2, display:"flex", alignItems:"center", justifyContent:"center", cursor:"pointer" }}
-            >
-              {hideAmounts ? <EyeOff size={17}/> : <Eye size={17}/>}
-            </button>
           </div>
         </div>
       </div>
@@ -5753,7 +5763,6 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
         )
       }
     </div>
-    </MoneyMaskContext.Provider>
   );
 }
 
@@ -5769,6 +5778,7 @@ function EmptyState({ text }) {
 // PORTFOLIOS TAB
 // ═══════════════════════════════════════════════════════════════════════════════
 function PortfoliosTab({ onQuickAddInvestment, onViewInvestments, onOpenTradingPlans }) {
+  const maskText = useMaskText();
 
   const { db, rawDb, updateDb, addItem, archiveItem, unarchiveItem, hardDeleteItem, patchItem, t, isRTL, font, selectedCountry } = useApp();
   // CR-26: the "⋯" menu, the delete dialog and the archive notice with Undo.
@@ -6139,7 +6149,7 @@ function PortfoliosTab({ onQuickAddInvestment, onViewInvestments, onOpenTradingP
               <ReadOnlyField label={t.country} value={form.country} />
               <ReadOnlyField label={t.type} value={form.type} />
               <ReadOnlyField label={t.investmentTargets} value={form.target} />
-              <ReadOnlyField label={t.currentPrice} value={form.current_price} />
+              <ReadOnlyField label={t.currentPrice} value={form.current_price === "" || form.current_price == null ? form.current_price : maskText(String(form.current_price))} />
               <ReadOnlyField label={t.risk} value={form.risk} />
               <ReadOnlyField label={t.currency} value={form.currency} />
               <ReadOnlyField label={t.status} value={form.status} />
@@ -6318,6 +6328,7 @@ function OpenTransactionsPageLink({ onOpenPage }) {
 // The Transactions tab of a (non-cash) investment window.
 function InvestmentLedgerPanel({ rows, currency, filter, onFilterChange, highlightIds = [], onOpenRow, onOpenPage }) {
   const { t, isRTL } = useApp();
+  const maskText = useMaskText();
   const counts = { all: rows.length };
   ["income", "expense", "buy", "sell"].forEach((kind) => { counts[kind] = rows.filter((row) => row.kind === kind).length; });
   const shown = filter === "all" ? rows : rows.filter((row) => row.kind === filter);
@@ -6344,7 +6355,7 @@ function InvestmentLedgerPanel({ rows, currency, filter, onFilterChange, highlig
       const quantity = sum(list, "quantity");
       return [
         { label:t.totalLabel, value:money(total), color:LEDGER_COLORS[filter] },
-        { label:t.quantity, value:qtyText(quantity) },
+        { label:t.quantity, value:maskText(qtyText(quantity)) },
         filter === "buy"
           ? { label:t.avgUnitPrice, value:money(quantity > 0 ? total / quantity : 0) }
           : (() => { const realized = sum(list, "realized"); return { label:t.realizedProfit, value:money(Math.abs(realized), realized < 0 ? "-" : undefined), color:realized < 0 ? T.negative : T.positive }; })(),
@@ -6373,7 +6384,7 @@ function InvestmentLedgerPanel({ rows, currency, filter, onFilterChange, highlig
             const color = LEDGER_COLORS[row.kind];
             const highlighted = highlightIds.includes(row.id);
             const detail = row.source === "trade"
-              ? `${qtyText(row.quantity)} × ${fmtMoneyText(row.price, { currency, decimals:priceDecimals(row.price) })}`
+              ? maskText(`${qtyText(row.quantity)} × ${fmtMoneyText(row.price, { currency, decimals:priceDecimals(row.price) })}`)
               : [row.record.category, transactionStatusLabel(row.record.status, t)].filter(Boolean).join(" · ");
             return (
               <button key={row.key} type="button" onClick={() => onOpenRow?.(row)}
@@ -6553,6 +6564,7 @@ function SplitFundingTags({ funding = [], currency = "USD" }) {
 // INVESTMENTS TAB
 // ═══════════════════════════════════════════════════════════════════════════════
 function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefill, navigationFilter, onModalPrefillConsumed, showPortfolioBack = false, onPortfolioBack }) {
+  const maskText = useMaskText();
 
   const { db, updateDb, addItem, archiveItem, unarchiveItem, hardDeleteItem, patchItem, t, isRTL, font } = useApp();
   const [cashAction, setCashAction] = useState(null); // CR-21: { kind, portfolioId, investmentId? }
@@ -6686,10 +6698,12 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
   };
   const viewSnapshot = viewOpen ? investmentDetailsSnapshot(db, viewInv) : {};
   const changedKeys = saveNotice ? Object.keys(saveNotice.before).filter((key) => saveNotice.before[key] !== viewSnapshot[key]) : [];
-  const changedPrevious = Object.fromEntries(changedKeys.map((key) => [key, fillMessage(t.previousValue, { value: saveNotice.before[key] || "—" })]));
+  // CR-30 part 2: quantity, prices, balance and funding amounts in the change notes are masked too.
+  const snapText = (key, v) => (key === "status" ? (v || "—") : maskText(v || "—"));
+  const changedPrevious = Object.fromEntries(changedKeys.map((key) => [key, fillMessage(t.previousValue, { value: snapText(key, saveNotice.before[key]) })]));
   const detailLabels = { quantity:t.quantity, purchasePrice:t.avgPurchasePrice || t.purchasePrice, currentPrice:t.currentPrice, balance: viewIsCash ? t.cashBalance : t.balance, status:t.status };
   const saveNoticeText = changedKeys.filter((key) => key !== "funding")
-    .map((key) => fillMessage(t.changeFromTo, { field: detailLabels[key], from: saveNotice.before[key] || "—", to: viewSnapshot[key] || "—" }))
+    .map((key) => fillMessage(t.changeFromTo, { field: detailLabels[key], from: snapText(key, saveNotice.before[key]), to: snapText(key, viewSnapshot[key]) }))
     .join(isRTL ? "، " : "; ") || t.savedNoDetailChange;
 
   const createPriceHistoryEntry = useCallback((investment, nextPurchasePrice, nextCurrentPrice) => {
@@ -7259,10 +7273,10 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
               ) : (
                 <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))", gap:"10px" }}>
                   <ReadOnlyField label={t.portfolio} value={portfolios.find((p)=>p.id===form.portfolioId)?.name} />
-                  <ReadOnlyField label={t.quantity} value={form.quantity} previous={changedPrevious.quantity} />
-                  <ReadOnlyField label={t.purchasePrice} value={form.purchasePrice} previous={changedPrevious.purchasePrice} />
-                  <ReadOnlyField label={t.currentPrice} value={form.inheritPrice ? portfolioCurrentPrice(db, form.portfolioId) : form.currentPrice} previous={changedPrevious.currentPrice} />
-                  <ReadOnlyField label={t.balance} value={((Number(form.quantity)||0) * (Number(form.purchasePrice)||0)).toFixed(2)} previous={changedPrevious.balance} />
+                  <ReadOnlyField label={t.quantity} value={maskText(form.quantity)} previous={changedPrevious.quantity} />
+                  <ReadOnlyField label={t.purchasePrice} value={maskText(form.purchasePrice)} previous={changedPrevious.purchasePrice} />
+                  <ReadOnlyField label={t.currentPrice} value={maskText(form.inheritPrice ? portfolioCurrentPrice(db, form.portfolioId) : form.currentPrice)} previous={changedPrevious.currentPrice} />
+                  <ReadOnlyField label={t.balance} value={maskText(((Number(form.quantity)||0) * (Number(form.purchasePrice)||0)).toFixed(2))} previous={changedPrevious.balance} />
                   <ReadOnlyField label={t.purchaseDate} value={form.purchaseDate} />
                   <ReadOnlyField label={t.startDate} value={form.startDate} />
                   <ReadOnlyField label={t.endDate} value={form.endDate} />
@@ -7279,6 +7293,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
               )}
             </>
           ) : (
+            <MoneyMaskContext.Provider value={false}>
             <div style={{ padding:"4px 2px" }}>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
                 <FormField label={t.name} required><Input value={form.name} onChange={e=>{f("name")(e.target.value);setInvalidFields(prev=>({...prev,name:false}));}} invalid={invalidFields.name} isRTL={isRTL}/></FormField>
@@ -7359,6 +7374,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
              <FormField label={t.notes}><Input value={form.notes} onChange={e=>f("notes")(e.target.value)} isRTL={isRTL} placeholder={`(${t.optional})`}/></FormField>
             {formError && formError !== t.splitFundingMismatchError && <div style={{ color:T.negative, fontSize:"0.78rem", marginTop:"-6px", marginBottom:"10px" }}>{formError}</div>}
             </div>
+            </MoneyMaskContext.Provider>
           )}
           <div style={{ display:"flex",justifyContent:"flex-end",gap:"10px",marginTop:"8px" }}>
             {modalMode==="view" && (<>
@@ -7464,14 +7480,14 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
                           {isEditing ? (
                             <Input type="number" value={rowDraft.purchasePrice} onChange={(e)=>setHistoryDraft((prev)=>({ ...prev, [entry.id]: { ...rowDraft, purchasePrice:e.target.value } }))} isRTL={isRTL} />
                           ) : (
-                            <span style={{ color:T.textPrimary, whiteSpace:"nowrap" }}>{rowDraft.purchasePrice || "0"}</span>
+                            <span style={{ color:T.textPrimary, whiteSpace:"nowrap" }}>{maskText(rowDraft.purchasePrice || "0")}</span>
                           )}
                         </td>
                         <td style={{ padding:"8px 10px", borderTop:`1px solid ${T.border}` }}>
                           {isEditing ? (
                             <Input type="number" value={rowDraft.currentPrice} onChange={(e)=>setHistoryDraft((prev)=>({ ...prev, [entry.id]: { ...rowDraft, currentPrice:e.target.value } }))} isRTL={isRTL} />
                           ) : (
-                            <span style={{ color:T.textPrimary, whiteSpace:"nowrap" }}>{rowDraft.currentPrice || "0"}</span>
+                            <span style={{ color:T.textPrimary, whiteSpace:"nowrap" }}>{maskText(rowDraft.currentPrice || "0")}</span>
                           )}
                         </td>
                         <td style={{ padding:"8px 10px", borderTop:`1px solid ${T.border}` }}>
@@ -7585,8 +7601,10 @@ function PlanningUnitDashboard({ onOpenPlan } = {}) {
 
   // ── CR-26 view. The numbers above are the old calculation, unchanged (BA item 10.1). ──
   const isMobileHeader = useIsMobile();
-  const num2 = (v) => `${(Number(v) || 0) < 0 ? MINUS : ""}${formatMoneyNumber(v, 2)}`;
-  const price = (v) => formatMoneyNumber(v, priceDecimals(v));
+  // CR-30 part 2: amounts and prices show "****" while amounts are hidden.
+  const maskText = useMaskText();
+  const num2 = (v) => maskText(`${(Number(v) || 0) < 0 ? MINUS : ""}${formatMoneyNumber(v, 2)}`);
+  const price = (v) => maskText(formatMoneyNumber(v, priceDecimals(v)));
   const header = (
     <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-end", gap:"12px", flexWrap:"wrap" }}>
       <div>
@@ -7733,6 +7751,7 @@ function hasActiveTradingPlan(plan) {
 
 function StockAnalysisTab({ focusId, onFocusDone } = {}) {
   const { db, patchItem, t, isRTL, font } = useApp();
+  const maskText = useMaskText();
   const investments = visible(db?.investments || []);
   const portfolios = visible(db?.portfolios || []);
   const portfolioById = useMemo(() => new Map(portfolios.map((p) => [p.id, p])), [portfolios]);
@@ -7903,7 +7922,7 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
     const currency = portfolioCurrency(db, inv.portfolioId);
     // Shown prices keep the currency symbol / icon (CR-19); tooltips and labels use the plain number.
     const m = (v) => fmtMoney(v, { currency, decimals:priceDecimals(v) });
-    const mt = (v) => formatMoneyNumber(v, priceDecimals(v));
+    const mt = (v) => maskText(formatMoneyNumber(v, priceDecimals(v)));
     const pts = [L.stop, L.supLo, L.supHi, L.purchase, L.current, L.resFrom, ...L.dca.map((d) => d.price), ...L.targets.map((x) => x.price)].filter((v) => Number(v) > 0);
     const lo = pts.length ? Math.min(...pts) * 0.97 : 0;
     const hi = pts.length ? Math.max(...pts) * 1.03 : 1;
@@ -8159,6 +8178,7 @@ function TradingPlanModal({ investment, onClose, onSave, mode = "edit" }) {
   const isArabic = Boolean(isRTL);
   const initiallyView = mode === "view";
   const [isEditing, setIsEditing] = useState(!initiallyView);
+  const amountsHidden = useContext(MoneyMaskContext);
   const [errors, setErrors] = useState({});
   const [saveError, setSaveError] = useState("");
 
@@ -8406,7 +8426,9 @@ function TradingPlanModal({ investment, onClose, onSave, mode = "edit" }) {
     </div>
   );
 
+  // CR-30 part 2: while editing, the plan shows real numbers; in view mode it follows the eye.
   return (
+    <MoneyMaskContext.Provider value={amountsHidden && !isEditing}>
     <div className="fixed inset-0 z-[300] bg-gray-900/60 flex items-center justify-center p-6">
       <div dir={isArabic ? "rtl" : "ltr"} className="w-full max-w-[1160px] max-h-[92vh] overflow-y-auto rounded-2xl bg-white border border-gray-200 p-6 md:p-8 shadow-2xl">
         <header className="flex items-center justify-between gap-4 mb-5">
@@ -8544,6 +8566,7 @@ function TradingPlanModal({ investment, onClose, onSave, mode = "edit" }) {
         </main>
       </div>
     </div>
+    </MoneyMaskContext.Provider>
   );
 }
 
@@ -8816,6 +8839,7 @@ function TradeModal({ kind, trade = null, presetPortfolioId = "", presetInvestme
   );
 
   return (
+    <MoneyMaskContext.Provider value={false}>
     <Modal title={title} onClose={requestClose} zIndex={zIndex} closeOnEsc={closeOnEsc}>
       {isCashKind ? (
         <FormField label={t.investment}><Input value={cashInv?.name || "—"} isRTL={isRTL} readOnly/></FormField>
@@ -8904,6 +8928,7 @@ function TradeModal({ kind, trade = null, presetPortfolioId = "", presetInvestme
         <Btn onClick={handleSave}>{t.save}</Btn>
       </div>
     </Modal>
+    </MoneyMaskContext.Provider>
   );
 }
 
@@ -8974,6 +8999,7 @@ function filterTradesForPanel(db, portfolios, filters = EMPTY_TRADE_FILTERS, dat
 // TransactionsTab so the export can follow them.
 function TradesPanel({ onEditTrade, filters = EMPTY_TRADE_FILTERS, onFiltersChange, dateSort = "", onDateSortChange }) {
   const { db, tryUpdateDb, t, isRTL, font, selectedCountry } = useApp();
+  const maskText = useMaskText();
   const setFilter = (key) => (value) => onFiltersChange?.({ ...filters, [key]: value });
   const filterPortfolio = filters.portfolioId;
   const filterInvestment = filters.investmentId;
@@ -9153,7 +9179,7 @@ function TradesPanel({ onEditTrade, filters = EMPTY_TRADE_FILTERS, onFiltersChan
                           <Chip color={kindColor(x.kind)}>{kindLabel(x.kind)}</Chip>
                           {x.opening && <span style={{ marginInlineStart:"6px", fontSize:"0.7rem", color:T.textMuted }}>{t.openingTrade}</span>}
                         </td>
-                        <td style={cell}>{num(x.quantity).toLocaleString("en-US", { maximumFractionDigits: 6 })}</td>
+                        <td style={cell}>{maskText(num(x.quantity).toLocaleString("en-US", { maximumFractionDigits: 6 }))}</td>
                         <td style={cell}>{fmtMoney(num(x.price), { currency, decimals:priceDecimals(x.price) })}</td>
                         <td style={{ ...cell, fontWeight:600, color:T.textPrimary }}>{fmtMoney(num(x.amount), { currency })}</td>
                         <td style={{ ...cell, fontWeight:600, color: x.kind !== "sell" ? T.textMuted : (realized >= 0 ? T.positive : T.negative) }}>
@@ -9446,7 +9472,7 @@ function TransactionFormModal({ request, onClose, onReturn, onSaved, fallbackInv
             </div>}
           </div>
         ) : (
-          <>
+          <MoneyMaskContext.Provider value={false}>
         <FormField label={t.portfolio} required>
           <Select value={form.portfolioId} disabled={scopeLocked} onChange={e=>{f("portfolioId")(e.target.value);f("investmentId")("");setInvalidFields(prev=>({...prev,portfolioId:false,investmentId:false}));}} invalid={invalidFields.portfolioId}
             options={portfolios.map(p=>({value:p.id,label:p.name}))} placeholder={t.selectPortfolio} isRTL={isRTL}/>
@@ -9474,7 +9500,7 @@ function TransactionFormModal({ request, onClose, onReturn, onSaved, fallbackInv
           {showCollectedAt && <FormField label={t.collectedDate} required><Input type="date" value={form.collectedAt} onChange={e=>{f("collectedAt")(e.target.value);setInvalidFields(prev=>({...prev,collectedAt:false}));}} invalid={invalidFields.collectedAt} isRTL={isRTL}/></FormField>}
         </div>
         <FormField label={t.notes}><Input value={form.notes} onChange={e=>f("notes")(e.target.value)} isRTL={isRTL} placeholder={`(${t.optional})`}/></FormField>
-          </>
+          </MoneyMaskContext.Provider>
         )}
         {formError && <div style={{ color:T.negative, fontSize:"0.78rem", marginBottom:"10px" }}>{formError}</div>}
         <div style={{ display:"flex",justifyContent:"flex-end",gap:"10px",marginTop:"8px" }}>
@@ -11318,10 +11344,12 @@ function StatisticsTab() {
     return RISK_SCALE[Math.round((index / last) * (RISK_SCALE.length - 1))];
   };
   const isZeroAmount = (v) => formatMoneyNumber(v, 2) === formatMoneyNumber(0, 2);
-  const plain = (v) => `${(Number(v) || 0) < 0 && !isZeroAmount(v) ? MINUS : ""}${formatMoneyNumber(v, 2)}`;
-  const signedNum = (v) => { const n = Number(v) || 0; return `${isZeroAmount(n) ? "" : (n > 0 ? "+" : MINUS)}${formatMoneyNumber(n, 2)}`; };
+  // CR-30 part 2: money text and the money axis show "****" while amounts are hidden.
+  const amountsHidden = useContext(MoneyMaskContext);
+  const plain = (v) => (amountsHidden ? MONEY_MASK : `${(Number(v) || 0) < 0 && !isZeroAmount(v) ? MINUS : ""}${formatMoneyNumber(v, 2)}`);
+  const signedNum = (v) => { if (amountsHidden) return MONEY_MASK; const n = Number(v) || 0; return `${isZeroAmount(n) ? "" : (n > 0 ? "+" : MINUS)}${formatMoneyNumber(n, 2)}`; };
   const iso = (s) => `⁦${s}⁩`;
-  const curText = currencySymbol(primaryCurrency);
+  const curText = amountsHidden ? "" : currencySymbol(primaryCurrency);
   const toBase = (tx) => toBaseAmount(db, parseFloat(tx.amount) || 0, portfolioCurrency(db, tx.portfolioId), primaryCurrency);
 
   // The period: the chosen years, or every year when none is chosen ("All years").
@@ -11488,7 +11516,7 @@ function StatisticsTab() {
       <div style={{ position:"relative", height:`${CHART_H}px`, marginTop:"10px", paddingInlineStart:"52px" }}>
         {[0, 1, 2, 3, 4].map((g) => (
           <div key={g} style={{ position:"absolute", insetInline:0, bottom:`${((g * monthStep) / monthTop) * CHART_H}px`, display:"flex", alignItems:"center", gap:"6px", pointerEvents:"none" }}>
-            <span className="n" style={{ width:"46px", fontSize:"11px", color:T.textSecondary, textAlign:"end" }}>{(g * monthStep).toLocaleString("en-US")}</span>
+            <span className="n" style={{ width:"46px", fontSize:"11px", color:T.textSecondary, textAlign:"end" }}>{amountsHidden ? MONEY_MASK : (g * monthStep).toLocaleString("en-US")}</span>
             <span style={{ flex:1, borderTop:`1px solid ${T.border}` }}/>
           </div>
         ))}
@@ -11784,7 +11812,7 @@ function StatisticsTab() {
     const cols = [
       { key:"invested", label:t.gainLossInvested, value:(r) => plain(r.invested), color:() => T.textPrimary },
       { key:"price", label:t.gainLossPrice, value:(r) => signedNum(r.price), color:(r) => signedColor(r.price) },
-      { key:"income", label:t.gainLossIncome, value:(r) => (isZeroAmount(r.income) ? plain(0) : `+${formatMoneyNumber(r.income, 2)}`), color:(r) => (isZeroAmount(r.income) ? T.textPrimary : T.positive) },
+      { key:"income", label:t.gainLossIncome, value:(r) => (isZeroAmount(r.income) || amountsHidden ? plain(r.income) : `+${formatMoneyNumber(r.income, 2)}`), color:(r) => (isZeroAmount(r.income) ? T.textPrimary : T.positive) },
       { key:"net", label:t.gainLossNet, value:(r) => signedNum(r.net), color:(r) => signedColor(r.net), net:true },
     ];
     // The cell keeps the page direction; only the number is LTR, so it sits right under its label.
@@ -12208,7 +12236,7 @@ function UserManagementTab() {
 // MAIN APP SHELL
 // ═══════════════════════════════════════════════════════════════════════════════
 function MainApp() {
-  const { syncError, t, isRTL, font, currentRole, previewState, cancelBackupPreview, applyBackupPreview, statusMigrationNotice, dismissStatusMigrationNotice, emergencyActive } = useApp();
+  const { syncError, t, isRTL, font, currentRole, previewState, cancelBackupPreview, applyBackupPreview, statusMigrationNotice, dismissStatusMigrationNotice, emergencyActive, hideAmounts } = useApp();
   const [sessionNotice, setSessionNotice] = useState(false);
   const [activeTab, setActiveTab] = useState(() => {
     const postLoginTarget = sessionStorage.getItem(POST_LOGIN_REDIRECT_KEY);
@@ -12353,6 +12381,7 @@ function MainApp() {
   const desktopSidebarWidth = sidebarOpen ? 220 : 72;
 
   return (
+    <MoneyMaskContext.Provider value={hideAmounts}>
     <div style={{
       display:"flex",
       flexDirection:isRTL?"row-reverse":"row",
@@ -12463,6 +12492,7 @@ function MainApp() {
         <BrandingFooter text={t.footerBranding} />
       </main>
     </div>
+    </MoneyMaskContext.Provider>
   );
 }
 

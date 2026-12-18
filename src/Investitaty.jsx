@@ -3848,7 +3848,7 @@ function MoreFiltersBar({ chips, search, fields, extra, onClearPanel, showClear,
   );
 }
 // Native selects inside the panel: full width, "All" first (40px / 16px on the phone).
-const panelSelectCss = (isRTL, phone) => ({ ...filterInputCss(isRTL), width:"100%", minWidth:0, boxSizing:"border-box", ...(phone ? { minHeight:"40px", fontSize:"16px" } : {}) });
+const panelSelectCss = (isRTL, phone) => ({ ...filterInputCss(isRTL), flex:"none", width:"100%", minWidth:0, boxSizing:"border-box", ...(phone ? { minHeight:"40px", fontSize:"16px" } : {}) });
 
 function DateRangeFilter({ startDate, endDate, onChange, onClear, isRTL, label, clearLabel, panelTop, fullWidth = false }) {
   const { t } = useApp();

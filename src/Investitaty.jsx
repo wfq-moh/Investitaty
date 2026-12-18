@@ -10971,10 +10971,19 @@ function StatisticsTab() {
     for (let y = startYear; y <= maxYear; y += 1) years.push(y);
     return years;
   });
+  // The date that puts an income in a year in the Statistics tables: collected by its
+  // collection date, deposited by its deposit date, otherwise its transaction date.
+  const statusAttributionDate = (tx) => {
+    if (isCollectedTransaction(tx)) return tx.collectedAt || tx.collected_at || tx.date || tx.created_at;
+    if (isDepositedTransaction(tx)) return tx.depositedAt || tx.deposited_at || tx.date || tx.created_at;
+    return tx.date || tx.created_at;
+  };
   const yearlyRows = [...new Set([
     currentYear,
     ...lifecycleYears,
     ...filteredTransactions.map((tx) => new Date(tx.date || tx.created_at || Date.now()).getFullYear()),
+    // CR-29 part 1: the years incomes land in by their status date are listed too.
+    ...filteredTransactions.map((tx) => new Date(statusAttributionDate(tx) || Date.now()).getFullYear()),
     ...priceHistory
       .filter((entry) => filteredInvestmentIds.has(entry.investmentId))
       .map((entry) => new Date(entry.timestamp || entry.created_at || Date.now()).getFullYear()),
@@ -11000,16 +11009,13 @@ function StatisticsTab() {
   // "Deposited" all add up under one Deposited column with its UI-language label.
   const statusGroups = transactionStatusGroups(statuses, t);
   const statusColumnFor = (status) => statusGroupKey(status);
-  const statusAttributionDate = (tx) => {
-    if (isCollectedTransaction(tx)) return tx.collectedAt || tx.collected_at || tx.date || tx.created_at;
-    if (isDepositedTransaction(tx)) return tx.depositedAt || tx.deposited_at || tx.date || tx.created_at;
-    return tx.date || tx.created_at;
-  };
 
+  // CR-29 part 1 (the Prince: cash basis): profits by risk level go to the year of the
+  // status date, like the status and monthly tables, so the three agree for any year.
   filteredTransactions.forEach((tx) => {
-    const year = new Date(tx.date || tx.created_at || Date.now()).getFullYear();
     const statusYear = new Date(statusAttributionDate(tx) || Date.now()).getFullYear();
-    if (!Number.isFinite(year) || !Number.isFinite(statusYear)) return;
+    if (!Number.isFinite(statusYear)) return;
+    const year = statusYear;
     const inv = invById.get(tx.investmentId);
     const risk = toRiskBucket(inv?.risk);
     incomeByYearRisk[year] = incomeByYearRisk[year] || emptyRiskRow();

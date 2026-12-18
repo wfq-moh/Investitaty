@@ -1,4 +1,5 @@
 import React, { useState, useEffect, createContext, useContext, useCallback, useRef, useMemo, useId } from "react";
+import { createPortal } from "react-dom";
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid } from "recharts";
 import {
   X, Trash2, Check, Edit3, MoreVertical, BookOpen,
@@ -4306,6 +4307,41 @@ function Sidebar({ activeTab, setActiveTab, isOpen, setIsOpen, isMobile, mobileO
   const collapsed = !expanded;
   // Planning: a submenu that opens on hover or keyboard focus (desktop), an arrow on mobile.
   const [planningHover, setPlanningHover] = useState(false);
+  // Fix 2.2.1: the open side menu scrolls (overflow-y auto), which also cuts off anything
+  // sticking out sideways, so the submenu was hidden. It is now drawn on the page body
+  // (a portal), placed next to the Planning item.
+  const planningItemRef = useRef(null);
+  const planningMenuRef = useRef(null);
+  const [planningRect, setPlanningRect] = useState(null);
+  useEffect(() => {
+    if (!planningHover) return undefined;
+    const place = () => {
+      const r = planningItemRef.current?.getBoundingClientRect();
+      if (r) setPlanningRect({ top:r.top, left:r.left, right:r.right, height:r.height });
+    };
+    place();
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => { window.removeEventListener("resize", place); window.removeEventListener("scroll", place, true); };
+  }, [planningHover]);
+  // The menu now sits at the end of the page, so Tab is steered by hand to keep the old
+  // order: Planning → its pages → the next menu item (Shift+Tab goes back the same way).
+  const onPlanningKeyDown = (e) => {
+    const button = planningItemRef.current?.querySelector("button");
+    const items = Array.from(planningMenuRef.current?.querySelectorAll('[role="menuitem"]') || []);
+    if (e.key === "Escape") { setPlanningHover(false); button?.focus(); return; }
+    if (e.key !== "Tab" || !planningHover || !items.length) return;
+    const at = items.indexOf(e.target);
+    if (!e.shiftKey && e.target === button) { e.preventDefault(); items[0].focus(); return; }
+    if (e.shiftKey && at === 0) { e.preventDefault(); button?.focus(); return; }
+    if (!e.shiftKey && at === items.length - 1) {
+      e.preventDefault();
+      const all = Array.from(planningItemRef.current?.closest("aside")?.querySelectorAll("button, select, [tabindex]:not([tabindex='-1'])") || []);
+      const next = all.find((el) => !planningItemRef.current.contains(el) && (planningItemRef.current.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING));
+      setPlanningHover(false);
+      next?.focus();
+    }
+  };
   const [mobileKidsOpen, setMobileKidsOpen] = useState(() => activeTab === "stockAnalysis");
   const go = (id) => { setActiveTab(id); setPlanningHover(false); if (isMobile) setMobileOpen(false); };
   const doSync = () => { if (!syncing) manualSync(); };
@@ -4369,22 +4405,24 @@ function Sidebar({ activeTab, setActiveTab, isOpen, setIsOpen, isMobile, mobileO
               );
             }
             return (
-              <div key={id} style={{ position:"relative" }}
+              <div key={id} ref={planningItemRef} style={{ position:"relative" }}
                 onMouseEnter={() => setPlanningHover(true)} onMouseLeave={() => setPlanningHover(false)}
                 onFocus={() => setPlanningHover(true)}
-                onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setPlanningHover(false); }}
-                onKeyDown={(e) => { if (e.key === "Escape") setPlanningHover(false); }}>
+                onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget) && !planningMenuRef.current?.contains(e.relatedTarget)) setPlanningHover(false); }}
+                onKeyDown={onPlanningKeyDown}>
                 <button type="button" onClick={() => go(target)} aria-current={activeTab === target ? "page" : undefined} aria-haspopup="true" aria-expanded={planningHover} aria-label={label} style={navLink(on)}>
                   <NavIcon name={id}/>{expanded && <><span style={{ flex:1 }}>{label}</span><span aria-hidden="true" style={{ fontSize:"13px", color:"#94a3b8" }}>{isRTL ? "‹" : "›"}</span></>}
                 </button>
-                {planningHover && (
-                  <>
-                    <div style={{ position:"absolute", top:0, insetInlineStart:"100%", width:"14px", height:"44px", zIndex:199 }}/>
-                    <div role="menu" style={{ position:"absolute", top:0, insetInlineStart:"calc(100% + 8px)", minWidth:"200px", padding:"8px", borderRadius:"10px", background:"#0f172a", border:"1px solid #334155", boxShadow:"0 8px 24px rgba(0,0,0,.35)", zIndex:200, display:"flex", flexDirection:"column", gap:"2px" }}>
+                {planningHover && planningRect && createPortal(
+                  <div ref={planningMenuRef} dir={isRTL ? "rtl" : "ltr"} style={{ fontFamily:font }}>
+                    {/* An invisible bridge over the 8px gap, so the mouse can reach the menu. */}
+                    <div style={{ position:"fixed", top:`${planningRect.top}px`, ...(isRTL ? { right:`${document.documentElement.clientWidth - planningRect.left}px` } : { left:`${planningRect.right}px` }), width:"14px", height:`${Math.max(planningRect.height, 44)}px`, zIndex:299 }}/>
+                    <div role="menu" style={{ position:"fixed", top:`${planningRect.top}px`, ...(isRTL ? { right:`${document.documentElement.clientWidth - planningRect.left + 8}px` } : { left:`${planningRect.right + 8}px` }), minWidth:"200px", padding:"8px", borderRadius:"10px", background:"#0f172a", border:"1px solid #334155", boxShadow:"0 8px 24px rgba(0,0,0,.35)", zIndex:300, display:"flex", flexDirection:"column", gap:"2px" }}>
                       {collapsed && <div style={{ padding:"4px 10px 6px", fontSize:"12px", fontWeight:700, color:"#94a3b8" }}>{label}</div>}
                       {children.map((k) => <button key={k.id} type="button" role="menuitem" onClick={() => go(k.id)} aria-current={activeTab === k.id ? "page" : undefined} style={{ ...navLink(activeTab === k.id), justifyContent:"flex-start", fontSize:"13px", whiteSpace:"nowrap" }}>{k.label}</button>)}
                     </div>
-                  </>
+                  </div>,
+                  document.body
                 )}
               </div>
             );

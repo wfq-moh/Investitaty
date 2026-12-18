@@ -282,13 +282,25 @@ const TRANSLATIONS = {
     stCashExcluded: "Cash excluded",
     stIncomeInPeriod: "Income in period",
     stIncomeSub: "Realized, of expected {e} · {p}",
+    stIncomeRealizedLine: "Realized {p}",
+    stIncomeExpectedLine: "Expected {e}",
     stPriceChange: "Price change",
     gainLossTitle: "Gain or loss for the year",
     latestChosenYear: "Latest selected year",
     gainLossItem: "Item",
     gainLossInvested: "Amount invested",
     gainLossPrice: "Price gain or loss",
-    gainLossIncome: "Income received in the year",
+    gainLossIncome: "Income received",
+    gainLossTitleTwo: "Gain or loss for the 2 years",
+    gainLossTitleFew: "Gain or loss for the {n} years",
+    gainLossTitleMany: "Gain or loss for the {n} years",
+    yearsCountTwo: "2 years",
+    yearsCountFew: "{n} years",
+    yearsCountMany: "{n} years",
+    olderYears: "Older years",
+    pickYears: "Pick one or more",
+    searchYear: "Search a year",
+    noMatchingYear: "No matching year",
     gainLossNet: "Net",
     gainLossEachYear: "Each year on its own · ",
     gainLossNoteOne: "Net = price gain or loss + income. Gains or losses from sales are not included.",
@@ -1047,13 +1059,25 @@ const TRANSLATIONS = {
     stCashExcluded: "دون النقد",
     stIncomeInPeriod: "دخل الفترة",
     stIncomeSub: "المحقق من المتوقع {e} · {p}",
+    stIncomeRealizedLine: "محقق {p}",
+    stIncomeExpectedLine: "متوقع {e}",
     stPriceChange: "تغيّر السعر",
     gainLossTitle: "كم ربحنا أو خسرنا في العام",
     latestChosenYear: "آخر سنة مختارة",
     gainLossItem: "البند",
     gainLossInvested: "المبلغ المستثمر",
     gainLossPrice: "ربح أو خسارة السعر",
-    gainLossIncome: "الأرباح المستلمة في العام",
+    gainLossIncome: "الأرباح المستلمة",
+    gainLossTitleTwo: "كم ربحنا أو خسرنا في العامين",
+    gainLossTitleFew: "كم ربحنا أو خسرنا في {n} أعوام",
+    gainLossTitleMany: "كم ربحنا أو خسرنا في {n} عامًا",
+    yearsCountTwo: "عامين",
+    yearsCountFew: "{n} أعوام",
+    yearsCountMany: "{n} عامًا",
+    olderYears: "أعوام أقدم",
+    pickYears: "اختر عامًا أو أكثر",
+    searchYear: "ابحث عن عام",
+    noMatchingYear: "لا يوجد عام مطابق",
     gainLossNet: "الصافي",
     gainLossEachYear: "كل سنة على حدة · ",
     gainLossNoteOne: "الصافي = ربح أو خسارة السعر + الأرباح. لا يشمل أرباح أو خسائر البيع.",
@@ -10942,6 +10966,20 @@ function StatisticsTab() {
   const [showAllStatsFunding, setShowAllStatsFunding] = useState(false);
   const moreFiltersRef = useRef(null);
   const isMobileView = useIsMobile(760);
+  // CR-29 item 15: with more than 5 years, older years are picked from a searchable list.
+  const [olderYearsOpen, setOlderYearsOpen] = useState(false);
+  const [yearSearch, setYearSearch] = useState("");
+  const olderYearsRef = useRef(null);
+  const olderYearsButtonRef = useRef(null);
+  const closeOlderYears = (focusButton = false) => { setOlderYearsOpen(false); setYearSearch(""); if (focusButton) olderYearsButtonRef.current?.focus(); };
+  useEffect(() => {
+    if (!olderYearsOpen) return undefined;
+    const onDown = (e) => { if (olderYearsRef.current && !olderYearsRef.current.contains(e.target)) closeOlderYears(); };
+    const onKey = (e) => { if (e.key === "Escape") closeOlderYears(true); };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => { document.removeEventListener("mousedown", onDown); document.removeEventListener("keydown", onKey); };
+  }, [olderYearsOpen]);
   useEffect(() => {
     if (!moreFiltersOpen) return undefined;
     const onDown = (e) => { if (moreFiltersRef.current && !moreFiltersRef.current.contains(e.target)) setMoreFiltersOpen(false); };
@@ -11527,7 +11565,15 @@ function StatisticsTab() {
   // CR-27 part 3: the default is the current year with no other filter.
   const currentYearText = String(new Date().getFullYear());
   const yearsChanged = !(selectedYears.length === 1 && selectedYears[0] === currentYearText);
-  const clearAllFilters = () => { filterDefs.forEach((f) => { if (f.value) f.set(""); }); setSelectedYears([currentYearText]); setMoreFiltersOpen(false); };
+  const clearAllFilters = () => { filterDefs.forEach((f) => { if (f.value) f.set(""); }); setSelectedYears([currentYearText]); setMoreFiltersOpen(false); closeOlderYears(); };
+  const yearsPhrase = (n, two, few, many) => fillTemplate(n === 2 ? two : n <= 10 ? few : many, { n });
+  const recentYears = yearlyRows.slice(0, 5);
+  const olderYears = yearlyRows.slice(5);
+  const olderPicked = olderYears.filter((y) => selectedYears.includes(String(y)));
+  // Digits only, up to 4; Arabic and Persian digits read as Western ones.
+  const cleanYearSearch = (v) => String(v || "").replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x660)).replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x6F0)).replace(/\D/g, "").slice(0, 4);
+  const olderShown = olderYears.filter((y) => String(y).includes(yearSearch));
+  const olderLabel = !olderPicked.length ? t.olderYears : olderPicked.length === 1 ? String(olderPicked[0]) : yearsPhrase(olderPicked.length, t.yearsCountTwo, t.yearsCountFew, t.yearsCountMany);
   const toggleYear = (year) => setSelectedYears((prev) => (prev.includes(year) ? prev.filter((y) => y !== year) : [...prev, year]));
   const yearChipStyle = (on) => ({ height:"32px", padding:"0 12px", borderRadius:"999px", border:`1px solid ${on ? T.textPrimary : T.borderStrong}`, background:on ? T.textPrimary : T.bgCard, color:on ? T.bgCard : T.textPrimary, fontSize:"13px", fontWeight:600, cursor:"pointer", fontFamily:"inherit" });
 
@@ -11536,7 +11582,8 @@ function StatisticsTab() {
     {
       key:"income", label:`${t.stIncomeInPeriod} · ${periodText}`, value:fmtMoney(periodRealized, { currency:primaryCurrency }),
       // QA S1: the expected amount keeps the currency symbol / icon (CR-19), so it is a <Money>.
-      sub:(() => { const [before, rest = ""] = String(t.stIncomeSub).split("{e}"); return <>{before}{fmtMoney(periodExpected, { currency:primaryCurrency })}{rest.replace("{p}", fmtPct(periodAchievedPct))}</>; })(), color:T.textPrimary,
+      // CR-29 item 12.1: "Realized" on one line and "Expected" on the next.
+      sub:(() => { const [before, rest = ""] = String(t.stIncomeExpectedLine).split("{e}"); return <><span style={{ display:"block" }}>{fillTemplate(t.stIncomeRealizedLine, { p: fmtPct(periodAchievedPct) })}</span><span style={{ display:"block" }}>{before}{fmtMoney(periodExpected, { currency:primaryCurrency })}{rest}</span></>; })(), color:T.textPrimary,
     },
   ];
 
@@ -11548,10 +11595,36 @@ function StatisticsTab() {
       <div ref={moreFiltersRef} style={{ position:"relative", display:"flex", flexWrap:"wrap", gap:"8px", alignItems:"center", marginTop:"16px", padding:"10px", background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"12px" }}>
         <span style={{ fontSize:"13px", fontWeight:600, color:T.textSecondary }}>{t.yearLabel}</span>
         <button type="button" aria-pressed={!selectedYears.length} onClick={() => setSelectedYears([])} style={yearChipStyle(!selectedYears.length)}>{t.allYears}</button>
-        {yearlyRows.map((year) => {
+        {recentYears.map((year) => {
           const on = selectedYears.includes(String(year));
           return <button key={year} type="button" aria-pressed={on} onClick={() => toggleYear(String(year))} className="n" style={yearChipStyle(on)}>{year}</button>;
         })}
+        {olderYears.length > 0 && (
+          <div ref={olderYearsRef} style={{ position:"relative" }}>
+            <button ref={olderYearsButtonRef} type="button" aria-haspopup="true" aria-expanded={olderYearsOpen} onClick={() => (olderYearsOpen ? closeOlderYears() : setOlderYearsOpen(true))}
+              className={olderPicked.length === 1 ? "n" : undefined} style={{ ...yearChipStyle(olderPicked.length > 0), display:"inline-flex", alignItems:"center", gap:"6px" }}>
+              {olderLabel}<span aria-hidden="true" style={{ fontSize:"10px" }}>▾</span>
+            </button>
+            {olderYearsOpen && (
+              <div role="group" aria-label={t.pickYears} style={{ position:"absolute", top:"calc(100% + 6px)", insetInlineStart:0, zIndex:11, width:"180px", boxSizing:"border-box", background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"12px", boxShadow:"0 12px 32px rgba(15,23,42,0.16)", padding:"8px" }}>
+                <div style={{ fontSize:"12px", fontWeight:600, color:T.textSecondary, padding:"2px 4px 6px" }}>{t.pickYears}</div>
+                <input type="text" inputMode="numeric" autoFocus value={yearSearch} onChange={(e) => setYearSearch(cleanYearSearch(e.target.value))} placeholder={t.searchYear} aria-label={t.searchYear}
+                  style={{ width:"100%", boxSizing:"border-box", height:"32px", border:`1px solid ${T.borderStrong}`, borderRadius:"6px", padding:"0 8px", fontSize:"13px", background:T.bgCard, color:T.textPrimary, fontFamily:"inherit" }}/>
+                <div style={{ maxHeight:"260px", overflowY:"auto", marginTop:"6px" }}>
+                  {olderShown.length ? olderShown.map((year) => {
+                    const on = selectedYears.includes(String(year));
+                    return (
+                      <label key={year} style={{ display:"flex", alignItems:"center", gap:"8px", minHeight:statsPhone ? "40px" : "34px", padding:"0 4px", borderRadius:"6px", cursor:"pointer", fontSize:"13px", color:T.textPrimary }}>
+                        <input type="checkbox" checked={on} onChange={() => toggleYear(String(year))} style={{ width:"16px", height:"16px", margin:0, accentColor:T.textPrimary }}/>
+                        <span className="n">{year}</span>
+                      </label>
+                    );
+                  }) : <div style={{ padding:"10px 4px", fontSize:"13px", color:T.textMuted }}>{t.noMatchingYear}</div>}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
         <span aria-hidden="true" style={{ width:"1px", height:"24px", background:T.borderStrong, margin:"0 4px" }}/>
         <button type="button" onClick={() => setMoreFiltersOpen((v) => !v)} aria-expanded={moreFiltersOpen}
           style={{ height:"32px", padding:"0 12px", borderRadius:"8px", border:`1px solid ${T.borderStrong}`, background:T.bgCard, color:T.textPrimary, fontSize:"13px", fontWeight:600, cursor:"pointer", display:"inline-flex", alignItems:"center", gap:"6px", fontFamily:"inherit" }}>
@@ -11592,10 +11665,10 @@ function StatisticsTab() {
         )}
       </div>
 
-      {/* CR-29: two tiles and the "Did we gain or lose" card (twice as wide; alone on its line when narrow). */}
+      {/* CR-29 item 16: two tiles and the gain-or-loss card in one row; on the phone the card takes its own line. */}
       <div style={{ display:"flex", flexWrap:"wrap", gap:"12px", alignItems:"stretch", marginTop:"16px" }}>
         {kpis.map((k) => (
-          <div key={k.key} style={{ flex:`1 1 ${statsPhone ? "280px" : "220px"}`, background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"16px", padding:"16px", minWidth:0 }}>
+          <div key={k.key} style={{ flex:`1 1 ${statsPhone ? "140px" : "170px"}`, background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"16px", padding:"16px", minWidth:0, boxSizing:"border-box" }}>
             <div style={{ fontSize:"13px", color:T.textSecondary }}>{k.label}</div>
             <div style={{ fontSize:"24px", fontWeight:700, color:k.color }}>{k.value}</div>
             <div style={{ fontSize:"12px", color:T.textSecondary }}>{k.sub}</div>
@@ -11613,50 +11686,51 @@ function StatisticsTab() {
   );
   function renderGainLossCard() {
     const one = gainLossYears.length === 1;
-    const cellPad = statsPhone ? "6px 4px" : "6px 8px";
-    const rows = [
-      { key:"invested", label:t.gainLossInvested, value:(col) => plain(col.invested), color:() => T.textPrimary },
-      { key:"price", label:t.gainLossPrice, value:(col) => signedNum(col.price), color:(col) => signedColor(col.price) },
-      { key:"income", label:t.gainLossIncome, value:(col) => (isZeroAmount(col.income) ? plain(0) : `+${formatMoneyNumber(col.income, 2)}`), color:(col) => (isZeroAmount(col.income) ? T.textPrimary : T.positive) },
-      { key:"net", label:t.gainLossNet, value:(col) => signedNum(col.net), color:(col) => signedColor(col.net), net:true },
+    const many = gainLossYears.length > 1;
+    const title = one ? <>{t.gainLossTitle} · <span className="n">{gainLossYears[0]}</span></> : yearsPhrase(gainLossYears.length, t.gainLossTitleTwo, t.gainLossTitleFew, t.gainLossTitleMany);
+    const cols = [
+      { key:"invested", label:t.gainLossInvested, value:(r) => plain(r.invested), color:() => T.textPrimary },
+      { key:"price", label:t.gainLossPrice, value:(r) => signedNum(r.price), color:(r) => signedColor(r.price) },
+      { key:"income", label:t.gainLossIncome, value:(r) => (isZeroAmount(r.income) ? plain(0) : `+${formatMoneyNumber(r.income, 2)}`), color:(r) => (isZeroAmount(r.income) ? T.textPrimary : T.positive) },
+      { key:"net", label:t.gainLossNet, value:(r) => signedNum(r.net), color:(r) => signedColor(r.net), net:true },
     ];
+    // The cell keeps the page direction; only the number is LTR, so it sits right under its label.
+    const cell = { textAlign:"start", paddingInlineEnd:"14px", paddingTop:"4px", paddingBottom:"4px", paddingInlineStart:0 };
+    const head = { ...cell, fontSize:statsPhone ? "11px" : "12px", fontWeight:600, color:T.textMuted, verticalAlign:"bottom", borderBottom:`1px solid ${T.border}` };
     return (
-      <section aria-label={t.gainLossTitle} style={{ flex:`2 1 ${statsPhone ? "280px" : "420px"}`, background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"16px", padding:"16px", minWidth:0, boxSizing:"border-box" }}>
-        <h2 style={{ margin:0, fontSize:"16px", fontWeight:600, color:T.textPrimary }}>{one ? <>{t.gainLossTitle} · <span className="n">{gainLossYears[0]}</span></> : t.gainLossTitle}</h2>
-        <div style={{ fontSize:"12px", color:T.textSecondary, display:"flex", alignItems:"center", gap:"4px", flexWrap:"wrap" }}>
-          {!one && <span>{t.gainLossEachYear}</span>}<span>{t.stAmountsIn}</span><CurrencyMark currency={primaryCurrency}/><span>· {t.stCashExcluded}</span>
+      <section aria-label={typeof title === "string" ? title : t.gainLossTitle} style={{ flex:statsPhone ? "1 1 280px" : "3 1 520px", background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"16px", padding:"14px 16px", minWidth:0, boxSizing:"border-box" }}>
+        <div style={{ display:"flex", flexWrap:"wrap", alignItems:"baseline", columnGap:"8px", rowGap:"2px" }}>
+          <h2 style={{ margin:0, fontSize:"14px", fontWeight:700, color:T.textPrimary }}>{title}</h2>
+          <div style={{ fontSize:"12px", color:T.textMuted, display:"flex", alignItems:"center", gap:"4px", flexWrap:"wrap" }}>
+            {many && <span>{t.gainLossEachYear}</span>}<span>{t.stAmountsIn}</span><CurrencyMark currency={primaryCurrency}/><span>· {t.stCashExcluded}</span>
+          </div>
         </div>
         {gainLossAllEmpty ? (
-          <div style={{ padding:"24px 8px", textAlign:"center", fontSize:"14px", color:T.textMuted }}>{t.gainLossNoData}</div>
+          <div style={{ padding:"10px 0 4px", fontSize:"14px", color:T.textMuted }}>{t.gainLossNoData}</div>
         ) : (
           <>
-            <div style={{ overflowX:"auto", marginTop:"8px" }}>
-              <table style={{ width:"100%", borderCollapse:"collapse", fontSize:statsPhone ? "13px" : "14px" }}>
-                <thead>
-                  <tr>
-                    <th style={{ fontSize:"12px", fontWeight:600, color:T.textSecondary, padding:cellPad, borderBottom:`1px solid ${T.borderStrong}`, textAlign:"start" }}>{t.gainLossItem}</th>
-                    {gainLossCols.map((col) => (
-                      <th key={col.year} className="n" style={{ fontSize:"12px", fontWeight:600, color:T.textSecondary, padding:cellPad, borderBottom:`1px solid ${T.borderStrong}`, textAlign:"end", whiteSpace:"nowrap" }}>
-                        {col.empty ? <>{col.year} · {t.gainLossNoDataShort}</> : col.year}
-                      </th>
+            <table style={{ width:"100%", tableLayout:"fixed", borderCollapse:"collapse", marginTop:"8px" }}>
+              {many && <colgroup><col style={{ width:statsPhone ? "44px" : "64px" }}/>{cols.map((c) => <col key={c.key}/>)}</colgroup>}
+              <thead>
+                <tr>
+                  {many && <th scope="col" style={head}>{t.yearLabel}</th>}
+                  {cols.map((c) => <th key={c.key} scope="col" style={head}>{c.label}</th>)}
+                </tr>
+              </thead>
+              <tbody>
+                {gainLossCols.map((r) => (
+                  <tr key={r.year}>
+                    {many && <th scope="row" style={{ ...cell, fontSize:statsPhone ? "12px" : "13px", fontWeight:600, color:r.empty ? T.textMuted : T.textSecondary }}><span className="n" style={{ direction:"ltr", unicodeBidi:"isolate" }}>{r.year}</span></th>}
+                    {cols.map((c) => (
+                      <td key={c.key} style={{ ...cell, fontSize:statsPhone ? "13px" : "15px", fontWeight:c.net ? 700 : 600, color:r.empty ? T.textMuted : c.color(r), whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis" }}>
+                        <span className="n" style={{ direction:"ltr", unicodeBidi:"isolate" }}>{r.empty ? "—" : c.value(r)}</span>
+                      </td>
                     ))}
                   </tr>
-                </thead>
-                <tbody>
-                  {rows.map((row) => (
-                    <tr key={row.key}>
-                      <td style={{ padding:row.net ? (statsPhone ? "8px 4px" : "8px") : cellPad, borderTop:row.net ? `2px solid ${T.borderStrong}` : "none", borderBottom:row.net ? "none" : `1px solid ${T.border}`, color:T.textPrimary, fontWeight:row.net ? 700 : 400, fontSize:row.net ? (statsPhone ? "15px" : "16px") : undefined }}>{row.label}</td>
-                      {gainLossCols.map((col) => (
-                        <td key={col.year} className="n" style={{ padding:row.net ? (statsPhone ? "8px 4px" : "8px") : cellPad, borderTop:row.net ? `2px solid ${T.borderStrong}` : "none", borderBottom:row.net ? "none" : `1px solid ${T.border}`, textAlign:"end", whiteSpace:"nowrap", fontWeight:row.net ? 700 : 400, fontSize:row.net ? (statsPhone ? "15px" : "16px") : undefined, color:col.empty ? T.textMuted : row.color(col) }}>
-                          {col.empty ? "—" : row.value(col)}
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <div style={{ marginTop:"8px", fontSize:"12px", color:T.textSecondary }}>{one ? t.gainLossNoteOne : t.gainLossNoteMany}</div>
+                ))}
+              </tbody>
+            </table>
+            <div style={{ marginTop:"6px", fontSize:"11px", color:T.textMuted }}>{one ? t.gainLossNoteOne : t.gainLossNoteMany}</div>
           </>
         )}
       </section>

@@ -283,9 +283,9 @@ const TRANSLATIONS = {
     stIncomeInPeriod: "Income in period",
     stIncomeSub: "Realized, of expected {e} · {p}",
     stPriceChange: "Price change",
-    gainLossTitle: "Did we gain or lose",
+    gainLossTitle: "Gain or loss this year",
     gainLossItem: "Item",
-    gainLossInvested: "We put in",
+    gainLossInvested: "Amount invested",
     gainLossPrice: "Price gain or loss",
     gainLossIncome: "Income received this year",
     gainLossNet: "Net",
@@ -294,7 +294,7 @@ const TRANSLATIONS = {
     gainLossNoteMany: "Net = price + income. Years are not added together, because each year is measured from the purchase price.",
     gainLossNoData: "No data for this year",
     gainLossNoDataShort: "no data",
-    yearsNotAdded: "Years are not added together: each year is measured from the purchase price.",
+    yearsNotAdded: "Years are not added together, because each year is measured from the purchase price.",
     stPriceChangeSub: "Versus purchase price, by year",
     stPeriod: "Period: {p}",
     stPeriodTotal: "total {v}",
@@ -1047,18 +1047,18 @@ const TRANSLATIONS = {
     stIncomeInPeriod: "دخل الفترة",
     stIncomeSub: "المحقق من المتوقع {e} · {p}",
     stPriceChange: "تغيّر السعر",
-    gainLossTitle: "كسبنا ولا خسرنا كام",
+    gainLossTitle: "كم ربحنا أو خسرنا هذا العام",
     gainLossItem: "البند",
-    gainLossInvested: "دخّلنا",
-    gainLossPrice: "مكسب أو خسارة السعر",
-    gainLossIncome: "أرباح نزلت السنة دي",
+    gainLossInvested: "المبلغ المستثمر",
+    gainLossPrice: "ربح أو خسارة السعر",
+    gainLossIncome: "الأرباح المستلمة هذا العام",
     gainLossNet: "الصافي",
-    gainLossEachYear: "كل سنة لوحدها · ",
-    gainLossNoteOne: "الصافي = مكسب أو خسارة السعر + الأرباح. البيع مش داخل في الحسبة.",
-    gainLossNoteMany: "الصافي = السعر + الأرباح. السنين ما بتتجمعش على بعض، لأن كل سنة محسوبة من سعر الشراء.",
-    gainLossNoData: "مفيش بيانات للسنة دي",
-    gainLossNoDataShort: "مفيش بيانات",
-    yearsNotAdded: "السنين ما بتتجمعش على بعض، لأن كل سنة محسوبة من سعر الشراء.",
+    gainLossEachYear: "كل سنة على حدة · ",
+    gainLossNoteOne: "الصافي = ربح أو خسارة السعر + الأرباح. البيع غير محسوب.",
+    gainLossNoteMany: "الصافي = السعر + الأرباح. لا تُجمع السنوات معًا، لأن كل سنة محسوبة من سعر الشراء.",
+    gainLossNoData: "لا توجد بيانات لهذا العام",
+    gainLossNoDataShort: "لا توجد بيانات",
+    yearsNotAdded: "لا تُجمع السنوات معًا، لأن كل سنة محسوبة من سعر الشراء.",
     stPriceChangeSub: "مقارنة بسعر الشراء، حسب السنة",
     stPeriod: "الفترة: {p}",
     stPeriodTotal: "الإجمالي {v}",
@@ -11280,7 +11280,12 @@ function StatisticsTab() {
   const capitalTotal = sumNumbers(capitalValues);
   const capitalBars = barRows(riskColumns.map((_, i) => ({ name:riskHeaderLabels[i], dot:riskChartColor(i), value:capitalValues[i] || 0 })));
   const allocationBars = barRows(allocationData.map((row) => ({ name:row.name, value:row.value })));
-  const priceMax = Math.max(...lossTotals.map((v) => Math.abs(v || 0)), 1);
+  // CR-29 part 2 item 13 (BA): with several years the chart shows the latest chosen year
+  // (up to this one) only, since years don't add up; with one year it is that year.
+  const priceChartYear = [...visibleYears].filter((y) => y <= currentYear).sort((a, b) => b - a)[0];
+  const priceChartValues = riskValues(lossByYearRisk[priceChartYear] || emptyRiskRow());
+  const priceChartManyYears = visibleYears.length > 1;
+  const priceMax = Math.max(...priceChartValues.map((v) => Math.abs(v || 0)), 1);
   const fundingTotal = fundingRows.reduce((sum, row) => sum + row.total, 0);
   const fundingBars = barRows(fundingRows.map((row) => ({ name:row.source, value:row.total, breakdown:row.breakdown })));
 
@@ -11382,7 +11387,7 @@ function StatisticsTab() {
   const priceChart = (
     <div style={{ marginTop:"10px" }}>
       {riskColumns.map((column, i) => {
-        const v = lossTotals[i] || 0;
+        const v = priceChartValues[i] || 0;
         if (column === UNSPECIFIED_RISK && !v) return null;
         return (
           <div key={column} title={`${riskHeaderLabels[i]} · ${signedNum(v)} ${curText}`} style={{ display:"grid", gridTemplateColumns:isMobileView ? "minmax(0, 1fr) minmax(80px, 1.6fr) 88px" : "minmax(0, 1fr) minmax(120px, 2fr) 96px", gap:"10px", alignItems:"center", padding:"8px 4px", borderTop:`1px solid ${T.border}`, fontSize:"13px" }}>
@@ -11471,7 +11476,7 @@ function StatisticsTab() {
       ]),
     },
     {
-      id:"price", title:t.stPriceByRisk,
+      id:"price", title:t.stPriceByRisk, chartTitle:priceChartManyYears && priceChartYear ? `${t.stPriceByRisk} · ${priceChartYear}` : null,
       sub:gainLossYears.length === 1 ? `${periodSub} · ${fillTemplate(t.stPeriodNet, { v: iso(signedNum(periodPriceChange)) })}` : periodSub,
       chart:priceChart,
       table:renderTable([t.yearLabel, ...riskHeaderLabels, t.totalLabel], fromMatrix(lossRows, true)),
@@ -11661,7 +11666,7 @@ function StatisticsTab() {
               style={{ flex:"1 1 340px", display:"flex", flexDirection:"column", background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"16px", padding:"16px", minWidth:0, boxSizing:"border-box" }}>
               <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", gap:"8px" }}>
                 <div style={{ minWidth:0 }}>
-                  <h2 style={{ margin:0, fontSize:"16px", fontWeight:600, color:T.textPrimary }}>{sec.title}</h2>
+                  <h2 style={{ margin:0, fontSize:"16px", fontWeight:600, color:T.textPrimary }}>{view === "chart" && sec.chartTitle ? sec.chartTitle : sec.title}</h2>
                   <div style={{ fontSize:"12px", color:T.textSecondary }}>{sec.sub}</div>
                 </div>
                 <div role="group" aria-label={t.stViewAs} style={{ display:"flex", gap:"2px", padding:"2px", borderRadius:"8px", background:T.bgApp, flex:"none" }}>

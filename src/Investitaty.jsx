@@ -274,6 +274,7 @@ const TRANSLATIONS = {
     stRemoveFilter: "Remove filter: {f}",
     dateType: "Date type",
     activeFiltersCount: "{n} active",
+    listSep: ", ",
     stViewAs: "View as",
     stChart: "Chart",
     stTable: "Table",
@@ -1053,6 +1054,7 @@ const TRANSLATIONS = {
     stRemoveFilter: "إزالة الفلتر: {f}",
     dateType: "نوع التاريخ",
     activeFiltersCount: "المفعّل: {n}",
+    listSep: "، ",
     stViewAs: "طريقة العرض",
     stChart: "رسم",
     stTable: "جدول",
@@ -3799,7 +3801,7 @@ function MoreFiltersBar({ chips, search, fields, extra, onClearPanel, showClear,
   const active = fields.filter((f) => f.active);
   const moreButton = (
     <button ref={buttonRef} type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open}
-      aria-label={active.length ? `${t.stMoreFilters}, ${fillTemplate(t.activeFiltersCount, { n: active.length })}` : undefined}
+      aria-label={active.length ? `${t.stMoreFilters}${t.listSep}${fillTemplate(t.activeFiltersCount, { n: active.length })}` : undefined}
       style={{ height:"36px", padding:"0 12px", borderRadius:"8px", border:`1px solid ${T.borderStrong}`, background:T.bgCard, color:T.textPrimary, fontSize:"13px", fontWeight:600, cursor:"pointer", display:"inline-flex", alignItems:"center", gap:"6px", fontFamily:"inherit", flex:"none" }}>
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>
       {t.stMoreFilters}
@@ -11717,7 +11719,7 @@ function StatisticsTab() {
           </div>
         )}
         <span aria-hidden="true" style={{ width:"1px", height:"24px", background:T.borderStrong, margin:"0 4px" }}/>
-        <button type="button" onClick={() => setMoreFiltersOpen((v) => !v)} aria-expanded={moreFiltersOpen} aria-label={activeFilters.length ? `${t.stMoreFilters}, ${fillTemplate(t.activeFiltersCount, { n: activeFilters.length })}` : undefined}
+        <button type="button" onClick={() => setMoreFiltersOpen((v) => !v)} aria-expanded={moreFiltersOpen} aria-label={activeFilters.length ? `${t.stMoreFilters}${t.listSep}${fillTemplate(t.activeFiltersCount, { n: activeFilters.length })}` : undefined}
           style={{ height:"32px", padding:"0 12px", borderRadius:"8px", border:`1px solid ${T.borderStrong}`, background:T.bgCard, color:T.textPrimary, fontSize:"13px", fontWeight:600, cursor:"pointer", display:"inline-flex", alignItems:"center", gap:"6px", fontFamily:"inherit" }}>
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>
           {t.stMoreFilters}

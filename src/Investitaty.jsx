@@ -8782,7 +8782,7 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
         </div>
       </>,
       <>
-        {metric(X.risk, terms.risk, riskPct == null ? "—" : `${tpFmt(riskPct)}%`, riskPct != null ? T.negative : null, riskAmt != null ? (pfLike ? tpIso(`${money(riskAmt)} ${r.currency || ""}`.trim()) : money(riskAmt)) : (pfLike && riskPct != null ? (r.scope === "planPf" ? S.onEx : XF.perAsset) : ""))}
+        {metric(X.risk, terms.risk, riskPct == null ? "—" : `${tpFmt(riskPct)}%`, riskPct != null ? T.negative : null, riskAmt != null ? tpIso(`${money(riskAmt)} ${r.currency || ""}`.trim()) : (pfLike && riskPct != null ? (r.scope === "planPf" ? S.onEx : XF.perAsset) : ""))}
         {metric(<span className="n">R:R</span>, terms.rr, rr == null || rr <= 0 ? "—" : tpFmt(rr, 1), rr != null && rr > 0 && rr < R_R_WARN ? T.warning : null, "")}
         {metric(X.avgCost, terms.avg, avgTxt, null, pfLike ? XF.fromCost : XF.afterDca)}
       </>,
@@ -10116,7 +10116,7 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
     </dl>
   ) : (
     <dl aria-label={S.sumAria} style={{ margin:0, display:"flex", gap:isPhone ? "10px" : "24px", flex:"1 1 auto", minWidth:0 }}>
-      {metric(X.risk, TM.risk, riskPct == null ? "—" : `${fmt(riskPct)}%`, riskPct != null ? T.negative : null, riskAmt != null ? money(riskAmt) : (isPct && riskPct != null ? (s1.scope === "planPf" ? S.onEx : X.perAsset) : ""))}
+      {metric(X.risk, TM.risk, riskPct == null ? "—" : `${fmt(riskPct)}%`, riskPct != null ? T.negative : null, riskAmt != null ? tpIso(`${money(riskAmt)} ${k.cur || ""}`.trim()) : (isPct && riskPct != null ? (s1.scope === "planPf" ? S.onEx : X.perAsset) : ""))}
       {metric(<span className="n">R:R</span>, TM.rr, rr == null || rr <= 0 ? "—" : fmt(rr, 1), warnRR ? T.warning : null, "")}
       {metric(X.avg, TM.avg, avgTxt, null, isPct ? X.fromCost : X.afterDca)}
     </dl>

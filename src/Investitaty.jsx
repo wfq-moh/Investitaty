@@ -8536,12 +8536,13 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
         <button type="button" onClick={() => { close(); openEdit(r); }} style={{ ...btnBase, padding:"0 22px", border:"none", background:T.primary, color:"#fff", flex:isPhone ? "2 1 0" : "none" }}><Edit3 size={16}/>{X.vEdit}</button>
       </>
     );
-    const footer = (metrics) => (
+    const footer = (metrics, warnRR) => (
       <div style={{ position:"sticky", bottom:"-20px", margin:"0 -22px -20px", padding:`12px ${isPhone ? 16 : 22}px`, background:T.bgCard, borderTop:`1px solid ${T.border}`, boxShadow:"0 -6px 16px rgba(15,23,42,0.06)", zIndex:3 }}>
         <div style={{ display:"flex", alignItems:"center", gap:isPhone ? "10px" : "24px" }}>
           <dl aria-label={goal ? S.gSumAria : S.sumAria} style={{ margin:0, display:"flex", gap:isPhone ? "10px" : "24px", flex:"1 1 auto", minWidth:0 }}>{metrics}</dl>
           {!isPhone && <div style={{ display:"flex", gap:"8px", flex:"none" }}>{buttons}</div>}
         </div>
+        {warnRR && <div role="status" style={{ marginTop:"6px", fontSize:"12px", color:T.warning }}><span className="n">R:R</span> {S.rrWarnV}</div>}
         {isPhone && <div style={{ display:"flex", gap:"8px", marginTop:"10px" }}>{buttons}</div>}
       </div>
     );
@@ -8555,17 +8556,19 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
     const head = (extra) => (
       <div style={{ display:"flex", flexWrap:"wrap", gap:"6px", alignItems:"center", fontSize:"12px", color:T.textSecondary }}>
         {typeChip}{statusChip(r)}{extra && chip(extra)}
-        {!pfLike && <span dir="auto">{r.pfName}{r.sym ? <> · <span className="n">{r.sym}</span></> : null}</span>}
+        {!pfLike && <span dir="auto">{r.pfName}{r.sym ? <> · <span className="n">{r.sym}</span></> : null}
+          {r.scope === "asset" && r.Q > 0 && <> · {fillMessage(S.hold, { q:tpIso(maskText(tpFmt(r.Q, r.Q % 1 ? 2 : 0))), many:tpWord(isRTL, r.type).many, c:tpIso(priceTxt(r.ref)) })}</>}
+          {r.scope === "asset" && r.price > 0 && <> · {S.scCur} <span className="n">{priceTxt(r.price)}</span></>}</span>}
       </div>
     );
-    const shell = (body, metrics) => (
+    const shell = (body, metrics, warnRR) => (
       <Modal title={fillMessage(X.viewTitle, { name:rowLabel(r) })} onClose={close} maxWidth="820px" closeOnEsc>
         <div style={{ display:"flex", flexDirection:"column", gap:"12px" }}>
           {body}
           {notesCard}
           <div style={{ height:"2px" }}/>
         </div>
-        {footer(metrics)}
+        {footer(metrics, warnRR)}
       </Modal>
     );
 
@@ -8605,7 +8608,7 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
           {metric(pctOnly ? XF.gReturnPct : G.profit, null, pctOnly ? (rate != null && sched ? `${tpFmt(rate * sched.yrs)}%` : "—") : (profit == null ? "—" : money(profit)), T.positive,
             profit != null ? fillMessage(S.gProfitNote, { a:tpIso(money(amount)), r:tpIso(tpFmt(rate)), m:tpIso(tpFmt(sched.months, sched.months % 1 ? 1 : 0)) }) : null)}
           {metric(XF.gPays, null, sched ? tpPays(isRTL, sched.cnt) : "—", null, profit != null ? fillMessage(S.gPerPay, { a:tpIso(money(profit / sched.cnt)) }) : null)}
-          {!isPhone && metric(S.gEnd, terms.maturity, tpDateTxt(isRTL, P.endDate), null, G.mat[P.atMaturity] || "")}
+          {!isPhone && metric(S.gEnd, terms.maturity, tpDateTxt(isRTL, P.endDate), null, sched ? tpAfterStart(S, sched.months) : "")}
         </>
       );
     }
@@ -8625,11 +8628,13 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
       const amt = (e) => e?.mode === "amount";
       const tv = (e) => tpNum(e?.value);
       const signed = (e, d) => { const t = tv(e); if (t == null) return null; return amt(e) ? (c0 ? (d * t * 100) / c0 : null) : d * t; };
-      const valTxt = (e, d) => { const t = tv(e); return t == null ? "—" : amt(e) ? `${tpIso(money(t))} ${below(d)}` : `${tpIso(`${tpFmt(t)}%`)} ${below(d)}`; };
+      const ccy = r.currency || "";
+      const mc = (x) => tpIso(`${money(x)} ${ccy}`.trim());
+      const valTxt = (e, d) => { const t = tv(e); return t == null ? "—" : amt(e) ? `${mc(t)} ${below(d)}` : `${tpIso(`${tpFmt(t)}%`)} ${below(d)}`; };
       const exTxt = (e, d) => {
         const t = tv(e);
         if (t == null) return "";
-        if (!exShow.length) return fillMessage(amt(e) ? S.mPfAmt : S.mPfPct, { v:tpIso(amt(e) ? money(t) : tpFmt(t)), dir:d < 0 ? S.below : S.above });
+        if (!exShow.length) return fillMessage(amt(e) ? S.mPfAmt : S.mPfPct, { v:amt(e) ? mc(t) : tpIso(tpFmt(t)), dir:d < 0 ? S.below : S.above });
         return fillMessage(S.mPfEx, { ex:exShow.map((a) => `${a.name} ${tpIso(money(levelPrice(a.cost, e.mode || "percentage", t, d < 0 ? "down" : "up")))}`).join(sep) });
       };
       const zoneTxt = (a, b, d) => {
@@ -8637,7 +8642,7 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
         if (!xs.length) return null;
         if (xs.length === 1) return valTxt(xs[0], d);
         const ts = xs.map(tv).sort((p, q) => p - q);
-        return amt(xs[0]) ? `${tpIso(`${money(ts[0])} – ${money(ts[1])}`)} ${below(d)}` : `${tpIso(`${tpFmt(ts[0])}–${tpFmt(ts[1])}%`)} ${below(d)}`;
+        return amt(xs[0]) ? `${tpIso(`${money(ts[0])} – ${money(ts[1])} ${ccy}`.trim())} ${below(d)}` : `${tpIso(`${tpFmt(ts[0])}–${tpFmt(ts[1])}%`)} ${below(d)}`;
       };
       const zoneEx = (a, b, d) => {
         const xs = [a, b].filter((e) => tv(e) != null);
@@ -8649,7 +8654,7 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
         if (!tpFilled(row?.allocation)) return "";
         const unit = kind === "dca" ? dcaSizeUnit(row, { portfolio:true }) : tpSizeUnit(row);
         const a = tpNum(row.allocation);
-        return unit === "amount" ? fillMessage(kind === "dca" ? S.pfDcaAmt : S.pfTpAmt, { a:tpIso(money(a)) }) : fillMessage(kind === "dca" ? S.pfDcaPct : S.pfTpPct, { a:tpIso(tpFmt(a, Math.abs(a % 1) > 0 ? 2 : 0)) });
+        return unit === "amount" ? fillMessage(kind === "dca" ? S.pfDcaAmt : S.pfTpAmt, { a:mc(a) }) : fillMessage(kind === "dca" ? S.pfDcaPct : S.pfTpPct, { a:tpIso(tpFmt(a, Math.abs(a % 1) > 0 ? 2 : 0)) });
       };
       if (tv(P.stopLoss) != null) items.prot.push({ k:"stop", name:terms.stop.name, term:terms.stop, dot:T.negative, v:valTxt(P.stopLoss, -1), hp:exTxt(P.stopLoss, -1) });
       const sz = zoneTxt(P.supportTo, P.supportFrom, -1);
@@ -8770,7 +8775,8 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
         {metric(X.risk, terms.risk, riskPct == null ? "—" : `${tpFmt(riskPct)}%`, riskPct != null ? T.negative : null, riskAmt != null ? money(riskAmt) : (pfLike && riskPct != null ? (r.scope === "planPf" ? S.onEx : XF.perAsset) : ""))}
         {metric(<span className="n">R:R</span>, terms.rr, rr == null || rr <= 0 ? "—" : tpFmt(rr, 1), rr != null && rr > 0 && rr < R_R_WARN ? T.warning : null, "")}
         {metric(X.avgCost, terms.avg, avgTxt, null, pfLike ? XF.fromCost : XF.afterDca)}
-      </>
+      </>,
+      rr != null && rr > 0 && rr < R_R_WARN
     );
   };
 
@@ -9178,6 +9184,8 @@ const TP_STEP_TX = {
     gIntro:"هذا الأصل ليس له سعر يومي، فلا يوجد وقف خسارة ولا دعم ولا مقاومة. تكتب المبلغ والعائد والمدة، ويُحسب الربح تلقائيًا.",
     gIntroPf:"أصول هذه المحفظة ليس لها سعر يومي، فلا يوجد وقف خسارة ولا دعم ولا مقاومة. تكتب المبلغ والعائد والمدة، ويُحسب الربح تلقائيًا.",
     gIntroPp:"ستضم هذه المحفظة أصولًا ليس لها سعر يومي، فلا يوجد وقف خسارة ولا دعم ولا مقاومة. تكتب المبلغ والعائد والمدة، ويُحسب الربح تلقائيًا.",
+    hold:"معك {q} {many} بتكلفة {c}", rrWarnV:"أقل من 1.5: الربح قليل مقارنة بالمخاطرة.", afterStart:"بعد {d} من البداية",
+    durM1:"شهر واحد", durM:"{n} شهر", dur1:"سنة واحدة", dur2:"سنتين", durY:"{n} سنوات", durYMany:"{n} سنة",
     gAmtNeed:"اكتب مبلغ أكبر من صفر.", eEntryBoth:"اكتب بداية منطقة الدخول ونهايتها.", eAmtNeed:"اكتب المبلغ المخطط، أكبر من صفر.", eCurPos:"السعر الحالي يجب أن يكون أكبر من صفر، أو اتركه فارغًا.",
     exAsset:"أصل مثال", onEx:"على أصل مثال", rulerPp:"المحفظة ما زالت فارغة، فالمسطرة على أصل مثال تكلفته 100، وكل أصل سيُحسب من تكلفته عند شرائه.",
     scEntry:"منطقة الدخول", scAmt:"المبلغ", scQty:"نحو {n}", scCur:"السعر الحالي", scNotBought:"لم تشترِه بعد", scCcy:"العملة", scAssets:"الأصول المخططة", scNoAssets:"لا توجد أصول بعد",
@@ -9209,6 +9217,8 @@ const TP_STEP_TX = {
     gIntro:"This asset has no daily price, so there is no stop loss, support or resistance. Enter the amount, return and dates; the profit is worked out for you.",
     gIntroPf:"This portfolio's assets have no daily price, so there is no stop loss, support or resistance. Enter the amount, return and dates; the profit is worked out for you.",
     gIntroPp:"This portfolio will hold assets with no daily price, so there is no stop loss, support or resistance. Enter the amount, return and dates; the profit is worked out for you.",
+    hold:"you hold {q} {many} at a cost of {c}", rrWarnV:"below 1.5: the profit is small next to the risk.", afterStart:"{d} after the start",
+    durM1:"1 month", durM:"{n} months", dur1:"1 year", dur2:"2 years", durY:"{n} years", durYMany:"{n} years",
     gAmtNeed:"Enter an amount above zero.", eEntryBoth:"Enter the start and end of the entry zone.", eAmtNeed:"Enter the planned amount, above zero.", eCurPos:"The current price must be above zero, or leave it empty.",
     exAsset:"Example asset", onEx:"on an example asset", rulerPp:"The portfolio is still empty, so the ruler uses an example asset costing 100. Each asset is measured from its own cost once you buy it.",
     scEntry:"Entry zone", scAmt:"Amount", scQty:"about {n}", scCur:"Current price", scNotBought:"not bought yet", scCcy:"Currency", scAssets:"Planned assets", scNoAssets:"no assets yet",
@@ -9234,6 +9244,13 @@ const tpDateTxt = (isRTL, d) => {
   return isRTL ? `${x.getUTCDate()} ${m} ${x.getUTCFullYear()}` : `${m} ${x.getUTCDate()}, ${x.getUTCFullYear()}`;
 };
 const tpIsWords = (v) => typeof v === "string" && /[\u0600-\u06FFA-Za-z]/.test(v);
+// "4 years after the start" under a goal plan's maturity (the design)
+const tpAfterStart = (S, months) => {
+  const m = Math.round(months || 0);
+  if (!(m > 0)) return "";
+  const d = m % 12 ? fillMessage(m === 1 ? S.durM1 : S.durM, { n:m }) : m === 12 ? S.dur1 : m === 24 ? S.dur2 : fillMessage(m / 12 <= 10 ? S.durY : S.durYMany, { n:m / 12 });
+  return fillMessage(S.afterStart, { d });
+};
 const TP_FREQ_MONTHS = { monthly:1, quarterly:3, semiannual:6, annual:12, atMaturity:0 };
 // A goal plan's yearly return as a % (it can be typed as a yearly amount; old plans are a %).
 const tpGoalRatePct = (P) => {
@@ -9792,6 +9809,8 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
   const targetText = s1.scope === "pf" ? `${k.targetName} · ${X.allAssets}`
     : s1.scope === "planPf" ? `${s1.ppName || "—"} · ${s1.ppType || "—"} · ${k.cur}`
     : s1.scope === "asset" ? `${k.asset?.name || "—"}${k.asset?.symbol ? ` ${k.asset.symbol}` : ""} · ${k.pf?.name || "—"}`
+      + (Number(k.asset?.quantity) > 0 ? ` · ${fillMessage(S.hold, { q:tpIso(mt(fmt(Number(k.asset.quantity), Number(k.asset.quantity) % 1 ? 2 : 0))), many:W.many, c:tpIso(fmt(Number(k.asset.purchasePrice) || 0)) })}` : "")
+      + (effectiveCurrentPrice(db, k.asset) > 0 ? ` · ${S.scCur} ${tpIso(fmt(effectiveCurrentPrice(db, k.asset)))}` : "")
     : `${s1.paName || "—"}${s1.paSym ? ` ${s1.paSym}` : ""} · ${k.pf?.name || "—"}`;
   // a zone typed high → low is saved low → high
   const ordered = () => {
@@ -10080,7 +10099,7 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
       {metric(X.gProfit, null, gProfit == null ? "—" : money(gProfit), T.positive,
         gProfit != null ? <span dir={isRTL ? "rtl" : "ltr"} style={{ unicodeBidi:"isolate", whiteSpace:"normal", display:"block" }}>{fillMessage(S.gProfitNote, { a:tpIso(money(gAmt)), r:tpIso(fmt(gRate)), m:tpIso(fq(sched.months)) })}</span> : null)}
       {metric(X.gPays, null, sched ? tpPays(isRTL, sched.cnt) : "—", null, gProfit != null && sched ? fillMessage(S.gPerPay, { a:tpIso(money(gProfit / sched.cnt)) }) : null)}
-      {!isPhone && metric(X.gMatTitle, TM.maturity, sched ? tpDateTxt(isRTL, sched.b) : "—", null, `${G.mat[vals.mat] || G.mat.renew}${vals.mat === "moveToPortfolio" && vals.moveTo ? ` · ${portfolios.find((p) => p.id === vals.moveTo)?.name || ""}` : ""}`)}
+      {!isPhone && metric(X.gMatTitle, TM.maturity, sched ? tpDateTxt(isRTL, sched.b) : "—", null, sched ? tpAfterStart(S, sched.months) : "")}
     </dl>
   ) : (
     <dl aria-label={S.sumAria} style={{ margin:0, display:"flex", gap:isPhone ? "10px" : "24px", flex:"1 1 auto", minWidth:0 }}>

@@ -9171,6 +9171,7 @@ const TP_STEP_TX = {
     gIntro:"هذا الأصل ليس له سعر يومي، فلا يوجد وقف خسارة ولا دعم ولا مقاومة. تكتب المبلغ والعائد والمدة، ويُحسب الربح تلقائيًا.",
     gIntroPf:"أصول هذه المحفظة ليس لها سعر يومي، فلا يوجد وقف خسارة ولا دعم ولا مقاومة. تكتب المبلغ والعائد والمدة، ويُحسب الربح تلقائيًا.",
     gIntroPp:"ستضم هذه المحفظة أصولًا ليس لها سعر يومي، فلا يوجد وقف خسارة ولا دعم ولا مقاومة. تكتب المبلغ والعائد والمدة، ويُحسب الربح تلقائيًا.",
+    eEntryBoth:"اكتب بداية منطقة الدخول ونهايتها.", eAmtNeed:"اكتب المبلغ المخطط، أكبر من صفر.", eCurPos:"السعر الحالي يجب أن يكون أكبر من صفر، أو اتركه فارغًا.",
     exAsset:"أصل مثال", onEx:"على أصل مثال", rulerPp:"المحفظة ما زالت فارغة، فالمسطرة على أصل مثال تكلفته 100، وكل أصل سيُحسب من تكلفته عند شرائه.",
     scEntry:"منطقة الدخول", scAmt:"المبلغ", scQty:"نحو {n}", scCur:"السعر الحالي", scNotBought:"لم تشترِه بعد", scCcy:"العملة", scAssets:"الأصول المخططة", scNoAssets:"لا توجد أصول بعد",
     pfAmtFrom:"محسوب من مجموع تكلفة الأصول النشطة: {a}. يمكنك تغييره.", pfAmtChanged:"مجموع تكلفة الأصول النشطة {a}، وقد غيّرته.", pfAmtReset:"أرجِعه إلى التكلفة",
@@ -9201,6 +9202,7 @@ const TP_STEP_TX = {
     gIntro:"This asset has no daily price, so there is no stop loss, support or resistance. Enter the amount, return and dates; the profit is worked out for you.",
     gIntroPf:"This portfolio's assets have no daily price, so there is no stop loss, support or resistance. Enter the amount, return and dates; the profit is worked out for you.",
     gIntroPp:"This portfolio will hold assets with no daily price, so there is no stop loss, support or resistance. Enter the amount, return and dates; the profit is worked out for you.",
+    eEntryBoth:"Enter the start and end of the entry zone.", eAmtNeed:"Enter the planned amount, above zero.", eCurPos:"The current price must be above zero, or leave it empty.",
     exAsset:"Example asset", onEx:"on an example asset", rulerPp:"The portfolio is still empty, so the ruler uses an example asset costing 100. Each asset is measured from its own cost once you buy it.",
     scEntry:"Entry zone", scAmt:"Amount", scQty:"about {n}", scCur:"Current price", scNotBought:"not bought yet", scCcy:"Currency", scAssets:"Planned assets", scNoAssets:"no assets yet",
     pfAmtFrom:"From the total cost of the active assets: {a}. You can change it.", pfAmtChanged:"The active assets cost {a} in total, and you changed it.", pfAmtReset:"Reset to cost",
@@ -9318,13 +9320,13 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
 
   // ── step 1 state, filled from the item when editing ──
   const init = useMemo(() => {
-    const s = { scope:request?.scope || "pf", pfId:"", assetId:"", paPf:"", paName:"", paSym:"", paCur:"", ppName:"", ppType:types[0] || "", ppCountry:selectedCountry?.name || countries[0] || "", ppAssets:[] };
+    const s = { scope:request?.scope || "pf", pfId:"", assetId:"", paPf:"", paName:"", paSym:"", paCur:"", paLo:"", paHi:"", paAmt:"", ppName:"", ppType:types[0] || "", ppCountry:selectedCountry?.name || countries[0] || "", ppAssets:[] };
     if (!editing) { s.pfId = portfolios[0]?.id || ""; s.paPf = portfolios[0]?.id || ""; s.assetId = pickableAssets[0]?.id || ""; return s; }
     if (request.scope === "pf") s.pfId = request.id;
     if (request.scope === "asset") s.assetId = request.id;
     if (request.scope === "planAsset") {
       const a = (db?.plannedAssets || []).find((x) => x.id === request.id) || {};
-      Object.assign(s, { paPf:a.portfolioId || "", paName:a.name || "", paSym:a.symbol || "", paCur:tpFilled(a.currentPrice) ? String(a.currentPrice) : "" });
+      Object.assign(s, { paPf:a.portfolioId || "", paName:a.name || "", paSym:a.symbol || "", paCur:tpFilled(a.currentPrice) ? String(a.currentPrice) : "", paLo:tpFilled(a.entryFrom) ? String(a.entryFrom) : "", paHi:tpFilled(a.entryTo) ? String(a.entryTo) : "", paAmt:tpFilled(a.plannedAmount) ? String(a.plannedAmount) : "" });
     }
     if (request.scope === "planPf") {
       const pp = (db?.plannedPortfolios || []).find((x) => x.id === request.id) || {};
@@ -9396,7 +9398,9 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
   useEffect(() => {
     if (step >= 2 && vKey !== key) { setV(startValues()); setVKey(key); setTried(false); }
   }, [step, key]); // eslint-disable-line react-hooks/exhaustive-deps
-  const vals = v && vKey === key ? v : (step >= 2 ? startValues() : {});
+  const vals0 = v && vKey === key ? v : (step >= 2 ? startValues() : {});
+  // a planned asset with a price plan: the entry zone and the amount are typed in step 1
+  const vals = k.plannedAsset && k.entry ? { ...vals0, entryLo:s1.paLo, entryHi:s1.paHi, amount:s1.paAmt } : vals0;
   const setVals = (patch) => setV({ ...vals, ...patch });
   // a new step starts at the top of the window
   useEffect(() => { const box = rootRef.current?.parentElement; if (box?.scrollTo) box.scrollTo({ top:0 }); }, [step]);
@@ -9412,6 +9416,12 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
       const sym = s1.paSym.trim().toLowerCase();
       const owned = sym && s1.paPf ? allInvestments.find((inv) => inv.portfolioId === s1.paPf && String(inv.symbol || "").trim().toLowerCase() === sym) : null;
       if (owned) { e.paSym = fillMessage(X.symExists, { name:owned.name || owned.symbol }); if (isActiveInvestment(owned)) e.ownedId = owned.id; }
+      if (k.entry) {
+        const lo = tpNum(s1.paLo), hi = tpNum(s1.paHi), amt = tpNum(s1.paAmt);
+        if (lo == null || hi == null) e.paEntry = S.eEntryBoth; else if (lo >= hi) e.paEntry = X.eEntry;
+        if (!(amt > 0)) e.paAmt = S.eAmtNeed;
+        if (String(s1.paCur || "").trim() !== "" && !(tpNum(s1.paCur) > 0)) e.paCur = S.eCurPos;
+      }
     }
     if (s1.scope === "planPf" && !s1.ppName.trim()) e.ppName = X.errName;
     setS1Err(e);
@@ -9878,7 +9888,19 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
             <input dir="ltr" aria-label={fillMessage(X.symOf, { the:paW.the })} value={s1.paSym} onChange={(e) => set1({ paSym:e.target.value })} style={inputStyle(Boolean(s1Err.paSym))}/>
             {s1Err.ownedId && <div><Btn size="sm" variant="secondary" onClick={() => set1({ scope:"asset", assetId:s1Err.ownedId })}>{X.planExisting}</Btn></div>}
           </>, s1Err.paSym)}
-          {field1(X.curPrice, <input type="number" inputMode="decimal" step="any" aria-label={X.curPrice} value={s1.paCur} onChange={(e) => set1({ paCur:e.target.value })} style={inputStyle(false)}/>, "", X.curPriceHint)}
+          {k.entry && (() => {
+            const eEntry = s1Err.paEntry || (shownErrs.includes("entryHi") ? errs.entryHi : "");
+            const eAmt = s1Err.paAmt || (shownErrs.includes("amount") ? errs.amount : "");
+            return (
+              <>
+                {field1(`${S.entry} ${S.from}`, <input id="tpf-entryLo" type="number" inputMode="decimal" step="any" aria-label={`${S.entry} ${S.from}`} value={s1.paLo} onChange={(e) => set1({ paLo:e.target.value })} style={inputStyle(Boolean(eEntry))}/>)}
+                {field1(`${S.entry} ${S.to}`, <input id="tpf-entryHi" type="number" inputMode="decimal" step="any" aria-label={`${S.entry} ${S.to}`} value={s1.paHi} onChange={(e) => set1({ paHi:e.target.value })} style={inputStyle(Boolean(eEntry))}/>, eEntry)}
+                {field1(S.amount, numField({ id:"tpf-amount", value:s1.paAmt, onChange:(e) => set1({ paAmt:e.target.value }), suffix:k.cur, bad:Boolean(eAmt), label:S.amount, grow:"1 1 auto" }), eAmt)}
+              </>
+            );
+          })()}
+          {field1(X.curPrice, <input type="number" inputMode="decimal" step="any" aria-label={X.curPrice} value={s1.paCur} onChange={(e) => set1({ paCur:e.target.value })} style={inputStyle(Boolean(s1Err.paCur))}/>, s1Err.paCur, X.curPriceHint)}
+          {k.entry && refLine && <div style={{ ...hpStyle, flexBasis:"100%" }}>{refLine}</div>}
         </div>
       )}
       {s1.scope === "planPf" && (
@@ -9935,32 +9957,12 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
   );
 
   // ── steps 2 to 5 ──
-  const entryBlock = isPrice && k.entry && (
-    <div style={{ display:"flex", flexDirection:"column", gap:"6px" }}>
-      <div style={{ display:"flex", alignItems:"center", gap:"8px", flexWrap:isPhone ? "wrap" : "nowrap" }}>
-        {nameCell(S.entry, TM.entry, T.info)}
-        <div style={{ display:"flex", alignItems:"center", gap:"8px", flex:"1 1 auto", minWidth:0, flexBasis:isPhone ? "100%" : "auto" }}>
-          <label htmlFor="tpf-entryLo" style={{ fontSize:"12px", color:T.textSecondary, flex:"none" }}>{S.from}</label>
-          {numField({ id:"tpf-entryLo", value:vals.entryLo ?? "", onChange:(e) => setVals({ entryLo:e.target.value }), bad:Boolean(errs.entryLo), label:`${S.entry} ${S.from}` })}
-          <label htmlFor="tpf-entryHi" style={{ fontSize:"12px", color:T.textSecondary, flex:"none" }}>{S.to}</label>
-          {numField({ id:"tpf-entryHi", value:vals.entryHi ?? "", onChange:(e) => setVals({ entryHi:e.target.value }), bad:Boolean(errs.entryHi), label:`${S.entry} ${S.to}`, errId:"tpe-entry" })}
-        </div>
-      </div>
-      {errLine("tpe-entry", errs.entryHi)}
-      <div style={{ display:"flex", alignItems:"center", gap:"8px", flexWrap:isPhone ? "wrap" : "nowrap" }}>
-        {nameCell(S.amount, null, T.textMuted)}
-        {numField({ id:"tpf-amount", value:vals.amount ?? "", onChange:(e) => setVals({ amount:e.target.value }), suffix:k.cur, label:S.amount, grow:isPhone ? "1 1 100%" : "1 1 0" })}
-      </div>
-      {refLine && <div style={hpStyle}>{refLine}</div>}
-    </div>
-  );
   const stepBody = (
     <>
       {step >= 2 && step <= 4 && rulerBox}
       {step === 2 && (
         <>
           {qHead(S.qProt, SHIELD)}
-          {entryBlock}
           {levelLine({ keys:["stop"], name:S.stop, term:TM.stop, dot:T.negative, dir:-1 })}
           {levelLine({ keys:["supLo", "supHi"], name:S.sup, term:TM.support, dot:T.warning, dir:-1 })}
         </>
@@ -10000,7 +10002,8 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
 
   // ── the step bar ──
   const stepKeys = {
-    2:["entryLo", "entryHi", "amount", "stop", "supLo", "supHi"],
+    1:["entryLo", "entryHi", "amount"],
+    2:["stop", "supLo", "supHi"],
     3:["dcaAll", ...dcaList.map((_, i) => `dca${i}`)],
     4:["resLo", "resHi", "tpAll", ...tpList.map((_, i) => `tp${i}`)],
     5:["empty"],

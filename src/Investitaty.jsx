@@ -9522,6 +9522,7 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
   } else {
     const amt = g("amount"), rate = g("rate"), rm = vals.rm || "pct";
     if (amt != null && amt <= 0) addErr("amount", S.eAmt);
+    if (amt == null) addErr("amount", S.eAmtNeed);
     if (rate != null) {
       if (rm === "pct" && (rate <= 0 || rate > 100)) addErr("rate", X.eRate);
       if (rm === "amt" && rate <= 0) addErr("rate", S.eRetAmt);
@@ -9530,7 +9531,8 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
     if (vals.start && vals.end && vals.end <= vals.start) addErr("end", X.eEnd);
     if (!k.plannedAsset && rate == null && !vals.end && !(num(vals.amount) > 0)) addErr("empty", X.eEmpty);
   }
-  const shownErrs = Object.keys(errs).filter((x) => x !== "empty" || tried);
+  const amtEmpty = isTarget && g("amount") == null;
+  const shownErrs = Object.keys(errs).filter((x) => (x !== "empty" && !(x === "amount" && amtEmpty)) || tried);
   const errCount = Object.keys(errs).length;
 
   // ── a level's % / price (asset) or % / amount (portfolio) choice ──

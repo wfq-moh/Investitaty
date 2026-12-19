@@ -4739,6 +4739,7 @@ const computePlanPrice = (purchasePrice, mode, rawValue, direction = "down") => 
   if (mode === "percentage") {
     return direction === "up" ? price + (price * value) / 100 : price - (price * value) / 100;
   }
+  if (mode === "amount") return direction === "up" ? price + value : price - value;
   return value;
 };
 const normalizeTradingPlan = (plan = {}, purchasePrice = 0) => {
@@ -7746,7 +7747,6 @@ const X_ICON = X;
 const TP_TX = {
   ar: {
     title:"مركز خطط التداول", newPlan:"خطة جديدة", glossary:"دليل المصطلحات", glossarySub:"كل مصطلح في خطط التداول، بمعناه ومثال بالأرقام.", closeGlossary:"إغلاق دليل المصطلحات",
-    showAmounts:"إظهار المبالغ", hideAmounts:"إخفاء المبالغ",
     count:"{n} خطط · {m} منها مخططة", countOne:"خطة واحدة · {m} مخططة", countNone:"لا توجد خطط بعد",
     search:"ابحث باسم الأصل أو المحفظة", allPortfolios:"كل المحافظ", planType:"نوع الخطة",
     chipAll:"الكل", chipPf:"خطط المحافظ", chipAsset:"خطط الأصول", chipPlanned:"المخططة",
@@ -7754,6 +7754,10 @@ const TP_TX = {
     tagPf:"محفظة", tagAsset:"أصل", tagPlanned:"مخطط", all:"الكل", stActive:"نشطة", stInactive:"الأصل غير نشط", stInactiveTip:"الأصل موقوف أو مقفول. الخطة القديمة باقية للاطلاع، ولا يمكن عمل خطة جديدة عليه.", stPlanned:"مخططة",
     coverSub:"{n} من {m} أصول", plannedAssetsSub:"{n} أصول مخططة", plannedAmount:"مبلغ مخطط", youEntered:"أدخلته بنفسك",
     open:"فتح تفاصيل خطة {name}", close:"إغلاق تفاصيل خطة {name}", details:"التفاصيل", edit:"تعديل", del:"حذف", editPlan:"تعديل خطة {name}", delPlan:"حذف خطة {name}",
+    view:"عرض", viewPlan:"عرض خطة {name}", viewTitle:"خطة {name}", vPriceType:"خطة سعرية", vGoalType:"خطة هدف",
+    vLevels:"المستويات", vLevel:"المستوى", vValue:"السعر", vValuePf:"من التكلفة", vSize:"الحجم", vState:"الحالة",
+    vDone:"نُفّذ", vPending:"لم يُنفّذ", vBuy:"شراء {n}", vSell:"هدف {n}", vQty:"الكمية {n}", vOfQty:"{n}% من الكمية",
+    vPerAsset:"{n} لكل أصل", vUnits:"الكمية {n}", vNotes:"ملاحظات", vClose:"إغلاق", vEdit:"تعديل الخطة",
     noRows:"لا توجد خطط بهذا الفلتر.", clearFilters:"امسح الفلاتر", emptyTitle:"لا توجد خطط تداول بعد", emptyBody:"أنشئ خطة لمحفظة أو أصل، أو خطط لأصل لم تشتره بعد.",
     legendPlanned:"مخططة: غير موجودة بعد، ولا تدخل في أي رقم مالي", legendDash:"«—» تعني أنه لا يوجد رقم حقيقي بعد",
     pfLevels:"مستويات الخطة بالنسب:", pfLevelsNote:"يُحسب لكل أصل سعره من تكلفته هو. النقد غير داخل.",
@@ -7781,7 +7785,6 @@ const TP_TX = {
   },
   en: {
     title:"Trading Plan Center", newPlan:"New plan", glossary:"Terms guide", glossarySub:"Every trading plan term, with its meaning and a worked example.", closeGlossary:"Close the terms guide",
-    showAmounts:"Show amounts", hideAmounts:"Hide amounts",
     count:"{n} plans · {m} planned", countOne:"1 plan · {m} planned", countNone:"No plans yet",
     search:"Search by asset or portfolio", allPortfolios:"All portfolios", planType:"Plan type",
     chipAll:"All", chipPf:"Portfolio plans", chipAsset:"Asset plans", chipPlanned:"Planned",
@@ -7789,6 +7792,10 @@ const TP_TX = {
     tagPf:"Portfolio", tagAsset:"Asset", tagPlanned:"Planned", all:"All", stActive:"Active", stInactive:"Asset not active", stInactiveTip:"The asset is paused or closed. The old plan stays for reference, and no new plan can be made on it.", stPlanned:"Planned",
     coverSub:"{n} of {m} assets", plannedAssetsSub:"{n} planned assets", plannedAmount:"Planned amount", youEntered:"Entered by you",
     open:"Open the {name} plan details", close:"Close the {name} plan details", details:"Details", edit:"Edit", del:"Delete", editPlan:"Edit the {name} plan", delPlan:"Delete the {name} plan",
+    view:"View", viewPlan:"View the {name} plan", viewTitle:"{name} plan", vPriceType:"Price plan", vGoalType:"Goal plan",
+    vLevels:"Levels", vLevel:"Level", vValue:"Price", vValuePf:"From the cost", vSize:"Size", vState:"Status",
+    vDone:"Executed", vPending:"Not executed", vBuy:"Buy {n}", vSell:"Target {n}", vQty:"Quantity {n}", vOfQty:"{n}% of the quantity",
+    vPerAsset:"{n} per asset", vUnits:"{n} units", vNotes:"Notes", vClose:"Close", vEdit:"Edit the plan",
     noRows:"No plans match these filters.", clearFilters:"Clear filters", emptyTitle:"No trading plans yet", emptyBody:"Create a plan for a portfolio or an asset, or plan an asset you have not bought yet.",
     legendPlanned:"Planned: does not exist yet and is not in any money figure", legendDash:"“—” means there is no real figure yet",
     pfLevels:"Plan levels in percent:", pfLevelsNote:"Each asset gets its prices from its own cost. Cash is not included.",
@@ -8102,12 +8109,14 @@ const tpLevelPrice = (e, ref, dir) => {
   const v = tpNum(e?.value);
   if (v == null) return null;
   if (e.mode === "percentage") return ref > 0 ? ref * (1 + (dir * v) / 100) : null;
+  if (e.mode === "amount") return ref > 0 ? ref + dir * v : null; // a portfolio plan: money from each asset's cost
   return v;
 };
 const tpLevelPct = (e, ref, dir) => {
   const v = tpNum(e?.value);
   if (v == null) return null;
   if (e.mode === "percentage") return dir * v;
+  if (e.mode === "amount") return ref > 0 ? ((dir * v) / ref) * 100 : null;
   return ref > 0 ? (v / ref - 1) * 100 : null;
 };
 const TP_UNIT_IN = { amount:"amt", units:"cnt", percent:"pct" };
@@ -8235,7 +8244,7 @@ function buildTradingPlanRows(db, isRTL) {
 
 function StockAnalysisTab({ focusId, onFocusDone } = {}) {
   const ctx = useApp();
-  const { db, patchItem, hardDeleteItem, isRTL, font, hideAmounts, toggleHideAmounts } = ctx;
+  const { db, patchItem, hardDeleteItem, isRTL, font } = ctx;
   const X = tpTx(isRTL);
   const G = TP_GOAL_TX[isRTL ? "ar" : "en"];
   const terms = tpTerms(isRTL);
@@ -8251,6 +8260,7 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
   const glossBtnRef = useRef(null);
   const [editor, setEditor] = useState(null);
   const [confirmDelete, setConfirmDelete] = useState(null);
+  const [viewId, setViewId] = useState("");
   const [toast, setToast] = useState(null);
   useEffect(() => {
     if (!toast) return undefined;
@@ -8388,18 +8398,31 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
     );
   };
   const pctLevelsLine = (plan) => {
-    const L = tpReadLevels(plan, 0, true);
-    const sp = (v) => (v == null ? "—" : tpIso(`${v > 0 ? "+" : ""}${tpFmt(v, Math.abs(v % 1) > 0 ? 2 : 0)}%`));
+    // each level as a signed % of the cost, or a signed money distance (CR-31 item 8.4)
+    const sp = (e, dir) => {
+      const v = tpNum(e?.value);
+      if (v == null) return null;
+      const s = dir * v;
+      const sign = s > 0 ? "+" : s < 0 ? MINUS : "";
+      if (e.mode === "amount") return tpIso(`${sign}${maskText(tpFmt(Math.abs(s), Math.abs(s % 1) > 0 ? 2 : 0))}`);
+      return tpIso(`${sign}${tpFmt(Math.abs(s), Math.abs(s % 1) > 0 ? 2 : 0)}%`);
+    };
+    const zone = (a, b, dir) => { const xs = [sp(a, dir), sp(b, dir)].filter(Boolean); return xs.length ? xs.join(` ${X.lvTo} `) : null; };
+    const P = plan || {};
     const parts = [];
-    if (L.stop != null) parts.push(`${X.lvStop} ${sp(L.stop)}`);
-    if (L.supLo != null) parts.push(L.supHi === L.supLo ? `${X.lvSupport} ${sp(L.supLo)}` : `${X.lvSupport} ${sp(L.supLo)} ${X.lvTo} ${sp(L.supHi)}`);
-    if (L.resLo != null) parts.push(L.resHi === L.resLo ? `${X.lvResistance} ${sp(L.resLo)}` : `${X.lvResistance} ${sp(L.resLo)} ${X.lvTo} ${sp(L.resHi)}`);
-    if (L.tp.length) parts.push(`${X.lvTargets} ${L.tp.map((d) => sp(d.p)).join(` ${X.lvAnd} `)}`);
-    return { L, text:parts.join(" · ") || "—" };
+    const stop = sp(P.stopLoss, -1);
+    if (stop) parts.push(`${X.lvStop} ${stop}`);
+    const sup = zone(P.supportTo, P.supportFrom, -1);
+    if (sup) parts.push(`${X.lvSupport} ${sup}`);
+    const res = zone(P.resistanceFrom, P.resistanceTo, 1);
+    if (res) parts.push(`${X.lvResistance} ${res}`);
+    const tps = (P.takeProfitTargets || []).map((r) => sp(r, 1)).filter(Boolean);
+    if (tps.length) parts.push(`${X.lvTargets} ${tps.join(` ${X.lvAnd} `)}`);
+    return { text:parts.join(" · ") || "—" };
   };
   const pfDetail = (r) => {
     if (tpIsGoalPlan(r.plan)) return goalDetail(r);
-    const { L, text } = pctLevelsLine(r.plan);
+    const { text } = pctLevelsLine(r.plan);
     return (
       <div style={{ display:"flex", flexDirection:"column", gap:"12px" }}>
         <div style={{ fontSize:"13px", color:T.textInk2 }}><strong>{X.pfLevels}</strong> <span>{text}</span></div>
@@ -8408,7 +8431,9 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
           {r.assets.map((inv) => {
             const own = hasActiveTradingPlan(inv.tradingPlan);
             const c = Number(inv.purchasePrice) || 0;
-            const at = (pc) => (pc == null || !(c > 0) ? null : Math.round(c * (1 + pc / 100) * 1e6) / 1e6);
+            // this asset's prices, from its own cost (a % or a money distance)
+            const LA = tpReadLevels(r.plan, c, false);
+            const at = (x) => (x == null || !(c > 0) ? null : Math.round(x * 1e6) / 1e6);
             const ownRow = `a:${inv.id}`;
             return (
               <div key={inv.id} style={{ border:`1px solid ${T.border}`, borderRadius:"12px", padding:"12px", background:T.bgCard, minWidth:0 }}>
@@ -8425,12 +8450,12 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
                   </div>
                 ) : (
                   <>
-                    <PlanRuler o={{ cur:effectiveCurrentPrice(db, inv) || null, ref:c || null, refName:X.cost, stop:at(L.stop), supLo:at(L.supLo), supHi:at(L.supHi), resLo:at(L.resLo), resHi:at(L.resHi),
-                      dca:L.dca.map((d) => ({ p:at(d.p), a:null })), tp:L.tp.map((d) => ({ p:at(d.p), a:d.a })) }}/>
+                    <PlanRuler o={{ cur:effectiveCurrentPrice(db, inv) || null, ref:c || null, refName:X.cost, stop:at(LA.stop), supLo:at(LA.supLo), supHi:at(LA.supHi), resLo:at(LA.resLo), resHi:at(LA.resHi),
+                      dca:LA.dca.map((d) => ({ p:at(d.p), a:null })), tp:LA.tp.map((d) => ({ p:at(d.p), a:d.a })) }}/>
                     <div style={{ display:"flex", flexWrap:"wrap", gap:"4px 14px", fontSize:"12px", color:T.textInk2, marginTop:"6px" }}>
-                      <span>{X.lvStop} <span className="n" style={{ fontWeight:700 }}>{priceTxt(at(L.stop))}</span></span>
-                      <span>{X.lvSupport} <span className="n" style={{ fontWeight:700 }}>{L.supLo == null ? "—" : `${priceTxt(at(L.supLo))} – ${priceTxt(at(L.supHi))}`}</span></span>
-                      <span>{X.lvTargets} <span className="n" style={{ fontWeight:700 }}>{L.tp.length ? L.tp.map((d) => priceTxt(at(d.p))).join(" · ") : "—"}</span></span>
+                      <span>{X.lvStop} <span className="n" style={{ fontWeight:700 }}>{priceTxt(at(LA.stop))}</span></span>
+                      <span>{X.lvSupport} <span className="n" style={{ fontWeight:700 }}>{LA.supLo == null ? "—" : LA.supHi === LA.supLo ? priceTxt(at(LA.supLo)) : `${priceTxt(at(LA.supLo))} – ${priceTxt(at(LA.supHi))}`}</span></span>
+                      <span>{X.lvTargets} <span className="n" style={{ fontWeight:700 }}>{LA.tp.length ? LA.tp.map((d) => priceTxt(at(d.p))).join(" · ") : "—"}</span></span>
                     </div>
                   </>
                 )}
@@ -8469,6 +8494,101 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
     return priceDetail(r);
   };
 
+  // ── the View window (CR-31: read-only, follows the app's hide-amounts eye) ──
+  const viewLevels = (r) => {
+    const out = [];
+    const state = (d) => (d.executed ? X.vDone : X.vPending);
+    if (r.scope === "pf" || r.scope === "planPf") {
+      const P = r.plan || {};
+      const sv = (e, dir) => {
+        const v = tpNum(e?.value);
+        if (v == null) return null;
+        const s = dir * v, sign = s > 0 ? "+" : s < 0 ? MINUS : "";
+        return e.mode === "amount" ? tpIso(`${sign}${maskText(tpFmt(Math.abs(s)))}`) : tpIso(`${sign}${tpFmt(Math.abs(s))}%`);
+      };
+      const zone = (a, b, dir) => { const xs = [sv(a, dir), sv(b, dir)].filter(Boolean); return xs.length ? xs.join(` ${X.lvTo} `) : null; };
+      const size = (row, kind) => {
+        if (!tpFilled(row?.allocation)) return "—";
+        const unit = kind === "dca" ? dcaSizeUnit(row, { portfolio:true }) : tpSizeUnit(row);
+        const a = tpNum(row.allocation);
+        if (unit === "amount") return fillMessage(X.vPerAsset, { n:tpIso(maskText(tpFmt(a))) });
+        if (unit === "units") return fillMessage(X.vUnits, { n:tpIso(maskText(tpFmt(a, 0))) });
+        return fillMessage(X.vOfQty, { n:tpFmt(a, Math.abs(a % 1) > 0 ? 2 : 0) });
+      };
+      const stop = sv(P.stopLoss, -1); if (stop) out.push({ k:"stop", name:terms.stop.name, v:stop });
+      const sup = zone(P.supportTo, P.supportFrom, -1); if (sup) out.push({ k:"sup", name:terms.support.name, v:sup });
+      const res = zone(P.resistanceFrom, P.resistanceTo, 1); if (res) out.push({ k:"res", name:terms.resistance.name, v:res });
+      (P.dcaLevels || []).filter((x) => tpFilled(x?.value)).forEach((x, i) => out.push({ k:`d${i}`, name:fillMessage(X.vBuy, { n:i + 1 }), v:sv(x, -1), size:size(x, "dca"), state:state(x) }));
+      (P.takeProfitTargets || []).filter((x) => tpFilled(x?.value)).forEach((x, i) => out.push({ k:`t${i}`, name:fillMessage(X.vSell, { n:i + 1 }), v:sv(x, 1), size:size(x, "tp"), state:state(x) }));
+      return out;
+    }
+    const L = tpReadLevels(r.plan, r.ref, false);
+    const ctxS = { Q:r.Q, base:r.base, planned:r.scope === "planAsset" };
+    const iso = (s) => tpIso(s);
+    const range = (a, b) => (a == null ? null : iso(b == null || b === a ? priceTxt(a) : `${priceTxt(a)} – ${priceTxt(b)}`));
+    if (L.stop != null) out.push({ k:"stop", name:terms.stop.name, v:iso(priceTxt(L.stop)) });
+    if (L.supLo != null) out.push({ k:"sup", name:terms.support.name, v:range(L.supLo, L.supHi) });
+    if (L.resLo != null) out.push({ k:"res", name:terms.resistance.name, v:range(L.resLo, L.resHi) });
+    L.dca.forEach((d, i) => {
+      const s = tpSize(d, "dca", ctxS);
+      const sz = s.amt == null ? "—" : `${iso(money(s.amt))}${s.units != null ? ` · ${fillMessage(X.vQty, { n:iso(maskText(tpFmt(s.units, Math.abs(s.units % 1) > 0 ? 2 : 0))) })}` : ""}`;
+      out.push({ k:`d${i}`, name:fillMessage(X.vBuy, { n:i + 1 }), v:iso(priceTxt(d.p)), size:sz, state:state(d) });
+    });
+    L.tp.forEach((d, i) => {
+      const s = tpSize(d, "tp", ctxS);
+      const head = d.u === "cnt" ? fillMessage(X.vUnits, { n:iso(maskText(tpFmt(d.a, 0))) }) : fillMessage(X.vOfQty, { n:tpFmt(d.a, Math.abs(d.a % 1) > 0 ? 2 : 0) });
+      out.push({ k:`t${i}`, name:fillMessage(X.vSell, { n:i + 1 }), v:iso(priceTxt(d.p)), size:d.a == null ? "—" : `${head}${s.amt != null ? ` · ${iso(money(s.amt))}` : ""}`, state:state(d) });
+    });
+    return out;
+  };
+  const viewWindow = (r) => {
+    const goal = tpIsGoalPlan(r.plan);
+    const pfLike = r.scope === "pf" || r.scope === "planPf";
+    const lv = goal ? [] : viewLevels(r);
+    const cell = { padding:"8px", borderBottom:`1px solid ${T.border}`, textAlign:"start", verticalAlign:"top" };
+    const close = () => setViewId("");
+    return (
+      <Modal title={fillMessage(X.viewTitle, { name:rowLabel(r) })} onClose={close} maxWidth="760px" closeOnEsc>
+        <div style={{ display:"flex", flexDirection:"column", gap:"14px" }}>
+          <div style={{ display:"flex", flexWrap:"wrap", gap:"6px", alignItems:"center", fontSize:"13px", color:T.textSecondary }}>
+            {tags(r)}
+            <span style={{ fontSize:"11px", fontWeight:700, color:T.textInk2, border:`1px solid ${T.borderStrong}`, borderRadius:"999px", padding:"0 8px", whiteSpace:"nowrap" }}>{goal ? X.vGoalType : X.vPriceType}</span>
+            {statusChip(r)}
+            {!pfLike && <span dir="auto">{r.pfName}{r.sym ? <> · <span className="n">{r.sym}</span></> : null}</span>}
+          </div>
+          {detail(r)}
+          {lv.length > 0 && (
+            <section aria-labelledby="tp-view-levels">
+              <h3 id="tp-view-levels" style={{ margin:"0 0 6px", fontSize:"15px" }}>{X.vLevels}</h3>
+              <div style={{ overflowX:"auto" }}>
+                <table style={{ width:"100%", borderCollapse:"collapse", fontSize:"13px" }}>
+                  <thead><tr>{[X.vLevel, pfLike ? X.vValuePf : X.vValue, X.vSize, X.vState].map((h) => <th key={h} scope="col" style={{ ...cell, fontSize:"12px", fontWeight:600, color:T.textSecondary }}>{h}</th>)}</tr></thead>
+                  <tbody>
+                    {lv.map((x) => (
+                      <tr key={x.k}>
+                        <th scope="row" style={{ ...cell, fontWeight:600 }}>{x.name}</th>
+                        <td style={{ ...cell, whiteSpace:pfLike ? "normal" : "nowrap" }}><span style={{ fontVariantNumeric:"tabular-nums" }}>{x.v || "—"}</span></td>
+                        <td style={cell}><span style={{ fontVariantNumeric:"tabular-nums" }}>{x.size || "—"}</span></td>
+                        <td style={{ ...cell, color:x.state === X.vDone ? T.positive : T.textSecondary }}>{x.state || "—"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
+          {(goal || pfLike) && tpFilled(r.plan?.notes) && (
+            <div><strong style={{ fontSize:"13px" }}>{X.vNotes}</strong><div dir="auto" style={{ fontSize:"13px", color:T.textSecondary, whiteSpace:"pre-wrap" }}>{r.plan.notes}</div></div>
+          )}
+          <div style={{ display:"flex", gap:"8px", justifyContent:"flex-end", flexWrap:"wrap" }}>
+            <Btn variant="secondary" onClick={close}>{X.vClose}</Btn>
+            <Btn icon={<Edit3 size={15}/>} onClick={() => { close(); openEdit(r); }}>{X.vEdit}</Btn>
+          </div>
+        </div>
+      </Modal>
+    );
+  };
+
   const tags = (r) => (
     <>
       <span style={{ fontSize:"11px", fontWeight:700, color:T.textInk2, border:`1px solid ${T.borderStrong}`, borderRadius:"999px", padding:"0 8px", whiteSpace:"nowrap" }}>{r.scope === "pf" || r.scope === "planPf" ? X.tagPf : X.tagAsset}</span>
@@ -8483,6 +8603,7 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
   const iconBtn = { width:isPhone ? "44px" : "34px", height:isPhone ? "44px" : "34px", border:"1px solid transparent", borderRadius:"8px", background:"transparent", color:T.textInk2, display:"inline-flex", alignItems:"center", justifyContent:"center", cursor:"pointer", flex:"none" };
   const actions = (r) => (
     <div style={{ display:"flex", gap:"2px", justifyContent:"flex-end" }}>
+      <button type="button" onClick={(e) => { e.stopPropagation(); setViewId(r.id); }} aria-label={fillMessage(X.viewPlan, { name:rowLabel(r) })} data-icon-tooltip={X.view} style={iconBtn}><Eye size={16}/></button>
       <button type="button" onClick={(e) => { e.stopPropagation(); openEdit(r); }} aria-label={fillMessage(X.editPlan, { name:rowLabel(r) })} data-icon-tooltip={X.edit} style={iconBtn}><Edit3 size={16}/></button>
       <button type="button" onClick={(e) => { e.stopPropagation(); setConfirmDelete(r); }} aria-label={fillMessage(X.delPlan, { name:rowLabel(r) })} data-icon-tooltip={X.del} style={{ ...iconBtn, color:T.negative }}><Trash2 size={16}/></button>
     </div>
@@ -8597,7 +8718,6 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
         </div>
         <div style={{ display:"flex", flexWrap:"wrap", gap:"8px", alignItems:"center" }}>
           <button ref={glossBtnRef} type="button" onClick={() => setGloss(true)} style={headerBtn}><BookOpen size={16}/>{X.glossary}</button>
-          {toggleHideAmounts && <button type="button" onClick={toggleHideAmounts} aria-pressed={Boolean(hideAmounts)} style={headerBtn}>{hideAmounts ? <EyeOff size={16}/> : <Eye size={16}/>}{hideAmounts ? X.showAmounts : X.hideAmounts}</button>}
           <Btn icon={<Plus size={15}/>} onClick={() => setEditor({ mode:"new" })}>{X.newPlan}</Btn>
         </div>
       </div>
@@ -8661,6 +8781,7 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
           <button type="button" aria-label={X.dismiss} onClick={() => setToast(null)} style={{ border:"none", background:"none", color:"inherit", cursor:"pointer", display:"flex" }}><X_ICON size={14}/></button>
         </div>
       )}
+      {viewId && (() => { const vr = rows.find((x) => x.id === viewId); return vr ? viewWindow(vr) : null; })()}
       {editor && <TradingPlanEditor request={editor} onClose={() => setEditor(null)} onSaved={(msg, rowId) => { setEditor(null); setToast(msg); if (rowId) setOpenId(rowId); }}/>}
     </div>
   );

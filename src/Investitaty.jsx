@@ -8381,13 +8381,13 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
     const profit = amount != null && rate != null && yrs != null ? (amount * rate * yrs) / 100 : null;
     const moveTo = P.atMaturity === "moveToPortfolio" ? visible(db?.portfolios || []).find((p) => p.id === P.moveToPortfolioId)?.name : "";
     const stats = [
-      ...(r.scope === "pf" || r.scope === "planPf" ? [] : [{ t:G.amount, v:money(amount) }]),
+      ...((r.scope === "pf" || r.scope === "planPf") && !(amount > 0) ? [] : [{ t:G.amount, v:money(amount) }]),
       { t:G.rate, v:rate == null ? "—" : `${tpFmt(rate)}%` },
       { t:G.from, v:P.startDate || "—" },
       { t:G.maturity, v:P.endDate || "—", term:terms.maturity },
       { t:G.payout, v:`${G.freq[P.frequency] || "—"}${pays != null ? ` · ${per ? tpPays(isRTL, pays) : G.onePayment}` : ""}` },
       { t:G.atMat, v:`${G.mat[P.atMaturity] || "—"}${moveTo ? ` · ${moveTo}` : ""}` },
-      ...(r.scope === "pf" || r.scope === "planPf" ? [] : [{ t:G.profit, v:money(profit) }]),
+      ...((r.scope === "pf" || r.scope === "planPf") && !(amount > 0) ? [] : [{ t:G.profit, v:money(profit) }]),
     ];
     return (
       <div style={{ display:"flex", flexDirection:"column", gap:"8px" }}>
@@ -8573,13 +8573,14 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
     if (goal) {
       const amount = tpNum(P.plannedAmount), rate = tpGoalRatePct(P);
       const sched = tpGoalSchedule(P.startDate, P.endDate, P.frequency || "quarterly");
-      const profit = !pfLike && amount != null && rate != null && sched ? (amount * rate * sched.yrs) / 100 : null;
+      const pctOnly = pfLike && !(amount > 0); // an old portfolio goal plan, saved before it had an amount
+      const profit = !pctOnly && amount != null && rate != null && sched ? (amount * rate * sched.yrs) / 100 : null;
       const got = sched ? sched.dates.filter((d) => d <= new Date()).length : 0;
       const moveTo = P.atMaturity === "moveToPortfolio" ? visible(db?.portfolios || []).find((p) => p.id === P.moveToPortfolioId)?.name : "";
       const rateTxt = rate == null ? "—" : `${tpFmt(rate)}%`;
-      const rateNote = rate != null && amount != null && !pfLike ? fillMessage(S.gRetAmt, { a:tpIso(money((amount * rate) / 100)) }) : "";
+      const rateNote = rate != null && amount != null && !pctOnly ? fillMessage(S.gRetAmt, { a:tpIso(money((amount * rate) / 100)) }) : "";
       const facts = [
-        ...(pfLike ? [] : [{ k:G.amount, v:money(amount) }]),
+        ...(pctOnly ? [] : [{ k:G.amount, v:money(amount) }]),
         { k:G.rate, v:rateTxt, note:rateNote },
         { k:S.gStart, v:tpDateTxt(isRTL, P.startDate) },
         { k:S.gEnd, v:tpDateTxt(isRTL, P.endDate), term:terms.maturity },
@@ -8601,7 +8602,7 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
           </div>
         </>,
         <>
-          {metric(pfLike ? XF.gReturnPct : G.profit, null, pfLike ? (rate != null && sched ? `${tpFmt(rate * sched.yrs)}%` : "—") : (profit == null ? "—" : money(profit)), T.positive,
+          {metric(pctOnly ? XF.gReturnPct : G.profit, null, pctOnly ? (rate != null && sched ? `${tpFmt(rate * sched.yrs)}%` : "—") : (profit == null ? "—" : money(profit)), T.positive,
             profit != null ? fillMessage(S.gProfitNote, { a:tpIso(money(amount)), r:tpIso(tpFmt(rate)), m:tpIso(tpFmt(sched.months, sched.months % 1 ? 1 : 0)) }) : null)}
           {metric(XF.gPays, null, sched ? tpPays(isRTL, sched.cnt) : "—", null, profit != null ? fillMessage(S.gPerPay, { a:tpIso(money(profit / sched.cnt)) }) : null)}
           {!isPhone && metric(S.gEnd, terms.maturity, tpDateTxt(isRTL, P.endDate), null, G.mat[P.atMaturity] || "")}
@@ -8987,7 +8988,7 @@ const TP_FORM_TX = {
     refLinePct:"كل الأرقام نسبة من تكلفة كل أصل، لأن أسعار الأصول مختلفة.", refLineEntry:"محسوبة من منتصف منطقة الدخول {ref}، أي كمية نحو {q} بالمبلغ المخطط.", refLineAsset:"محسوبة من تكلفتك {ref}، وكميتك {q}.",
     gAmount:"المبلغ المخطط", gRate:"العائد السنوي المتوقع", gStart:"تاريخ البداية", gEnd:"تاريخ الاستحقاق أو الهدف", gFreq:"صرف العائد", gMat:"عند الاستحقاق", gMoveTo:"انقل إلى",
     gProfit:"الربح المتوقع حتى الاستحقاق", gReturnPct:"العائد المتوقع حتى الاستحقاق", gYears:"{n} سنة", gPays:"الدفعات", gPer:"{x} لكل دفعة", gPerPct:"{x}% لكل دفعة", gMatTitle:"الاستحقاق",
-    gPfNote:"خطة المحفظة بالنسب فقط، فتنطبق على كل {one} فيها حسب مبلغه.", notesLabel:"ملاحظات الخطة",
+    notesLabel:"ملاحظات الخطة",
     saved:"حُفظت {scope} على {target}.",
   },
   en: {
@@ -9027,7 +9028,7 @@ const TP_FORM_TX = {
     refLinePct:"Every figure is a percentage of each asset's cost, because the assets have different prices.", refLineEntry:"Calculated from the middle of the entry zone {ref}: about {q} {many} for the planned amount.", refLineAsset:"Calculated from your cost {ref}; you hold {q} {many}.",
     gAmount:"Planned amount", gRate:"Expected yearly return", gStart:"Start date", gEnd:"Maturity or goal date", gFreq:"Return paid", gMat:"At maturity", gMoveTo:"Move to",
     gProfit:"Expected profit to maturity", gReturnPct:"Expected return to maturity", gYears:"{n} years", gPays:"Payments", gPer:"{x} per payment", gPerPct:"{x}% per payment", gMatTitle:"Maturity",
-    gPfNote:"A portfolio plan is in percent only, so it applies to every {one} by its amount.", notesLabel:"Plan notes",
+    notesLabel:"Plan notes",
     saved:"{scope} saved for {target}.",
   },
 };
@@ -9238,7 +9239,7 @@ function GoalPath({ sched, profit, isRTL, money }) {
       </div>
       {ok ? (
         <>
-          <div role="img" aria-label={fillMessage(S.gGotAria, { n:got, t:sched.cnt })} style={{ position:"relative", height:"54px", margin:"10px 10px 0" }}>
+          <div role="img" aria-label={fillMessage(S.gGotAria, { n:got, t:sched.cnt })} style={{ position:"relative", height:"54px", margin:"24px 10px 0" }}>
             <div style={{ position:"absolute", insetInline:0, top:"22px", height:"6px", borderRadius:"6px", background:T.border }}/>
             <div style={{ position:"absolute", insetInlineStart:0, top:"22px", height:"6px", borderRadius:"6px", width:pos(now), background:T.positive }}/>
             {sched.dates.map((d, i) => {
@@ -9325,13 +9326,15 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
       const own = allInvestments.filter((inv) => inv.portfolioId === pf?.id && isActiveInvestment(inv) && Number(inv.purchasePrice) > 0);
       const free = own.filter((inv) => !hasActiveTradingPlan(inv.tradingPlan));
       const ex = (free.length ? free : own).map((inv) => ({ id:inv.id, name:inv.symbol || inv.name || "—", cost:Number(inv.purchasePrice), qty:Number(inv.quantity) || 0 }));
-      return { form, noAmount:true, type:pf?.type, cur:pf?.currency || "USD", pf, plan, targetName:pf?.name || "—", ex };
+      // a goal plan's planned amount starts at the cost of the portfolio's active assets, cash left out (CR-26)
+      const defAmt = allInvestments.filter((inv) => inv.portfolioId === pf?.id && isActiveInvestment(inv) && !isCashInvestment(inv)).reduce((s, inv) => s + (costBasis(inv) || 0), 0);
+      return { form, noAmount:true, defAmt:defAmt > 0 ? defAmt : null, type:pf?.type, cur:pf?.currency || "USD", pf, plan, targetName:pf?.name || "—", ex };
     }
     if (sc === "planPf") {
       const pp = editing ? (db?.plannedPortfolios || []).find((x) => x.id === request.id) : null;
       const plan = pp?.tradingPlan;
       const form = tpIsGoalPlan(plan) ? "target" : (tpHasLevels(plan) ? "pct" : (planKindForType(s1.ppType) === "price" ? "pct" : "target"));
-      return { form, noAmount:true, type:s1.ppType, cur:countryCurrency(s1.ppCountry), plan, targetName:s1.ppName || "—", ex:[] };
+      return { form, noAmount:true, defAmt:null, type:s1.ppType, cur:countryCurrency(s1.ppCountry), plan, targetName:s1.ppName || "—", ex:[] };
     }
     if (sc === "asset") {
       const asset = allInvestments.find((x) => x.id === s1.assetId);
@@ -9357,7 +9360,7 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
     let ref = null, defaultAmount = null;
     if (s1.scope === "asset" && k.asset) { ref = Number(k.asset.purchasePrice) || 0; defaultAmount = costBasis(k.asset); }
     if (k.plannedAsset) ref = entryMid(k.pa?.entryFrom, k.pa?.entryTo) || 0;
-    const vals = tpPlanToForm(k.plan, k.form, { ref, c0, defaultAmount:k.noAmount ? null : (k.plannedAsset ? tpNum(k.pa?.plannedAmount) : defaultAmount) });
+    const vals = tpPlanToForm(k.plan, k.form, { ref, c0, defaultAmount:k.noAmount ? (k.form === "target" ? k.defAmt : null) : (k.plannedAsset ? tpNum(k.pa?.plannedAmount) : defaultAmount) });
     if (k.plannedAsset) Object.assign(vals, { entryLo:tpFilled(k.pa?.entryFrom) ? String(k.pa.entryFrom) : "", entryHi:tpFilled(k.pa?.entryTo) ? String(k.pa.entryTo) : "", amount:tpFilled(k.pa?.plannedAmount) ? String(k.pa.plannedAmount) : (vals.amount || "") });
     return vals;
   };
@@ -9471,7 +9474,7 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
       (vals.dca || []).forEach((d, i) => warnOf(`dca${i}`, zeroOf(d.pm || "pct", num(d.pt), -1)));
     }
   } else {
-    const amt = g("amount"), rate = g("rate"), rm = k.noAmount ? "pct" : (vals.rm || "pct");
+    const amt = g("amount"), rate = g("rate"), rm = vals.rm || "pct";
     if (amt != null && amt <= 0) addErr("amount", S.eAmt);
     if (rate != null) {
       if (rm === "pct" && (rate <= 0 || rate > 100)) addErr("rate", X.eRate);
@@ -9727,11 +9730,11 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
     : (k.entry ? (ref ? fillMessage(X.refLineEntry, { ref:mt(fmt(ref)), q:fq(Q), many:W.many }) : "") : (ref ? fillMessage(X.refLineAsset, { ref:mt(fmt(ref)), q:fq(Q), many:W.many }) : ""));
 
   // ── the goal plan ──
-  const gRm = k.noAmount ? "pct" : (vals.rm || "pct");
+  const gRm = vals.rm || "pct";
   const gAmt = g("amount"), gRateIn = g("rate");
   const gRate = gRm === "amt" ? (gAmt > 0 && gRateIn != null ? (gRateIn / gAmt) * 100 : null) : gRateIn;
   const sched = isTarget ? tpGoalSchedule(vals.start, vals.end, vals.freq || "quarterly") : null;
-  const gProfit = isTarget && !k.noAmount && gAmt != null && gRate != null && sched ? (gAmt * gRate * sched.yrs) / 100 : null;
+  const gProfit = isTarget && gAmt != null && gRate != null && sched ? (gAmt * gRate * sched.yrs) / 100 : null;
 
   // ── saving ──
   const scopeName = X.scopeName[s1.scope];
@@ -10028,7 +10031,7 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
   const nErr = shownErrs.length;
   const metrics = step === 1 ? null : isTarget ? (
     <dl aria-label={S.gSumAria} style={{ margin:0, display:"flex", gap:isPhone ? "10px" : "24px", flex:"1 1 auto", minWidth:0 }}>
-      {metric(k.noAmount ? X.gReturnPct : X.gProfit, null, k.noAmount ? (gRate != null && sched ? `${fmt(gRate * sched.yrs)}%` : "—") : (gProfit == null ? "—" : money(gProfit)), T.positive,
+      {metric(X.gProfit, null, gProfit == null ? "—" : money(gProfit), T.positive,
         gProfit != null ? <span dir={isRTL ? "rtl" : "ltr"} style={{ unicodeBidi:"isolate", whiteSpace:"normal", display:"block" }}>{fillMessage(S.gProfitNote, { a:tpIso(money(gAmt)), r:tpIso(fmt(gRate)), m:tpIso(fq(sched.months)) })}</span> : null)}
       {metric(X.gPays, null, sched ? tpPays(isRTL, sched.cnt) : "—", null, gProfit != null && sched ? fillMessage(S.gPerPay, { a:tpIso(money(gProfit / sched.cnt)) }) : null)}
       {!isPhone && metric(X.gMatTitle, TM.maturity, sched ? tpDateTxt(isRTL, sched.b) : "—", null, `${G.mat[vals.mat] || G.mat.renew}${vals.mat === "moveToPortfolio" && vals.moveTo ? ` · ${portfolios.find((p) => p.id === vals.moveTo)?.name || ""}` : ""}`)}
@@ -10075,16 +10078,16 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
   );
   const goalView = (
     <div style={{ display:"flex", flexDirection:"column", gap:"14px" }}>
-      <p style={{ margin:0, fontSize:"12px", color:T.textInk2, lineHeight:1.7 }}>{k.noAmount ? fillMessage(X.gPfNote, { one:W.one }) : S.gIntro}</p>
+      {!k.noAmount && <p style={{ margin:0, fontSize:"12px", color:T.textInk2, lineHeight:1.7 }}>{S.gIntro}</p>}
       <GoalPath sched={sched} profit={gProfit} isRTL={isRTL} money={money}/>
       <div style={{ display:"grid", gridTemplateColumns:isPhone ? "1fr" : "1fr 1fr", gap:"12px" }}>
-        {!k.noAmount && gField("amount", X.gAmount, "number", k.cur)}
+        {gField("amount", X.gAmount, "number", k.cur)}
         <div style={{ display:"flex", flexDirection:"column", gap:"4px", minWidth:0 }}>
           <label htmlFor="tpf-rate" style={{ fontSize:"12px", fontWeight:700, color:T.textInk2 }}>{X.gRate}</label>
           <div style={{ display:"flex", alignItems:"center", gap:"8px" }}>
             {numField({ id:"tpf-rate", value:vals.rate ?? "", onChange:(e) => setVals({ rate:e.target.value }), suffix:gRm === "amt" ? k.cur : "%", bad:Boolean(retErr), label:X.gRate, errId:"tpe-rate" })}
-            {!k.noAmount && <SegControl label={S.gRetSeg} options={[{ key:"pct", label:"%" }, { key:"amt", label:S.mAmt }]} value={gRm} size={isPhone ? 40 : 34}
-              onChange={(nm) => { const r = gRateIn; const conv = r == null || !(gAmt > 0) ? (vals.rate ?? "") : tpS(nm === "amt" ? (gAmt * r) / 100 : (r / gAmt) * 100); setVals({ rm:nm, rate:conv }); }}/>}
+            <SegControl label={S.gRetSeg} options={[{ key:"pct", label:"%" }, { key:"amt", label:S.mAmt }]} value={gRm} size={isPhone ? 40 : 34}
+              onChange={(nm) => { const r = gRateIn; const conv = r == null || !(gAmt > 0) ? (vals.rate ?? "") : tpS(nm === "amt" ? (gAmt * r) / 100 : (r / gAmt) * 100); setVals({ rm:nm, rate:conv }); }}/>
           </div>
           {retMeans && <div style={hpStyle}>{retMeans}</div>}
           {errLine("tpe-rate", retErr)}

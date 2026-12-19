@@ -9178,7 +9178,7 @@ const TP_STEP_TX = {
     gIntro:"هذا الأصل ليس له سعر يومي، فلا يوجد وقف خسارة ولا دعم ولا مقاومة. تكتب المبلغ والعائد والمدة، ويُحسب الربح تلقائيًا.",
     gIntroPf:"أصول هذه المحفظة ليس لها سعر يومي، فلا يوجد وقف خسارة ولا دعم ولا مقاومة. تكتب المبلغ والعائد والمدة، ويُحسب الربح تلقائيًا.",
     gIntroPp:"ستضم هذه المحفظة أصولًا ليس لها سعر يومي، فلا يوجد وقف خسارة ولا دعم ولا مقاومة. تكتب المبلغ والعائد والمدة، ويُحسب الربح تلقائيًا.",
-    eEntryBoth:"اكتب بداية منطقة الدخول ونهايتها.", eAmtNeed:"اكتب المبلغ المخطط، أكبر من صفر.", eCurPos:"السعر الحالي يجب أن يكون أكبر من صفر، أو اتركه فارغًا.",
+    gAmtNeed:"اكتب مبلغ أكبر من صفر.", eEntryBoth:"اكتب بداية منطقة الدخول ونهايتها.", eAmtNeed:"اكتب المبلغ المخطط، أكبر من صفر.", eCurPos:"السعر الحالي يجب أن يكون أكبر من صفر، أو اتركه فارغًا.",
     exAsset:"أصل مثال", onEx:"على أصل مثال", rulerPp:"المحفظة ما زالت فارغة، فالمسطرة على أصل مثال تكلفته 100، وكل أصل سيُحسب من تكلفته عند شرائه.",
     scEntry:"منطقة الدخول", scAmt:"المبلغ", scQty:"نحو {n}", scCur:"السعر الحالي", scNotBought:"لم تشترِه بعد", scCcy:"العملة", scAssets:"الأصول المخططة", scNoAssets:"لا توجد أصول بعد",
     pfAmtFrom:"محسوب من مجموع تكلفة الأصول النشطة: {a}. يمكنك تغييره.", pfAmtChanged:"مجموع تكلفة الأصول النشطة {a}، وقد غيّرته.", pfAmtReset:"أرجِعه إلى التكلفة",
@@ -9209,7 +9209,7 @@ const TP_STEP_TX = {
     gIntro:"This asset has no daily price, so there is no stop loss, support or resistance. Enter the amount, return and dates; the profit is worked out for you.",
     gIntroPf:"This portfolio's assets have no daily price, so there is no stop loss, support or resistance. Enter the amount, return and dates; the profit is worked out for you.",
     gIntroPp:"This portfolio will hold assets with no daily price, so there is no stop loss, support or resistance. Enter the amount, return and dates; the profit is worked out for you.",
-    eEntryBoth:"Enter the start and end of the entry zone.", eAmtNeed:"Enter the planned amount, above zero.", eCurPos:"The current price must be above zero, or leave it empty.",
+    gAmtNeed:"Enter an amount above zero.", eEntryBoth:"Enter the start and end of the entry zone.", eAmtNeed:"Enter the planned amount, above zero.", eCurPos:"The current price must be above zero, or leave it empty.",
     exAsset:"Example asset", onEx:"on an example asset", rulerPp:"The portfolio is still empty, so the ruler uses an example asset costing 100. Each asset is measured from its own cost once you buy it.",
     scEntry:"Entry zone", scAmt:"Amount", scQty:"about {n}", scCur:"Current price", scNotBought:"not bought yet", scCcy:"Currency", scAssets:"Planned assets", scNoAssets:"no assets yet",
     pfAmtFrom:"From the total cost of the active assets: {a}. You can change it.", pfAmtChanged:"The active assets cost {a} in total, and you changed it.", pfAmtReset:"Reset to cost",
@@ -9522,7 +9522,7 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
   } else {
     const amt = g("amount"), rate = g("rate"), rm = vals.rm || "pct";
     if (amt != null && amt <= 0) addErr("amount", S.eAmt);
-    if (amt == null) addErr("amount", S.eAmtNeed);
+    if (amt == null) addErr("amount", S.gAmtNeed);
     if (rate != null) {
       if (rm === "pct" && (rate <= 0 || rate > 100)) addErr("rate", X.eRate);
       if (rm === "amt" && rate <= 0) addErr("rate", S.eRetAmt);

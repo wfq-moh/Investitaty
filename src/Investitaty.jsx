@@ -8645,7 +8645,7 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
         </>
       )}
 
-      {gloss && <GlossaryPanel onClose={() => { setGloss(false); requestAnimationFrame(() => glossBtnRef.current?.focus()); }}/>}
+      {gloss && <GlossaryPanel onClose={() => { setGloss(false); setTimeout(() => glossBtnRef.current?.focus(), 0); }}/>}
       {confirmDelete && (
         <Modal title={fillMessage(confirmDelete.scope === "planPf" ? X.deletePlannedPfTitle : X.deleteTitle, { name:rowLabel(confirmDelete) })} onClose={() => setConfirmDelete(null)} maxWidth="440px" closeOnEsc>
           <div style={{ fontSize:"14px", color:T.textInk2, lineHeight:1.7 }}>{delBody(confirmDelete)}</div>

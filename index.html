@@ -45,21 +45,10 @@
       /* Numbers never flip in Arabic and line up in tables. */
       .n { direction:ltr; unicode-bidi:isolate; font-variant-numeric:tabular-nums; white-space:nowrap; }
       table { font-variant-numeric: tabular-nums; }
-      /* CR-26 Statistics: striped "expected" bars and the month column tooltip. */
+      /* CR-26 Statistics: striped "expected" bars (the month tooltip is the app tooltip, CR-31). */
       .st-exp{background:repeating-linear-gradient(135deg,var(--bar) 0 3px,transparent 3px 6px)!important;box-shadow:inset 0 0 0 1px var(--bar)}
-      .st-mc{position:relative}
-      .st-mc .st-tip{display:none;position:absolute;bottom:calc(100% + 6px);left:50%;transform:translateX(-50%);z-index:5;background:#0f172a;color:#f8fafc;border-radius:8px;padding:6px 10px;font-size:12px;line-height:1.5;white-space:nowrap;box-shadow:0 8px 24px rgba(0,0,0,.3);pointer-events:none;text-align:start}
-      .st-mc:hover .st-tip,.st-mc:focus-visible .st-tip{display:block}
       .st-mc:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
       .dash-row:hover { background: var(--surface-2) !important; }
-      /* CR-26: the collapsed sidebar shows a tooltip on hover and on keyboard focus. */
-      .side.is-collapsed [data-tip] { position: relative; }
-      .side.is-collapsed [data-tip]:hover::after, .side.is-collapsed [data-tip]:focus-visible::after {
-        content: attr(data-tip); position: absolute; top: 50%; inset-inline-start: calc(100% + 12px); transform: translateY(-50%);
-        background: #1e293b; color: #f8fafc; border: 1px solid #334155; padding: 6px 10px; border-radius: 8px;
-        font-size: 12px; font-weight: 600; line-height: 1.4; white-space: nowrap; box-shadow: 0 8px 24px rgba(0,0,0,.35);
-        pointer-events: none; z-index: 60;
-      }
       .side button:focus-visible, .side select:focus-visible, .side [tabindex]:focus-visible { outline-color: #34d399; }
       /* Tailwind colour classes used in a few screens follow the dark theme. */
       html.th-dark .bg-white { background-color: var(--surface) !important; }

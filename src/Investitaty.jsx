@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useLayoutEffect, createContext, useContext, useCallback, useRef, useMemo, useId } from "react";
 import { createPortal } from "react-dom";
-import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid } from "recharts";
+import { PieChart, Pie, Cell, ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid } from "recharts";
 import {
   X, Trash2, Check, Edit3, MoreVertical, BookOpen,
   RefreshCw, ChevronDown, ChevronRight, ChevronLeft, Plus, Settings,
@@ -4535,7 +4535,7 @@ function Sidebar({ activeTab, setActiveTab, isOpen, setIsOpen, isMobile, mobileO
         {isMobile ? (
           <button type="button" onClick={() => setMobileOpen(false)} aria-label={t.closeMenu} style={{ ...iconBtn, border:"1px solid #1e293b" }}><NavIcon name="close"/></button>
         ) : (
-          <button type="button" onClick={() => setIsOpen((prev) => !prev)} aria-label={collapsed ? t.expandMenu : t.collapseMenu} aria-expanded={expanded} data-tip={collapsed ? t.expandMenu : undefined} style={{ ...iconBtn, border:"1px solid #1e293b" }}><NavIcon name="menu"/></button>
+          <button type="button" onClick={() => setIsOpen((prev) => !prev)} aria-label={collapsed ? t.expandMenu : t.collapseMenu} aria-expanded={expanded} data-app-tooltip={collapsed ? t.expandMenu : undefined} style={{ ...iconBtn, border:"1px solid #1e293b" }}><NavIcon name="menu"/></button>
         )}
         {expanded && (
           <span style={{ display:"flex", alignItems:"center", gap:"8px", minWidth:0 }}>
@@ -4555,7 +4555,7 @@ function Sidebar({ activeTab, setActiveTab, isOpen, setIsOpen, isMobile, mobileO
           <span style={{ display:"flex", animation:syncing ? "spin 1s linear infinite" : "none" }}><NavIcon name="sync" size={16}/></span>
         </button>
       ) : (
-        <button type="button" onClick={doSync} aria-label={sync.text} data-tip={sync.text} style={{ ...iconBtn, margin:"0 auto 8px", color:sync.color }}>
+        <button type="button" onClick={doSync} aria-label={sync.text} data-app-tooltip={sync.text} style={{ ...iconBtn, margin:"0 auto 8px", color:sync.color }}>
           <span style={{ display:"flex", animation:syncing ? "spin 1s linear infinite" : "none" }}><NavIcon name="sync"/></span>
         </button>
       )}
@@ -4605,7 +4605,7 @@ function Sidebar({ activeTab, setActiveTab, isOpen, setIsOpen, isMobile, mobileO
           }
           const on = activeTab === id;
           return (
-            <button key={id} type="button" onClick={() => go(id)} aria-current={on ? "page" : undefined} aria-label={label} data-tip={collapsed ? label : undefined} style={navLink(on)}>
+            <button key={id} type="button" onClick={() => go(id)} aria-current={on ? "page" : undefined} aria-label={label} data-app-tooltip={collapsed ? label : undefined} style={navLink(on)}>
               <NavIcon name={id}/>{expanded && <span>{label}</span>}
             </button>
           );
@@ -4656,14 +4656,14 @@ function Sidebar({ activeTab, setActiveTab, isOpen, setIsOpen, isMobile, mobileO
           </>
         ) : (
           <div style={{ display:"flex", flexDirection:"column", alignItems:"center", gap:"4px" }}>
-            <button type="button" onClick={() => setLang(lang === "en" ? "ar" : "en")} aria-label={t.language} data-tip={t.language} style={iconBtn}><NavIcon name="globe"/></button>
-            <button type="button" onClick={() => setTheme(theme === "dark" ? "light" : "dark")} aria-label={t.themeLabel} data-tip={`${t.themeLabel}: ${theme === "dark" ? t.themeDark : t.themeLight}`} style={iconBtn}><NavIcon name="theme"/></button>
-            <button type="button" onClick={toggleHideAmounts} aria-pressed={hideAmounts} aria-label={amountsLabel} data-tip={amountsLabel} style={iconBtn}>{hideAmounts ? <EyeOff size={18}/> : <Eye size={18}/>}</button>
-            <span role="img" tabIndex={0} aria-label={`${t.country}: ${selectedCountry?.name || "—"}`} data-tip={`${t.country}: ${selectedCountry?.name || "—"}`} style={{ ...iconBtn, cursor:"default" }}><NavIcon name="flag"/></span>
-            <span role="img" tabIndex={0} aria-label={user?.name || user?.email || ""} data-tip={user?.name || user?.email || ""} style={{ width:"32px", height:"32px", borderRadius:"999px", background:"#334155", color:"#fff", display:"flex", alignItems:"center", justifyContent:"center", fontSize:"13px", fontWeight:700, overflow:"hidden" }}>
+            <button type="button" onClick={() => setLang(lang === "en" ? "ar" : "en")} aria-label={t.language} data-app-tooltip={t.language} style={iconBtn}><NavIcon name="globe"/></button>
+            <button type="button" onClick={() => setTheme(theme === "dark" ? "light" : "dark")} aria-label={t.themeLabel} data-app-tooltip={`${t.themeLabel}: ${theme === "dark" ? t.themeDark : t.themeLight}`} style={iconBtn}><NavIcon name="theme"/></button>
+            <button type="button" onClick={toggleHideAmounts} aria-pressed={hideAmounts} aria-label={amountsLabel} data-app-tooltip={amountsLabel} style={iconBtn}>{hideAmounts ? <EyeOff size={18}/> : <Eye size={18}/>}</button>
+            <span role="img" tabIndex={0} aria-label={`${t.country}: ${selectedCountry?.name || "—"}`} data-app-tooltip={`${t.country}: ${selectedCountry?.name || "—"}`} style={{ ...iconBtn, cursor:"default" }}><NavIcon name="flag"/></span>
+            <span role="img" tabIndex={0} aria-label={user?.name || user?.email || ""} data-app-tooltip={user?.name || user?.email || ""} style={{ width:"32px", height:"32px", borderRadius:"999px", background:"#334155", color:"#fff", display:"flex", alignItems:"center", justifyContent:"center", fontSize:"13px", fontWeight:700, overflow:"hidden" }}>
               {user?.picture ? <img src={user.picture} alt="" style={{ width:"100%", height:"100%", objectFit:"cover" }}/> : initial}
             </span>
-            <button type="button" onClick={signOut} aria-label={t.signOut} data-tip={t.signOut} style={{ ...iconBtn, color:"#fda4af" }}><NavIcon name="signOut"/></button>
+            <button type="button" onClick={signOut} aria-label={t.signOut} data-app-tooltip={t.signOut} style={{ ...iconBtn, color:"#fda4af" }}><NavIcon name="signOut"/></button>
           </div>
         )}
       </div>
@@ -8431,16 +8431,16 @@ function TradingPlanModal({ investment, onClose, onSave, mode = "edit" }) {
       { key:"percentage", label:"%", name:labels.percentTip },
     ];
     return (
-      <div role="group" aria-label={`${labels.fixedTip} / ${labels.percentTip}`}
-        style={{ display:"inline-flex", flexShrink:0, height:"32px", padding:"2px", gap:"2px", boxSizing:"border-box", borderRadius:"8px", border:`1px solid ${T.border}`, background:T.surface2 }}>
+      <div role="radiogroup" aria-label={`${labels.fixedTip} / ${labels.percentTip}`}
+        style={{ display:"inline-flex", flexShrink:0, height:"32px", padding:"2px", gap:"2px", boxSizing:"border-box", borderRadius:"8px", border:`1px solid ${T.border}`, background:T.bgApp }}>
         {choices.map((c) => {
           const on = value === c.key;
           return (
-            <button key={c.key} type="button" disabled={!isEditing} aria-pressed={on} aria-label={c.name} data-icon-tooltip={c.name}
+            <button key={c.key} type="button" role="radio" disabled={!isEditing} aria-checked={on} aria-label={c.name} data-icon-tooltip={c.name}
               onClick={() => { if (!on) onChange(c.key); }}
-              style={{ minWidth:"30px", padding:"0 8px", border:"none", borderRadius:"6px", display:"inline-flex", alignItems:"center", justifyContent:"center",
+              style={{ minWidth:"40px", padding:"0 8px", border:"none", borderRadius:"6px", display:"inline-flex", alignItems:"center", justifyContent:"center",
                 fontFamily:"inherit", fontSize:"13px", fontWeight:700, lineHeight:1, whiteSpace:"nowrap",
-                background:on ? T.textPrimary : "transparent", color:on ? T.bgCard : T.textSecondary,
+                background:on ? T.bgCard : "transparent", color:on ? T.textPrimary : T.textMuted, boxShadow:on ? "0 1px 2px rgba(15,23,42,0.14)" : "none",
                 cursor:isEditing ? "pointer" : "default", opacity:!isEditing && !on ? 0.55 : 1 }}>
               {c.label}
             </button>
@@ -11578,10 +11578,8 @@ function StatisticsTab() {
             const e = monthExpected[i];
             return (
               <div key={full} className="st-mc" tabIndex={0} aria-label={`${full}: ${t.stRealized} ${plain(r)} · ${t.stExpected} ${plain(e)}`}
+                data-app-tooltip={`${full}\n${t.stRealized}: \u2066${plain(r)}\u2069\n${t.stExpected}: \u2066${plain(e)}\u2069\n${t.totalLabel}: \u2066${plain(r + e)}\u2069`}
                 style={{ flex:1, height:"100%", display:"flex", flexDirection:"column", justifyContent:"flex-end", alignItems:"center", minWidth:0 }}>
-                <div className="st-tip" style={{ insetInlineStart:i < 3 ? 0 : i > 8 ? "auto" : undefined, insetInlineEnd:i > 8 ? 0 : undefined, transform:i < 3 || i > 8 ? "none" : undefined }}>
-                  <b>{full}</b><br/>{t.stRealized}: <span className="n">{plain(r)}</span><br/>{t.stExpected}: <span className="n">{plain(e)}</span><br/>{t.totalLabel}: <span className="n">{plain(r + e)}</span>
-                </div>
                 <div style={{ width:"min(100%, 36px)", display:"flex", flexDirection:"column", gap:r && e ? "2px" : 0 }}>
                   <div className={e ? "st-exp" : undefined} style={{ height:`${(e / monthTop) * CHART_H}px`, borderRadius:"4px 4px 0 0" }}/>
                   <div style={{ height:`${(r / monthTop) * CHART_H}px`, background:"var(--bar)", borderRadius:e ? 0 : "4px 4px 0 0" }}/>
@@ -12588,15 +12586,7 @@ function GlobalTooltipHost() {
     let anchor = null; // set for a keyboard focus: the box sits under the element
     let frame = 0;
 
-    const resolveTooltipText = (el) => {
-      if (!el) return "";
-      const explicit = el.getAttribute("data-app-tooltip") || "";
-      if (explicit) return explicit;
-      const iconText = el.getAttribute("data-icon-tooltip") || "";
-      if (iconText) return iconText;
-      const text = String(el.textContent || "").trim().replace(/\s+/g, " ");
-      return text.length <= 90 ? text : `${text.slice(0, 90)}…`;
-    };
+    const resolveTooltipText = (el) => (el ? (el.getAttribute("data-app-tooltip") || el.getAttribute("data-icon-tooltip") || "") : "");
     const findTarget = (node) => node?.closest?.("[data-app-tooltip], [data-icon-tooltip]");
 
     const place = () => {
@@ -12625,7 +12615,17 @@ function GlobalTooltipHost() {
       const text = resolveTooltipText(target);
       if (!text) { hide(); return; }
       current = target;
-      if (box.textContent !== text) box.textContent = text;
+      if (box.dataset.text !== text) {
+        box.dataset.text = text;
+        // A tooltip of several lines (Statistics months) has its first line in bold.
+        const [first, ...rest] = text.split("\n");
+        box.textContent = "";
+        if (rest.length) {
+          const head = document.createElement("b");
+          head.textContent = first;
+          box.append(head, `\n${rest.join("\n")}`);
+        } else box.textContent = text;
+      }
       box.style.display = "block";
       place();
     };
@@ -12659,7 +12659,12 @@ function GlobalTooltipHost() {
     window.addEventListener("scroll", hide, true);
     window.addEventListener("focusin", focusIn, true);
     window.addEventListener("focusout", hide, true);
+    const escape = (event) => { if (event.key === "Escape" && current) hide(); };
+    window.addEventListener("keydown", escape, true);
+    document.documentElement.addEventListener("mouseleave", hide);
     return () => {
+      window.removeEventListener("keydown", escape, true);
+      document.documentElement.removeEventListener("mouseleave", hide);
       if (frame) cancelAnimationFrame(frame);
       window.removeEventListener("mouseover", over, true);
       window.removeEventListener("mousemove", move, true);

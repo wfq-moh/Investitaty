@@ -25,6 +25,11 @@ import {
   cashEntries, replayCash, openingTradeFor, cleanMoney,
 } from "./lib/trades";
 import { downloadXlsx } from "./lib/xlsxWriter";
+import {
+  planKindForType, assetWordKey, levelPrice, entryMid, plannedQuantity, dcaSizeUnit, tpSizeUnit,
+  dcaAmount, dcaUnits, tpUnits, tpAmount, pricePlanMetrics, validatePricePlan, goalExpectedProfit,
+  findPlannedAssetMatch, findPlannedPortfolioMatch, DCA_SIZE_UNITS, TP_SIZE_UNITS, GOAL_FREQUENCIES, GOAL_AT_MATURITY,
+} from "./lib/tradingPlans";
 import BackupService from "./services/BackupService";
 import { DRIVE_DB_PATH, clearDriveFolderCache, ensureDriveOk, getDriveAppFolders, setDriveUnauthorizedHandler } from "./services/DrivePaths";
 import pkg from "../package.json";
@@ -148,6 +153,8 @@ const INITIAL_SCHEMA = {
   transactions: [],   // { id, investmentId, portfolioId, category, amount, date, dueDate, depositedAt, collectedAt, type:"income"|"expense", notes, status:"Scheduled"|"Deposited"|"Collected"|"Cancelled", is_hidden, created_at }
   priceHistory: [],   // { id, investmentId, investmentName, purchasePrice, currentPrice, timestamp, created_at }
   trades:       [],   // CR-21, see src/lib/trades.js
+  plannedPortfolios: [], // CR-31, see src/lib/tradingPlans.js: { id, name, type, country, currency, tradingPlan, created_at }
+  plannedAssets:     [], // CR-31: { id, portfolioId | plannedPortfolioId, name, symbol, entryFrom, entryTo, plannedAmount, currentPrice, tradingPlan, created_at }
 };
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -741,6 +748,7 @@ const TRANSLATIONS = {
     puNewPlanShort: "New plan",
     puLiquidity: "Planned liquidity",
     puLiquidityNote: "Sum of DCA amounts the price has reached but not yet executed.",
+    puPlannedNewLiquidity: "Planned liquidity for new assets",
     puAvgReturn: "Average potential return",
     puAvgReturnNote: "From the purchase price to the first target, averaged over the plans.",
     puHealth: "Plan health",
@@ -1515,6 +1523,7 @@ const TRANSLATIONS = {
     puNewPlanShort: "خطة جديدة",
     puLiquidity: "السيولة المخططة",
     puLiquidityNote: "مجموع مبالغ الشراء المتدرج التي وصلها السعر ولم تُنفّذ بعد.",
+    puPlannedNewLiquidity: "سيولة مخططة لأصول جديدة",
     puAvgReturn: "متوسط العائد المحتمل",
     puAvgReturnNote: "من سعر الشراء إلى أول هدف، متوسط كل الخطط.",
     puHealth: "صحة الخطط",
@@ -1903,6 +1912,8 @@ function migrateSchema(data) {
     transactions: [],
     priceHistory: data.priceHistory || [],
     trades:       data.trades || [], // CR-21
+    plannedPortfolios: data.plannedPortfolios || [], // CR-31
+    plannedAssets:     data.plannedAssets || [],     // CR-31
   };
 
   // Ensure all new settings keys exist
@@ -3315,6 +3326,12 @@ function AppProvider({ children }) {
         next.transactions = (prev.transactions || []).filter(item => item.portfolioId !== id && !invIds.includes(item.investmentId));
         next.trades = (prev.trades || []).filter(item => item.portfolioId !== id && !invIds.includes(item.investmentId));
         next.priceHistory = dropPriceHistory(invIds);
+        next.plannedAssets = (prev.plannedAssets || []).filter(item => item.portfolioId !== id); // CR-31
+        return next;
+      }
+      if (collection === "plannedPortfolios") { // CR-31: its planned assets go with it
+        next.plannedPortfolios = (prev.plannedPortfolios || []).filter(item => item.id !== id);
+        next.plannedAssets = (prev.plannedAssets || []).filter(item => item.plannedPortfolioId !== id);
         return next;
       }
       if (collection === "investments") {
@@ -3532,7 +3549,11 @@ function AppProvider({ children }) {
     // CR-21: trades are scoped to the country too. Left unscoped, the Dashboard's
     // migrateSchema() re-created other countries' sale-gain incomes (in the wrong currency).
     const trades = (rawDb.trades || []).filter((trade) => allowedPortfolioIds.has(trade.portfolioId) || allowedInvestmentIds.has(trade.investmentId));
-    return { ...rawDb, portfolios: [...allowedPortfolioIds].length ? (rawDb.portfolios || []).filter((p) => allowedPortfolioIds.has(p.id)) : [], investments, transactions, trades };
+    // CR-31: planned portfolios by the country chosen for them, planned assets by their portfolio.
+    const plannedPortfolios = (rawDb.plannedPortfolios || []).filter((p) => p.country === selectedCountryName);
+    const allowedPlannedIds = new Set(plannedPortfolios.map((p) => p.id));
+    const plannedAssets = (rawDb.plannedAssets || []).filter((a) => allowedPortfolioIds.has(a.portfolioId) || allowedPlannedIds.has(a.plannedPortfolioId));
+    return { ...rawDb, portfolios: [...allowedPortfolioIds].length ? (rawDb.portfolios || []).filter((p) => allowedPortfolioIds.has(p.id)) : [], investments, transactions, trades, plannedPortfolios, plannedAssets };
   }, [rawDb, selectedCountryName]);
 
   const selectedCountry = useMemo(() => {
@@ -7588,7 +7609,13 @@ function PlanningUnitDashboard({ onOpenPlan } = {}) {
     }), [investments, stockPortfolioIds]);
 
   const totals = useMemo(() => {
-    const liquidity = planRows.reduce((sum, row) => sum + row.pendingDca.reduce((acc, d) => acc + (Number(d.allocation) || 0), 0), 0);
+    // CR-31: each pending DCA level counts as money by its size unit (an old level is an amount).
+    const liquidity = planRows.reduce((sum, row) => sum + row.pendingDca.reduce((acc, d) => acc + dcaAmount(d, computePlanPrice(row.purchase, d.mode || "percentage", d.value, "down"), { quantity: row.qty }), 0), 0);
+    // CR-31: money planned for assets not bought yet, in stock / ETF portfolios (real or planned).
+    const plannedStockPortfolioIds = new Set(visible(db?.plannedPortfolios || []).filter((p) => planKindForType(p.type) === "price" && /stock|etf/i.test(String(p.type || ""))).map((p) => p.id));
+    const plannedNewLiquidity = visible(db?.plannedAssets || [])
+      .filter((a) => !a.linkedInvestmentId && (stockPortfolioIds.has(a.portfolioId) || plannedStockPortfolioIds.has(a.plannedPortfolioId)))
+      .reduce((sum, a) => sum + (Number(a.plannedAmount) || 0), 0);
     const potentialRoi = planRows.length ? (planRows.reduce((sum, row) => {
       const target = row.pendingTargets[0] || row.plan.takeProfitTargets?.[0];
       const price = target ? computePlanPrice(row.purchase, target.mode || "percentage", target.value, "up") : row.current;
@@ -7596,8 +7623,8 @@ function PlanningUnitDashboard({ onOpenPlan } = {}) {
     }, 0) / planRows.length) : 0;
     const healthy = planRows.filter((r) => r.current >= r.supportLow && r.supportLow > 0).length;
     const health = planRows.length ? (healthy / planRows.length) * 100 : 0;
-    return { liquidity, potentialRoi, health };
-  }, [planRows]);
+    return { liquidity, potentialRoi, health, plannedNewLiquidity };
+  }, [planRows, db, stockPortfolioIds]);
 
   // ── CR-26 view. The numbers above are the old calculation, unchanged (BA item 10.1). ──
   const isMobileHeader = useIsMobile();
@@ -7638,7 +7665,9 @@ function PlanningUnitDashboard({ onOpenPlan } = {}) {
   const healthyCount = planRows.filter((r) => r.current >= r.supportLow && r.supportLow > 0).length;
 
   const kpis = [
-    { key:"liq", label:t.puLiquidity, value:num2(totals.liquidity), color:T.textPrimary, note:t.puLiquidityNote },
+    { key:"liq", label:t.puLiquidity, value:num2(totals.liquidity), color:T.textPrimary, note:t.puLiquidityNote,
+      // CR-31: planned money for assets not bought yet, on its own line, never added to the total.
+      extra: totals.plannedNewLiquidity > 0 ? { label:t.puPlannedNewLiquidity, value:num2(totals.plannedNewLiquidity) } : null },
     { key:"roi", label:t.puAvgReturn, value:fmtPct(totals.potentialRoi, { signed:true }), color:totals.potentialRoi >= 0 ? T.positive : T.negative, note:t.puAvgReturnNote },
     { key:"health", label:t.puHealth, value:fmtPct(totals.health), color:T.textPrimary, bar:totals.health, note:fillMessage(t.puHealthNote, { n: healthyCount, total: planRows.length }) },
   ];
@@ -7671,7 +7700,7 @@ function PlanningUnitDashboard({ onOpenPlan } = {}) {
       r,
       levels:fillMessage(t.puLevelsOf, { n: r.pendingDca.length, total: allLevels.length }),
       prices:r.pendingDca.map((d) => price(computePlanPrice(r.purchase, d.mode || "percentage", d.value, "down"))).join(" · "),
-      amount:r.pendingDca.reduce((acc, d) => acc + (Number(d.allocation) || 0), 0),
+      amount:r.pendingDca.reduce((acc, d) => acc + dcaAmount(d, computePlanPrice(r.purchase, d.mode || "percentage", d.value, "down"), { quantity: r.qty }), 0),
     };
   });
   const th = { textAlign:"start", padding:"8px 10px", fontSize:"12px", fontWeight:600, color:T.textSecondary, borderBottom:`1px solid ${T.borderStrong}`, whiteSpace:"nowrap" };
@@ -7687,6 +7716,12 @@ function PlanningUnitDashboard({ onOpenPlan } = {}) {
             <div className="n" style={{ fontSize:"24px", fontWeight:700, color:k.color, textAlign:"start" }}>{k.value}</div>
             {k.bar !== undefined && <div style={{ height:"6px", borderRadius:"999px", background:"var(--track)", overflow:"hidden", margin:"6px 0" }}><div style={{ height:"100%", width:`${Math.max(0, Math.min(100, k.bar))}%`, background:"var(--bar)" }}/></div>}
             <div style={{ fontSize:"12px", color:T.textSecondary }}>{k.note}</div>
+            {k.extra && (
+              <div style={{ display:"flex", justifyContent:"space-between", gap:"8px", marginTop:"8px", paddingTop:"8px", borderTop:`1px dashed ${T.border}`, fontSize:"13px" }}>
+                <span style={{ color:T.textSecondary }}>{k.extra.label}</span>
+                <span className="n" style={{ fontWeight:700 }}>{k.extra.value}</span>
+              </div>
+            )}
           </div>
         ))}
       </div>

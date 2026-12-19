@@ -8589,7 +8589,7 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
       ];
       return shell(
         <>
-          {head(sched ? fillMessage(S.gGotAria, { n:got, t:sched.cnt }) : null)}
+          {head(sched && !r.planned ? fillMessage(S.gGotAria, { n:got, t:sched.cnt }) : null)}
           <GoalPath sched={sched} profit={profit} isRTL={isRTL} money={money}/>
           <div style={{ display:"grid", gridTemplateColumns:`repeat(${isPhone ? 2 : 3}, minmax(0, 1fr))`, gap:"10px" }}>
             {facts.map((f) => (
@@ -9529,7 +9529,6 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
       else if (rm === "amt" && amt != null && amt > 0 && rate > amt) addErr("rate", S.eRetBig);
     }
     if (vals.start && vals.end && vals.end <= vals.start) addErr("end", X.eEnd);
-    if (!k.plannedAsset && rate == null && !vals.end && !(num(vals.amount) > 0)) addErr("empty", X.eEmpty);
   }
   const amtEmpty = isTarget && g("amount") == null;
   const shownErrs = Object.keys(errs).filter((x) => (x !== "empty" && !(x === "amount" && amtEmpty)) || tried);

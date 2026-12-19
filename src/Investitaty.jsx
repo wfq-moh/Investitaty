@@ -3745,7 +3745,7 @@ function IconSearchBox({ value, onChange, label }) {
   const close = (backToButton) => { onChange(""); setOpen(false); focusButtonRef.current = backToButton; };
   if (!shown) {
     return (
-      <button ref={buttonRef} type="button" onClick={() => setOpen(true)} aria-label={label} title={label}
+      <button ref={buttonRef} type="button" onClick={() => setOpen(true)} aria-label={label} data-icon-tooltip={label}
         style={{ flex:"none", width:"36px", height:"36px", display:"inline-flex", alignItems:"center", justifyContent:"center", border:`1px solid ${T.borderStrong}`, borderRadius:"6px", background:T.bgCard, color:T.textInk2, cursor:"pointer", padding:0 }}>
         <Search size={16} aria-hidden="true"/>
       </button>
@@ -3758,7 +3758,7 @@ function IconSearchBox({ value, onChange, label }) {
         onBlur={() => { if (!String(value || "").trim()) setOpen(false); }}
         onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(true); } }}
         style={{ border:"none", outline:"none", flex:1, minWidth:0, fontSize:"13px", background:"transparent", color:T.textPrimary, fontFamily:"inherit" }}/>
-      <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => close(true)} aria-label={t.clearCloseSearch} title={t.clearCloseSearch}
+      <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => close(true)} aria-label={t.clearCloseSearch} data-icon-tooltip={t.clearCloseSearch}
         style={{ flex:"none", width:"28px", height:"28px", border:"none", borderRadius:"4px", background:"none", color:T.textMuted, fontSize:"14px", cursor:"pointer", padding:0 }}>✕</button>
     </label>
   );
@@ -5665,8 +5665,8 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
                 <button key={tx.id || i} type="button" className="dash-row" onClick={() => openTransaction(tx, investmentName)}
                   style={{ display:"flex", justifyContent:"space-between", alignItems:"center", gap:"10px", width:"100%", padding:isMobileView ? "7px 6px" : "2px 6px", minHeight:isMobileView ? "48px" : "46px", boxSizing:"border-box", border:"none", borderTop:`1px solid ${T.border}`, background:"transparent", color:"inherit", textAlign:"start", cursor:investmentName ? "pointer" : "default", borderRadius:"6px", fontFamily:"inherit" }}>
                   <span style={{ minWidth:0 }}>
-                    <span title={investmentName || undefined} style={{ display:"block", fontSize:"14px", lineHeight:"20px", fontWeight:600, color:T.textPrimary, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{investmentName || "—"}</span>
-                    <span title={subLine || undefined} style={{ display:"block", fontSize:"13px", lineHeight:"18px", color:T.textSecondary, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{subLine}</span>
+                    <span data-app-tooltip={investmentName || undefined} style={{ display:"block", fontSize:"14px", lineHeight:"20px", fontWeight:600, color:T.textPrimary, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{investmentName || "—"}</span>
+                    <span data-app-tooltip={subLine || undefined} style={{ display:"block", fontSize:"13px", lineHeight:"18px", color:T.textSecondary, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{subLine}</span>
                   </span>
                   <span style={{ display:"flex", alignItems:"center", gap:"8px", flex:"none" }}>
                     <span style={{ fontSize:"14px", lineHeight:"20px", fontWeight:700, color:T.positive }}>{fmtMoney(tx.amount, { currency:portfolioCurrency(db, tx.portfolioId), sign:"+" })}</span>
@@ -6107,7 +6107,7 @@ function PortfoliosTab({ onQuickAddInvestment, onViewInvestments, onOpenTradingP
               {!isCollapsed && (
                 <>
                   <div style={{ display:"grid", gridTemplateColumns:"repeat(2, minmax(0, 1fr))", gap:"8px", marginTop:"12px" }}>
-                    <button type="button" onClick={() => onViewInvestments?.(p, { status: "Active" })} title={t.amountInvestedHint} className="dash-row" style={{ ...tile, textAlign:"start", cursor:"pointer", color:"inherit", fontFamily:"inherit" }}>
+                    <button type="button" onClick={() => onViewInvestments?.(p, { status: "Active" })} data-app-tooltip={t.amountInvestedHint} className="dash-row" style={{ ...tile, textAlign:"start", cursor:"pointer", color:"inherit", fontFamily:"inherit" }}>
                       <span style={tileLabel}>{t.activeInvestmentValue} {isRTL ? "←" : "→"}</span>
                       <span style={{ fontSize:"15px", fontWeight:700, color:T.info }}>{fmtMoney(activePrincipal,{currency:cur})}</span>
                     </button>
@@ -7130,7 +7130,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
               <button
                 type="button"
                 onClick={() => setCollapsedPortfolios(prev => ({ ...prev, [p.id]: !prev[p.id] }))}
-                title={p.name}
+                data-app-tooltip={p.name}
                 aria-expanded={!collapsedPortfolios[p.id]}
                 onMouseEnter={e=>{ e.currentTarget.style.background = T.border; }}
                 onMouseLeave={e=>{ e.currentTarget.style.background = T.bgApp; }}
@@ -7431,7 +7431,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
           style={{ position:"fixed", top:rowTypeMenu.top, left:rowTypeMenu.left, transform:isRTL ? "none" : "translateX(-100%)", zIndex:13000, background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"10px", minWidth:"170px", boxShadow:"0 8px 28px rgba(0,0,0,0.15)", overflow:"hidden" }}>
           {rowTypeOptions(rowTypeMenu.inv).map((option) => (
             <button key={option.key} type="button" role="menuitem" disabled={option.disabled}
-              title={option.disabled ? option.hint : undefined}
+              data-app-tooltip={option.disabled ? option.hint : undefined}
               onClick={() => !option.disabled && chooseRowType(rowTypeMenu.inv, option.key)}
               onMouseEnter={(e)=>{ if (!option.disabled) e.currentTarget.style.background=T.bgApp; }} onMouseLeave={(e)=>{e.currentTarget.style.background="transparent";}}
               style={{ display:"block", width:"100%", padding:"9px 14px", background:"transparent", border:"none", color:option.disabled ? T.textMuted : option.color, opacity:option.disabled ? 0.55 : 1, fontSize:"0.8rem", fontWeight:600, cursor:option.disabled ? "not-allowed" : "pointer", textAlign:isRTL?"right":"left" }}>
@@ -8423,15 +8423,32 @@ function TradingPlanModal({ investment, onClose, onSave, mode = "edit" }) {
     </span>
   );
 
-  const ToggleSwitch = ({ value, onChange }) => (
-    <div className="relative w-16 h-9 rounded-full bg-slate-100 overflow-hidden shrink-0 border border-[#E2E8F0]" data-icon-tooltip={value === "percentage" ? labels.percentTip : labels.fixedTip}>
-      <div className={`absolute top-0 bottom-0 w-1/2 bg-[#334155] transition-all ${value === "fixed" ? "left-0" : "left-1/2"}`} />
-      <div className="relative z-10 grid grid-cols-2 h-full">
-        <button type="button" disabled={!isEditing} onClick={() => onChange("fixed")} className={`text-[13px] font-semibold ${value === "fixed" ? "text-white" : "text-[#334155]"}`}><CurrencyMark currency={planCurrency}/></button>
-        <button type="button" disabled={!isEditing} onClick={() => onChange("percentage")} className={`text-[13px] font-semibold ${value === "percentage" ? "text-white" : "text-[#334155]"}`}>%</button>
+  // CR-31 (item 10.1): a small two-choice toggle. The chosen side fills its own box (no
+  // sliding layer that pointed the wrong way in Arabic), and reads the same in both languages.
+  const ToggleSwitch = ({ value, onChange }) => {
+    const choices = [
+      { key:"fixed", label:<CurrencyMark currency={planCurrency}/>, name:labels.fixedTip },
+      { key:"percentage", label:"%", name:labels.percentTip },
+    ];
+    return (
+      <div role="group" aria-label={`${labels.fixedTip} / ${labels.percentTip}`}
+        style={{ display:"inline-flex", flexShrink:0, height:"32px", padding:"2px", gap:"2px", boxSizing:"border-box", borderRadius:"8px", border:`1px solid ${T.border}`, background:T.surface2 }}>
+        {choices.map((c) => {
+          const on = value === c.key;
+          return (
+            <button key={c.key} type="button" disabled={!isEditing} aria-pressed={on} aria-label={c.name} data-icon-tooltip={c.name}
+              onClick={() => { if (!on) onChange(c.key); }}
+              style={{ minWidth:"30px", padding:"0 8px", border:"none", borderRadius:"6px", display:"inline-flex", alignItems:"center", justifyContent:"center",
+                fontFamily:"inherit", fontSize:"13px", fontWeight:700, lineHeight:1, whiteSpace:"nowrap",
+                background:on ? T.textPrimary : "transparent", color:on ? T.bgCard : T.textSecondary,
+                cursor:isEditing ? "pointer" : "default", opacity:!isEditing && !on ? 0.55 : 1 }}>
+              {c.label}
+            </button>
+          );
+        })}
       </div>
-    </div>
-  );
+    );
+  };
 
   const StatusIcon = ({ executed, onToggle }) => (
     <div className="ml-1 flex items-center gap-1.5 shrink-0">
@@ -9190,7 +9207,7 @@ function TradesPanel({ onEditTrade, filters = EMPTY_TRADE_FILTERS, onFiltersChan
                         <tr>
                           <td colSpan={10} style={{ padding:0, borderBottom:`1px solid ${T.border}` }}>
                             {/* CR-23: group header, styled like the CR-20 portfolio headers; the whole row toggles. */}
-                            <button type="button" onClick={() => toggleGroup(group.id)} aria-expanded={open} title={group.name}
+                            <button type="button" onClick={() => toggleGroup(group.id)} aria-expanded={open} data-app-tooltip={group.name}
                               onMouseEnter={(e) => { e.currentTarget.style.background = T.border; }}
                               onMouseLeave={(e) => { e.currentTarget.style.background = T.bgApp; }}
                               style={{ display:"flex", alignItems:"center", gap:"8px", width:"100%", padding:"12px 14px", background:T.bgApp, border:"none", cursor:"pointer", transition:"background 0.15s", textAlign:isRTL ? "right" : "left", fontFamily:font }}>
@@ -10753,16 +10770,16 @@ function SettingsTab() {
   const inputStyle = { height:"36px", padding:"0 10px", background:T.bgInput, border:`1px solid ${T.borderStrong}`, borderRadius:"6px", color:T.textPrimary, fontSize:"13px", outline:"none", fontFamily:font, minWidth:0, boxSizing:"border-box" };
   const rowStyle = { display:"flex", alignItems:"center", gap:"8px", padding:"10px 4px", borderTop:`1px solid ${T.border}`, flexWrap:"wrap" };
   const deleteButton = (block, label, onClick) => (
-    <button type="button" disabled={Boolean(block)} onClick={block ? undefined : onClick} aria-label={block ? `${label} · ${block}` : label} title={block ? fillMessage(t.sCantDelete, { why: block }) : label}
+    <button type="button" disabled={Boolean(block)} onClick={block ? undefined : onClick} aria-label={block ? `${label} · ${block}` : label} data-app-tooltip={block ? fillMessage(t.sCantDelete, { why: block }) : label}
       style={{ ...iconBtn(Boolean(block)), color:T.negative }}><Trash2 size={14}/></button>
   );
   const editButtons = (isEditing, onSave, onCancel, onStart, startDisabled, label) => (isEditing ? (
     <>
-      <button type="button" onClick={onSave} aria-label={t.save} title={t.save} style={{ ...iconBtn(false), color:T.positive }}><Check size={14}/></button>
-      <button type="button" onClick={onCancel} aria-label={t.cancel} title={t.cancel} style={iconBtn(false)}><X size={14}/></button>
+      <button type="button" onClick={onSave} aria-label={t.save} data-icon-tooltip={t.save} style={{ ...iconBtn(false), color:T.positive }}><Check size={14}/></button>
+      <button type="button" onClick={onCancel} aria-label={t.cancel} data-icon-tooltip={t.cancel} style={iconBtn(false)}><X size={14}/></button>
     </>
   ) : (
-    <button type="button" disabled={startDisabled} onClick={startDisabled ? undefined : onStart} aria-label={`${t.edit} ${label}`} title={startDisabled ? t.sLockFixed : t.edit} style={iconBtn(startDisabled)}><Edit3 size={14}/></button>
+    <button type="button" disabled={startDisabled} onClick={startDisabled ? undefined : onStart} aria-label={`${t.edit} ${label}`} data-app-tooltip={startDisabled ? t.sLockFixed : t.edit} style={iconBtn(startDisabled)}><Edit3 size={14}/></button>
   ));
   const addRow = (key, label) => (
     <div style={{ marginTop:"12px" }}>
@@ -10810,7 +10827,7 @@ function SettingsTab() {
                 {ordered && !isEditing && [[-1, t.moveUp, <ChevronUp size={14}/>], [1, t.moveDown, <ChevronDown size={14}/>]].map(([step, moveLabel, icon]) => {
                   const blocked = step < 0 ? i === 0 : i === list.length - 1;
                   return (
-                    <button key={step} type="button" onClick={() => !blocked && moveItem(key, i, step)} disabled={blocked} aria-label={`${moveLabel}: ${item}`} title={blocked ? undefined : moveLabel} style={iconBtn(blocked)}>{icon}</button>
+                    <button key={step} type="button" onClick={() => !blocked && moveItem(key, i, step)} disabled={blocked} aria-label={`${moveLabel}: ${item}`} data-icon-tooltip={blocked ? undefined : moveLabel} style={iconBtn(blocked)}>{icon}</button>
                   );
                 })}
                 {editButtons(isEditing, () => saveEditItem(key, i), () => cancelEditItem(editKey), () => startEditItem(key, i, item), isFixed, item)}
@@ -11501,7 +11518,7 @@ function StatisticsTab() {
   const renderBars = (rows) => (rows.length ? (
     <div style={{ marginTop:"10px" }}>
       {rows.map((b) => (
-        <div key={b.name} title={`${b.name} · ${plain(b.value)} ${curText} · ${fmtPct(b.pct)}`} style={{ display:"grid", gridTemplateColumns:barCols, gap:"10px", alignItems:"center", padding:"8px 4px", borderTop:`1px solid ${T.border}`, fontSize:"13px" }}>
+        <div key={b.name} data-app-tooltip={`${b.name} · ${plain(b.value)} ${curText} · ${fmtPct(b.pct)}`} style={{ display:"grid", gridTemplateColumns:barCols, gap:"10px", alignItems:"center", padding:"8px 4px", borderTop:`1px solid ${T.border}`, fontSize:"13px" }}>
           {nameCell(b.name, b.dot)}
           {barTrack(b.w, b.striped)}
           <span className="n" style={{ fontWeight:700, textAlign:"end" }}>{fmtPct(b.pct)}</span>
@@ -11586,7 +11603,7 @@ function StatisticsTab() {
         const v = priceChartValues[i] || 0;
         if (column === UNSPECIFIED_RISK && !v) return null;
         return (
-          <div key={column} title={`${riskHeaderLabels[i]} · ${signedNum(v)} ${curText}`} style={{ display:"grid", gridTemplateColumns:isMobileView ? "minmax(0, 1fr) minmax(80px, 1.6fr) 88px" : "minmax(0, 1fr) minmax(120px, 2fr) 96px", gap:"10px", alignItems:"center", padding:"8px 4px", borderTop:`1px solid ${T.border}`, fontSize:"13px" }}>
+          <div key={column} data-app-tooltip={`${riskHeaderLabels[i]} · ${signedNum(v)} ${curText}`} style={{ display:"grid", gridTemplateColumns:isMobileView ? "minmax(0, 1fr) minmax(80px, 1.6fr) 88px" : "minmax(0, 1fr) minmax(120px, 2fr) 96px", gap:"10px", alignItems:"center", padding:"8px 4px", borderTop:`1px solid ${T.border}`, fontSize:"13px" }}>
             {nameCell(riskHeaderLabels[i], riskChartColor(i))}
             <span style={{ direction:"ltr", display:"flex", height:"10px" }}>
               <span style={{ flex:1, display:"flex", justifyContent:"flex-end", borderRight:`1px solid ${T.borderStrong}` }}><span style={{ width:v < 0 ? `${(-v / priceMax) * 100}%` : "0%", background:"var(--bar-neg)", borderRadius:"4px 0 0 4px" }}/></span>
@@ -11608,7 +11625,7 @@ function StatisticsTab() {
         return (
           <div key={f.name} style={{ borderTop:`1px solid ${T.border}` }}>
             <button type="button" className="dash-row" onClick={() => setOpenStatsFunding(open ? "" : f.name)} aria-expanded={open}
-              title={`${f.name} · ${plain(f.value)} ${curText} · ${fmtPct(f.pct)}`}
+              data-app-tooltip={`${f.name} · ${plain(f.value)} ${curText} · ${fmtPct(f.pct)}`}
               style={{ display:"grid", gridTemplateColumns:barCols, gap:"10px", alignItems:"center", width:"100%", padding:"7px 4px", border:"none", background:"transparent", color:"inherit", textAlign:"start", cursor:"pointer", borderRadius:"6px", fontSize:"13px", fontFamily:"inherit" }}>
               <span style={{ fontWeight:600, minWidth:0, display:"flex", gap:"4px", alignItems:"baseline" }}>
                 <span dir="auto" style={{ minWidth:0, overflowWrap:"anywhere", textAlign:"start" }}>{f.name}</span>
@@ -12137,7 +12154,7 @@ function UserManagementTab() {
         </span>
       ),
       actions:locked ? (
-        <span title={lockWhy} style={{ display:"inline-flex", alignItems:"center", gap:"6px", fontSize:"12px", color:T.textSecondary }}><Lock size={14} aria-hidden="true"/>{lockWhy}</span>
+        <span data-app-tooltip={lockWhy} style={{ display:"inline-flex", alignItems:"center", gap:"6px", fontSize:"12px", color:T.textSecondary }}><Lock size={14} aria-hidden="true"/>{lockWhy}</span>
       ) : deleted ? (
         canRestore
           ? <button type="button" disabled={isUpdating} onClick={() => setDialog({ kind:"restore", entry, role:"Member" })} style={{ ...smallBtn, border:"none", background:T.primary, color:"#fff", fontWeight:700 }}>{t.restoreUser}</button>
@@ -12556,11 +12573,20 @@ function TruncatedName({ text, style }) {
 }
 
 function GlobalTooltipHost() {
-  const [tooltip, setTooltip] = useState({ visible:false, text:"", x:0, y:0 });
+  // CR-31 (item 10.2): no React state here. Every mouse move used to set state; now the box
+  // is shown, filled and moved directly (once per animation frame), so it appears at once
+  // and follows the mouse without lag, and stays inside the window.
+  const boxRef = useRef(null);
 
   useEffect(() => {
+    const box = boxRef.current;
+    if (!box) return undefined;
     const offsetX = 12;
     const offsetY = 18;
+    let current = null;
+    let pointer = { x:0, y:0 };
+    let anchor = null; // set for a keyboard focus: the box sits under the element
+    let frame = 0;
 
     const resolveTooltipText = (el) => {
       if (!el) return "";
@@ -12571,59 +12597,85 @@ function GlobalTooltipHost() {
       const text = String(el.textContent || "").trim().replace(/\s+/g, " ");
       return text.length <= 90 ? text : `${text.slice(0, 90)}…`;
     };
-
     const findTarget = (node) => node?.closest?.("[data-app-tooltip], [data-icon-tooltip]");
 
-    const show = (event) => {
-      const target = findTarget(event.target);
-      if (!target) { setTooltip((prev) => ({ ...prev, visible:false })); return; }
-      const text = resolveTooltipText(target);
-      if (!text) { setTooltip((prev) => ({ ...prev, visible:false })); return; }
-      setTooltip({ visible:true, text, x:event.clientX + offsetX, y:event.clientY + offsetY });
-    };
-
-    const move = (event) => {
-      const target = findTarget(event.target);
-      if (!target) {
-        setTooltip((prev) => ({ ...prev, visible:false }));
-        return;
+    const place = () => {
+      frame = 0;
+      if (!current) return;
+      const w = box.offsetWidth, h = box.offsetHeight;
+      const vw = window.innerWidth, vh = window.innerHeight;
+      let x, y;
+      if (anchor) { x = anchor.x; y = anchor.y; }
+      else {
+        x = pointer.x + offsetX; y = pointer.y + offsetY;
+        if (x + w > vw - 8) x = pointer.x - offsetX - w;
+        if (y + h > vh - 8) y = pointer.y - offsetY / 2 - h;
       }
-      setTooltip((prev) => (prev.visible ? { ...prev, x:event.clientX + offsetX, y:event.clientY + offsetY } : prev));
+      x = Math.max(8, Math.min(x, vw - w - 8));
+      y = Math.max(8, Math.min(y, vh - h - 8));
+      box.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+    };
+    const schedule = () => { if (!frame) frame = requestAnimationFrame(place); };
+    const hide = () => {
+      current = null; anchor = null;
+      if (frame) { cancelAnimationFrame(frame); frame = 0; }
+      box.style.display = "none";
+    };
+    const showFor = (target) => {
+      const text = resolveTooltipText(target);
+      if (!text) { hide(); return; }
+      current = target;
+      if (box.textContent !== text) box.textContent = text;
+      box.style.display = "block";
+      place();
     };
 
-    const hide = () => setTooltip((prev) => ({ ...prev, visible:false }));
+    const over = (event) => {
+      const target = findTarget(event.target);
+      pointer = { x:event.clientX, y:event.clientY }; anchor = null;
+      if (!target) { if (current) hide(); return; }
+      if (target !== current || box.style.display === "none") showFor(target);
+    };
+    const move = (event) => {
+      if (!current) return;
+      pointer = { x:event.clientX, y:event.clientY }; anchor = null;
+      if (!current.contains(event.target)) { over(event); return; }
+      schedule();
+    };
+    // A click can change the text (an on/off button): read it again.
+    const click = () => { if (current) showFor(current); };
     // CR-26: a focused element with data-app-tooltip shows its tooltip under it (keyboard users).
     const focusIn = (event) => {
       const target = event.target?.closest?.("[data-app-tooltip]");
       if (!target) return;
-      const text = resolveTooltipText(target);
-      if (!text) return;
       const rect = target.getBoundingClientRect();
-      setTooltip({ visible:true, text, x:Math.min(rect.left, window.innerWidth - 330), y:rect.bottom + 6 });
+      anchor = { x:rect.left, y:rect.bottom + 6 };
+      showFor(target);
     };
 
-    window.addEventListener("mouseover", show, true);
+    window.addEventListener("mouseover", over, true);
     window.addEventListener("mousemove", move, true);
+    window.addEventListener("click", click, true);
     window.addEventListener("scroll", hide, true);
     window.addEventListener("focusin", focusIn, true);
     window.addEventListener("focusout", hide, true);
-
     return () => {
-      window.removeEventListener("mouseover", show, true);
+      if (frame) cancelAnimationFrame(frame);
+      window.removeEventListener("mouseover", over, true);
       window.removeEventListener("mousemove", move, true);
+      window.removeEventListener("click", click, true);
       window.removeEventListener("scroll", hide, true);
       window.removeEventListener("focusin", focusIn, true);
       window.removeEventListener("focusout", hide, true);
     };
   }, []);
 
-  if (!tooltip.visible || !tooltip.text) return null;
-
   return (
-    <div style={{
+    <div ref={boxRef} role="tooltip" style={{
+      display:"none",
       position:"fixed",
-      left:`${tooltip.x}px`,
-      top:`${tooltip.y}px`,
+      left:0,
+      top:0,
       zIndex:99999,
       maxWidth:"320px",
       background:"rgba(15,23,42,0.96)",
@@ -12637,9 +12689,8 @@ function GlobalTooltipHost() {
       pointerEvents:"none",
       whiteSpace:"pre-line",
       wordBreak:"break-word",
-    }}>
-      {tooltip.text}
-    </div>
+      willChange:"transform",
+    }}/>
   );
 }
 

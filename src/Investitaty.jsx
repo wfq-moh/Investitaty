@@ -7874,16 +7874,16 @@ function TermHint({ term }) {
 }
 
 // A small segmented control (price / %, the size unit). Each option fills its own box.
-function SegControl({ label, options, value, onChange, disabled = false, size = 30 }) {
+function SegControl({ label, options, value, onChange, disabled = false, size = 30, wrap = false }) {
   return (
     <div role="radiogroup" aria-label={label}
-      style={{ display:"inline-flex", flex:"none", height:`${size}px`, padding:"2px", gap:"2px", boxSizing:"border-box", borderRadius:"8px", border:`1px solid ${T.border}`, background:T.bgApp }}>
+      style={{ display:"inline-flex", flex:"none", flexWrap:wrap ? "wrap" : "nowrap", maxWidth:wrap ? "100%" : undefined, height:wrap ? "auto" : `${size}px`, padding:"2px", gap:"2px", boxSizing:"border-box", borderRadius:"8px", border:`1px solid ${T.border}`, background:T.bgApp }}>
       {options.map((o) => {
         const on = value === o.key;
         return (
           <button key={o.key} type="button" role="radio" aria-checked={on} disabled={disabled} aria-label={o.aria || undefined}
             onClick={() => { if (!on) onChange(o.key); }}
-            style={{ minWidth:"40px", padding:"0 8px", border:"none", borderRadius:"6px", display:"inline-flex", alignItems:"center", justifyContent:"center",
+            style={{ minWidth:"40px", minHeight:wrap ? `${size - 6}px` : undefined, padding:"0 8px", border:"none", borderRadius:"6px", display:"inline-flex", alignItems:"center", justifyContent:"center",
               fontFamily:"inherit", fontSize:"12px", fontWeight:700, lineHeight:1, whiteSpace:"nowrap",
               background:on ? T.bgCard : "transparent", color:on ? T.textPrimary : T.textMuted, boxShadow:on ? "0 1px 2px rgba(15,23,42,0.14)" : "none",
               cursor:disabled ? "default" : "pointer" }}>
@@ -7976,16 +7976,22 @@ function buildPlanRuler(o, width, X, mt, money) {
   tp.forEach((d, i) => add("dot", d.p, fillMessage(X.tpN, { n:i + 1 }), fillMessage(X.tpShortN, { n:i + 1 }), pv(d.p), T.positive, terms.tp.meaning,
     { extra:d.a == null ? "" : fillMessage(X.exTpSell, { n:f(d.a, 0) }) }));
 
-  // Labels in lanes above (a1..a3) and below (b1..b3) the track, first come first served.
+  // Labels in lanes above (a1..a3) and below (b1..b3) the track (model ج): each label is
+  // (letters × 6.5px + 22px) wide with at least 6px between two labels. It sits centred on its
+  // mark first, then nudged sideways (still over its mark), and only then takes a new line.
   const lanes = { a1:[], b1:[], a2:[], b2:[], a3:[], b3:[] }, order = ["a1", "b1", "a2", "b2", "a3", "b3"];
-  const wOf = (txt) => Math.min(60, ((txt.length * 5.9 + 16) / Math.max(width, 1)) * 100);
+  const W = Math.max(width, 1), GAP = (6 / W) * 100;
+  const wOf = (txt) => Math.min(60, ((txt.length * 6.5 + 22) / W) * 100);
   const placed = items.map((it) => {
-    const nm = wide && it.kind !== "now" ? it.short : it.short;
+    const nm = it.short;
     const val = wide && it.kind !== "now" ? it.value : "";
     const txt = nm + (val ? ` ${val}` : "");
-    const w = wOf(txt), x = Xp(it.x), left = Math.max(0, Math.min(100 - w, x - w / 2));
-    const free = (ln) => lanes[ln].every(([l, r]) => left + w + 0.8 < l || left > r + 0.8);
-    const ln = it.kind === "now" ? "a1" : (order.find(free) || "b3");
+    const w = wOf(txt), x = Xp(it.x), clamp = (l) => Math.max(0, Math.min(100 - w, l));
+    const cands = [x - w / 2, x - w + 2 * GAP, x - 2 * GAP, x - w * 0.75, x - w * 0.25].map(clamp);
+    const free = (ln, left) => lanes[ln].every(([l, r]) => left + w + GAP < l || left > r + GAP);
+    let ln = null, left = cands[0];
+    for (const L of (it.kind === "now" ? ["a1", "a2", "a3"] : order)) { const c = cands.find((cc) => free(L, cc)); if (c != null) { ln = L; left = c; break; } }
+    if (!ln) ln = it.kind === "now" ? "a3" : "b3";
     lanes[ln].push([left, left + w]);
     return { ...it, nm, val, ln, lx:left };
   });
@@ -8000,10 +8006,10 @@ function buildPlanRuler(o, width, X, mt, money) {
     const tip = `${head}\n${d.t}${d.n ? ` ${tpIso(d.n)}` : ""}\n${it.meaning}`;
     const aria = `${it.name} ${it.value}${it.extra ? `، ${it.extra}` : ""}، ${d.t} ${d.n}. ${it.meaning}`;
     if (it.kind === "zone") zones.push({ left:Xp(it.a), width:Xp(it.b) - Xp(it.a), top:track - 8, bg:it.bg, bd:it.color, tip, aria });
-    else marks.push({ left:x, top:it.kind === "now" ? track - 18 : track - 12, kind:it.kind, color:it.color, tip, aria });
+    else marks.push({ left:x, top:it.kind === "now" ? track - 13 : track - 12, kind:it.kind, color:it.color, tip, aria });
     const lt = labelTop(it.ln);
     labels.push({ left:it.lx, top:lt, txt:it.nm, val:it.val, color:it.color, bold:it.kind === "now" ? 700 : 600 });
-    const y1 = it.ln[0] === "a" ? lt + 15 : track + 8, y2 = it.ln[0] === "a" ? track - (it.kind === "now" ? 18 : 8) : lt;
+    const y1 = it.ln[0] === "a" ? lt + 15 : track + 8, y2 = it.ln[0] === "a" ? track - (it.kind === "now" ? 13 : 8) : lt;
     if (y2 - y1 > 2) leaders.push({ left:x, top:y1, h:y2 - y1 });
   });
 
@@ -8369,7 +8375,7 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
   };
   const goalDetail = (r) => {
     const P = r.plan || {};
-    const amount = tpNum(P.plannedAmount), rate = tpNum(P.yearlyReturn), yrs = tpYears(P.startDate, P.endDate);
+    const amount = tpNum(P.plannedAmount), rate = tpGoalRatePct(P), yrs = tpYears(P.startDate, P.endDate);
     const per = TP_FREQ_PER_YEAR[P.frequency] ?? 4;
     const pays = yrs == null ? null : (per ? Math.max(1, Math.round(yrs * per)) : 1);
     const profit = amount != null && rate != null && yrs != null ? (amount * rate * yrs) / 100 : null;
@@ -8494,98 +8500,252 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
     return priceDetail(r);
   };
 
-  // ── the View window (CR-31: read-only, follows the app's hide-amounts eye) ──
-  const viewLevels = (r) => {
-    const out = [];
-    const state = (d) => (d.executed ? X.vDone : X.vPending);
-    if (r.scope === "pf" || r.scope === "planPf") {
-      const P = r.plan || {};
-      const sv = (e, dir) => {
-        const v = tpNum(e?.value);
-        if (v == null) return null;
-        const s = dir * v, sign = s > 0 ? "+" : s < 0 ? MINUS : "";
-        return e.mode === "amount" ? tpIso(`${sign}${maskText(tpFmt(Math.abs(s)))}`) : tpIso(`${sign}${tpFmt(Math.abs(s))}%`);
-      };
-      const zone = (a, b, dir) => { const xs = [sv(a, dir), sv(b, dir)].filter(Boolean); return xs.length ? xs.join(` ${X.lvTo} `) : null; };
-      const size = (row, kind) => {
-        if (!tpFilled(row?.allocation)) return "—";
-        const unit = kind === "dca" ? dcaSizeUnit(row, { portfolio:true }) : tpSizeUnit(row);
-        const a = tpNum(row.allocation);
-        if (unit === "amount") return fillMessage(X.vPerAsset, { n:tpIso(maskText(tpFmt(a))) });
-        if (unit === "units") return fillMessage(X.vUnits, { n:tpIso(maskText(tpFmt(a, 0))) });
-        return fillMessage(X.vOfQty, { n:tpFmt(a, Math.abs(a % 1) > 0 ? 2 : 0) });
-      };
-      const stop = sv(P.stopLoss, -1); if (stop) out.push({ k:"stop", name:terms.stop.name, v:stop });
-      const sup = zone(P.supportTo, P.supportFrom, -1); if (sup) out.push({ k:"sup", name:terms.support.name, v:sup });
-      const res = zone(P.resistanceFrom, P.resistanceTo, 1); if (res) out.push({ k:"res", name:terms.resistance.name, v:res });
-      (P.dcaLevels || []).filter((x) => tpFilled(x?.value)).forEach((x, i) => out.push({ k:`d${i}`, name:fillMessage(X.vBuy, { n:i + 1 }), v:sv(x, -1), size:size(x, "dca"), state:state(x) }));
-      (P.takeProfitTargets || []).filter((x) => tpFilled(x?.value)).forEach((x, i) => out.push({ k:`t${i}`, name:fillMessage(X.vSell, { n:i + 1 }), v:sv(x, 1), size:size(x, "tp"), state:state(x) }));
-      return out;
-    }
-    const L = tpReadLevels(r.plan, r.ref, false);
-    const ctxS = { Q:r.Q, base:r.base, planned:r.scope === "planAsset" };
-    const iso = (s) => tpIso(s);
-    const range = (a, b) => (a == null ? null : iso(b == null || b === a ? priceTxt(a) : `${priceTxt(a)} – ${priceTxt(b)}`));
-    if (L.stop != null) out.push({ k:"stop", name:terms.stop.name, v:iso(priceTxt(L.stop)) });
-    if (L.supLo != null) out.push({ k:"sup", name:terms.support.name, v:range(L.supLo, L.supHi) });
-    if (L.resLo != null) out.push({ k:"res", name:terms.resistance.name, v:range(L.resLo, L.resHi) });
-    L.dca.forEach((d, i) => {
-      const s = tpSize(d, "dca", ctxS);
-      const sz = s.amt == null ? "—" : `${iso(money(s.amt))}${s.units != null ? ` · ${fillMessage(X.vQty, { n:iso(maskText(tpFmt(s.units, Math.abs(s.units % 1) > 0 ? 2 : 0))) })}` : ""}`;
-      out.push({ k:`d${i}`, name:fillMessage(X.vBuy, { n:i + 1 }), v:iso(priceTxt(d.p)), size:sz, state:state(d) });
-    });
-    L.tp.forEach((d, i) => {
-      const s = tpSize(d, "tp", ctxS);
-      const head = d.u === "cnt" ? fillMessage(X.vUnits, { n:iso(maskText(tpFmt(d.a, 0))) }) : fillMessage(X.vOfQty, { n:tpFmt(d.a, Math.abs(d.a % 1) > 0 ? 2 : 0) });
-      out.push({ k:`t${i}`, name:fillMessage(X.vSell, { n:i + 1 }), v:iso(priceTxt(d.p)), size:d.a == null ? "—" : `${head}${s.amt != null ? ` · ${iso(money(s.amt))}` : ""}`, state:state(d) });
-    });
-    return out;
-  };
+  // ── the View window (CR-31 model C: read-only, follows the app's hide-amounts eye) ──
   const viewWindow = (r) => {
+    const S = TP_STEP_TX[isRTL ? "ar" : "en"];
+    const XF = TP_FORM_TX[isRTL ? "ar" : "en"];
     const goal = tpIsGoalPlan(r.plan);
     const pfLike = r.scope === "pf" || r.scope === "planPf";
-    const lv = goal ? [] : viewLevels(r);
-    const cell = { padding:"8px", borderBottom:`1px solid ${T.border}`, textAlign:"start", verticalAlign:"top" };
+    const P = r.plan || {};
     const close = () => setViewId("");
-    return (
-      <Modal title={fillMessage(X.viewTitle, { name:rowLabel(r) })} onClose={close} maxWidth="760px" closeOnEsc>
-        <div style={{ display:"flex", flexDirection:"column", gap:"14px" }}>
-          <div style={{ display:"flex", flexWrap:"wrap", gap:"6px", alignItems:"center", fontSize:"13px", color:T.textSecondary }}>
-            {tags(r)}
-            <span style={{ fontSize:"11px", fontWeight:700, color:T.textInk2, border:`1px solid ${T.borderStrong}`, borderRadius:"999px", padding:"0 8px", whiteSpace:"nowrap" }}>{goal ? X.vGoalType : X.vPriceType}</span>
-            {statusChip(r)}
-            {!pfLike && <span dir="auto">{r.pfName}{r.sym ? <> · <span className="n">{r.sym}</span></> : null}</span>}
-          </div>
-          {detail(r)}
-          {lv.length > 0 && (
-            <section aria-labelledby="tp-view-levels">
-              <h3 id="tp-view-levels" style={{ margin:"0 0 6px", fontSize:"15px" }}>{X.vLevels}</h3>
-              <div style={{ overflowX:"auto" }}>
-                <table style={{ width:"100%", borderCollapse:"collapse", fontSize:"13px" }}>
-                  <thead><tr>{[X.vLevel, pfLike ? X.vValuePf : X.vValue, X.vSize, X.vState].map((h) => <th key={h} scope="col" style={{ ...cell, fontSize:"12px", fontWeight:600, color:T.textSecondary }}>{h}</th>)}</tr></thead>
-                  <tbody>
-                    {lv.map((x) => (
-                      <tr key={x.k}>
-                        <th scope="row" style={{ ...cell, fontWeight:600 }}>{x.name}</th>
-                        <td style={{ ...cell, whiteSpace:pfLike ? "normal" : "nowrap" }}><span style={{ fontVariantNumeric:"tabular-nums" }}>{x.v || "—"}</span></td>
-                        <td style={cell}><span style={{ fontVariantNumeric:"tabular-nums" }}>{x.size || "—"}</span></td>
-                        <td style={{ ...cell, color:x.state === X.vDone ? T.positive : T.textSecondary }}>{x.state || "—"}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </section>
-          )}
-          {(goal || pfLike) && tpFilled(r.plan?.notes) && (
-            <div><strong style={{ fontSize:"13px" }}>{X.vNotes}</strong><div dir="auto" style={{ fontSize:"13px", color:T.textSecondary, whiteSpace:"pre-wrap" }}>{r.plan.notes}</div></div>
-          )}
-          <div style={{ display:"flex", gap:"8px", justifyContent:"flex-end", flexWrap:"wrap" }}>
-            <Btn variant="secondary" onClick={close}>{X.vClose}</Btn>
-            <Btn icon={<Edit3 size={15}/>} onClick={() => { close(); openEdit(r); }}>{X.vEdit}</Btn>
-          </div>
+    const sep = isRTL ? "، " : ", ";
+    const cardSt = { border:`1px solid ${T.border}`, borderRadius:"14px", background:T.bgCard };
+    const hp = { fontSize:"12px", color:T.textSecondary, lineHeight:1.6 };
+    const chip = (txt, tone) => (
+      <span style={{ display:"inline-flex", alignItems:"center", height:"22px", padding:"0 9px", borderRadius:"999px", fontSize:"11px", fontWeight:700, whiteSpace:"nowrap", flex:"none",
+        background:tone === "ok" ? T.positiveBg : T.bgApp, color:tone === "ok" ? T.positive : T.textInk2 }}>{txt}</span>
+    );
+    const stChip = (done) => (
+      <span style={{ display:"inline-flex", alignItems:"center", height:"24px", padding:"0 10px", borderRadius:"999px", fontSize:"12px", fontWeight:700, whiteSpace:"nowrap", flex:"none", boxSizing:"border-box",
+        background:done ? T.positiveBg : T.bgCard, color:done ? T.positive : T.textInk2, border:done ? "none" : `1px solid ${T.borderStrong}` }}>{done ? `✓ ${X.vDone}` : X.vPending}</span>
+    );
+    const dotEl = (c) => <span aria-hidden="true" style={{ width:"9px", height:"9px", borderRadius:"3px", flex:"none", display:"inline-block", background:c }}/>;
+    const metric = (label, term, value, color, note) => (
+      <div style={{ flex:"1 1 0", minWidth:0 }}>
+        <dt style={{ fontSize:"12px", color:T.textSecondary, whiteSpace:"nowrap", display:"flex", alignItems:"center", gap:"4px" }}>{label}{term && <TermHint term={term}/>}</dt>
+        <dd style={{ margin:"2px 0 0" }}>
+          <span className={tpIsWords(value) ? undefined : "n"} dir={tpIsWords(value) ? (isRTL ? "rtl" : "ltr") : undefined} style={{ fontSize:"18px", fontWeight:700, color:color || T.textPrimary, whiteSpace:"nowrap" }}>{value}</span>
+          {note && <div style={{ fontSize:"11px", color:T.textSecondary, whiteSpace:isPhone ? "normal" : "nowrap" }}>{note}</div>}
+        </dd>
+      </div>
+    );
+    const btnBase = { height:"42px", borderRadius:"10px", fontSize:"14px", fontWeight:700, cursor:"pointer", fontFamily:"inherit", whiteSpace:"nowrap", display:"inline-flex", alignItems:"center", justifyContent:"center", gap:"6px" };
+    const buttons = (
+      <>
+        <button type="button" onClick={close} style={{ ...btnBase, padding:"0 16px", border:`1px solid ${T.borderStrong}`, background:T.bgCard, color:T.textPrimary, flex:isPhone ? "1 1 0" : "none" }}>{X.vClose}</button>
+        <button type="button" onClick={() => { close(); openEdit(r); }} style={{ ...btnBase, padding:"0 22px", border:"none", background:T.primary, color:"#fff", flex:isPhone ? "2 1 0" : "none" }}><Edit3 size={16}/>{X.vEdit}</button>
+      </>
+    );
+    const footer = (metrics) => (
+      <div style={{ position:"sticky", bottom:"-20px", margin:"0 -22px -20px", padding:`12px ${isPhone ? 16 : 22}px`, background:T.bgCard, borderTop:`1px solid ${T.border}`, boxShadow:"0 -6px 16px rgba(15,23,42,0.06)", zIndex:3 }}>
+        <div style={{ display:"flex", alignItems:"center", gap:isPhone ? "10px" : "24px" }}>
+          <dl aria-label={goal ? S.gSumAria : S.sumAria} style={{ margin:0, display:"flex", gap:isPhone ? "10px" : "24px", flex:"1 1 auto", minWidth:0 }}>{metrics}</dl>
+          {!isPhone && <div style={{ display:"flex", gap:"8px", flex:"none" }}>{buttons}</div>}
         </div>
+        {isPhone && <div style={{ display:"flex", gap:"8px", marginTop:"10px" }}>{buttons}</div>}
+      </div>
+    );
+    const notesCard = tpFilled(P.notes) && (
+      <div style={{ ...cardSt, padding:"10px 14px" }}>
+        <div style={{ fontSize:"12px", fontWeight:700, color:T.textSecondary }}>{X.vNotes}</div>
+        <p dir="auto" style={{ margin:"2px 0 0", fontSize:"13px", lineHeight:1.7, whiteSpace:"pre-wrap" }}>{P.notes}</p>
+      </div>
+    );
+    const typeChip = chip(goal ? X.vGoalType : X.vPriceType);
+    const head = (extra) => (
+      <div style={{ display:"flex", flexWrap:"wrap", gap:"6px", alignItems:"center", fontSize:"12px", color:T.textSecondary }}>
+        {typeChip}{statusChip(r)}{extra && chip(extra)}
+        {!pfLike && <span dir="auto">{r.pfName}{r.sym ? <> · <span className="n">{r.sym}</span></> : null}</span>}
+      </div>
+    );
+    const shell = (body, metrics) => (
+      <Modal title={fillMessage(X.viewTitle, { name:rowLabel(r) })} onClose={close} maxWidth="820px" closeOnEsc>
+        <div style={{ display:"flex", flexDirection:"column", gap:"12px" }}>
+          {body}
+          {notesCard}
+          <div style={{ height:"2px" }}/>
+        </div>
+        {footer(metrics)}
       </Modal>
+    );
+
+    // ── a goal plan: the payment path and six facts ──
+    if (goal) {
+      const amount = tpNum(P.plannedAmount), rate = tpGoalRatePct(P);
+      const sched = tpGoalSchedule(P.startDate, P.endDate, P.frequency || "quarterly");
+      const profit = !pfLike && amount != null && rate != null && sched ? (amount * rate * sched.yrs) / 100 : null;
+      const got = sched ? sched.dates.filter((d) => d <= new Date()).length : 0;
+      const moveTo = P.atMaturity === "moveToPortfolio" ? visible(db?.portfolios || []).find((p) => p.id === P.moveToPortfolioId)?.name : "";
+      const rateTxt = rate == null ? "—" : `${tpFmt(rate)}%`;
+      const rateNote = rate != null && amount != null && !pfLike ? fillMessage(S.gRetAmt, { a:tpIso(money((amount * rate) / 100)) }) : "";
+      const facts = [
+        ...(pfLike ? [] : [{ k:G.amount, v:money(amount) }]),
+        { k:G.rate, v:rateTxt, note:rateNote },
+        { k:S.gStart, v:tpDateTxt(isRTL, P.startDate) },
+        { k:S.gEnd, v:tpDateTxt(isRTL, P.endDate), term:terms.maturity },
+        { k:G.payout, v:S.freq[P.frequency] || "—", note:sched ? tpPays(isRTL, sched.cnt) : "" },
+        { k:G.atMat, v:G.mat[P.atMaturity] || "—", note:moveTo || "" },
+      ];
+      return shell(
+        <>
+          {head(sched ? fillMessage(S.gGotAria, { n:got, t:sched.cnt }) : null)}
+          <GoalPath sched={sched} profit={profit} isRTL={isRTL} money={money}/>
+          <div style={{ display:"grid", gridTemplateColumns:`repeat(${isPhone ? 2 : 3}, minmax(0, 1fr))`, gap:"10px" }}>
+            {facts.map((f) => (
+              <div key={f.k} style={{ ...cardSt, padding:"10px 12px", minWidth:0 }}>
+                <div style={{ fontSize:"12px", color:T.textSecondary, display:"flex", alignItems:"center", gap:"4px" }}>{f.k}{f.term && <TermHint term={f.term}/>}</div>
+                <div className={tpIsWords(f.v) ? undefined : "n"} dir={tpIsWords(f.v) ? (isRTL ? "rtl" : "ltr") : undefined} style={{ fontSize:"15px", fontWeight:700, marginTop:"2px", textAlign:"start", whiteSpace:"normal" }}>{f.v}</div>
+                {f.note && <div style={{ fontSize:"11px", color:T.textInk2, marginTop:"2px" }}>{f.note}</div>}
+              </div>
+            ))}
+          </div>
+        </>,
+        <>
+          {metric(pfLike ? XF.gReturnPct : G.profit, null, pfLike ? (rate != null && sched ? `${tpFmt(rate * sched.yrs)}%` : "—") : (profit == null ? "—" : money(profit)), T.positive,
+            profit != null ? fillMessage(S.gProfitNote, { a:tpIso(money(amount)), r:tpIso(tpFmt(rate)), m:tpIso(tpFmt(sched.months, sched.months % 1 ? 1 : 0)) }) : null)}
+          {metric(XF.gPays, null, sched ? tpPays(isRTL, sched.cnt) : "—", null, profit != null ? fillMessage(S.gPerPay, { a:tpIso(money(profit / sched.cnt)) }) : null)}
+          {!isPhone && metric(S.gEnd, terms.maturity, tpDateTxt(isRTL, P.endDate), null, G.mat[P.atMaturity] || "")}
+        </>
+      );
+    }
+
+    // ── a price plan: the ruler, then protection / buying / selling ──
+    const below = (d) => (d < 0 ? S.belowCost : S.aboveCost);
+    const items = { prot:[], buy:[], sell:[] };
+    let rulerO, riskPct = null, riskAmt = null, rr = null, avgTxt = "—", rulerNote = "";
+    if (pfLike) {
+      // a portfolio plan: each level as typed (% or money from each asset's cost); the ruler and the
+      // examples use the plan's assets (those without their own plan first)
+      const own = (r.assets || []).filter((inv) => Number(inv.purchasePrice) > 0);
+      const free = own.filter((inv) => !hasActiveTradingPlan(inv.tradingPlan));
+      const ex = (free.length ? free : own).map((inv) => ({ name:inv.symbol || inv.name || "—", cost:Number(inv.purchasePrice), qty:Number(inv.quantity) || 0 }));
+      const exShow = ex.length > 1 ? [ex[0], ex[ex.length - 1]] : ex;
+      const c0 = ex[0]?.cost || null;
+      const amt = (e) => e?.mode === "amount";
+      const tv = (e) => tpNum(e?.value);
+      const signed = (e, d) => { const t = tv(e); if (t == null) return null; return amt(e) ? (c0 ? (d * t * 100) / c0 : null) : d * t; };
+      const valTxt = (e, d) => { const t = tv(e); return t == null ? "—" : amt(e) ? `${tpIso(money(t))} ${below(d)}` : `${tpIso(`${tpFmt(t)}%`)} ${below(d)}`; };
+      const exTxt = (e, d) => {
+        const t = tv(e);
+        if (t == null) return "";
+        if (!exShow.length) return fillMessage(amt(e) ? S.mPfAmt : S.mPfPct, { v:tpIso(amt(e) ? money(t) : tpFmt(t)), dir:d < 0 ? S.below : S.above });
+        return fillMessage(S.mPfEx, { ex:exShow.map((a) => `${a.name} ${tpIso(money(levelPrice(a.cost, e.mode || "percentage", t, d < 0 ? "down" : "up")))}`).join(sep) });
+      };
+      const zoneTxt = (a, b, d) => {
+        const xs = [a, b].filter((e) => tv(e) != null);
+        if (!xs.length) return null;
+        if (xs.length === 1) return valTxt(xs[0], d);
+        const ts = xs.map(tv).sort((p, q) => p - q);
+        return amt(xs[0]) ? `${tpIso(`${money(ts[0])} – ${money(ts[1])}`)} ${below(d)}` : `${tpIso(`${tpFmt(ts[0])}–${tpFmt(ts[1])}%`)} ${below(d)}`;
+      };
+      const size = (row, kind) => {
+        if (!tpFilled(row?.allocation)) return "";
+        const unit = kind === "dca" ? dcaSizeUnit(row, { portfolio:true }) : tpSizeUnit(row);
+        const a = tpNum(row.allocation);
+        return unit === "amount" ? fillMessage(kind === "dca" ? S.pfDcaAmt : S.pfTpAmt, { a:tpIso(money(a)) }) : fillMessage(kind === "dca" ? S.pfDcaPct : S.pfTpPct, { a:tpIso(tpFmt(a, Math.abs(a % 1) > 0 ? 2 : 0)) });
+      };
+      if (tv(P.stopLoss) != null) items.prot.push({ k:"stop", name:terms.stop.name, term:terms.stop, dot:T.negative, v:valTxt(P.stopLoss, -1), hp:exTxt(P.stopLoss, -1) });
+      const sz = zoneTxt(P.supportTo, P.supportFrom, -1);
+      if (sz) items.prot.push({ k:"sup", name:terms.support.name, term:terms.support, dot:T.warning, v:sz, hp:exTxt(tv(P.supportTo) != null ? P.supportTo : P.supportFrom, -1) });
+      const rz = zoneTxt(P.resistanceFrom, P.resistanceTo, 1);
+      if (rz) items.sell.push({ k:"res", name:terms.resistance.name, term:terms.resistance, dot:T.positive, v:rz, hp:exTxt(tv(P.resistanceFrom) != null ? P.resistanceFrom : P.resistanceTo, 1) });
+      (P.dcaLevels || []).filter((x) => tpFilled(x?.value)).forEach((x, i) => items.buy.push({ k:`d${i}`, name:fillMessage(S.buyN, { n:i + 1 }), dot:T.info, v:valTxt(x, -1), hp:exTxt(x, -1), size:size(x, "dca"), row:true, done:Boolean(x.executed) }));
+      (P.takeProfitTargets || []).filter((x) => tpFilled(x?.value)).forEach((x, i) => items.sell.push({ k:`t${i}`, name:fillMessage(S.tpN, { n:i + 1 }), dot:T.positive, v:valTxt(x, 1), hp:exTxt(x, 1), size:size(x, "tp"), row:true, done:Boolean(x.executed) }));
+      const zone = (a, b, d) => { const xs = [signed(a, d), signed(b, d)].filter((x) => x != null).sort((p, q) => p - q); return xs.length ? [xs[0], xs.length > 1 ? xs[1] : null] : [null, null]; };
+      const [supLo, supHi] = zone(P.supportTo, P.supportFrom, -1), [resLo, resHi] = zone(P.resistanceFrom, P.resistanceTo, 1);
+      const dcaR = (P.dcaLevels || []).filter((x) => tpFilled(x?.value)), tpR = (P.takeProfitTargets || []).filter((x) => tpFilled(x?.value));
+      const st = signed(P.stopLoss, -1);
+      rulerO = { pct:true, cur:null, ref:0, refName:X.costPct, stop:st, supLo, supHi, resLo, resHi,
+        dca:dcaR.map((x) => ({ p:signed(x, -1), a:dcaSizeUnit(x, { portfolio:true }) === "percent" ? tpNum(x.allocation) : null })),
+        tp:tpR.map((x) => ({ p:signed(x, 1), a:tpSizeUnit(x) === "percent" ? tpNum(x.allocation) : null })) };
+      const t1 = tpR.map((x) => signed(x, 1)).filter((x) => x != null).sort((p, q) => p - q)[0];
+      if (st != null) { riskPct = -st; if (t1 != null && -st > 0) rr = t1 / -st; }
+      if ([P.stopLoss, P.supportFrom, P.supportTo, P.resistanceFrom, P.resistanceTo, ...dcaR, ...tpR].some((e) => amt(e) && tv(e) != null)) rulerNote = c0 ? fillMessage(S.rulerEx, { name:ex[0].name, c:money(c0) }) : S.rulerNoEx;
+    } else {
+      const L = tpReadLevels(P, r.ref, false);
+      const ctxS = { Q:r.Q, base:r.base, planned:r.scope === "planAsset" };
+      const ref = r.ref;
+      const refShort = r.scope === "planAsset" ? XF.refEntry : XF.refCost;
+      const typedPct = (e) => e && (e.input === "pct" || e.mode === "percentage");
+      const pcOf = (p) => (p == null || !(ref > 0) ? null : ((p - ref) / ref) * 100);
+      // the value as typed (a % of the cost or a price), and the other one under it
+      const one = (e, p, d) => {
+        if (p == null) return { v:"—", hp:"" };
+        const pc = pcOf(p);
+        if (typedPct(e) && pc != null) return { v:`${tpIso(`${tpFmt(Math.abs(pc))}%`)} ${pc < 0 ? S.belowCost : S.aboveCost}`, hp:fillMessage(XF.helpIsPrice, { p:priceTxt(p) }) };
+        return { v:`${S.mPrice} ${tpIso(priceTxt(p))}`, hp:pc == null ? "" : fillMessage(XF.helpPctOf, { pc:tpFmt(Math.abs(pc)), dir:pc >= 0 ? XF.above : XF.below, ref:refShort }) };
+      };
+      const zoneV = (a, b) => (a == null ? null : b == null || b === a ? tpIso(priceTxt(a)) : tpIso(`${priceTxt(a)} – ${priceTxt(b)}`));
+      const zoneHp = (a, b) => { const x = pcOf(a), y = pcOf(b ?? a); if (x == null) return ""; const [p, q] = [Math.abs(x), Math.abs(y)].sort((m, n) => m - n); return fillMessage(S.mZonePct, { a:tpIso(tpFmt(p)), b:tpIso(tpFmt(q)), dir:x >= 0 ? XF.above : XF.below, ref:refShort }); };
+      if (r.scope === "planAsset" && r.entryLo != null) items.prot.push({ k:"entry", name:terms.entry.name, term:terms.entry, dot:T.info, v:zoneV(r.entryLo, r.entryHi), hp:r.base != null ? `${S.amount} ${tpIso(money(r.base))}` : "" });
+      if (L.stop != null) items.prot.push({ k:"stop", name:terms.stop.name, term:terms.stop, dot:T.negative, ...one(P.stopLoss, L.stop, -1) });
+      if (L.supLo != null) items.prot.push({ k:"sup", name:terms.support.name, term:terms.support, dot:T.warning, v:zoneV(L.supLo, L.supHi), hp:zoneHp(L.supLo, L.supHi) });
+      if (L.resLo != null) items.sell.push({ k:"res", name:terms.resistance.name, term:terms.resistance, dot:T.positive, v:zoneV(L.resLo, L.resHi), hp:zoneHp(L.resLo, L.resHi) });
+      const dcaRows = L.dca.map((d) => ({ ...d, ...tpSize(d, "dca", ctxS) }));
+      const tpRows = L.tp.map((d) => ({ ...d, ...tpSize(d, "tp", ctxS) }));
+      dcaRows.forEach((d, i) => {
+        const sz = d.amt == null ? "" : `${tpIso(money(d.amt))}${d.units != null ? ` · ${fillMessage(X.vQty, { n:tpIso(maskText(tpFmt(d.units, Math.abs(d.units % 1) > 0 ? 2 : 0))) })}` : ""}`;
+        items.buy.push({ k:`d${i}`, name:fillMessage(S.buyN, { n:i + 1 }), dot:T.info, ...one(d.row, d.p, -1), size:sz, row:true, done:Boolean(d.executed) });
+      });
+      tpRows.forEach((d, i) => {
+        const headTxt = d.a == null ? "" : d.u === "cnt" ? fillMessage(X.vUnits, { n:tpIso(maskText(tpFmt(d.a, 0))) }) : fillMessage(X.vOfQty, { n:tpFmt(d.a, Math.abs(d.a % 1) > 0 ? 2 : 0) });
+        items.sell.push({ k:`t${i}`, name:fillMessage(S.tpN, { n:i + 1 }), dot:T.positive, ...one(d.row, d.p, 1), size:headTxt ? `${headTxt}${d.amt != null ? ` · ${tpIso(money(d.amt))}` : ""}` : "", row:true, done:Boolean(d.executed) });
+      });
+      rulerO = { cur:r.price > 0 ? r.price : null, ref:r.scope === "planAsset" ? null : ref, refName:X.cost, entryLo:r.scope === "planAsset" ? r.entryLo : null, entryHi:r.scope === "planAsset" ? r.entryHi : null,
+        stop:L.stop, supLo:L.supLo, supHi:L.supHi, resLo:L.resLo, resHi:L.resHi, dca:dcaRows.map((d) => ({ p:d.p, a:d.amt })), tp:tpRows.map((d) => ({ p:d.p, a:d.pctQ })) };
+      // the same numbers as the row's detail
+      const t1 = tpRows.map((d) => d.p).filter((p) => p != null).sort((a, b) => a - b)[0];
+      riskPct = L.stop != null && ref > 0 && ref > L.stop ? ((ref - L.stop) / ref) * 100 : null;
+      riskAmt = riskPct != null && r.base > 0 ? (r.base * riskPct) / 100 : null;
+      const pend = dcaRows.filter((d) => !d.executed && d.p != null && d.amt > 0);
+      const pAmt = pend.reduce((s, d) => s + d.amt, 0), pU = pend.reduce((s, d) => s + (d.units || 0), 0);
+      let avg = null;
+      if (pend.length && ref > 0) {
+        if (r.scope === "planAsset") { const init = (r.base || 0) - pAmt; const q = (init > 0 ? init / ref : 0) + pU; avg = q ? (r.base || 0) / q : null; }
+        else if (r.Q > 0) avg = (r.Q * ref + pAmt) / (r.Q + pU);
+      }
+      if (avg != null) avgTxt = priceTxt(Math.round(avg * 100) / 100);
+      rr = riskPct != null && t1 != null ? (t1 - ref) / (ref - L.stop) : null;
+    }
+    const lvAll = [...items.buy, ...items.sell].filter((x) => x.row);
+    const nEx = lvAll.filter((x) => x.done);
+    const exLine = !lvAll.length ? null : nEx.length ? fillMessage(S.exSome, { a:nEx.length, b:lvAll.length, names:nEx.map((x) => x.name).join(sep) }) : fillMessage(S.exNone, { b:lvAll.length });
+    const item = (x) => (
+      <div key={x.k} style={{ display:"flex", flexDirection:"column", gap:"2px", padding:"8px 0", borderTop:`1px solid ${T.border}` }}>
+        <div style={{ display:"flex", alignItems:"center", gap:"6px", flexWrap:"wrap" }}>
+          {dotEl(x.dot)}<span style={{ fontSize:"14px", fontWeight:700 }}>{x.name}</span>{x.term && <TermHint term={x.term}/>}{x.row && stChip(x.done)}
+        </div>
+        <div style={{ fontSize:"14px", fontWeight:700 }}>{x.v}</div>
+        {x.hp && <div style={hp}>{x.hp}</div>}
+        {x.size && <div style={{ ...hp, color:T.textInk2 }}>{x.size}</div>}
+      </div>
+    );
+    const section = (n, title, list) => (
+      <section style={{ ...cardSt, padding:`${isPhone ? 12 : 14}px 16px`, display:"flex", flexDirection:"column", minWidth:0 }}>
+        <h3 style={{ margin:"0 0 4px", fontSize:"15px", fontWeight:700, display:"flex", alignItems:"center", gap:"8px" }}>
+          <i className="n" style={{ width:"22px", height:"22px", borderRadius:"999px", display:"inline-flex", alignItems:"center", justifyContent:"center", fontStyle:"normal", fontSize:"12px", background:T.positiveBg, color:T.positive }}>{n}</i>{title}
+        </h3>
+        {list.length ? list.map(item) : <div style={{ ...hp, paddingTop:"6px" }}>—</div>}
+      </section>
+    );
+    return shell(
+      <>
+        {head(exLine)}
+        <div style={{ ...cardSt, padding:"12px 14px" }}>
+          <PlanRuler o={rulerO}/>
+          {rulerNote && <div style={hp}>{rulerNote}</div>}
+        </div>
+        <div style={{ display:"grid", gridTemplateColumns:isPhone ? "1fr" : "repeat(3, minmax(0, 1fr))", gap:"12px", alignItems:"start" }}>
+          {section(2, S.steps[1], items.prot)}
+          {section(3, S.steps[2], items.buy)}
+          {section(4, S.steps[3], items.sell)}
+        </div>
+      </>,
+      <>
+        {metric(X.risk, terms.risk, riskPct == null ? "—" : `${tpFmt(riskPct)}%`, riskPct != null ? T.negative : null, riskAmt != null ? money(riskAmt) : (pfLike && riskPct != null ? XF.perAsset : ""))}
+        {metric(<span className="n">R:R</span>, terms.rr, rr == null || rr <= 0 ? "—" : tpFmt(rr, 1), rr != null && rr > 0 && rr < R_R_WARN ? T.warning : null, "")}
+        {metric(X.avgCost, terms.avg, avgTxt, null, pfLike ? XF.fromCost : XF.afterDca)}
+      </>
     );
   };
 
@@ -8880,7 +9040,7 @@ function tpPlanToForm(plan, form, ctx) {
   const P = plan || {};
   if (form === "target") {
     return { amount:tpFilled(P.plannedAmount) ? String(P.plannedAmount) : (ctx.defaultAmount != null ? tpS(ctx.defaultAmount) : ""),
-      rate:tpFilled(P.yearlyReturn) ? String(P.yearlyReturn) : "", start:P.startDate || "", end:P.endDate || "", freq:P.frequency || "quarterly",
+      rate:tpFilled(P.yearlyReturn) ? String(P.yearlyReturn) : "", rm:P.yearlyReturnMode === "amount" ? "amt" : "pct", start:P.startDate || "", end:P.endDate || "", freq:P.frequency || "quarterly",
       mat:P.atMaturity || "renew", moveTo:P.moveToPortfolioId || "", notes:P.notes || "" };
   }
   const pct = form === "pct";
@@ -8890,12 +9050,23 @@ function tpPlanToForm(plan, form, ctx) {
   const both = (a, b) => tpFilled(P[a]?.value) && tpFilled(P[b]?.value);
   if (!both("supportFrom", "supportTo")) v.supHi = "";
   if (!both("resistanceFrom", "resistanceTo")) v.resHi = "";
+  const one = (a, b) => (tpFilled(P[a]?.value) ? P[a] : P[b]);
+  const bs = both("supportFrom", "supportTo"), br = both("resistanceFrom", "resistanceTo");
+  const byKey = { stop:[P.stopLoss, -1], supLo:[bs ? P.supportTo : one("supportTo", "supportFrom"), -1], supHi:[bs ? P.supportFrom : null, -1],
+    resLo:[br ? P.resistanceFrom : one("resistanceFrom", "resistanceTo"), 1], resHi:[br ? P.resistanceTo : null, 1] };
+  if (pct) {
+    // a portfolio plan: each level is typed as a % or as money from each asset's cost, in the level's
+    // direction; the form also keeps its signed % (money through the example asset's cost, c0)
+    Object.entries(byKey).forEach(([k, [e, dir]]) => {
+      if (!e || !tpFilled(e.value)) return;
+      const t = tpNum(e.value);
+      if (e.mode === "amount") { v.m[k] = "amt"; v.pt[k] = String(e.value); v[k] = ctx.c0 && t != null ? tpS((dir * t * 100) / ctx.c0) : ""; }
+      else if (e.mode === "percentage" && t != null) { v.m[k] = "pct"; v.pt[k] = tpS(t); v[k] = tpS(dir * t); }
+      else { v.m[k] = "pct"; v.pt[k] = tpNum(v[k]) == null ? "" : tpS(dir * tpNum(v[k])); }
+    });
+  }
   if (!pct) {
     // the levels typed as % keep showing as %
-    const one = (a, b) => (tpFilled(P[a]?.value) ? P[a] : P[b]);
-    const bs = both("supportFrom", "supportTo"), br = both("resistanceFrom", "resistanceTo");
-    const byKey = { stop:[P.stopLoss, -1], supLo:[bs ? P.supportTo : one("supportTo", "supportFrom"), -1], supHi:[bs ? P.supportFrom : null, -1],
-      resLo:[br ? P.resistanceFrom : one("resistanceFrom", "resistanceTo"), 1], resHi:[br ? P.resistanceTo : null, 1] };
     Object.entries(byKey).forEach(([k, [e, dir]]) => {
       if (e && (e.input === "pct" || e.mode === "percentage") && tpFilled(e.value)) {
         v.m[k] = "pct";
@@ -8906,7 +9077,12 @@ function tpPlanToForm(plan, form, ctx) {
   }
   const rowOf = (d, defU, dir) => {
     const r = d.row || {};
-    const out = { p:tpS(d.p), a:tpFilled(r.allocation) ? String(r.allocation) : "", u:pct ? "pct" : (TP_UNIT_IN[r.sizeUnit] || defU), executed:Boolean(r.executed), notes:r.notes || "" };
+    const out = { p:tpS(d.p), a:tpFilled(r.allocation) ? String(r.allocation) : "", u:pct ? (r.sizeUnit === "amount" ? "amt" : "pct") : (TP_UNIT_IN[r.sizeUnit] || defU), executed:Boolean(r.executed), notes:r.notes || "" };
+    if (pct) {
+      const t = tpNum(r.value);
+      if (r.mode === "amount") { out.pm = "amt"; out.pt = String(r.value); out.p = ctx.c0 && t != null ? tpS((dir * t * 100) / ctx.c0) : ""; }
+      else { out.pm = "pct"; out.pt = d.p == null ? "" : tpS(dir * d.p); }
+    }
     if (!pct && (r.input === "pct" || r.mode === "percentage")) {
       out.pm = "pct";
       out.pt = r.input === "pct" && tpFilled(r.pct) ? String(r.pct) : r.mode === "percentage" ? String(r.value) : (d.p != null && ctx.ref > 0 ? tpS((dir * (d.p - ctx.ref) / ctx.ref) * 100) : "");
@@ -8921,25 +9097,31 @@ function tpPlanToForm(plan, form, ctx) {
 function tpFormToPlan(v, form, opts = {}) {
   const keepPct = Boolean(opts.keepPct); // an existing asset: % of its cost, as stored before CR-31
   if (form === "target") {
-    return { kind:"goal", plannedAmount:v.amount || "", yearlyReturn:v.rate || "", startDate:v.start || "", endDate:v.end || "", frequency:v.freq || "quarterly",
+    return { kind:"goal", plannedAmount:v.amount || "", yearlyReturn:v.rate || "", yearlyReturnMode:v.rm === "amt" ? "amount" : "percent", startDate:v.start || "", endDate:v.end || "", frequency:v.freq || "quarterly",
       atMaturity:v.mat || "renew", moveToPortfolioId:v.mat === "moveToPortfolio" ? (v.moveTo || "") : "", notes:v.notes || "", updatedAt:new Date().toISOString() };
   }
   const pct = form === "pct";
   const plan = { kind:"price", notes:v.notes || "", updatedAt:new Date().toISOString() };
   TP_LEVEL_KEYS.forEach(([k, stored, dir]) => {
     const n = tpNum(v[k]);
-    if (n == null) { plan[stored] = { mode:pct ? "percentage" : "fixed", value:"" }; return; }
+    if (pct) {
+      const amt = (v.m || {})[k] === "amt", t = tpNum((v.pt || {})[k]);
+      const val = t != null ? t : (n != null && !amt ? dir * n : null);
+      plan[stored] = val == null ? { mode:"percentage", value:"" } : { mode:amt ? "amount" : "percentage", value:String(tpR4(val)) };
+      return;
+    }
+    if (n == null) { plan[stored] = { mode:"fixed", value:"" }; return; }
     const typedPct = (v.m || {})[k] === "pct";
     const pcVal = tpNum((v.pt || {})[k]);
     if (pct) plan[stored] = { mode:"percentage", value:String(tpR4(dir * n)) };
     else if (typedPct && keepPct && pcVal != null) plan[stored] = { mode:"percentage", value:String(tpR4(pcVal)) };
     else plan[stored] = { mode:"fixed", value:String(tpR4(n)), ...(typedPct ? { input:"pct", pct:String((v.pt || {})[k] ?? "") } : {}) };
   });
-  const rows = (list, dir, kind) => (list || []).filter((r) => tpNum(r.p) != null).map((r) => {
+  const rows = (list, dir, kind) => (list || []).filter((r) => tpNum(r.p) != null || (pct && tpNum(r.pt) != null)).map((r) => {
     const n = tpNum(r.p);
-    const unit = TP_UNIT_OUT[r.u] || (kind === "dca" ? "amount" : "percent");
+    const unit = pct ? (r.u === "amt" ? "amount" : "percent") : (TP_UNIT_OUT[r.u] || (kind === "dca" ? "amount" : "percent"));
     const pcRow = tpNum(r.pt);
-    const base = pct ? { mode:"percentage", value:String(tpR4(dir * n)), sizeUnit:"percent" }
+    const base = pct ? { mode:r.pm === "amt" ? "amount" : "percentage", value:String(tpR4(pcRow != null ? pcRow : dir * n)), sizeUnit:unit }
       : (r.pm === "pct" && keepPct && pcRow != null) ? { mode:"percentage", value:String(tpR4(pcRow)), sizeUnit:unit }
       : { mode:"fixed", value:String(tpR4(n)), sizeUnit:unit, ...(r.pm === "pct" ? { input:"pct", pct:String(r.pt ?? "") } : {}) };
     return { ...base, allocation:r.a || "", shares:"", executed:Boolean(r.executed), notes:r.notes || "" };
@@ -8949,11 +9131,149 @@ function tpFormToPlan(v, form, opts = {}) {
   return plan;
 }
 
+// CR-31 model C: the texts of the step window, the payment path and the level lines.
+const TP_STEP_TX = {
+  ar: {
+    steps:["النطاق", "الحماية", "الشراء", "البيع", "المراجعة"], nav:"خطوات الخطة", stepAria:"الخطوة {n}: {t}", stepAriaErr:"الخطوة {n}: {t}، فيها {e}",
+    qScope:"على ماذا الخطة؟", qProt:"الحماية: إلى أي حد تتحمل النزول؟", qBuy:"الشراء المتدرج: هل تشتري أكثر إذا نزل السعر؟", qSell:"البيع: أين تأخذ ربحك؟", qReview:"راجع خطتك",
+    scopeNote:"في الخطوات التالية، تختار لكل مستوى نسبة % أو مبلغًا. في خطة الأصل المبلغ سعر ثابت، وفي خطة المحفظة مسافة بالمال من تكلفة كل أصل، فالسهم الذي تكلفته 100 مع «5 تحت التكلفة» يقف عند 95.",
+    prev:"السابق", next:"التالي", addDca:"+ مستوى شراء", addTp:"+ هدف بيع", prevTo:"السابق: {t}", nextTo:"التالي: {t}", save:"حفظ الخطة", cancel:"إلغاء", arrowBack:"→", arrowNext:"←",
+    mPrice:"سعر", mAmt:"مبلغ", modeAria:"{name}: نسبة أم {w}", sizeAria:"{name}: وحدة الحجم", size:"الحجم", sell:"تبيع",
+    below:"تحت", above:"فوق", belowCost:"تحت التكلفة", aboveCost:"فوق التكلفة", belowEntry:"تحت سعر الدخول", aboveEntry:"فوق سعر الدخول",
+    stop:"وقف الخسارة", sup:"منطقة الدعم", res:"منطقة المقاومة", entry:"منطقة الدخول", amount:"المبلغ المخطط", buyN:"شراء {n}", tpN:"هدف {n}", tpHead:"أهداف البيع",
+    from:"من", to:"إلى", typeNum:"اكتب رقمًا", typeBoth:"اكتب الحدين", typeSize:"اكتب الحجم",
+    mZonePrice:"أي من {a} إلى {b}", mZonePct:"أي من {a}% إلى {b}% {dir} {ref}", mPfEx:"لكل أصل من تكلفته. مثال: {ex}", mPfZoneEx:"على {name}: {a} – {b}",
+    mPfPct:"{v}% {dir} تكلفة كل أصل", mPfAmt:"{v} {dir} تكلفة كل أصل", mPfZonePct:"من {a}% إلى {b}% {dir} تكلفة كل أصل", mPfZoneAmt:"من {a} إلى {b} {dir} تكلفة كل أصل",
+    pfDcaPct:"تزيد {a}% على كمية كل أصل", pfDcaAmt:"تشتري بمبلغ {a} لكل أصل", pfTpPct:"تبيع {a}% من كل أصل", pfTpAmt:"تبيع بمبلغ {a} من كل أصل",
+    warnZero:"{names}: السعر سيصبح صفرًا أو أقل. صغّر المبلغ أو استخدم النسبة.", and:" و",
+    rulerEx:"المسطرة مرسومة على مثال {name} (تكلفته {c})، وكل أصل بتكلفته.", rulerNoEx:"المستويات بالمبلغ لا تظهر على المسطرة، لأن المحفظة ليس فيها أصل بتكلفة بعد.",
+    banner:"يوجد {n}، ومكانها مُعلَّم بالأحمر. صحّحها ثم احفظ.", bannerOne:"يوجد خطأ واحد، ومكانه مُعلَّم بالأحمر. صحّحه ثم احفظ.", rrWarn:"أقل من 1.5: الربح قليل مقارنة بالمخاطرة. تنبيه فقط، ويمكنك الحفظ.",
+    notes:"ملاحظات لنفسك (اختياري)", sumAria:"ملخص الخطة", exSome:"{a} من {b} نُفّذ: {names}", exNone:"لم يُنفّذ أي مستوى من {b}",
+    // the goal plan
+    gIntro:"هذا الأصل ليس له سعر يومي، فلا يوجد وقف خسارة ولا دعم ولا مقاومة. تكتب المبلغ والعائد والمدة، ويُحسب الربح تلقائيًا.",
+    gPath:"مسار الدفعات", gToday:"اليوم", gStart:"البداية", gEnd:"الاستحقاق", gGot:"وصلت", gNotYet:"لم تصل", gNext:"الدفعة القادمة {d} · {a}", gNotOk:"يظهر المسار عندما تكتمل الخانات.",
+    gPayAria:"الدفعة {n}، {d}، {s}", gGotAria:"وصلت {n} من {t}",
+    gRetSeg:"العائد: نسبة أم مبلغ", gRetPct:"أي {p}% في السنة", gRetAmt:"أي {a} في السنة", gYear:"في السنة",
+    eAmt:"اكتب مبلغًا أكبر من صفر.", eRetAmt:"اكتب عائدًا أكبر من صفر.", eRetBig:"العائد أكبر من المبلغ المخطط نفسه.",
+    gFreq:"كل كم يُصرف العائد", gMat:"ما يحدث عند الاستحقاق", gSumAria:"ملخص خطة الهدف", gProfitNote:"{a} × {r}% × {m} شهر ÷ 12", gPerPay:"{a} لكل دفعة",
+    freq:{ monthly:"كل شهر", quarterly:"كل 3 أشهر", semiannual:"كل 6 أشهر", annual:"كل سنة", atMaturity:"عند الاستحقاق" },
+  },
+  en: {
+    steps:["Scope", "Protection", "Buying", "Selling", "Review"], nav:"Plan steps", stepAria:"Step {n}: {t}", stepAriaErr:"Step {n}: {t}, {e}",
+    qScope:"What is the plan for?", qProt:"Protection: how far down can you take it?", qBuy:"Staged buying: buy more if it falls?", qSell:"Selling: where will you take profit?", qReview:"Review your plan",
+    scopeNote:"In the next steps, each level can be a percent % or an amount. In an asset plan the amount is a fixed price; in a portfolio plan it is a money distance from each asset's cost, so a stock costing 100 with \"5 below cost\" stops at 95.",
+    prev:"Back", next:"Next", addDca:"+ Buy level", addTp:"+ Sell target", prevTo:"Back: {t}", nextTo:"Next: {t}", save:"Save plan", cancel:"Cancel", arrowBack:"←", arrowNext:"→",
+    mPrice:"Price", mAmt:"Amount", modeAria:"{name}: percent or {w}", sizeAria:"{name}: size unit", size:"Size", sell:"Sell",
+    below:"below", above:"above", belowCost:"below cost", aboveCost:"above cost", belowEntry:"below the entry price", aboveEntry:"above the entry price",
+    stop:"Stop loss", sup:"Support zone", res:"Resistance zone", entry:"Entry zone", amount:"Planned amount", buyN:"Buy {n}", tpN:"Target {n}", tpHead:"Sell targets",
+    from:"From", to:"to", typeNum:"Enter a number", typeBoth:"Enter both ends", typeSize:"Enter a size",
+    mZonePrice:"From {a} to {b}", mZonePct:"From {a}% to {b}% {dir} {ref}", mPfEx:"For each asset from its cost. Example: {ex}", mPfZoneEx:"On {name}: {a} – {b}",
+    mPfPct:"{v}% {dir} each asset's cost", mPfAmt:"{v} {dir} each asset's cost", mPfZonePct:"From {a}% to {b}% {dir} each asset's cost", mPfZoneAmt:"From {a} to {b} {dir} each asset's cost",
+    pfDcaPct:"Add {a}% to each asset's quantity", pfDcaAmt:"Buy for {a} per asset", pfTpPct:"Sell {a}% of each asset", pfTpAmt:"Sell for {a} of each asset",
+    warnZero:"{names}: the price would be zero or less. Use a smaller amount or a percent.", and:" and ",
+    rulerEx:"The ruler is drawn for {name} (cost {c}); each asset uses its own cost.", rulerNoEx:"Amount levels aren't on the ruler, because the portfolio has no asset with a cost yet.",
+    banner:"There are {n}, marked in red. Fix them, then save.", bannerOne:"There is 1 error, marked in red. Fix it, then save.", rrWarn:"below 1.5: the profit is small next to the risk. Just a warning; you can still save.",
+    notes:"Notes to yourself (optional)", sumAria:"Plan summary", exSome:"{a} of {b} done: {names}", exNone:"0 of {b} done",
+    gIntro:"This asset has no daily price, so there is no stop loss, support or resistance. Enter the amount, return and dates; the profit is worked out for you.",
+    gPath:"Payout timeline", gToday:"Today", gStart:"Start", gEnd:"Maturity", gGot:"Received", gNotYet:"Not yet", gNext:"Next payout {d} · {a}", gNotOk:"The timeline shows once the fields are complete.",
+    gPayAria:"Payout {n}, {d}, {s}", gGotAria:"Received {n} of {t}",
+    gRetSeg:"Return: percent or amount", gRetPct:"That is {p}% a year", gRetAmt:"That is {a} a year", gYear:"a year",
+    eAmt:"Enter an amount above zero.", eRetAmt:"Enter a yearly return above zero.", eRetBig:"The return is larger than the planned amount itself.",
+    gFreq:"How often the return is paid", gMat:"What happens at maturity", gSumAria:"Target plan summary", gProfitNote:"{a} × {r}% × {m} months ÷ 12", gPerPay:"{a} per payout",
+    freq:{ monthly:"Monthly", quarterly:"Every 3 months", semiannual:"Every 6 months", annual:"Yearly", atMaturity:"At maturity" },
+  },
+};
+const TP_MONTHS = {
+  ar:["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"],
+  en:["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],
+};
+// A date as "1 يناير 2027" / "January 1, 2027".
+const tpDateTxt = (isRTL, d) => {
+  const x = d instanceof Date ? d : new Date(d || "");
+  if (!Number.isFinite(x.getTime())) return "—";
+  const m = TP_MONTHS[isRTL ? "ar" : "en"][x.getUTCMonth()];
+  return isRTL ? `${x.getUTCDate()} ${m} ${x.getUTCFullYear()}` : `${m} ${x.getUTCDate()}, ${x.getUTCFullYear()}`;
+};
+const tpIsWords = (v) => typeof v === "string" && /[\u0600-\u06FFA-Za-z]/.test(v);
+const TP_FREQ_MONTHS = { monthly:1, quarterly:3, semiannual:6, annual:12, atMaturity:0 };
+// A goal plan's yearly return as a % (it can be typed as a yearly amount; old plans are a %).
+const tpGoalRatePct = (P) => {
+  const r = tpNum(P?.yearlyReturn);
+  if (r == null) return null;
+  if (P?.yearlyReturnMode === "amount") { const a = tpNum(P?.plannedAmount); return a > 0 ? (r / a) * 100 : null; }
+  return r;
+};
+// A goal plan's payouts: the count (as approved: years × payouts a year, at least 1) and their dates,
+// every N calendar months from the start; the last one is the maturity date.
+function tpGoalSchedule(start, end, freq) {
+  const a = new Date(start || ""), b = new Date(end || "");
+  const yrs = tpYears(start, end);
+  if (yrs == null) return null;
+  const per = TP_FREQ_PER_YEAR[freq] ?? 4;
+  const cnt = per ? Math.max(1, Math.round(yrs * per)) : 1;
+  const stepM = TP_FREQ_MONTHS[freq] ?? 3;
+  const dates = [];
+  for (let i = 1; i <= cnt; i++) {
+    const d = i === cnt || !stepM ? b : new Date(Date.UTC(a.getUTCFullYear(), a.getUTCMonth() + i * stepM, a.getUTCDate()));
+    dates.push(d > b ? b : d);
+  }
+  return { a, b, yrs, cnt, dates, months:Math.round(yrs * 12 * 10) / 10 };
+}
+// The payment path of a goal plan (the goal plan's ruler).
+function GoalPath({ sched, profit, isRTL, money }) {
+  const S = TP_STEP_TX[isRTL ? "ar" : "en"];
+  const now = new Date();
+  const ok = Boolean(sched);
+  const span = ok ? sched.b - sched.a : 1;
+  const pos = (d) => `${Math.max(0, Math.min(100, ((d - sched.a) / span) * 100)).toFixed(2)}%`;
+  const got = ok ? sched.dates.filter((d) => d <= now).length : 0;
+  const nextD = ok ? sched.dates.find((d) => d > now) : null;
+  const per = ok && profit != null ? profit / sched.cnt : null;
+  const shift = isRTL ? "translateX(50%)" : "translateX(-50%)";
+  return (
+    <div style={{ border:`1px solid ${T.border}`, borderRadius:"14px", background:T.bgCard, padding:"14px 16px 12px" }}>
+      <div style={{ display:"flex", justifyContent:"space-between", alignItems:"baseline", gap:"8px", flexWrap:"wrap" }}>
+        <div style={{ fontSize:"13px", fontWeight:700 }}>{S.gPath}</div>
+        {nextD && <div style={{ fontSize:"12px", color:T.textInk2 }}>{fillMessage(S.gNext, { d:tpDateTxt(isRTL, nextD), a:per == null ? "—" : tpIso(money(per)) })}</div>}
+      </div>
+      {ok ? (
+        <>
+          <div role="img" aria-label={fillMessage(S.gGotAria, { n:got, t:sched.cnt })} style={{ position:"relative", height:"54px", margin:"10px 10px 0" }}>
+            <div style={{ position:"absolute", insetInline:0, top:"22px", height:"6px", borderRadius:"6px", background:T.border }}/>
+            <div style={{ position:"absolute", insetInlineStart:0, top:"22px", height:"6px", borderRadius:"6px", width:pos(now), background:T.positive }}/>
+            {sched.dates.map((d, i) => {
+              const isGot = d <= now;
+              return <span key={i} role="img" aria-label={fillMessage(S.gPayAria, { n:i + 1, d:tpDateTxt(isRTL, d), s:isGot ? S.gGot : S.gNotYet })}
+                style={{ position:"absolute", insetInlineStart:pos(d), top:"25px", width:"14px", height:"14px", borderRadius:"50%", boxSizing:"border-box", transform:`${shift} translateY(-50%)`,
+                  background:isGot ? T.positive : T.bgCard, border:`2.5px solid ${isGot ? T.positive : T.borderStrong}` }}/>;
+            })}
+            {now > sched.a && now < sched.b && (
+              <>
+                <div style={{ position:"absolute", insetInlineStart:pos(now), top:"4px", bottom:"6px", borderInlineStart:`2.5px solid ${T.textPrimary}` }}/>
+                <div style={{ position:"absolute", insetInlineStart:pos(now), top:"-12px", transform:shift, background:T.textPrimary, color:T.bgCard, fontSize:"10px", fontWeight:700, padding:"1px 6px", borderRadius:"5px", whiteSpace:"nowrap" }}>{S.gToday}</div>
+              </>
+            )}
+          </div>
+          <div style={{ display:"flex", justifyContent:"space-between", fontSize:"11px", color:T.textSecondary }}>
+            <span>{S.gStart} <b style={{ color:T.textInk2, fontWeight:600 }}>{tpDateTxt(isRTL, sched.a)}</b></span>
+            <span>{S.gEnd} <b style={{ color:T.textInk2, fontWeight:600 }}>{tpDateTxt(isRTL, sched.b)}</b></span>
+          </div>
+          <div style={{ display:"flex", gap:"14px", marginTop:"6px", fontSize:"11px", color:T.textSecondary }}>
+            <span style={{ display:"inline-flex", alignItems:"center", gap:"4px" }}><span style={{ width:"12px", height:"12px", borderRadius:"50%", background:T.positive }}/>{S.gGot}</span>
+            <span style={{ display:"inline-flex", alignItems:"center", gap:"4px" }}><span style={{ width:"12px", height:"12px", borderRadius:"50%", boxSizing:"border-box", border:`2.5px solid ${T.borderStrong}` }}/>{S.gNotYet}</span>
+          </div>
+        </>
+      ) : <div style={{ fontSize:"12px", color:T.textSecondary, marginTop:"8px" }}>{S.gNotOk}</div>}
+    </div>
+  );
+}
+
 function TradingPlanEditor({ request, onClose, onSaved }) {
   const { db, addItem, patchItem, hardDeleteItem, isRTL, font, selectedCountry } = useApp();
   const X = TP_FORM_TX[isRTL ? "ar" : "en"];
   const XC = tpTx(isRTL);
   const G = TP_GOAL_TX[isRTL ? "ar" : "en"];
+  const S = TP_STEP_TX[isRTL ? "ar" : "en"];
   const TM = tpTerms(isRTL);
   const maskText = useMaskText();
   const isPhone = useIsMobile(760);
@@ -8987,9 +9307,9 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
   const [step, setStep] = useState(editing ? 2 : 1);
   const [s1Err, setS1Err] = useState({});
   const [tried, setTried] = useState(false);
-  const [secOpen, setSecOpen] = useState({});
   const [v, setV] = useState(null);
   const [vKey, setVKey] = useState("");
+  const rootRef = useRef(null);
   const set1 = (patch) => { setS1((prev) => ({ ...prev, ...patch })); setS1Err({}); };
 
   // ── what the chosen scope is ──
@@ -9000,48 +9320,57 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
       const pf = pfOf(s1.pfId);
       const plan = pf?.tradingPlan;
       const form = tpIsGoalPlan(plan) ? "target" : (tpHasLevels(plan) ? "pct" : (planKindForType(pf?.type) === "price" ? "pct" : "target"));
-      return { form, noAmount:true, type:pf?.type, cur:pf?.currency || "USD", pf, plan, targetName:pf?.name || "—" };
+      // the assets a portfolio plan is shown on (example prices, the zero-price warning): its active
+      // assets with a cost, those without their own plan first
+      const own = allInvestments.filter((inv) => inv.portfolioId === pf?.id && isActiveInvestment(inv) && Number(inv.purchasePrice) > 0);
+      const free = own.filter((inv) => !hasActiveTradingPlan(inv.tradingPlan));
+      const ex = (free.length ? free : own).map((inv) => ({ id:inv.id, name:inv.symbol || inv.name || "—", cost:Number(inv.purchasePrice), qty:Number(inv.quantity) || 0 }));
+      return { form, noAmount:true, type:pf?.type, cur:pf?.currency || "USD", pf, plan, targetName:pf?.name || "—", ex };
     }
     if (sc === "planPf") {
       const pp = editing ? (db?.plannedPortfolios || []).find((x) => x.id === request.id) : null;
       const plan = pp?.tradingPlan;
       const form = tpIsGoalPlan(plan) ? "target" : (tpHasLevels(plan) ? "pct" : (planKindForType(s1.ppType) === "price" ? "pct" : "target"));
-      return { form, noAmount:true, type:s1.ppType, cur:countryCurrency(s1.ppCountry), plan, targetName:s1.ppName || "—" };
+      return { form, noAmount:true, type:s1.ppType, cur:countryCurrency(s1.ppCountry), plan, targetName:s1.ppName || "—", ex:[] };
     }
     if (sc === "asset") {
       const asset = allInvestments.find((x) => x.id === s1.assetId);
       const pf = pfOf(asset?.portfolioId);
       const plan = asset?.tradingPlan;
       const form = tpIsGoalPlan(plan) ? "target" : (tpHasLevels(plan) ? "price" : (planKindForType(pf?.type) === "price" ? "price" : "target"));
-      return { form, asset, type:pf?.type, cur:portfolioCurrency(db, asset?.portfolioId), pf, plan, targetName:asset?.name || "—" };
+      return { form, asset, type:pf?.type, cur:portfolioCurrency(db, asset?.portfolioId), pf, plan, targetName:asset?.name || "—", ex:[] };
     }
     const pf = pfOf(s1.paPf);
     const pa = editing ? (db?.plannedAssets || []).find((x) => x.id === request.id) : null;
     const plan = pa?.tradingPlan;
     const form = tpIsGoalPlan(plan) ? "target" : (planKindForType(pf?.type) === "price" ? "price" : "target");
-    return { form, entry:form === "price", plannedAsset:true, type:pf?.type, cur:pf?.currency || "USD", pf, plan, pa, targetName:s1.paName || "—" };
+    return { form, entry:form === "price", plannedAsset:true, type:pf?.type, cur:pf?.currency || "USD", pf, plan, pa, targetName:s1.paName || "—", ex:[] };
   }, [s1, db]); // eslint-disable-line react-hooks/exhaustive-deps
   const isPct = k.form === "pct", isPrice = k.form === "price", isTarget = k.form === "target";
   const W = tpWord(isRTL, k.type);
   const key = [s1.scope, s1.pfId, s1.assetId, s1.paPf, s1.ppType, k.form].join("|");
+  const exA = k.ex || [];
+  const c0 = exA[0]?.cost || null; // the example asset's cost: a money level of a portfolio plan as a % on the ruler
 
   // the values: loaded once per scope / target
   const startValues = () => {
     let ref = null, defaultAmount = null;
     if (s1.scope === "asset" && k.asset) { ref = Number(k.asset.purchasePrice) || 0; defaultAmount = costBasis(k.asset); }
     if (k.plannedAsset) ref = entryMid(k.pa?.entryFrom, k.pa?.entryTo) || 0;
-    const vals = tpPlanToForm(k.plan, k.form, { ref, defaultAmount:k.noAmount ? null : (k.plannedAsset ? tpNum(k.pa?.plannedAmount) : defaultAmount) });
+    const vals = tpPlanToForm(k.plan, k.form, { ref, c0, defaultAmount:k.noAmount ? null : (k.plannedAsset ? tpNum(k.pa?.plannedAmount) : defaultAmount) });
     if (k.plannedAsset) Object.assign(vals, { entryLo:tpFilled(k.pa?.entryFrom) ? String(k.pa.entryFrom) : "", entryHi:tpFilled(k.pa?.entryTo) ? String(k.pa.entryTo) : "", amount:tpFilled(k.pa?.plannedAmount) ? String(k.pa.plannedAmount) : (vals.amount || "") });
     return vals;
   };
   useEffect(() => {
-    if (step === 2 && vKey !== key) { setV(startValues()); setVKey(key); setTried(false); setSecOpen({}); }
+    if (step >= 2 && vKey !== key) { setV(startValues()); setVKey(key); setTried(false); }
   }, [step, key]); // eslint-disable-line react-hooks/exhaustive-deps
-  const vals = v && vKey === key ? v : (step === 2 ? startValues() : {});
+  const vals = v && vKey === key ? v : (step >= 2 ? startValues() : {});
   const setVals = (patch) => setV({ ...vals, ...patch });
+  // a new step starts at the top of the window
+  useEffect(() => { const box = rootRef.current?.parentElement; if (box?.scrollTo) box.scrollTo({ top:0 }); }, [step]);
 
   // ── step 1 checks ──
-  const goNext = () => {
+  const check1 = () => {
     const e = {};
     if (s1.scope === "pf" && !s1.pfId) e.pf = X.errPickPf;
     if (s1.scope === "asset" && !s1.assetId) e.asset = X.errPickAsset;
@@ -9054,10 +9383,12 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
     }
     if (s1.scope === "planPf" && !s1.ppName.trim()) e.ppName = X.errName;
     setS1Err(e);
-    if (!Object.keys(e).length) setStep(2);
+    return !Object.keys(e).length;
   };
+  // any step opens; leaving the scope step checks it first
+  const goStep = (n) => { if (n === step) return; if (step === 1 && n > 1 && !check1()) return; setStep(n); };
 
-  // ── step 2: numbers, rules and helpers (the boards' renderVals) ──
+  // ── numbers, rules and helpers ──
   const num = tpNum;
   const fmt = tpFmt;
   const r2 = (x) => Math.round(x * 100) / 100;
@@ -9065,7 +9396,9 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
   const mt = (x) => maskText(x);
   const money = (x) => mt(fmt(x));
   const g = (x) => num(vals[x]);
-  const errs = {};
+  const mOf = (fkey) => (vals.m || {})[fkey] || (isPct ? "pct" : "price");
+  const ptOf = (fkey) => (vals.pt || {})[fkey];
+  const errs = {}, warns = {};
   const addErr = (f, m) => { if (!errs[f]) errs[f] = m; };
   let ref = null, low = null, high = null, base = null, Q = null;
   if (isPrice) {
@@ -9081,23 +9414,37 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
   if (isPct) { ref = 0; low = 0; high = 0; }
   const refName = isPct ? X.refPct : (k.entry ? X.refEntryName : fillMessage(X.refAsset, { n:mt(fmt(ref)) }));
   const sizeCtx = { pct:isPct, Q, base, planned:Boolean(k.entry) };
-  const dcaList = (vals.dca || []).map((d) => { const row = { p:num(d.p), a:num(d.a), u:isPct ? "pct" : (d.u || "amt") }; return { ...row, ...tpSize(row, "dca", sizeCtx) }; });
-  const tpList = (vals.tp || []).map((d) => { const row = { p:num(d.p), a:num(d.a), u:isPct ? "pct" : (d.u || "pct") }; return { ...row, ...tpSize(row, "tp", sizeCtx), pctQ:isPct ? row.a : tpSize(row, "tp", sizeCtx).pctQ }; });
+  // a portfolio plan's size in money per asset, as a % of the example asset's position (for the average)
+  const exPos = exA[0] && exA[0].qty > 0 ? exA[0].cost * exA[0].qty : null;
+  const dcaList = (vals.dca || []).map((d) => {
+    const u = isPct ? (d.u === "amt" ? "amt" : "pct") : (d.u || "amt");
+    const row = { p:num(d.p), a:num(d.a), u };
+    return { ...row, ...tpSize(row, "dca", sizeCtx), pctA:isPct ? (u === "pct" ? row.a : (row.a != null && exPos ? (row.a / exPos) * 100 : null)) : null };
+  });
+  const tpList = (vals.tp || []).map((d) => {
+    const u = isPct ? (d.u === "amt" ? "amt" : "pct") : (d.u || "pct");
+    const row = { p:num(d.p), a:num(d.a), u };
+    const sz = tpSize(row, "tp", sizeCtx);
+    return { ...row, ...sz, pctQ:isPct ? (u === "pct" ? row.a : null) : sz.pctQ };
+  });
+  // a zone's two ends, in either order: the lower and the higher value
+  const zone = (a, b) => {
+    const x = g(a), y = g(b);
+    if (x == null && y == null) return { lo:null, hi:null, loKey:a, hiKey:b };
+    if (x == null || y == null) return { lo:x ?? y, hi:x ?? y, loKey:x != null ? a : b, hiKey:x != null ? a : b };
+    return x <= y ? { lo:x, hi:y, loKey:a, hiKey:b } : { lo:y, hi:x, loKey:b, hiKey:a };
+  };
+  const sup = zone("supLo", "supHi"), resZ = zone("resLo", "resHi");
   if (!isTarget) {
-    const st = g("stop"), sl = g("supLo"), sh = g("supHi"), rl = g("resLo"), rh = g("resHi");
-    // a zone with one side filled is checked by that side (its min and max are the same)
-    const supMin = sl ?? sh, supMax = sh ?? sl, supTopKey = sh != null ? "supHi" : "supLo";
-    const resMin = rl ?? rh, resMinKey = rl != null ? "resLo" : "resHi";
-    if (st != null && supMin != null && st >= supMin) addErr("stop", X.eStopSup);
+    const st = g("stop");
+    if (st != null && sup.lo != null && st >= sup.lo) addErr("stop", X.eStopSup);
     if (st != null && low != null && st >= low) addErr("stop", fillMessage(X.eStopRef, { ref:refName }));
-    if (sl != null && sh != null && sl >= sh) addErr("supHi", X.eSupOrder);
-    if (supMax != null && low != null && supMax >= low) addErr(supTopKey, fillMessage(X.eSupRef, { ref:refName }));
-    if (resMin != null && high != null && resMin <= high) addErr(resMinKey, fillMessage(X.eResRef, { ref:refName }));
-    if (rl != null && rh != null && rl >= rh) addErr("resHi", X.eResOrder);
+    if (sup.hi != null && low != null && sup.hi >= low) addErr(sup.hiKey, fillMessage(X.eSupRef, { ref:refName }));
+    if (resZ.lo != null && high != null && resZ.lo <= high) addErr(resZ.loKey, fillMessage(X.eResRef, { ref:refName }));
     dcaList.forEach((d, i) => { if (d.p != null && ((st != null && d.p <= st) || (low != null && d.p >= low))) addErr(`dca${i}`, fillMessage(X.eDca, { ref:refName })); });
     tpList.forEach((d, i) => { if (d.p != null && high != null && d.p <= high) addErr(`tp${i}`, fillMessage(X.eTp, { ref:refName })); });
     if (isPct) {
-      const sell = tpList.reduce((a, d) => a + (d.a || 0), 0);
+      const sell = tpList.filter((d) => d.u === "pct").reduce((a, d) => a + (d.a || 0), 0);
       if (sell > 100 + 1e-9) addErr("tpAll", fillMessage(X.eTpPct, { n:fmt(sell, 0) }));
     } else {
       const su = tpList.reduce((a, d) => a + (d.units || 0), 0);
@@ -9107,17 +9454,35 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
     }
     const dcaSum = dcaList.reduce((a, d) => a + (d.amt || 0), 0);
     if (k.entry && base != null && dcaSum > base + 0.005) addErr("dcaAll", fillMessage(X.eDcaAll, { a:money(dcaSum), b:money(base) }));
-    const anyLevel = [st, sl, sh, rl, rh].some((x) => x != null) || dcaList.some((d) => d.p != null) || tpList.some((d) => d.p != null);
+    // a money level of a portfolio plan with no example cost has no % yet: it still counts as filled
+    const typedAmt = (fk) => isPct && mOf(fk) === "amt" && num(ptOf(fk)) != null;
+    const anyLevel = ["stop", "supLo", "supHi", "resLo", "resHi"].some((x) => g(x) != null || typedAmt(x))
+      || (vals.dca || []).some((d, i) => dcaList[i].p != null || (isPct && d.pm === "amt" && num(d.pt) != null))
+      || (vals.tp || []).some((d, i) => tpList[i].p != null || (isPct && d.pm === "amt" && num(d.pt) != null));
     if (!anyLevel && !k.plannedAsset) addErr("empty", X.eEmpty);
+    // a portfolio plan: a level that leaves an asset at zero or below (item 8.4)
+    if (isPct && exA.length) {
+      const zeroOf = (m, t, d) => (t == null ? [] : exA.filter((a) => (m === "amt" ? a.cost + d * t : a.cost * (1 + (d * t) / 100)) <= 0).map((a) => a.name));
+      const warnOf = (fk, names) => { if (names.length) warns[fk] = fillMessage(S.warnZero, { names:names.join(S.and) }); };
+      warnOf("stop", zeroOf(mOf("stop"), num(ptOf("stop")), -1));
+      warnOf("supLo", [...new Set([...zeroOf(mOf("supLo"), num(ptOf("supLo")), -1), ...zeroOf(mOf("supLo"), num(ptOf("supHi")), -1)])]);
+      (vals.dca || []).forEach((d, i) => warnOf(`dca${i}`, zeroOf(d.pm || "pct", num(d.pt), -1)));
+    }
   } else {
-    const rate = g("rate");
-    if (rate != null && (rate <= 0 || rate > 100)) addErr("rate", X.eRate);
+    const amt = g("amount"), rate = g("rate"), rm = k.noAmount ? "pct" : (vals.rm || "pct");
+    if (amt != null && amt <= 0) addErr("amount", S.eAmt);
+    if (rate != null) {
+      if (rm === "pct" && (rate <= 0 || rate > 100)) addErr("rate", X.eRate);
+      if (rm === "amt" && rate <= 0) addErr("rate", S.eRetAmt);
+      else if (rm === "amt" && amt != null && amt > 0 && rate > amt) addErr("rate", S.eRetBig);
+    }
     if (vals.start && vals.end && vals.end <= vals.start) addErr("end", X.eEnd);
     if (!k.plannedAsset && rate == null && !vals.end && !(num(vals.amount) > 0)) addErr("empty", X.eEmpty);
   }
+  const shownErrs = Object.keys(errs).filter((x) => x !== "empty" || tried);
   const errCount = Object.keys(errs).length;
 
-  // a level's own price / % switch (section 10.1): the saved value is always the price
+  // ── a level's % / price (asset) or % / amount (portfolio) choice ──
   const canMode = isPrice && ref != null && ref > 0;
   const refShort = k.entry ? X.refEntry : X.refCost;
   const pctOf = (price, d) => (price == null || !ref ? null : (d * (price - ref)) / ref * 100);
@@ -9128,142 +9493,207 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
     const pc = ((price - ref) / ref) * 100;
     return fillMessage(X.helpPctOf, { pc:fmt(Math.abs(pc)), dir:pc >= 0 ? X.above : X.below, ref:refShort });
   };
-  const modeOpts = (label) => [{ key:"price", label:X.mode.price }, { key:"pct", label:X.mode.pct }].map((o) => ({ ...o, aria:`${label}: ${o.key === "price" ? X.mode.price : (isRTL ? "نسبة" : "percent")}` }));
+  const modeWord = isPct ? S.mAmt : S.mPrice;
+  const modeOpts = (name) => [{ key:"pct", label:"%" }, { key:isPct ? "amt" : "price", label:modeWord }]
+    .map((o) => ({ ...o, aria:`${name}: ${o.key === "pct" ? (isRTL ? "نسبة" : "percent") : modeWord}` }));
+  // a portfolio plan's typed value → the signed % the checks and the ruler use
+  const pfSigned = (m, t, d) => (t == null ? "" : m === "amt" ? (c0 ? tpS((d * t * 100) / c0) : "") : tpS(d * t));
+  const pfConvert = (from, to, t) => (t == null || !c0 ? t : from === "pct" && to === "amt" ? (c0 * t) / 100 : from === "amt" && to === "pct" ? (t / c0) * 100 : t);
+  // switch the mode of one or more fields (a zone switches both ends)
+  const switchMode = (keys, dir, nm) => {
+    const m = { ...(vals.m || {}) }, pt = { ...(vals.pt || {}) }, patch = {};
+    keys.forEach((fk) => {
+      const old = mOf(fk);
+      m[fk] = nm;
+      if (isPct) {
+        const t = pfConvert(old, nm, num(pt[fk]));
+        pt[fk] = t == null ? (pt[fk] ?? "") : tpS(t);
+        patch[fk] = pfSigned(nm, num(pt[fk]), dir);
+      } else {
+        const price = num(vals[fk]);
+        pt[fk] = nm === "pct" && price != null ? tpS(pctOf(price, dir)) : undefined;
+      }
+    });
+    setVals({ ...patch, m, pt });
+  };
+  // what the field shows, and what typing in it does
+  const shownOf = (fk, dir) => {
+    if (isPct) return ptOf(fk) ?? "";
+    if (canMode && mOf(fk) === "pct") { const price = num(vals[fk]); return ptOf(fk) ?? (price == null ? "" : tpS(pctOf(price, dir))); }
+    return vals[fk] ?? "";
+  };
+  const typeIn = (fk, dir, raw) => {
+    if (isPct) { setVals({ [fk]:pfSigned(mOf(fk), num(raw), dir), pt:{ ...(vals.pt || {}), [fk]:raw } }); return; }
+    if (canMode && mOf(fk) === "pct") { const pc = num(raw); setVals({ [fk]:pc == null ? "" : tpS(fromPct(pc, dir)), pt:{ ...(vals.pt || {}), [fk]:raw } }); return; }
+    setVals({ [fk]:raw });
+  };
+  const sfxOf = (m) => (m === "pct" ? "%" : isPct ? k.cur : "");
+  const dirWord = (d) => (isPct ? (d < 0 ? S.belowCost : S.aboveCost) : k.entry ? (d < 0 ? S.belowEntry : S.aboveEntry) : (d < 0 ? S.belowCost : S.aboveCost));
+  const fieldLabel = (name, m, d) => (m === "pct" ? `${name}: % ${dirWord(d)}` : isPct ? `${name}: ${S.mAmt} ${dirWord(d)}` : `${name}: ${S.mPrice}`);
+  const pfPriceAt = (cost, m, t, d) => (m === "amt" ? cost + d * t : cost * (1 + (d * t) / 100));
+  const exShow = exA.length > 1 ? [exA[0], exA[exA.length - 1]] : exA;
+  const sep = isRTL ? "، " : ", ";
+  // the line under a single level: what the number means
+  const meaningOne = (fk, d) => {
+    const m = mOf(fk);
+    if (isPct) {
+      const t = num(ptOf(fk));
+      if (t == null) return S.typeNum;
+      if (exShow.length) return fillMessage(S.mPfEx, { ex:exShow.map((a) => `${a.name} ${tpIso(mt(fmt(pfPriceAt(a.cost, m, t, d))))}`).join(sep) });
+      return fillMessage(m === "amt" ? S.mPfAmt : S.mPfPct, { v:tpIso(m === "amt" ? mt(fmt(t)) : fmt(t)), dir:d < 0 ? S.below : S.above });
+    }
+    const price = num(vals[fk]);
+    if (price == null) return S.typeNum;
+    return modeHelp(price, d, m === "pct" ? "pct" : "price");
+  };
+  const meaningZone = (a, b, d) => {
+    const m = mOf(a);
+    if (isPct) {
+      const ta = num(ptOf(a)), tb = num(ptOf(b));
+      if (ta == null || tb == null) return S.typeBoth;
+      if (exShow.length) { const ex = exShow[0], pa = pfPriceAt(ex.cost, m, ta, d), pb = pfPriceAt(ex.cost, m, tb, d); return fillMessage(S.mPfZoneEx, { name:ex.name, a:tpIso(mt(fmt(Math.min(pa, pb)))), b:tpIso(mt(fmt(Math.max(pa, pb)))) }); }
+      const [x, y] = [ta, tb].sort((p, q) => p - q);
+      return fillMessage(m === "amt" ? S.mPfZoneAmt : S.mPfZonePct, { a:tpIso(m === "amt" ? mt(fmt(x)) : fmt(x)), b:tpIso(m === "amt" ? mt(fmt(y)) : fmt(y)), dir:d < 0 ? S.below : S.above });
+    }
+    const pa = num(vals[a]), pb = num(vals[b]);
+    if (pa == null || pb == null) return S.typeBoth;
+    if (!canMode) return "";
+    if (m === "pct") return fillMessage(S.mZonePrice, { a:tpIso(mt(fmt(Math.min(pa, pb)))), b:tpIso(mt(fmt(Math.max(pa, pb)))) });
+    const [x, y] = [Math.abs(pctOf(pa, d)), Math.abs(pctOf(pb, d))].sort((p, q) => p - q);
+    const up = Math.min(pa, pb) >= ref;
+    return fillMessage(S.mZonePct, { a:tpIso(fmt(x)), b:tpIso(fmt(y)), dir:up ? X.above : X.below, ref:refShort });
+  };
 
-  const inputStyle = (bad) => ({ width:"100%", boxSizing:"border-box", height:"40px", padding:"0 10px", border:`1px solid ${bad ? T.negative : T.borderStrong}`, borderRadius:"8px", background:T.bgInput, color:T.textPrimary, fontFamily:"inherit", fontSize:isPhone ? "16px" : "14px" });
-  const errLine = (id, m) => m && <div id={id} role="alert" style={{ fontSize:"12px", color:T.negative, marginTop:"4px" }}>{m}</div>;
-  const helpLine = (txt) => txt && <div style={{ fontSize:"12px", color:T.textSecondary, marginTop:"4px" }}>{txt}</div>;
-  // a number field (price or %), with its own price / % switch when the plan has prices
-  const LevelField = ({ fkey, label, dir }) => {
-    const m = (vals.m || {})[fkey] || "price";
-    const price = num(vals[fkey]);
-    const useMode = canMode;
-    const shown = useMode && m === "pct" ? ((vals.pt || {})[fkey] ?? (price == null ? "" : tpS(pctOf(price, dir)))) : (vals[fkey] ?? "");
-    const onChange = (e) => {
-      const raw = e.target.value;
-      if (useMode && m === "pct") {
-        const pc = num(raw);
-        setVals({ [fkey]:pc == null ? "" : tpS(fromPct(pc, dir)), pt:{ ...(vals.pt || {}), [fkey]:raw } });
-      } else setVals({ [fkey]:raw });
-    };
-    const id = `tpf-${fkey}`, errId = `tpe-${fkey}`;
-    const suffix = isPct || (useMode && m === "pct") ? "%" : "";
+  // ── small parts of the window ──
+  const inputStyle = (bad) => ({ width:"100%", boxSizing:"border-box", height:isPhone ? "44px" : "38px", padding:"0 10px", border:`1px solid ${bad ? T.negative : T.borderStrong}`, borderRadius:"10px", background:T.bgInput, color:T.textPrimary, fontFamily:"inherit", fontSize:isPhone ? "16px" : "14px" });
+  const hpStyle = { fontSize:"12px", color:T.textSecondary, lineHeight:1.6 };
+  const errLine = (id, m) => m && <div id={id} role="alert" style={{ fontSize:"12px", color:T.negative, lineHeight:1.5 }}>{m}</div>;
+  const warnLine = (m) => m && <div role="status" style={{ fontSize:"12px", color:T.warning, background:T.warningBg, borderRadius:"8px", padding:"4px 8px", lineHeight:1.5 }}>{m}</div>;
+  // a number field: digits left to right, the unit at the end of the line (left in Arabic, right in English)
+  const numField = ({ id, value, onChange, suffix, bad, label, errId, grow = "1 1 0", minW = "84px" }) => (
+    <div style={{ position:"relative", flex:grow, minWidth:minW }}>
+      <input id={id} type="number" inputMode="decimal" step="any" value={value} onChange={onChange} aria-label={label} aria-invalid={bad || undefined} aria-describedby={bad && errId ? errId : undefined}
+        style={{ ...inputStyle(bad), direction:"ltr", textAlign:isRTL ? "right" : "left", fontFamily:"'Inter', sans-serif",
+          [isRTL ? "paddingLeft" : "paddingRight"]:suffix ? `${Math.max(28, String(suffix).length * 8 + 16)}px` : "10px" }}/>
+      {suffix && <span aria-hidden="true" style={{ position:"absolute", [isRTL ? "left" : "right"]:"10px", top:"50%", transform:"translateY(-50%)", fontSize:"12px", color:T.textSecondary, pointerEvents:"none" }}>{suffix}</span>}
+    </div>
+  );
+  const dotEl = (c) => <span aria-hidden="true" style={{ width:"9px", height:"9px", borderRadius:"3px", flex:"none", display:"inline-block", background:c }}/>;
+  const nameW = isRTL ? "128px" : "156px";
+  const nameCell = (name, term, dot, w) => (
+    <div style={{ display:"flex", alignItems:"center", gap:"6px", width:isPhone ? "auto" : (w || nameW), flex:isPhone ? "1 1 auto" : "none", minWidth:0 }}>
+      {dotEl(dot)}<span style={{ fontSize:"14px", fontWeight:700, whiteSpace:"nowrap" }}>{name}</span>{term && <TermHint term={term}/>}
+    </div>
+  );
+  // one level on one line: name, % or price / amount, the field(s); then what it means
+  const levelLine = ({ keys, name, term, dot, dir }) => {
+    const zoneLv = keys.length === 2;
+    const m = mOf(keys[0]);
+    const err = keys.map((x) => shownErrs.includes(x) && errs[x]).find(Boolean);
+    const warn = keys.map((x) => warns[x]).find(Boolean);
+    const errId = `tpe-${keys[0]}`;
+    const showSeg = isPct || canMode;
+    const seg = showSeg && <SegControl label={fillMessage(S.modeAria, { name, w:modeWord })} options={modeOpts(name)} value={m === "price" ? "price" : m} onChange={(nm) => switchMode(keys, dir, nm)} size={isPhone ? 36 : 32}/>;
+    const fields = zoneLv ? (
+      <>
+        <label htmlFor={`tpf-${keys[0]}`} style={{ fontSize:"12px", color:T.textSecondary, flex:"none" }}>{S.from}</label>
+        {numField({ id:`tpf-${keys[0]}`, value:shownOf(keys[0], dir), onChange:(e) => typeIn(keys[0], dir, e.target.value), suffix:sfxOf(m), bad:Boolean(err), label:`${name} ${S.from}`, errId })}
+        <label htmlFor={`tpf-${keys[1]}`} style={{ fontSize:"12px", color:T.textSecondary, flex:"none" }}>{S.to}</label>
+        {numField({ id:`tpf-${keys[1]}`, value:shownOf(keys[1], dir), onChange:(e) => typeIn(keys[1], dir, e.target.value), suffix:sfxOf(m), bad:Boolean(err), label:`${name} ${S.to}`, errId })}
+      </>
+    ) : numField({ id:`tpf-${keys[0]}`, value:shownOf(keys[0], dir), onChange:(e) => typeIn(keys[0], dir, e.target.value), suffix:sfxOf(m), bad:Boolean(err), label:fieldLabel(name, m, dir), errId });
     return (
-      <div style={{ flex:"1 1 160px", minWidth:0 }}>
-        <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", gap:"8px", marginBottom:"4px", minHeight:"30px" }}>
-          <label htmlFor={id} style={{ fontSize:"12px", fontWeight:600, color:T.textSecondary }}>{label}</label>
-          {useMode && <SegControl label={fillMessage(X.modeAria, { label })} options={modeOpts(label)} value={m}
-            onChange={(nm) => setVals({ m:{ ...(vals.m || {}), [fkey]:nm }, pt:{ ...(vals.pt || {}), [fkey]:nm === "pct" && price != null ? tpS(pctOf(price, dir)) : undefined } })}/>}
-        </div>
-        <div style={{ position:"relative" }}>
-          <input id={id} type="number" inputMode="decimal" step="any" value={shown} onChange={onChange} aria-invalid={Boolean(errs[fkey])} aria-describedby={errs[fkey] ? errId : undefined}
-            style={{ ...inputStyle(Boolean(errs[fkey])), paddingInlineEnd:suffix ? "28px" : "10px" }}/>
-          {suffix && <span aria-hidden="true" style={{ position:"absolute", insetInlineEnd:"10px", top:"50%", transform:"translateY(-50%)", fontSize:"12px", color:T.textSecondary }}>{suffix}</span>}
-        </div>
-        {errLine(errId, errs[fkey])}
-        {helpLine(useMode ? modeHelp(price, dir, m) : "")}
+      <div style={{ display:"flex", flexDirection:"column", gap:"6px" }}>
+        {isPhone ? (
+          <>
+            <div style={{ display:"flex", alignItems:"center", gap:"8px" }}>{nameCell(name, term, dot)}{seg}</div>
+            <div style={{ display:"flex", alignItems:"center", gap:"8px" }}>{fields}</div>
+          </>
+        ) : <div style={{ display:"flex", alignItems:"center", gap:"8px" }}>{nameCell(name, term, dot)}{seg}{fields}</div>}
+        <div style={hpStyle}>{zoneLv ? meaningZone(keys[0], keys[1], dir) : meaningOne(keys[0], dir)}</div>
+        {errLine(errId, err)}
+        {warnLine(warn)}
       </div>
     );
   };
-  // a plain field (entry zone, amounts, rate, dates)
-  const PlainField = ({ fkey, label, type = "number", suffix = "", term }) => {
-    const id = `tpf-${fkey}`, errId = `tpe-${fkey}`;
-    return (
-      <div style={{ flex:"1 1 160px", minWidth:0 }}>
-        <div style={{ display:"flex", alignItems:"center", gap:"6px", marginBottom:"4px", minHeight:"30px" }}>
-          <label htmlFor={id} style={{ fontSize:"12px", fontWeight:600, color:T.textSecondary }}>{label}</label>{term && <TermHint term={term}/>}
-        </div>
-        <div style={{ position:"relative" }}>
-          <input id={id} type={type} inputMode={type === "number" ? "decimal" : undefined} step={type === "number" ? "any" : undefined} value={vals[fkey] ?? ""}
-            onChange={(e) => setVals({ [fkey]:e.target.value })} aria-invalid={Boolean(errs[fkey])} aria-describedby={errs[fkey] ? errId : undefined}
-            style={{ ...inputStyle(Boolean(errs[fkey])), paddingInlineEnd:suffix ? "28px" : "10px" }}/>
-          {suffix && <span aria-hidden="true" style={{ position:"absolute", insetInlineEnd:"10px", top:"50%", transform:"translateY(-50%)", fontSize:"12px", color:T.textSecondary }}>{suffix}</span>}
-        </div>
-        {errLine(errId, errs[fkey])}
-      </div>
-    );
-  };
-
-  // a DCA level or a target row
-  const LevelRows = ({ kind }) => {
+  // a buy level or a sell target on one line (two on a phone)
+  const rowLine = (kind, i) => {
     const list = kind === "dca" ? dcaList : tpList;
     const raws = vals[kind] || [];
+    const d = list[i], raw = raws[i] || {};
     const dir = kind === "dca" ? -1 : 1;
-    const setRow = (i, patch) => { const x = raws.slice(); x[i] = { ...x[i], ...patch }; setVals({ [kind]:x }); };
-    return list.map((d, i) => {
-      const raw = raws[i] || {};
-      const pm = canMode ? (raw.pm || "price") : "price";
-      const pShown = pm === "pct" ? (raw.pt ?? (d.p == null ? "" : tpS(pctOf(d.p, dir)))) : (raw.p ?? "");
-      const onP = (e) => {
-        if (pm === "pct") { const pc = num(e.target.value); setRow(i, { p:pc == null ? "" : tpS(fromPct(pc, dir)), pt:e.target.value }); }
-        else setRow(i, { p:e.target.value });
-      };
-      const units = isPct ? [] : (kind === "dca" ? ["amt", "cnt", "pct"] : ["pct", "cnt"]);
-      let helper = "";
-      if (d.p != null && d.a != null) {
-        if (isPct) helper = kind === "dca" ? fillMessage(X.helpDcaPct, { a:fq(d.a) }) : fillMessage(X.helpTpPct, { a:fq(d.a) });
-        else if (kind === "dca") helper = d.u === "amt" ? fillMessage(X.helpDcaAmt, { u:fq(d.units), many:W.many })
+    const n = i + 1;
+    const name = fillMessage(kind === "dca" ? S.buyN : S.tpN, { n });
+    const setRow = (patch) => { const x = raws.slice(); x[i] = { ...x[i], ...patch }; setVals({ [kind]:x }); };
+    const pm = isPct ? (raw.pm || "pct") : (canMode ? (raw.pm || "price") : "price");
+    const showSeg = isPct || canMode;
+    const shown = isPct ? (raw.pt ?? "") : pm === "pct" ? (raw.pt ?? (d.p == null ? "" : tpS(pctOf(d.p, dir)))) : (raw.p ?? "");
+    const onP = (e) => {
+      const t = e.target.value;
+      if (isPct) setRow({ p:pfSigned(pm, num(t), dir), pt:t });
+      else if (pm === "pct") { const pc = num(t); setRow({ p:pc == null ? "" : tpS(fromPct(pc, dir)), pt:t }); }
+      else setRow({ p:t });
+    };
+    const onMode = (nm) => {
+      if (isPct) { const t = pfConvert(pm, nm, num(raw.pt)); const pt = t == null ? (raw.pt ?? "") : tpS(t); setRow({ pm:nm, pt, p:pfSigned(nm, num(pt), dir) }); }
+      else setRow({ pm:nm, pt:nm === "pct" && d.p != null ? tpS(pctOf(d.p, dir)) : undefined });
+    };
+    const units = isPct ? ["pct", "amt"] : (kind === "dca" ? ["amt", "cnt", "pct"] : ["pct", "cnt"]);
+    const uLabel = { amt:X.unit.amt, cnt:X.unit.cnt, pct:X.unit.pct };
+    const sizeSfx = d.u === "pct" ? "%" : d.u === "cnt" ? W.many : k.cur;
+    // what the price means, and what the size means
+    let pHelp = S.typeNum;
+    if (isPct) {
+      const t = num(raw.pt);
+      if (t != null) pHelp = exShow.length ? fillMessage(S.mPfEx, { ex:exShow.map((a) => `${a.name} ${tpIso(mt(fmt(pfPriceAt(a.cost, pm, t, dir))))}`).join(sep) })
+        : fillMessage(pm === "amt" ? S.mPfAmt : S.mPfPct, { v:tpIso(pm === "amt" ? mt(fmt(t)) : fmt(t)), dir:dir < 0 ? S.below : S.above });
+    } else if (d.p != null) pHelp = modeHelp(d.p, dir, pm === "pct" ? "pct" : "price") || "";
+    let sHelp = S.typeSize;
+    if (d.a != null) {
+      if (isPct) sHelp = fillMessage(kind === "dca" ? (d.u === "amt" ? S.pfDcaAmt : S.pfDcaPct) : (d.u === "amt" ? S.pfTpAmt : S.pfTpPct), { a:tpIso(d.u === "amt" ? `${money(d.a)} ${k.cur}` : fq(d.a)) });
+      else if (d.p != null) {
+        if (kind === "dca") sHelp = d.u === "amt" ? fillMessage(X.helpDcaAmt, { u:fq(d.units), many:W.many })
           : d.u === "cnt" ? fillMessage(X.helpDcaCnt, { amt:money(d.amt) })
           : (k.entry ? fillMessage(X.helpDcaOfPlanned, { amt:money(d.amt), u:fq(d.units), many:W.many }) : fillMessage(X.helpDcaOfQty, { u:fq(d.units), many:W.many, amt:money(d.amt) }));
-        else helper = d.u === "pct" ? fillMessage(X.helpTpPctQ, { u:fq(d.units), many:W.many, amt:money(d.amt) }) : fillMessage(X.helpTpCnt, { p:fq(d.pctQ), amt:money(d.amt) });
-      }
-      const aLabel = kind === "dca"
-        ? (d.u === "amt" ? X.sizeAmt : d.u === "cnt" ? X.sizeCnt : (isPct ? X.sizeUp : k.entry ? X.sizeOfPlanned : X.sizeOfQty))
-        : (d.u === "cnt" ? X.sizeCnt : X.sizeOfQty);
-      const aSuffix = d.u === "pct" ? "%" : "";
-      const err = errs[`${kind}${i}`];
-      const pid = `tp-${kind}-p-${i}`, aid = `tp-${kind}-a-${i}`, eid = `tp-${kind}-e-${i}`;
-      const n = i + 1;
-      const pLabel = isPct ? X.pctOfCost : X.price;
-      return (
-        <div key={i} style={{ border:`1px solid ${err ? T.negative : T.border}`, borderRadius:"12px", padding:"10px 12px", background:T.bgCard }}>
-          <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", gap:"8px", marginBottom:"6px" }}>
-            <span className="n" style={{ fontWeight:700, fontSize:"13px" }}>{kind === "dca" ? `L${n}` : `T${n}`}</span>
-            <div style={{ display:"flex", alignItems:"center", gap:"6px" }}>
-              {!k.plannedAsset && (editing || raw.executed) && (
-                <label style={{ display:"inline-flex", alignItems:"center", gap:"4px", fontSize:"12px", color:T.textSecondary, cursor:"pointer" }}>
-                  <input type="checkbox" checked={Boolean(raw.executed)} onChange={(e) => setRow(i, { executed:e.target.checked })}/>{X.executed}
-                </label>
-              )}
-              <button type="button" onClick={() => setVals({ [kind]:raws.filter((_, j) => j !== i) })} aria-label={fillMessage(kind === "dca" ? X.removeLevel : X.removeTarget, { n })}
-                data-icon-tooltip={fillMessage(kind === "dca" ? X.removeLevel : X.removeTarget, { n })}
-                style={{ width:"32px", height:"32px", border:"none", borderRadius:"8px", background:"transparent", color:T.negative, cursor:"pointer", display:"inline-flex", alignItems:"center", justifyContent:"center" }}><Trash2 size={15}/></button>
-            </div>
-          </div>
-          <div style={{ display:"flex", flexWrap:"wrap", gap:"10px" }}>
-            <div style={{ flex:"1 1 150px", minWidth:0 }}>
-              <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", gap:"8px", marginBottom:"4px", minHeight:"30px" }}>
-                <label htmlFor={pid} style={{ fontSize:"12px", fontWeight:600, color:T.textSecondary }}>{pLabel}</label>
-                {canMode && <SegControl label={fillMessage(X.modeAria, { label:`${kind === "dca" ? XC.dcaN.replace("{n}", n) : XC.tpN.replace("{n}", n)}` })} options={modeOpts(pLabel)} value={pm}
-                  onChange={(nm) => setRow(i, { pm:nm, pt:nm === "pct" && d.p != null ? tpS(pctOf(d.p, dir)) : undefined })}/>}
-              </div>
-              <div style={{ position:"relative" }}>
-                <input id={pid} type="number" inputMode="decimal" step="any" value={pShown} onChange={onP} aria-invalid={Boolean(err)} aria-describedby={err ? eid : undefined}
-                  style={{ ...inputStyle(Boolean(err)), paddingInlineEnd:isPct || pm === "pct" ? "28px" : "10px" }}/>
-                {(isPct || pm === "pct") && <span aria-hidden="true" style={{ position:"absolute", insetInlineEnd:"10px", top:"50%", transform:"translateY(-50%)", fontSize:"12px", color:T.textSecondary }}>%</span>}
-              </div>
-              {helpLine(canMode ? modeHelp(d.p, dir, pm) : "")}
-            </div>
-            <div style={{ flex:"1 1 150px", minWidth:0 }}>
-              <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", gap:"8px", marginBottom:"4px", minHeight:"30px" }}>
-                <label htmlFor={aid} style={{ fontSize:"12px", fontWeight:600, color:T.textSecondary }}>{aLabel}</label>
-                {units.length > 0 && <SegControl label={fillMessage(X.unitAria, { n })} options={units.map((u) => ({ key:u, label:X.unit[u] }))} value={d.u} onChange={(u) => setRow(i, { u })}/>}
-              </div>
-              <div style={{ position:"relative" }}>
-                <input id={aid} type="number" inputMode="decimal" step="any" value={raw.a ?? ""} onChange={(e) => setRow(i, { a:e.target.value })}
-                  style={{ ...inputStyle(false), paddingInlineEnd:aSuffix ? "28px" : "10px" }}/>
-                {aSuffix && <span aria-hidden="true" style={{ position:"absolute", insetInlineEnd:"10px", top:"50%", transform:"translateY(-50%)", fontSize:"12px", color:T.textSecondary }}>{aSuffix}</span>}
-              </div>
-            </div>
-          </div>
-          {errLine(eid, err)}
-          {helpLine(helper)}
+        else sHelp = d.u === "pct" ? fillMessage(X.helpTpPctQ, { u:fq(d.units), many:W.many, amt:money(d.amt) }) : fillMessage(X.helpTpCnt, { p:fq(d.pctQ), amt:money(d.amt) });
+      } else sHelp = "";
+    }
+    const err = shownErrs.includes(`${kind}${i}`) && errs[`${kind}${i}`];
+    const warn = warns[`${kind}${i}`];
+    const eid = `tp-${kind}-e-${i}`;
+    const delLabel = fillMessage(kind === "dca" ? X.removeLevel : X.removeTarget, { n });
+    const del = (
+      <button type="button" onClick={() => setVals({ [kind]:raws.filter((_, j) => j !== i) })} aria-label={delLabel} data-icon-tooltip={delLabel}
+        style={{ width:"34px", height:"34px", flex:"none", border:"none", borderRadius:"8px", background:"transparent", color:T.negative, cursor:"pointer", display:"inline-flex", alignItems:"center", justifyContent:"center" }}><Trash2 size={16}/></button>
+    );
+    const exec = !k.plannedAsset && (editing || raw.executed) && (
+      <label style={{ display:"inline-flex", alignItems:"center", gap:"4px", fontSize:"12px", color:T.textSecondary, cursor:"pointer", flex:"none" }}>
+        <input type="checkbox" checked={Boolean(raw.executed)} onChange={(e) => setRow({ executed:e.target.checked })}/>{X.executed}
+      </label>
+    );
+    return (
+      <div key={i} style={{ display:"flex", flexDirection:"column", gap:"6px", padding:"10px 0", borderTop:`1px solid ${T.border}` }}>
+        <div style={{ display:"flex", alignItems:"center", gap:"8px", flexWrap:"wrap" }}>
+          {nameCell(name, null, kind === "dca" ? T.info : T.positive, "64px")}
+          {isPhone && exec}{isPhone && del}
+          {showSeg && <SegControl label={fillMessage(S.modeAria, { name, w:modeWord })} options={modeOpts(name)} value={pm} onChange={onMode} size={isPhone ? 36 : 32}/>}
+          {numField({ id:`tp-${kind}-p-${i}`, value:shown, onChange:onP, suffix:sfxOf(pm), bad:Boolean(err), label:fieldLabel(name, pm, dir), errId:eid, grow:isPhone ? "1 1 100%" : "1 1 0" })}
+          <SegControl label={fillMessage(S.sizeAria, { name })} options={units.map((u) => ({ key:u, label:uLabel[u] }))} value={d.u} onChange={(u) => setRow({ u })} size={isPhone ? 36 : 32}/>
+          {numField({ id:`tp-${kind}-a-${i}`, value:raw.a ?? "", onChange:(e) => setRow({ a:e.target.value }), suffix:sizeSfx, label:`${name}: ${kind === "dca" ? S.size : S.sell}`, minW:"104px" })}
+          {!isPhone && exec}{!isPhone && del}
         </div>
-      );
-    });
+        <div style={hpStyle}>{[pHelp, sHelp].filter(Boolean).map((s, j, a) => (j < a.length - 1 ? s.replace(/\.\s*$/, "") : s)).join(" · ")}</div>
+        {errLine(eid, err)}
+        {warnLine(warn)}
+      </div>
+    );
   };
+  const addBtn = (label, onClick) => (
+    <div><button type="button" onClick={onClick} style={{ height:"34px", padding:"0 12px", border:`1px dashed ${T.borderStrong}`, borderRadius:"10px", background:"transparent", color:T.info, fontSize:"13px", fontWeight:700, cursor:"pointer", fontFamily:"inherit" }}>{label}</button></div>
+  );
+  const groupErr = (key) => shownErrs.includes(key) && <div role="alert" style={{ fontSize:"12px", color:T.negative, background:T.negativeBg, borderRadius:"8px", padding:"6px 10px" }}>{errs[key]}</div>;
 
-  // ── the summary strip ──
+  // ── the summary ──
   const st = g("stop");
   const tp1 = tpList.filter((d) => d.p != null).map((d) => d.p).sort((a, b) => a - b)[0];
   let riskPct = null, riskAmt = null, rr = null, avgTxt = "—";
@@ -9278,8 +9708,9 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
   const dcaPending = dcaList.filter((d, i) => !(vals.dca || [])[i]?.executed && d.p != null);
   if (!isTarget && ref != null && dcaPending.length) {
     if (isPct) {
-      const dsum = dcaPending.reduce((a, d) => a + (d.a || 0), 0);
-      const sh = dcaPending.reduce((a, d) => a + (d.a ? d.a / (1 + d.p / 100) : 0), 0);
+      const rowsP = dcaPending.filter((d) => d.pctA != null);
+      const dsum = rowsP.reduce((a, d) => a + (d.pctA || 0), 0);
+      const sh = rowsP.reduce((a, d) => a + (d.pctA ? d.pctA / (1 + d.p / 100) : 0), 0);
       if (dsum > 0) { const avg = ((100 + dsum) / (100 + sh) - 1) * 100; avgTxt = tpIso(`${avg >= 0 ? "+" : ""}${fmt(avg)}%`); }
     } else if (ref > 0) {
       const dAmt = dcaPending.reduce((a, d) => a + (d.amt || 0), 0), dU = dcaPending.reduce((a, d) => a + (d.units || 0), 0);
@@ -9290,43 +9721,15 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
     }
   }
   const warnRR = rr != null && rr > 0 && rr < R_R_WARN;
-  const refLine = isTarget ? "" : isPct ? X.refLinePct
+  const refLine = isTarget || isPct ? ""
     : (k.entry ? (ref ? fillMessage(X.refLineEntry, { ref:mt(fmt(ref)), q:fq(Q), many:W.many }) : "") : (ref ? fillMessage(X.refLineAsset, { ref:mt(fmt(ref)), q:fq(Q), many:W.many }) : ""));
-  let goal = null;
-  if (isTarget) {
-    const amt = g("amount"), rate = g("rate"), yrs = tpYears(vals.start, vals.end);
-    const per = TP_FREQ_PER_YEAR[vals.freq] ?? 4;
-    const cnt = yrs == null ? null : (per ? Math.max(1, Math.round(yrs * per)) : 1);
-    const prof = amt != null && rate != null && yrs != null ? (amt * rate * yrs) / 100 : null;
-    goal = {
-      profit:k.noAmount ? (rate != null && yrs != null ? `${fmt(rate * yrs)}%` : "—") : (prof == null ? "—" : money(prof)),
-      profitLabel:k.noAmount ? X.gReturnPct : X.gProfit,
-      pays:cnt == null ? "—" : (per ? tpPays(isRTL, cnt) : G.onePayment),
-      per:(k.noAmount || prof == null || !cnt) ? (rate != null ? fillMessage(X.gPerPct, { x:fmt(per ? rate / per : rate * (yrs || 1)) }) : "—") : fillMessage(X.gPer, { x:money(prof / cnt) }),
-      years:yrs == null ? "—" : tpYearsTxt(isRTL, Math.round(yrs * 10) / 10),
-      mat:`${G.mat[vals.mat] || G.mat.renew}${vals.mat === "moveToPortfolio" && vals.moveTo ? ` · ${portfolios.find((p) => p.id === vals.moveTo)?.name || ""}` : ""}`,
-    };
-  }
 
-  // ── sections that fold ──
-  const pv = (x) => (x == null ? "—" : isPct ? tpIso(`${x > 0 ? "+" : ""}${fmt(x)}%`) : mt(fmt(x)));
-  const countWord = (n, w) => (n === 1 ? w.one : n === 2 ? w.two : fillMessage(w.many, { n }));
-  const errIn = (keys) => keys.filter((x) => errs[x]).length;
-  const errTxt = (n) => (n === 1 ? X.errOne : n === 2 ? X.errTwo : fillMessage(X.errMany, { n }));
-  const dU = dcaList.filter((d) => d.p != null), tU = tpList.filter((d) => d.p != null);
-  const dAmtAll = dcaList.reduce((a, d) => a + (d.amt || 0), 0), tPAll = tpList.reduce((a, d) => a + (d.pctQ || 0), 0);
-  const autoOpen = []; // sections an error opened stay open after it is fixed
-  const sec = (id, def, errKeys = []) => {
-    const ne = errIn(errKeys);
-    const user = secOpen[id];
-    if (ne > 0 && user !== true) autoOpen.push(id);
-    const open = ne > 0 || (user === undefined ? Boolean(def) : user);
-    return { id, open, errCount:ne, errLabel:ne ? errTxt(ne) : "", onToggle:() => setSecOpen({ ...secOpen, [id]:!open }), isRTL };
-  };
-  const joinPrices = (xs) => xs.map((x) => pv(x)).join(` ${X.and} `);
-  const dcaSummary = dU.length ? `${countWord(dU.length, X.lv)} · ${joinPrices(dU.map((d) => d.p))}${isPct ? "" : ` · ${X.total} ${money(dAmtAll)}`}` : X.noLevels;
-  const tpSummary = tU.length ? `${countWord(tU.length, X.tg)} · ${joinPrices(tU.map((d) => d.p))} · ${X.sell} ${fq(tPAll)}%` : X.noTargets;
-  const notesSummary = vals.notes ? (vals.notes.length > 40 ? `${vals.notes.slice(0, 40)}…` : vals.notes) : X.noNotes;
+  // ── the goal plan ──
+  const gRm = k.noAmount ? "pct" : (vals.rm || "pct");
+  const gAmt = g("amount"), gRateIn = g("rate");
+  const gRate = gRm === "amt" ? (gAmt > 0 && gRateIn != null ? (gRateIn / gAmt) * 100 : null) : gRateIn;
+  const sched = isTarget ? tpGoalSchedule(vals.start, vals.end, vals.freq || "quarterly") : null;
+  const gProfit = isTarget && !k.noAmount && gAmt != null && gRate != null && sched ? (gAmt * gRate * sched.yrs) / 100 : null;
 
   // ── saving ──
   const scopeName = X.scopeName[s1.scope];
@@ -9334,9 +9737,30 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
     : s1.scope === "planPf" ? `${s1.ppName || "—"} · ${s1.ppType || "—"} · ${k.cur}`
     : s1.scope === "asset" ? `${k.asset?.name || "—"}${k.asset?.symbol ? ` ${k.asset.symbol}` : ""} · ${k.pf?.name || "—"}`
     : `${s1.paName || "—"}${s1.paSym ? ` ${s1.paSym}` : ""} · ${k.pf?.name || "—"}`;
+  // a zone typed high → low is saved low → high
+  const ordered = () => {
+    const out = { ...vals, m:{ ...(vals.m || {}) }, pt:{ ...(vals.pt || {}) } };
+    [["supLo", "supHi", -1], ["resLo", "resHi", 1]].forEach(([a, b, d]) => {
+      const key2 = (fk) => (isPct ? (num(out.pt[fk]) == null ? null : (mOf(fk) === "amt" && !c0 ? d * num(out.pt[fk]) : num(out[fk]))) : num(out[fk]));
+      const x = key2(a), y = key2(b);
+      if (x != null && y != null && x > y) {
+        [out[a], out[b]] = [out[b], out[a]];
+        [out.m[a], out.m[b]] = [out.m[b], out.m[a]];
+        [out.pt[a], out.pt[b]] = [out.pt[b], out.pt[a]];
+      }
+    });
+    return out;
+  };
+  const firstBadStep = () => {
+    const at = (keys) => keys.some((x) => errs[x]);
+    if (at(["entryLo", "entryHi", "amount", "stop", "supLo", "supHi"])) return 2;
+    if (at(["dcaAll", ...dcaList.map((_, i) => `dca${i}`)])) return 3;
+    if (at(["resLo", "resHi", "tpAll", ...tpList.map((_, i) => `tp${i}`)])) return 4;
+    return null;
+  };
   const save = () => {
-    if (errCount) { setTried(true); setSecOpen({}); return; }
-    const plan = tpFormToPlan(vals, k.form, { keepPct:s1.scope === "asset" });
+    if (errCount) { setTried(true); const bad = isTarget ? null : firstBadStep(); if (bad) setStep(bad); return; }
+    const plan = tpFormToPlan(ordered(), k.form, { keepPct:s1.scope === "asset" });
     let rowId = "";
     if (s1.scope === "pf") { patchItem("portfolios", s1.pfId, { tradingPlan:plan }); rowId = `p:${s1.pfId}`; }
     else if (s1.scope === "asset") { patchItem("investments", s1.assetId, { tradingPlan:plan }); rowId = `a:${s1.assetId}`; }
@@ -9362,7 +9786,7 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
     onSaved?.(fillMessage(X.saved, { scope:scopeName, target:targetText }), rowId);
   };
 
-  // ── step 1 view ──
+  // ── step 1: the scope ──
   const scopeCards = ["pf", "asset", "planAsset", "planPf"].map((id) => {
     const [title, line] = X.scopes[id];
     const planned = id === "planAsset" || id === "planPf";
@@ -9370,19 +9794,19 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
     const locked = editing && request.scope !== id;
     return (
       <button key={id} type="button" role="radio" aria-checked={on} disabled={locked} onClick={() => set1({ scope:id })}
-        style={{ textAlign:"start", padding:"12px", borderRadius:"12px", border:`${on ? 2 : 1}px ${planned ? "dashed" : "solid"} ${on ? T.positive : (planned ? T.borderStrong : T.border)}`, background:on ? T.positiveBg : T.bgCard, color:T.textPrimary, cursor:locked ? "not-allowed" : "pointer", opacity:locked ? 0.5 : 1, fontFamily:"inherit", display:"flex", flexDirection:"column", gap:"4px", minWidth:0 }}>
+        style={{ textAlign:"start", padding:"12px 14px", borderRadius:"12px", border:`1.5px ${planned ? "dashed" : "solid"} ${on ? T.positive : (planned ? T.borderStrong : T.border)}`, background:on ? T.positiveBg : T.bgCard, color:T.textPrimary, cursor:locked ? "not-allowed" : "pointer", opacity:locked ? 0.5 : 1, fontFamily:"inherit", display:"flex", flexDirection:"column", gap:"4px", minWidth:0 }}>
         <span style={{ display:"flex", alignItems:"center", justifyContent:"space-between", gap:"8px" }}>
-          <span style={{ fontWeight:700, fontSize:"14px" }}>{title}</span>
+          <span style={{ fontWeight:700, fontSize:"15px" }}>{title}</span>
           <span style={{ fontSize:"11px", fontWeight:700, color:planned ? T.warning : T.textSecondary, border:`1px ${planned ? "dashed" : "solid"} ${planned ? T.warning : T.borderStrong}`, borderRadius:"999px", padding:"0 8px", whiteSpace:"nowrap" }}>{planned ? X.planned : X.exists}</span>
         </span>
-        <span style={{ fontSize:"12px", color:T.textSecondary, lineHeight:1.6 }}>{line}</span>
+        <span style={hpStyle}>{line}</span>
       </button>
     );
   });
   const selectStyle = (bad) => ({ ...inputStyle(bad), padding:"0 8px" });
   const field1 = (label, control, err, hint) => (
     <div style={{ display:"flex", flexDirection:"column", gap:"4px", minWidth:0, flex:"1 1 200px" }}>
-      <span style={{ fontSize:"12px", fontWeight:600, color:T.textSecondary }}>{label}</span>
+      <span style={{ fontSize:"12px", fontWeight:700, color:T.textInk2 }}>{label}</span>
       {control}
       {err && <span role="alert" style={{ fontSize:"12px", color:T.negative }}>{err}</span>}
       {hint && <span style={{ fontSize:"12px", color:T.textSecondary }}>{hint}</span>}
@@ -9391,9 +9815,10 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
   const lockSel = editing;
   const paW = tpWord(isRTL, pfOf(s1.paPf)?.type);
   const ppW = tpWord(isRTL, s1.ppType);
+  const qHead = (txt, icon) => <h3 style={{ margin:0, fontSize:"16px", fontWeight:700, display:"flex", gap:"8px", alignItems:"center" }}>{icon}{txt}</h3>;
   const step1View = (
     <div style={{ display:"flex", flexDirection:"column", gap:"14px" }}>
-      <div style={{ fontSize:"12px", color:T.textSecondary }}>{X.step1}</div>
+      {qHead(S.qScope)}
       <div role="radiogroup" aria-label={X.scopeGroup} style={{ display:"grid", gridTemplateColumns:`repeat(${isPhone ? 1 : 2}, minmax(0, 1fr))`, gap:"10px" }}>{scopeCards}</div>
       {s1.scope === "pf" && (portfolios.length ? <div style={{ display:"flex" }}>{field1(X.portfolio,
         <select aria-label={X.portfolio} value={s1.pfId} disabled={lockSel} onChange={(e) => set1({ pfId:e.target.value })} style={selectStyle(Boolean(s1Err.pf))}>
@@ -9426,7 +9851,7 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
             {field1(X.ppCountry, <select aria-label={X.ppCountry} value={s1.ppCountry} onChange={(e) => set1({ ppCountry:e.target.value })} style={selectStyle(false)}>{countries.map((c) => <option key={c} value={c}>{c} · {countryCurrency(c)}</option>)}</select>)}
           </div>
           <div>
-            <div style={{ fontSize:"12px", fontWeight:600, color:T.textSecondary, marginBottom:"6px" }}>{X.ppAssets}</div>
+            <div style={{ fontSize:"12px", fontWeight:700, color:T.textInk2, marginBottom:"6px" }}>{X.ppAssets}</div>
             <div style={{ display:"flex", flexDirection:"column", gap:"8px" }}>
               {s1.ppAssets.map((a, i) => (
                 <div key={a.id || `n${i}`} style={{ display:"flex", gap:"8px", alignItems:"center" }}>
@@ -9436,160 +9861,260 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
                     style={{ width:"40px", height:"40px", flex:"none", border:"none", borderRadius:"8px", background:"transparent", color:T.negative, cursor:"pointer", display:"inline-flex", alignItems:"center", justifyContent:"center" }}><Trash2 size={15}/></button>
                 </div>
               ))}
-              <div><Btn size="sm" variant="secondary" onClick={() => set1({ ppAssets:[...s1.ppAssets, { n:"", s:"" }] })}>{fillMessage(X.ppAdd, { one:ppW.one })}</Btn></div>
+              {addBtn(fillMessage(X.ppAdd, { one:ppW.one }), () => set1({ ppAssets:[...s1.ppAssets, { n:"", s:"" }] }))}
             </div>
           </div>
         </div>
       )}
-      <div style={{ display:"flex", justifyContent:"flex-end", gap:"8px", flexWrap:"wrap" }}>
-        <Btn variant="secondary" onClick={editing ? () => setStep(2) : onClose}>{editing ? X.back : X.cancel}</Btn>
-        <Btn onClick={goNext}>{X.next}</Btn>
-      </div>
+      <p style={{ ...hpStyle, margin:0 }}>{S.scopeNote}</p>
     </div>
   );
 
-  // ── step 2 view ──
+  // ── the ruler ──
+  const anyAmt = isPct && (["stop", "supLo", "supHi", "resLo", "resHi"].some((x) => mOf(x) === "amt" && num(ptOf(x)) != null)
+    || [...(vals.dca || []), ...(vals.tp || [])].some((d) => d.pm === "amt" && num(d.pt) != null));
+  const rulerNote = !anyAmt ? "" : c0 ? fillMessage(S.rulerEx, { name:exA[0].name, c:mt(fmt(c0)) }) : S.rulerNoEx;
   const rulerO = isTarget ? null : {
     pct:isPct, cur:isPct ? null : (k.entry ? (num(s1.paCur) || null) : (k.asset ? (effectiveCurrentPrice(db, k.asset) || null) : null)),
     ref:k.entry ? null : (isPct ? 0 : ref), refName:isPct ? XC.costPct : XC.cost, entryLo:k.entry ? num(vals.entryLo) : null, entryHi:k.entry ? num(vals.entryHi) : null,
-    stop:g("stop"), supLo:g("supLo"), supHi:g("supHi"), resLo:g("resLo"), resHi:g("resHi"),
-    dca:dcaList.map((d) => ({ p:d.p, a:isPct ? d.a : d.amt })), tp:tpList.map((d) => ({ p:d.p, a:d.pctQ })),
+    stop:g("stop"), supLo:sup.lo, supHi:sup.hi === sup.lo ? null : sup.hi, resLo:resZ.lo, resHi:resZ.hi === resZ.lo ? null : resZ.hi,
+    dca:dcaList.map((d) => ({ p:d.p, a:isPct ? (d.u === "pct" ? d.a : null) : d.amt })), tp:tpList.map((d) => ({ p:d.p, a:d.pctQ })),
   };
-  const sumBox = (label, value, note, color, term) => (
-    <div style={{ minWidth:0 }}>
-      <div style={{ fontSize:"11px", color:T.textSecondary, display:"flex", alignItems:"center", gap:"4px" }}>{label}{term && <TermHint term={term}/>}</div>
-      <div className="n" style={{ fontSize:"15px", fontWeight:700, color:color || T.textPrimary, textAlign:"start" }}>{value}</div>
-      {note && <div className="n" style={{ fontSize:"11px", color:T.textSecondary, textAlign:"start" }}>{note}</div>}
+  const rulerBox = (
+    <div style={{ border:`1px solid ${T.border}`, borderRadius:"14px", background:T.surface2, padding:"10px 12px" }}>
+      <PlanRuler o={rulerO}/>
+      {rulerNote && <div style={hpStyle}>{rulerNote}</div>}
     </div>
   );
-  const pL = isPct ? X.pctOfCost : X.price;
-  const step2View = (
-    <div style={{ display:"flex", flexDirection:"column", gap:"12px" }}>
-      <div>
-        <div style={{ fontSize:"12px", color:T.textSecondary }}>{X.step2}</div>
-        <div style={{ fontSize:"15px", fontWeight:700, marginTop:"2px" }}>{scopeName} · <span dir="auto">{targetText}</span></div>
-        <div style={{ fontSize:"12px", color:T.textSecondary, marginTop:"2px" }}>
-          <strong style={{ color:T.textInk2 }}>{isTarget ? X.goalPlan : isPct ? X.pricePlanPct : X.pricePlan}</strong> · {isTarget ? fillMessage(X.kindGoal, { the:W.the }) : isPct ? X.kindPct : fillMessage(X.kindPrice, { the:W.the })}
-        </div>
-        <div style={{ fontSize:"12px", color:T.textSecondary }}>{isPct ? X.allPct : fillMessage(X.curLine, { cur:k.cur })}</div>
-      </div>
-      {tried && errCount > 0 && (
-        <div role="alert" style={{ fontSize:"13px", color:T.negative, background:T.negativeBg, borderRadius:"10px", padding:"10px 12px" }}>
-          {fillMessage(X.banner, { n:errTxt(errCount) })}{errs.empty && ` ${errs.empty}`}
-        </div>
-      )}
-      {isPrice && k.entry && (
-        <TpSection {...sec("entry", true, ["entryLo", "entryHi", "amount"])} title={X.sec.entry} term={TM.entry} dot={T.info}
-          summary={`${X.from} ${pv(g("entryLo"))} ${X.to} ${pv(g("entryHi"))} · ${X.amountWord} ${g("amount") == null ? "—" : money(g("amount"))}`}>
-          <div style={{ display:"flex", flexWrap:"wrap", gap:"10px" }}>
-            {PlainField({ fkey:"entryLo", label:X.from })}
-            {PlainField({ fkey:"entryHi", label:X.to })}
-          </div>
-          <div style={{ display:"flex", flexWrap:"wrap", gap:"10px" }}>{PlainField({ fkey:"amount", label:X.plannedAmount })}</div>
-        </TpSection>
-      )}
-      {!isTarget && (
-        <>
-          <TpSection {...sec("stop", true, ["stop"])} title={X.sec.stop} term={TM.stop} dot={T.negative} summary={pv(st)}>
-            <div style={{ display:"flex", flexWrap:"wrap", gap:"10px" }}>{LevelField({ fkey:"stop", label:pL, dir:-1 })}</div>
-          </TpSection>
-          <TpSection {...sec("sup", true, ["supLo", "supHi"])} title={X.sec.sup} term={TM.support} dot={T.warning} summary={`${pv(g("supLo"))} – ${pv(g("supHi"))}`}>
-            <div style={{ display:"flex", flexWrap:"wrap", gap:"10px" }}>{LevelField({ fkey:"supLo", label:X.from, dir:-1 })}{LevelField({ fkey:"supHi", label:X.to, dir:-1 })}</div>
-          </TpSection>
-          <TpSection {...sec("res", true, ["resLo", "resHi"])} title={X.sec.res} term={TM.resistance} dot={T.positive} summary={`${pv(g("resLo"))} – ${pv(g("resHi"))}`}>
-            <div style={{ display:"flex", flexWrap:"wrap", gap:"10px" }}>{LevelField({ fkey:"resLo", label:X.from, dir:1 })}{LevelField({ fkey:"resHi", label:X.to, dir:1 })}</div>
-          </TpSection>
-          <TpSection {...sec("dca", false, [...dcaList.map((_, i) => `dca${i}`), "dcaAll"])} title={X.sec.dca} term={TM.dca} dot={T.info} summary={dcaSummary}>
-            {LevelRows({ kind:"dca" })}
-            {errs.dcaAll && <div role="alert" style={{ fontSize:"12px", color:T.negative }}>{errs.dcaAll}</div>}
-            <div><Btn size="sm" variant="secondary" onClick={() => setVals({ dca:[...(vals.dca || []), { p:"", a:"", u:isPct ? "pct" : "amt" }] })}>{X.addDca}</Btn></div>
-          </TpSection>
-          <TpSection {...sec("tp", false, [...tpList.map((_, i) => `tp${i}`), "tpAll"])} title={X.sec.tp} term={TM.tp} dot={T.positive} summary={tpSummary}>
-            {LevelRows({ kind:"tp" })}
-            {errs.tpAll && <div role="alert" style={{ fontSize:"12px", color:T.negative }}>{errs.tpAll}</div>}
-            <div><Btn size="sm" variant="secondary" onClick={() => setVals({ tp:[...(vals.tp || []), { p:"", a:"", u:"pct" }] })}>{X.addTp}</Btn></div>
-          </TpSection>
-        </>
-      )}
-      {isTarget && (
-        <>
-          <TpSection {...sec("money", true, ["amount", "rate"])} title={X.sec.money} dot={T.positive}>
-            <div style={{ display:"flex", flexWrap:"wrap", gap:"10px" }}>
-              {!k.noAmount && PlainField({ fkey:"amount", label:X.gAmount })}
-              {PlainField({ fkey:"rate", label:X.gRate, suffix:"%" })}
-            </div>
-            {k.noAmount && helpLine(fillMessage(X.gPfNote, { one:W.one }))}
-          </TpSection>
-          <TpSection {...sec("dates", true, ["start", "end"])} title={X.sec.dates} term={TM.maturity} dot={T.info}>
-            <div style={{ display:"flex", flexWrap:"wrap", gap:"10px" }}>
-              {PlainField({ fkey:"start", label:X.gStart, type:"date" })}
-              {PlainField({ fkey:"end", label:X.gEnd, type:"date", term:TM.maturity })}
-            </div>
-            <div style={{ display:"flex", flexWrap:"wrap", gap:"10px" }}>
-              {field1(X.gFreq, <select aria-label={X.gFreq} value={vals.freq || "quarterly"} onChange={(e) => setVals({ freq:e.target.value })} style={selectStyle(false)}>
-                {GOAL_FREQUENCIES.map((f) => <option key={f} value={f}>{G.freq[f]}</option>)}
-              </select>)}
-            </div>
-            <div>
-              <div style={{ fontSize:"12px", fontWeight:600, color:T.textSecondary, marginBottom:"6px" }}>{X.gMat}</div>
-              <div role="radiogroup" aria-label={X.gMat} style={{ display:"flex", flexWrap:"wrap", gap:"8px" }}>
-                {GOAL_AT_MATURITY.map((m) => {
-                  const on = (vals.mat || "renew") === m;
-                  return <button key={m} type="button" role="radio" aria-checked={on} onClick={() => setVals({ mat:m })}
-                    style={{ minHeight:"40px", padding:"0 14px", borderRadius:"10px", border:`1px solid ${on ? T.positive : T.borderStrong}`, background:on ? T.positiveBg : T.bgCard, color:T.textPrimary, fontWeight:on ? 700 : 600, cursor:"pointer", fontFamily:"inherit", fontSize:"13px" }}>{G.mat[m]}</button>;
-                })}
-              </div>
-              {vals.mat === "moveToPortfolio" && <div style={{ marginTop:"8px" }}>{field1(X.gMoveTo, <select aria-label={X.gMoveTo} value={vals.moveTo || ""} onChange={(e) => setVals({ moveTo:e.target.value })} style={selectStyle(false)}>
-                <option value="">{X.pickPf}</option>{portfolios.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-              </select>)}</div>}
-            </div>
-          </TpSection>
-        </>
-      )}
-      <TpSection {...sec("notes", false)} title={X.sec.notes} dot={T.textMuted} summary={notesSummary}>
-        <textarea dir="auto" aria-label={X.notesLabel} value={vals.notes || ""} onChange={(e) => setVals({ notes:e.target.value })} rows={3}
-          style={{ ...inputStyle(false), height:"auto", padding:"8px 10px", resize:"vertical", lineHeight:1.6 }}/>
-      </TpSection>
-      {!isTarget && (
-        <TpSection {...sec("ruler", true)} title={X.sec.ruler} dot={T.textInk2}>
-          <PlanRuler o={rulerO}/>
-        </TpSection>
-      )}
-      {/* the summary strip stays at the bottom of the window */}
-      <div style={{ position:"sticky", bottom:"-20px", margin:"0 -22px -20px", padding:"12px 22px 14px", background:T.bgCard, borderTop:`1px solid ${T.border}`, boxShadow:"0 -6px 16px rgba(15,23,42,0.06)", display:"flex", flexDirection:"column", gap:"8px", zIndex:2 }}>
-        {!isTarget ? (
-          <div style={{ display:"grid", gridTemplateColumns:"repeat(3, minmax(0, 1fr))", gap:"10px" }}>
-            {sumBox(X.risk, riskPct == null ? "—" : `${fmt(riskPct)}%`, riskAmt != null ? money(riskAmt) : (isPct && riskPct != null ? X.perAsset : ""), riskPct != null ? T.negative : null, TM.risk)}
-            {sumBox(X.rr, rr == null || rr <= 0 ? "—" : fmt(rr, 1), "R:R", warnRR ? T.warning : null, TM.rr)}
-            {sumBox(X.avg, avgTxt, isPct ? X.fromCost : X.afterDca, null, TM.avg)}
-          </div>
-        ) : (
-          <div style={{ display:"grid", gridTemplateColumns:"repeat(3, minmax(0, 1fr))", gap:"10px" }}>
-            {sumBox(goal.profitLabel, goal.profit, goal.years)}
-            {sumBox(X.gPays, goal.pays, goal.per)}
-            {sumBox(X.gMatTitle, vals.end || "—", goal.mat, null, TM.maturity)}
-          </div>
-        )}
-        {refLine && <div style={{ fontSize:"11px", color:T.textSecondary }}>{refLine}</div>}
-        {warnRR && <div role="status" style={{ fontSize:"12px", color:T.warning, background:T.warningBg, borderRadius:"8px", padding:"6px 10px" }}>{X.rrWarn}</div>}
-        <div style={{ display:"flex", justifyContent:"space-between", gap:"8px", flexWrap:"wrap" }}>
-          <Btn variant="secondary" onClick={editing && (s1.scope === "pf" || s1.scope === "asset") ? onClose : () => setStep(1)}>{editing && (s1.scope === "pf" || s1.scope === "asset") ? X.cancel : X.back}</Btn>
-          <Btn onClick={save}>{X.save}</Btn>
-        </div>
-      </div>
+  const SHIELD = <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true" style={{ color:T.negative, flex:"none" }}><path d="M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.5 7-10V6z"/></svg>;
+  const UP = <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ color:T.positive, flex:"none" }}><path d="M3 17l6-6 4 4 8-8M15 7h6v6"/></svg>;
+  const textareaEl = (
+    <div style={{ border:`1px solid ${T.border}`, borderRadius:"14px", padding:"10px 12px" }}>
+      <label htmlFor="tp-notes" style={{ fontSize:"12px", fontWeight:700, color:T.textSecondary }}>{S.notes}</label>
+      <textarea id="tp-notes" dir="auto" value={vals.notes || ""} onChange={(e) => setVals({ notes:e.target.value })} rows={2}
+        style={{ ...inputStyle(false), display:"block", height:"auto", marginTop:"4px", padding:"8px 10px", resize:"vertical", lineHeight:1.6, fontSize:"13px" }}/>
     </div>
   );
 
-  const autoOpenKey = autoOpen.join(",");
-  useEffect(() => {
-    if (autoOpenKey) setSecOpen((prev) => ({ ...prev, ...Object.fromEntries(autoOpenKey.split(",").map((id) => [id, true])) }));
-  }, [autoOpenKey]);
+  // ── steps 2 to 5 ──
+  const entryBlock = isPrice && k.entry && (
+    <div style={{ display:"flex", flexDirection:"column", gap:"6px" }}>
+      <div style={{ display:"flex", alignItems:"center", gap:"8px", flexWrap:isPhone ? "wrap" : "nowrap" }}>
+        {nameCell(S.entry, TM.entry, T.info)}
+        <div style={{ display:"flex", alignItems:"center", gap:"8px", flex:"1 1 auto", minWidth:0, flexBasis:isPhone ? "100%" : "auto" }}>
+          <label htmlFor="tpf-entryLo" style={{ fontSize:"12px", color:T.textSecondary, flex:"none" }}>{S.from}</label>
+          {numField({ id:"tpf-entryLo", value:vals.entryLo ?? "", onChange:(e) => setVals({ entryLo:e.target.value }), bad:Boolean(errs.entryLo), label:`${S.entry} ${S.from}` })}
+          <label htmlFor="tpf-entryHi" style={{ fontSize:"12px", color:T.textSecondary, flex:"none" }}>{S.to}</label>
+          {numField({ id:"tpf-entryHi", value:vals.entryHi ?? "", onChange:(e) => setVals({ entryHi:e.target.value }), bad:Boolean(errs.entryHi), label:`${S.entry} ${S.to}`, errId:"tpe-entry" })}
+        </div>
+      </div>
+      {errLine("tpe-entry", errs.entryHi)}
+      <div style={{ display:"flex", alignItems:"center", gap:"8px", flexWrap:isPhone ? "wrap" : "nowrap" }}>
+        {nameCell(S.amount, null, T.textMuted)}
+        {numField({ id:"tpf-amount", value:vals.amount ?? "", onChange:(e) => setVals({ amount:e.target.value }), suffix:k.cur, label:S.amount, grow:isPhone ? "1 1 100%" : "1 1 0" })}
+      </div>
+      {refLine && <div style={hpStyle}>{refLine}</div>}
+    </div>
+  );
+  const stepBody = (
+    <>
+      {step >= 2 && step <= 4 && rulerBox}
+      {step === 2 && (
+        <>
+          {qHead(S.qProt, SHIELD)}
+          {entryBlock}
+          {levelLine({ keys:["stop"], name:S.stop, term:TM.stop, dot:T.negative, dir:-1 })}
+          {levelLine({ keys:["supLo", "supHi"], name:S.sup, term:TM.support, dot:T.warning, dir:-1 })}
+        </>
+      )}
+      {step === 3 && (
+        <>
+          <h3 style={{ margin:0, fontSize:"16px", fontWeight:700 }}>{S.qBuy} <TermHint term={TM.dca}/></h3>
+          <div>{dcaList.map((_, i) => rowLine("dca", i))}</div>
+          {groupErr("dcaAll")}
+          {addBtn(S.addDca, () => setVals({ dca:[...(vals.dca || []), { p:"", a:"", u:isPct ? "pct" : "amt", pm:isPct ? "pct" : (canMode ? "pct" : "price"), pt:"" }] }))}
+        </>
+      )}
+      {step === 4 && (
+        <>
+          {qHead(S.qSell, UP)}
+          {levelLine({ keys:["resLo", "resHi"], name:S.res, term:TM.resistance, dot:T.positive, dir:1 })}
+          <div style={{ fontSize:"12px", fontWeight:700, color:T.textSecondary, marginTop:"4px", display:"flex", alignItems:"center", gap:"6px" }}>{S.tpHead}<TermHint term={TM.tp}/></div>
+          <div>{tpList.map((_, i) => rowLine("tp", i))}</div>
+          {groupErr("tpAll")}
+          {addBtn(S.addTp, () => setVals({ tp:[...(vals.tp || []), { p:"", a:"", u:"pct", pm:isPct ? "pct" : (canMode ? "pct" : "price"), pt:"" }] }))}
+        </>
+      )}
+      {step === 5 && (
+        <>
+          {qHead(S.qReview)}
+          <div style={{ border:`1px solid ${T.border}`, borderRadius:"14px", padding:"12px 14px" }}>
+            <PlanRuler o={rulerO}/>
+            {rulerNote && <div style={hpStyle}>{rulerNote}</div>}
+          </div>
+          {refLine && <div style={hpStyle}>{refLine}</div>}
+          {textareaEl}
+          {groupErr("empty")}
+        </>
+      )}
+    </>
+  );
 
+  // ── the step bar ──
+  const stepKeys = {
+    2:["entryLo", "entryHi", "amount", "stop", "supLo", "supHi"],
+    3:["dcaAll", ...dcaList.map((_, i) => `dca${i}`)],
+    4:["resLo", "resHi", "tpAll", ...tpList.map((_, i) => `tp${i}`)],
+    5:["empty"],
+  };
+  const stepErrN = (n) => (stepKeys[n] || []).filter((x) => shownErrs.includes(x)).length;
+  const errTxt = (n) => (n === 1 ? X.errOne : n === 2 ? X.errTwo : fillMessage(X.errMany, { n }));
+  const stepBar = (
+    <nav aria-label={S.nav} style={{ margin:"-20px -22px 0", padding:isPhone ? "12px 8px 10px" : "14px 22px 12px", borderBottom:`1px solid ${T.border}`, background:T.surface2 }}>
+      <ol style={{ listStyle:"none", margin:0, padding:0, display:"grid", gridTemplateColumns:"repeat(5, minmax(0, 1fr))" }}>
+        {S.steps.map((t, i) => {
+          const n = i + 1, e = stepErrN(n), cur = step === n, done = n < step && !e, bad = e > 0 && !cur;
+          const prevDone = i > 0 && i < step && !stepErrN(i);
+          const circle = cur ? { background:T.textPrimary, border:`2px solid ${T.textPrimary}`, color:T.bgCard, boxShadow:`0 0 0 4px ${T.border}` }
+            : bad ? { background:T.negativeBg, border:`2px solid ${T.negative}`, color:T.negative }
+            : done ? { background:T.positive, border:`2px solid ${T.positive}`, color:"#fff" }
+            : { background:T.bgCard, border:`2px solid ${T.borderStrong}`, color:T.textSecondary };
+          return (
+            <li key={n} style={{ position:"relative", display:"flex", justifyContent:"center" }}>
+              {i > 0 && <span aria-hidden="true" style={{ position:"absolute", top:"17px", insetInlineEnd:"calc(50% + 22px)", insetInlineStart:"calc(-50% + 22px)", height:"3px", borderRadius:"3px", background:prevDone ? T.positive : T.borderStrong }}/>}
+              <button type="button" data-step={n} aria-current={cur ? "step" : undefined} aria-label={e ? fillMessage(S.stepAriaErr, { n, t, e:errTxt(e) }) : fillMessage(S.stepAria, { n, t })} onClick={() => goStep(n)}
+                style={{ display:"flex", flexDirection:"column", alignItems:"center", gap:"5px", border:"none", background:"none", cursor:"pointer", padding:"0 2px", position:"relative", minWidth:"44px", fontFamily:"inherit",
+                  color:cur ? T.textPrimary : done ? T.textInk2 : T.textSecondary, fontSize:isPhone ? "11px" : "13px", fontWeight:cur ? 700 : 600 }}>
+                <i className="n" style={{ width:"36px", height:"36px", boxSizing:"border-box", borderRadius:"999px", display:"inline-flex", alignItems:"center", justifyContent:"center", fontStyle:"normal", fontSize:"15px", fontWeight:700, ...circle }}>{done ? "✓" : n}</i>
+                <span>{t}</span>
+                {bad && <span className="n" style={{ position:"absolute", top:"-4px", insetInlineEnd:"calc(50% - 26px)", fontSize:"11px", fontWeight:700, color:"#fff", background:T.negative, borderRadius:"999px", minWidth:"18px", height:"18px", padding:"0 5px", display:"inline-flex", alignItems:"center", justifyContent:"center", boxSizing:"border-box" }}>{e}</span>}
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+    </nav>
+  );
+
+  // ── the sticky footer: the summary, then back / next / save ──
+  const metric = (label, term, value, color, note) => (
+    <div style={{ flex:"1 1 0", minWidth:0 }}>
+      <dt style={{ fontSize:"12px", color:T.textSecondary, whiteSpace:"nowrap", display:"flex", alignItems:"center", gap:"4px" }}>{label}{term && <TermHint term={term}/>}</dt>
+      <dd style={{ margin:"2px 0 0" }}>
+        <span className={tpIsWords(value) ? undefined : "n"} dir={tpIsWords(value) ? (isRTL ? "rtl" : "ltr") : undefined} style={{ fontSize:"18px", fontWeight:700, color:color || T.textPrimary, whiteSpace:"nowrap" }}>{value}</span>
+        {note && <div style={{ fontSize:"11px", color:T.textSecondary, whiteSpace:isPhone ? "normal" : "nowrap" }}>{note}</div>}
+      </dd>
+    </div>
+  );
+  const btnBase = { height:"44px", borderRadius:"10px", fontSize:"14px", fontWeight:700, cursor:"pointer", fontFamily:"inherit", whiteSpace:"nowrap" };
+  const backBtn = (label, onClick) => <button type="button" data-step="back" onClick={onClick} style={{ ...btnBase, padding:"0 16px", border:`1.5px solid ${T.textPrimary}`, background:T.bgCard, color:T.textPrimary, flex:isPhone ? "1 1 0" : "none" }}>{label}</button>;
+  const nextBtn = (label, onClick) => <button type="button" data-step="next" onClick={onClick} style={{ ...btnBase, padding:"0 20px", border:"none", background:T.textPrimary, color:T.bgCard, flex:isPhone ? "2 1 0" : "none" }}>{label}</button>;
+  const saveBtn = <button type="button" onClick={save} style={{ ...btnBase, padding:"0 22px", border:"none", background:T.primary, color:"#fff", flex:isPhone ? "2 1 0" : "none" }}>{S.save}</button>;
+  const word = (n) => S.steps[n - 1];
+  const backLabel = isPhone ? `${S.arrowBack} ${S.prev}` : `${S.arrowBack} ${fillMessage(S.prevTo, { t:word(step - 1) })}`;
+  // a plan opened from its row skips the scope step; going back from the goal window returns to it
+  const goalBack = editing && (s1.scope === "pf" || s1.scope === "asset");
+  const buttons = isTarget && step >= 2 ? (
+    <>{goalBack ? backBtn(S.cancel, onClose) : backBtn(isPhone ? `${S.arrowBack} ${S.prev}` : `${S.arrowBack} ${fillMessage(S.prevTo, { t:word(1) })}`, () => setStep(1))}{saveBtn}</>
+  ) : (
+    <>
+      {step > 1 && backBtn(backLabel, () => setStep(step - 1))}
+      {step < 5 && nextBtn(isTarget ? `${S.next} ${S.arrowNext}` : `${fillMessage(S.nextTo, { t:word(step + 1) })} ${S.arrowNext}`, () => goStep(step + 1))}
+      {step === 5 && saveBtn}
+    </>
+  );
+  const nErr = shownErrs.length;
+  const metrics = step === 1 ? null : isTarget ? (
+    <dl aria-label={S.gSumAria} style={{ margin:0, display:"flex", gap:isPhone ? "10px" : "24px", flex:"1 1 auto", minWidth:0 }}>
+      {metric(k.noAmount ? X.gReturnPct : X.gProfit, null, k.noAmount ? (gRate != null && sched ? `${fmt(gRate * sched.yrs)}%` : "—") : (gProfit == null ? "—" : money(gProfit)), T.positive,
+        gProfit != null ? <span dir={isRTL ? "rtl" : "ltr"} style={{ unicodeBidi:"isolate", whiteSpace:"normal", display:"block" }}>{fillMessage(S.gProfitNote, { a:tpIso(money(gAmt)), r:tpIso(fmt(gRate)), m:tpIso(fq(sched.months)) })}</span> : null)}
+      {metric(X.gPays, null, sched ? tpPays(isRTL, sched.cnt) : "—", null, gProfit != null && sched ? fillMessage(S.gPerPay, { a:tpIso(money(gProfit / sched.cnt)) }) : null)}
+      {!isPhone && metric(X.gMatTitle, TM.maturity, sched ? tpDateTxt(isRTL, sched.b) : "—", null, `${G.mat[vals.mat] || G.mat.renew}${vals.mat === "moveToPortfolio" && vals.moveTo ? ` · ${portfolios.find((p) => p.id === vals.moveTo)?.name || ""}` : ""}`)}
+    </dl>
+  ) : (
+    <dl aria-label={S.sumAria} style={{ margin:0, display:"flex", gap:isPhone ? "10px" : "24px", flex:"1 1 auto", minWidth:0 }}>
+      {metric(X.risk, TM.risk, riskPct == null ? "—" : `${fmt(riskPct)}%`, riskPct != null ? T.negative : null, riskAmt != null ? money(riskAmt) : (isPct && riskPct != null ? X.perAsset : ""))}
+      {metric(<span className="n">R:R</span>, TM.rr, rr == null || rr <= 0 ? "—" : fmt(rr, 1), warnRR ? T.warning : null, "")}
+      {metric(X.avg, TM.avg, avgTxt, null, isPct ? X.fromCost : X.afterDca)}
+    </dl>
+  );
+  const footer = (
+    <div style={{ position:"sticky", bottom:"-20px", margin:"0 -22px -20px", padding:`12px ${isPhone ? 16 : 22}px`, background:T.bgCard, borderTop:`1px solid ${T.border}`, boxShadow:"0 -6px 16px rgba(15,23,42,0.06)", zIndex:3 }}>
+      <div style={{ display:"flex", alignItems:"center", gap:isPhone ? "10px" : "24px" }}>
+        {metrics || <div style={{ flex:"1 1 auto" }}/>}
+        {!isPhone && <div style={{ display:"flex", gap:"8px", alignItems:"center", flex:"none" }}>{buttons}</div>}
+      </div>
+      {!isTarget && step > 1 && warnRR && <div role="status" style={{ marginTop:"6px", fontSize:"12px", color:T.warning }}><span className="n">R:R</span> {S.rrWarn}</div>}
+      {step > 1 && nErr > 0 && <div role="alert" style={{ marginTop:"6px", fontSize:"12px", fontWeight:600, color:T.negative }}>{nErr === 1 ? S.bannerOne : fillMessage(S.banner, { n:errTxt(nErr) })}</div>}
+      {isPhone && <div style={{ display:"flex", gap:"8px", marginTop:"10px" }}>{buttons}</div>}
+    </div>
+  );
+
+  // ── the goal plan: one window, no steps ──
+  const gField = (fkey, label, type = "number", suffix = "") => {
+    const err = shownErrs.includes(fkey) && errs[fkey];
+    return (
+      <div style={{ display:"flex", flexDirection:"column", gap:"4px", minWidth:0 }}>
+        <label htmlFor={`tpf-${fkey}`} style={{ fontSize:"12px", fontWeight:700, color:T.textInk2 }}>{label}</label>
+        {type === "number" ? numField({ id:`tpf-${fkey}`, value:vals[fkey] ?? "", onChange:(e) => setVals({ [fkey]:e.target.value }), suffix, bad:Boolean(err), label, errId:`tpe-${fkey}`, grow:"0 0 auto" })
+          : <input id={`tpf-${fkey}`} type={type} value={vals[fkey] ?? ""} onChange={(e) => setVals({ [fkey]:e.target.value })} aria-invalid={Boolean(err) || undefined} style={inputStyle(Boolean(err))}/>}
+        {errLine(`tpe-${fkey}`, err)}
+      </div>
+    );
+  };
+  const retErr = shownErrs.includes("rate") && errs.rate;
+  const retMeans = retErr || gRateIn == null ? "" : gRm === "amt" ? (gRate == null ? "" : fillMessage(S.gRetPct, { p:tpIso(fq(gRate)) }))
+    : (gAmt != null ? fillMessage(S.gRetAmt, { a:tpIso(`${money((gAmt * gRateIn) / 100)} ${k.cur}`) }) : "");
+  const segRow = (label, options, value, onChange) => (
+    <div style={{ display:"flex", flexDirection:"column", gap:"6px" }}>
+      <div style={{ fontSize:"12px", fontWeight:700, color:T.textInk2 }}>{label}</div>
+      <div style={{ display:"flex", flexWrap:"wrap" }}><SegControl label={label} options={options} value={value} onChange={onChange} size={isPhone ? 40 : 34} wrap/></div>
+    </div>
+  );
+  const goalView = (
+    <div style={{ display:"flex", flexDirection:"column", gap:"14px" }}>
+      <p style={{ margin:0, fontSize:"12px", color:T.textInk2, lineHeight:1.7 }}>{k.noAmount ? fillMessage(X.gPfNote, { one:W.one }) : S.gIntro}</p>
+      <GoalPath sched={sched} profit={gProfit} isRTL={isRTL} money={money}/>
+      <div style={{ display:"grid", gridTemplateColumns:isPhone ? "1fr" : "1fr 1fr", gap:"12px" }}>
+        {!k.noAmount && gField("amount", X.gAmount, "number", k.cur)}
+        <div style={{ display:"flex", flexDirection:"column", gap:"4px", minWidth:0 }}>
+          <label htmlFor="tpf-rate" style={{ fontSize:"12px", fontWeight:700, color:T.textInk2 }}>{X.gRate}</label>
+          <div style={{ display:"flex", alignItems:"center", gap:"8px" }}>
+            {numField({ id:"tpf-rate", value:vals.rate ?? "", onChange:(e) => setVals({ rate:e.target.value }), suffix:gRm === "amt" ? k.cur : "%", bad:Boolean(retErr), label:X.gRate, errId:"tpe-rate" })}
+            {!k.noAmount && <SegControl label={S.gRetSeg} options={[{ key:"pct", label:"%" }, { key:"amt", label:S.mAmt }]} value={gRm} size={isPhone ? 40 : 34}
+              onChange={(nm) => { const r = gRateIn; const conv = r == null || !(gAmt > 0) ? (vals.rate ?? "") : tpS(nm === "amt" ? (gAmt * r) / 100 : (r / gAmt) * 100); setVals({ rm:nm, rate:conv }); }}/>}
+          </div>
+          {retMeans && <div style={hpStyle}>{retMeans}</div>}
+          {errLine("tpe-rate", retErr)}
+        </div>
+        {gField("start", X.gStart, "date")}
+        {gField("end", X.gEnd, "date")}
+      </div>
+      {segRow(S.gFreq, GOAL_FREQUENCIES.map((f) => ({ key:f, label:S.freq[f] })), vals.freq || "quarterly", (f) => setVals({ freq:f }))}
+      {segRow(S.gMat, GOAL_AT_MATURITY.map((m) => ({ key:m, label:G.mat[m] })), vals.mat || "renew", (m) => setVals({ mat:m }))}
+      {vals.mat === "moveToPortfolio" && <div style={{ display:"flex" }}>{field1(X.gMoveTo, <select aria-label={X.gMoveTo} value={vals.moveTo || ""} onChange={(e) => setVals({ moveTo:e.target.value })} style={selectStyle(false)}>
+        <option value="">{X.pickPf}</option>{portfolios.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+      </select>)}</div>}
+      {textareaEl}
+      {groupErr("empty")}
+    </div>
+  );
+
+  const headLine = step >= 2 && (
+    <p style={{ margin:0, fontSize:"12px", color:T.textSecondary, lineHeight:1.6 }}>
+      <strong style={{ color:T.textInk2 }}>{scopeName}</strong> · <span dir="auto">{targetText}</span> · {isTarget ? X.goalPlan : isPct ? X.pricePlanPct : X.pricePlan}
+    </p>
+  );
   return (
     <MoneyMaskContext.Provider value={false}>
-      <Modal title={editing ? X.editTitle : X.newTitle} onClose={onClose} maxWidth="720px">
-        <div dir={isRTL ? "rtl" : "ltr"} style={{ fontFamily:font, color:T.textPrimary }}>
-          {step === 1 ? step1View : step2View}
+      <Modal title={editing ? X.editTitle : X.newTitle} onClose={onClose} maxWidth="820px">
+        <div ref={rootRef} dir={isRTL ? "rtl" : "ltr"} style={{ fontFamily:font, color:T.textPrimary }}>
+          {!isTarget && stepBar}
+          <div style={{ display:"flex", flexDirection:"column", gap:"14px", paddingTop:isTarget ? 0 : "14px", paddingBottom:"14px" }}>
+            {headLine}
+            {step === 1 ? step1View : isTarget ? goalView : stepBody}
+          </div>
+          {footer}
         </div>
       </Modal>
     </MoneyMaskContext.Provider>

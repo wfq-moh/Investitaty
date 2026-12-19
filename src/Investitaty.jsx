@@ -5744,6 +5744,7 @@ function PortfoliosTab({ onQuickAddInvestment, onViewInvestments, onOpenTradingP
   const [archiveNotice, setArchiveNotice] = useState(null);
   // CR-11: { portfolioId, status, items:[{ id, name, status, checked }] } after a portfolio becomes active again.
   const [reactivation, setReactivation] = useState(null);
+  const [planLink, setPlanLink] = useState(null); // CR-31
   const [showModal, setShowModal] = useState(false);
   const [editItem, setEditItem] = useState(null);
   const [modalMode, setModalMode] = useState("create");
@@ -5846,7 +5847,10 @@ function PortfoliosTab({ onQuickAddInvestment, onViewInvestments, onOpenTradingP
       }
       return;
     }
-    addItem("portfolios",form);
+    const createdPortfolio = addItem("portfolios",form);
+    // CR-31: a planned portfolio with the same name can be linked to the new one.
+    const plannedMatch = createdPortfolio?.id ? findPlannedPortfolioMatch(visible(db?.plannedPortfolios || []), createdPortfolio) : null;
+    if (plannedMatch) setPlanLink({ kind:"portfolio", planned:plannedMatch, targetId:createdPortfolio.id });
     setInvalidFields({});
     setForm(EMPTY); setShowModal(false); setEditItem(null); setModalMode("create");
   };
@@ -5920,6 +5924,7 @@ function PortfoliosTab({ onQuickAddInvestment, onViewInvestments, onOpenTradingP
 
   return (
     <div dir={isRTL?"rtl":"ltr"} style={{ fontFamily:font }}>
+      {planLink && <PlanLinkPrompt link={planLink} onClose={() => setPlanLink(null)}/>}
       {reactivation && (
         // CR-11: can open from the View Portfolio modal (Edit → Active → Save), so it goes on top.
         <Modal title={t.reactivateInvestmentsTitle} onClose={() => setReactivation(null)} zIndex={400}>
@@ -6575,6 +6580,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
     // investment already chosen.
     setCashAction({ kind, portfolioId: inv.portfolioId, investmentId: isCashInvestment(inv) ? undefined : inv.id });
   };
+  const [planLink, setPlanLink] = useState(null); // CR-31
   const [showModal, setShowModal] = useState(false);
   const [editItem, setEditItem] = useState(null);
   const [expandedRow, setExpandedRow] = useState(null);
@@ -6743,6 +6749,9 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
       ? String(portfolioCurrentPrice(db, payload.portfolioId))
       : payload.currentPrice;
     createPriceHistoryEntry(createdInvestment, payload.purchasePrice, initialCurrentPrice);
+    // CR-31: a planned asset in the same portfolio with the same symbol or name can be linked to the new one.
+    const plannedMatch = isCashInvestment(createdInvestment) ? null : findPlannedAssetMatch(visible(db?.plannedAssets || []), createdInvestment);
+    if (plannedMatch) setPlanLink({ kind:"asset", planned:plannedMatch, targetId:createdInvestment.id });
     setInvalidFields({});
     setForm(EMPTY); closeModal();
   };
@@ -6972,6 +6981,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
 
   return (
     <div dir={isRTL?"rtl":"ltr"} style={{ fontFamily:font }}>
+      {planLink && <PlanLinkPrompt link={planLink} onClose={() => setPlanLink(null)}/>}
       <div style={{ display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:"24px",gap:"12px",flexWrap:"wrap" }}>
         <div>
           <h2 style={{ margin:0,fontSize:"1.4rem",fontWeight:700,color:T.textPrimary }}>{t.investments}</h2>
@@ -8194,7 +8204,7 @@ function buildTradingPlanRows(db, isRTL) {
     const cost = covered.reduce((s, inv) => s + costBasis(inv), 0);
     const value = covered.reduce((s, inv) => s + curVal(inv, db), 0);
     rows.push({ id:`p:${p.id}`, scope:"pf", planned:false, item:p, plan:p.tradingPlan, pfName:p.name || "—", type:p.type, currency:p.currency || "USD",
-      assets, covered, cost:null, value, roi:cost > 0 ? ((value - cost) / cost) * 100 : null, price:null, method:"—" });
+      assets, covered, cost:covered.length ? cost : null, value, roi:cost > 0 ? ((value - cost) / cost) * 100 : null, price:null, method:"—" });
   });
   investments.forEach((inv) => {
     if (!hasActiveTradingPlan(inv.tradingPlan)) return;
@@ -8377,13 +8387,13 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
     const { L, text } = pctLevelsLine(r.plan);
     return (
       <div style={{ display:"flex", flexDirection:"column", gap:"12px" }}>
-        <div style={{ fontSize:"13px", color:T.textInk2 }}><strong>{X.pfLevels}</strong> <span className="n" style={{ whiteSpace:"normal" }}>{text}</span></div>
+        <div style={{ fontSize:"13px", color:T.textInk2 }}><strong>{X.pfLevels}</strong> <span>{text}</span></div>
         <div style={{ fontSize:"12px", color:T.textSecondary }}>{X.pfLevelsNote}</div>
         <div style={{ display:"grid", gridTemplateColumns:`repeat(${isPhone ? 1 : 2}, minmax(0, 1fr))`, gap:"10px" }}>
           {r.assets.map((inv) => {
             const own = hasActiveTradingPlan(inv.tradingPlan);
             const c = Number(inv.purchasePrice) || 0;
-            const at = (pc) => (pc == null || !(c > 0) ? null : c * (1 + pc / 100));
+            const at = (pc) => (pc == null || !(c > 0) ? null : Math.round(c * (1 + pc / 100) * 1e6) / 1e6);
             const ownRow = `a:${inv.id}`;
             return (
               <div key={inv.id} style={{ border:`1px solid ${T.border}`, borderRadius:"12px", padding:"12px", background:T.bgCard, minWidth:0 }}>
@@ -8651,7 +8661,7 @@ const TP_FORM_TX = {
     exists:"موجود", planned:"مخطط", scopeGroup:"نوع الخطة",
     portfolio:"المحفظة", asset:"الأصل", pickPf:"اختر محفظة", pickAsset:"اختر أصلًا", nameOf:"اسم {the}", symOf:"رمز {the}", curPrice:"السعر الحالي (اختياري)", curPriceHint:"أدخله بنفسك لتظهر المسافات على المسطرة.",
     ppName:"اسم المحفظة", ppType:"النوع", ppCountry:"الدولة", ppAssets:"الأصول المخططة (اختياري)", ppAdd:"+ أضف أصلًا مخططًا", name:"الاسم", symbol:"الرمز", removeX:"احذف {name}",
-    hasPlan:"لهذا الاختيار خطة، وستعدّلها.", errPickPf:"اختر محفظة.", errPickAsset:"اختر أصلًا.", errName:"اكتب الاسم.", noPortfolios:"لا توجد محافظ بعد. يمكنك تخطيط محفظة جديدة.", noAssets:"لا توجد أصول نشطة بعد.",
+    hasPlan:"لهذا الاختيار خطة، وستعدّلها.", symExists:"هذا الرمز موجود عندك في هذه المحفظة: {name}. لا يمكن تخطيطه كأصل جديد.", planExisting:"أنشئ خطة للأصل الموجود", errPickPf:"اختر محفظة.", errPickAsset:"اختر أصلًا.", errName:"اكتب الاسم.", noPortfolios:"لا توجد محافظ بعد. يمكنك تخطيط محفظة جديدة.", noAssets:"لا توجد أصول نشطة بعد.",
     next:"التالي", back:"رجوع", cancel:"إلغاء", save:"احفظ الخطة",
     scopeName:{ pf:"خطة محفظة", asset:"خطة أصل", planAsset:"خطة أصل مخطط", planPf:"خطة محفظة مخططة" },
     allAssets:"كل الأصول", goalPlan:"خطة هدف", pricePlan:"خطة أسعار", pricePlanPct:"خطة أسعار بالنسب",
@@ -8691,7 +8701,7 @@ const TP_FORM_TX = {
     exists:"Existing", planned:"Planned", scopeGroup:"Plan type",
     portfolio:"Portfolio", asset:"Asset", pickPf:"Choose a portfolio", pickAsset:"Choose an asset", nameOf:"Name of {the}", symOf:"Symbol of {the}", curPrice:"Current price (optional)", curPriceHint:"Enter it yourself so the ruler shows distances.",
     ppName:"Portfolio name", ppType:"Type", ppCountry:"Country", ppAssets:"Planned assets (optional)", ppAdd:"+ Add a planned {one}", name:"Name", symbol:"Symbol", removeX:"Remove {name}",
-    hasPlan:"This already has a plan, and you will edit it.", errPickPf:"Choose a portfolio.", errPickAsset:"Choose an asset.", errName:"Enter the name.", noPortfolios:"No portfolios yet. You can plan a new portfolio.", noAssets:"No active assets yet.",
+    hasPlan:"This already has a plan, and you will edit it.", symExists:"This symbol is already in this portfolio: {name}. It can't be planned as a new asset.", planExisting:"Make a plan for the existing asset", errPickPf:"Choose a portfolio.", errPickAsset:"Choose an asset.", errName:"Enter the name.", noPortfolios:"No portfolios yet. You can plan a new portfolio.", noAssets:"No active assets yet.",
     next:"Next", back:"Back", cancel:"Cancel", save:"Save plan",
     scopeName:{ pf:"Portfolio plan", asset:"Asset plan", planAsset:"Planned asset plan", planPf:"Planned portfolio plan" },
     allAssets:"All assets", goalPlan:"Goal plan", pricePlan:"Price plan", pricePlanPct:"Price plan in percent",
@@ -8892,7 +8902,13 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
     const e = {};
     if (s1.scope === "pf" && !s1.pfId) e.pf = X.errPickPf;
     if (s1.scope === "asset" && !s1.assetId) e.asset = X.errPickAsset;
-    if (s1.scope === "planAsset") { if (!s1.paPf) e.paPf = X.errPickPf; if (!s1.paName.trim()) e.paName = X.errName; }
+    if (s1.scope === "planAsset") {
+      if (!s1.paPf) e.paPf = X.errPickPf;
+      if (!s1.paName.trim()) e.paName = X.errName;
+      const sym = s1.paSym.trim().toLowerCase();
+      const owned = sym && s1.paPf ? allInvestments.find((inv) => inv.portfolioId === s1.paPf && String(inv.symbol || "").trim().toLowerCase() === sym) : null;
+      if (owned) { e.paSym = fillMessage(X.symExists, { name:owned.name || owned.symbol }); if (isActiveInvestment(owned)) e.ownedId = owned.id; }
+    }
     if (s1.scope === "planPf" && !s1.ppName.trim()) e.ppName = X.errName;
     setS1Err(e);
     if (!Object.keys(e).length) setStep(2);
@@ -9244,7 +9260,10 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
             <option value="">{X.pickPf}</option>{portfolios.map((p) => <option key={p.id} value={p.id}>{p.name}{p.type ? ` · ${p.type}` : ""}</option>)}
           </select>, s1Err.paPf)}
           {field1(fillMessage(X.nameOf, { the:paW.the }), <input dir="auto" aria-label={fillMessage(X.nameOf, { the:paW.the })} value={s1.paName} onChange={(e) => set1({ paName:e.target.value })} style={inputStyle(Boolean(s1Err.paName))}/>, s1Err.paName)}
-          {field1(fillMessage(X.symOf, { the:paW.the }), <input dir="ltr" aria-label={fillMessage(X.symOf, { the:paW.the })} value={s1.paSym} onChange={(e) => set1({ paSym:e.target.value })} style={inputStyle(false)}/>)}
+          {field1(fillMessage(X.symOf, { the:paW.the }), <>
+            <input dir="ltr" aria-label={fillMessage(X.symOf, { the:paW.the })} value={s1.paSym} onChange={(e) => set1({ paSym:e.target.value })} style={inputStyle(Boolean(s1Err.paSym))}/>
+            {s1Err.ownedId && <div><Btn size="sm" variant="secondary" onClick={() => set1({ scope:"asset", assetId:s1Err.ownedId })}>{X.planExisting}</Btn></div>}
+          </>, s1Err.paSym)}
           {field1(X.curPrice, <input type="number" inputMode="decimal" step="any" aria-label={X.curPrice} value={s1.paCur} onChange={(e) => set1({ paCur:e.target.value })} style={inputStyle(false)}/>, "", X.curPriceHint)}
         </div>
       )}
@@ -9423,6 +9442,62 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
         </div>
       </Modal>
     </MoneyMaskContext.Provider>
+  );
+}
+
+// CR-31: the question shown when a real asset / portfolio is added with the name or symbol of a planned one.
+// link: { kind:"asset"|"portfolio", planned, targetId }
+const TP_LINK_TX = {
+  ar: { title:"ربط الخطة المخططة", yes:"اربط الخطة", no:"لا، أبقها مخططة",
+    asset:"لديك خطة مخططة للأصل {name} في هذه المحفظة. هل تربطها بالأصل الذي أضفته؟",
+    assetNote:"إذا ربطتها، تصبح خطة هذا الأصل، وتُحسب النسب من تكلفته الحقيقية بدل سعر الدخول المخطط.",
+    portfolio:"لديك محفظة مخططة باسم {name}. هل تربطها بالمحفظة التي أضفتها؟",
+    portfolioNote:"إذا ربطتها، تصبح خطتها خطة هذه المحفظة، وتنتقل أصولها المخططة ({n}) إليها كأصول مخططة." },
+  en: { title:"Link the planned plan", yes:"Link the plan", no:"No, keep it planned",
+    asset:"You have a planned plan for {name} in this portfolio. Link it to the asset you added?",
+    assetNote:"If you link it, it becomes this asset's plan, and percentages are worked out from its real cost instead of the planned entry price.",
+    portfolio:"You have a planned portfolio named {name}. Link it to the portfolio you added?",
+    portfolioNote:"If you link it, its plan becomes this portfolio's plan, and its planned assets ({n}) move into it as planned assets." },
+};
+// The levels keep their prices; a % typed from the planned entry is dropped so it is worked out from the real cost.
+const tpDropEntryPct = (plan) => {
+  if (!plan || typeof plan !== "object") return plan;
+  const clean = (e) => { if (!e || typeof e !== "object") return e; const { input, pct, ...rest } = e; return rest; };
+  const out = { ...plan };
+  ["stopLoss", "supportFrom", "supportTo", "resistanceFrom", "resistanceTo"].forEach((k) => { if (out[k]) out[k] = clean(out[k]); });
+  ["dcaLevels", "takeProfitTargets"].forEach((k) => { if (Array.isArray(out[k])) out[k] = out[k].map(clean); });
+  return out;
+};
+function PlanLinkPrompt({ link, onClose }) {
+  const { db, patchItem, hardDeleteItem, isRTL } = useApp();
+  const X = TP_LINK_TX[isRTL ? "ar" : "en"];
+  if (!link?.planned) return null;
+  const pl = link.planned;
+  const kids = link.kind === "portfolio" ? visible(db?.plannedAssets || []).filter((a) => a.plannedPortfolioId === pl.id) : [];
+  const name = `${pl.name || "—"}${link.kind === "asset" && pl.symbol ? ` (${pl.symbol})` : ""}`;
+  const doLink = () => {
+    if (link.kind === "asset") {
+      if (pl.tradingPlan) patchItem("investments", link.targetId, { tradingPlan:{ ...tpDropEntryPct(pl.tradingPlan), updatedAt:new Date().toISOString() } });
+      hardDeleteItem("plannedAssets", pl.id);
+    } else {
+      if (pl.tradingPlan) patchItem("portfolios", link.targetId, { tradingPlan:{ ...pl.tradingPlan, updatedAt:new Date().toISOString() } });
+      // move its planned assets first: deleting the planned portfolio deletes what is still inside it
+      kids.forEach((a) => patchItem("plannedAssets", a.id, { portfolioId:link.targetId, plannedPortfolioId:"" }));
+      hardDeleteItem("plannedPortfolios", pl.id);
+    }
+    onClose();
+  };
+  return (
+    <Modal title={X.title} onClose={onClose} maxWidth="480px" zIndex={400} closeOnEsc>
+      <div dir={isRTL ? "rtl" : "ltr"} style={{ display:"flex", flexDirection:"column", gap:"10px" }}>
+        <div style={{ fontSize:"14px", color:T.textPrimary, lineHeight:1.7 }}>{fillMessage(link.kind === "asset" ? X.asset : X.portfolio, { name:tpIso(name) })}</div>
+        <div style={{ fontSize:"12px", color:T.textSecondary, lineHeight:1.7 }}>{fillMessage(link.kind === "asset" ? X.assetNote : X.portfolioNote, { n:kids.length })}</div>
+        <div style={{ display:"flex", justifyContent:"flex-end", gap:"8px", flexWrap:"wrap", marginTop:"6px" }}>
+          <Btn variant="secondary" onClick={onClose}>{X.no}</Btn>
+          <Btn onClick={doLink}>{X.yes}</Btn>
+        </div>
+      </div>
+    </Modal>
   );
 }
 

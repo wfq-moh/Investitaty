@@ -8522,7 +8522,7 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
     const dotEl = (c) => <span aria-hidden="true" style={{ width:"9px", height:"9px", borderRadius:"3px", flex:"none", display:"inline-block", background:c }}/>;
     const metric = (label, term, value, color, note) => (
       <div style={{ flex:"1 1 0", minWidth:0 }}>
-        <dt style={{ fontSize:"12px", color:T.textSecondary, whiteSpace:"nowrap", display:"flex", alignItems:"center", gap:"4px" }}>{label}{term && <TermHint term={term}/>}</dt>
+        <dt style={{ fontSize:"12px", color:T.textSecondary, whiteSpace:isPhone ? "normal" : "nowrap", display:"flex", alignItems:"center", gap:"4px" }}>{label}{term && <TermHint term={term}/>}</dt>
         <dd style={{ margin:"2px 0 0" }}>
           <span className={tpIsWords(value) ? undefined : "n"} dir={tpIsWords(value) ? (isRTL ? "rtl" : "ltr") : undefined} style={{ fontSize:"18px", fontWeight:700, color:color || T.textPrimary, whiteSpace:"nowrap" }}>{value}</span>
           {note && <div style={{ fontSize:"11px", color:T.textSecondary, whiteSpace:isPhone ? "normal" : "nowrap" }}>{note}</div>}
@@ -8639,6 +8639,12 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
         const ts = xs.map(tv).sort((p, q) => p - q);
         return amt(xs[0]) ? `${tpIso(`${money(ts[0])} – ${money(ts[1])}`)} ${below(d)}` : `${tpIso(`${tpFmt(ts[0])}–${tpFmt(ts[1])}%`)} ${below(d)}`;
       };
+      const zoneEx = (a, b, d) => {
+        const xs = [a, b].filter((e) => tv(e) != null);
+        if (xs.length < 2 || !exShow.length) return exTxt(xs[0], d);
+        const ex = exShow[0], ps = xs.map((e) => levelPrice(ex.cost, e.mode || "percentage", tv(e), d < 0 ? "down" : "up"));
+        return fillMessage(S.mPfZoneEx, { name:ex.name, a:tpIso(money(Math.min(...ps))), b:tpIso(money(Math.max(...ps))) });
+      };
       const size = (row, kind) => {
         if (!tpFilled(row?.allocation)) return "";
         const unit = kind === "dca" ? dcaSizeUnit(row, { portfolio:true }) : tpSizeUnit(row);
@@ -8647,9 +8653,9 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
       };
       if (tv(P.stopLoss) != null) items.prot.push({ k:"stop", name:terms.stop.name, term:terms.stop, dot:T.negative, v:valTxt(P.stopLoss, -1), hp:exTxt(P.stopLoss, -1) });
       const sz = zoneTxt(P.supportTo, P.supportFrom, -1);
-      if (sz) items.prot.push({ k:"sup", name:terms.support.name, term:terms.support, dot:T.warning, v:sz, hp:exTxt(tv(P.supportTo) != null ? P.supportTo : P.supportFrom, -1) });
+      if (sz) items.prot.push({ k:"sup", name:terms.support.name, term:terms.support, dot:T.warning, v:sz, hp:zoneEx(P.supportFrom, P.supportTo, -1) });
       const rz = zoneTxt(P.resistanceFrom, P.resistanceTo, 1);
-      if (rz) items.sell.push({ k:"res", name:terms.resistance.name, term:terms.resistance, dot:T.positive, v:rz, hp:exTxt(tv(P.resistanceFrom) != null ? P.resistanceFrom : P.resistanceTo, 1) });
+      if (rz) items.sell.push({ k:"res", name:terms.resistance.name, term:terms.resistance, dot:T.positive, v:rz, hp:zoneEx(P.resistanceFrom, P.resistanceTo, 1) });
       (P.dcaLevels || []).filter((x) => tpFilled(x?.value)).forEach((x, i) => items.buy.push({ k:`d${i}`, name:fillMessage(S.buyN, { n:i + 1 }), dot:T.info, v:valTxt(x, -1), hp:exTxt(x, -1), size:size(x, "dca"), row:true, done:Boolean(x.executed) }));
       (P.takeProfitTargets || []).filter((x) => tpFilled(x?.value)).forEach((x, i) => items.sell.push({ k:`t${i}`, name:fillMessage(S.tpN, { n:i + 1 }), dot:T.positive, v:valTxt(x, 1), hp:exTxt(x, 1), size:size(x, "tp"), row:true, done:Boolean(x.executed) }));
       const zone = (a, b, d) => { const xs = [signed(a, d), signed(b, d)].filter((x) => x != null).sort((p, q) => p - q); return xs.length ? [xs[0], xs.length > 1 ? xs[1] : null] : [null, null]; };
@@ -8750,8 +8756,9 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
           </div>
         )}
         <div style={{ ...cardSt, padding:"12px 14px" }}>
+          {rulerNote && r.scope === "planPf" && <div style={hp}>{rulerNote}</div>}
           <PlanRuler o={rulerO}/>
-          {rulerNote && <div style={hp}>{rulerNote}</div>}
+          {rulerNote && r.scope !== "planPf" && <div style={hp}>{rulerNote}</div>}
         </div>
         <div style={{ display:"grid", gridTemplateColumns:isPhone ? "1fr" : "repeat(3, minmax(0, 1fr))", gap:"12px", alignItems:"start" }}>
           {section(2, S.steps[1], items.prot)}
@@ -8978,7 +8985,7 @@ const TP_FORM_TX = {
     hasPlan:"لهذا الاختيار خطة، وستعدّلها.", symExists:"هذا الرمز موجود عندك في هذه المحفظة: {name}. لا يمكن تخطيطه كأصل جديد.", planExisting:"أنشئ خطة للأصل الموجود", errPickPf:"اختر محفظة.", errPickAsset:"اختر أصلًا.", errName:"اكتب الاسم.", noPortfolios:"لا توجد محافظ بعد. يمكنك تخطيط محفظة جديدة.", noAssets:"لا توجد أصول نشطة بعد.",
     next:"التالي", back:"رجوع", cancel:"إلغاء", save:"احفظ الخطة",
     scopeName:{ pf:"خطة محفظة", asset:"خطة أصل", planAsset:"خطة أصل مخطط", planPf:"خطة محفظة مخططة" },
-    allAssets:"كل الأصول", goalPlan:"خطة هدف", pricePlan:"خطة أسعار", pricePlanPct:"خطة أسعار بالنسب",
+    allAssets:"كل الأصول", goalPlan:"خطة هدف", pricePlan:"خطة أسعار",
     kindGoal:"لأن {the} ليس له سعر سوق يومي، فالخطة بالمبلغ والعائد والاستحقاق.", kindPct:"بالنسب فقط، لأن أسعار أصول المحفظة مختلفة.", kindPrice:"لأن {the} له سعر سوق يتغير كل يوم.",
     allPct:"كل الأرقام نسب.", curLine:"المبالغ بعملة المحفظة: {cur}",
     sec:{ entry:"منطقة الدخول والمبلغ", stop:"وقف الخسارة", sup:"منطقة الدعم", res:"منطقة المقاومة", dca:"الشراء المتدرج", tp:"أهداف البيع", money:"المبلغ والعائد", dates:"المدة والاستحقاق", notes:"ملاحظات", ruler:"الخطة على المسطرة" },
@@ -9018,7 +9025,7 @@ const TP_FORM_TX = {
     hasPlan:"This already has a plan, and you will edit it.", symExists:"This symbol is already in this portfolio: {name}. It can't be planned as a new asset.", planExisting:"Make a plan for the existing asset", errPickPf:"Choose a portfolio.", errPickAsset:"Choose an asset.", errName:"Enter the name.", noPortfolios:"No portfolios yet. You can plan a new portfolio.", noAssets:"No active assets yet.",
     next:"Next", back:"Back", cancel:"Cancel", save:"Save plan",
     scopeName:{ pf:"Portfolio plan", asset:"Asset plan", planAsset:"Planned asset plan", planPf:"Planned portfolio plan" },
-    allAssets:"All assets", goalPlan:"Goal plan", pricePlan:"Price plan", pricePlanPct:"Price plan in percent",
+    allAssets:"All assets", goalPlan:"Goal plan", pricePlan:"Price plan",
     kindGoal:"Because {the} has no daily market price, the plan uses the amount, the return and the maturity.", kindPct:"Percentages only, because the portfolio's assets have different prices.", kindPrice:"Because {the} has a market price that changes every day.",
     allPct:"Every figure is a percentage.", curLine:"Amounts are in the portfolio currency: {cur}",
     sec:{ entry:"Entry zone and amount", stop:"Stop loss", sup:"Support zone", res:"Resistance zone", dca:"DCA", tp:"Take-profit targets", money:"Amount and return", dates:"Term and maturity", notes:"Notes", ruler:"The plan on the ruler" },
@@ -9942,8 +9949,9 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
   };
   const rulerBox = (
     <div style={{ border:`1px solid ${T.border}`, borderRadius:"14px", background:T.surface2, padding:"10px 12px" }}>
+      {rulerNote && s1.scope === "planPf" && <div style={hpStyle}>{rulerNote}</div>}
       <PlanRuler o={rulerO}/>
-      {rulerNote && <div style={hpStyle}>{rulerNote}</div>}
+      {rulerNote && s1.scope !== "planPf" && <div style={hpStyle}>{rulerNote}</div>}
     </div>
   );
   const SHIELD = <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true" style={{ color:T.negative, flex:"none" }}><path d="M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.5 7-10V6z"/></svg>;
@@ -9989,8 +9997,9 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
         <>
           {qHead(S.qReview)}
           <div style={{ border:`1px solid ${T.border}`, borderRadius:"14px", padding:"12px 14px" }}>
+            {rulerNote && s1.scope === "planPf" && <div style={hpStyle}>{rulerNote}</div>}
             <PlanRuler o={rulerO}/>
-            {rulerNote && <div style={hpStyle}>{rulerNote}</div>}
+            {rulerNote && s1.scope !== "planPf" && <div style={hpStyle}>{rulerNote}</div>}
           </div>
           {refLine && <div style={hpStyle}>{refLine}</div>}
           {textareaEl}
@@ -10040,7 +10049,7 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
   // ── the sticky footer: the summary, then back / next / save ──
   const metric = (label, term, value, color, note) => (
     <div style={{ flex:"1 1 0", minWidth:0 }}>
-      <dt style={{ fontSize:"12px", color:T.textSecondary, whiteSpace:"nowrap", display:"flex", alignItems:"center", gap:"4px" }}>{label}{term && <TermHint term={term}/>}</dt>
+      <dt style={{ fontSize:"12px", color:T.textSecondary, whiteSpace:isPhone ? "normal" : "nowrap", display:"flex", alignItems:"center", gap:"4px" }}>{label}{term && <TermHint term={term}/>}</dt>
       <dd style={{ margin:"2px 0 0" }}>
         <span className={tpIsWords(value) ? undefined : "n"} dir={tpIsWords(value) ? (isRTL ? "rtl" : "ltr") : undefined} style={{ fontSize:"18px", fontWeight:700, color:color || T.textPrimary, whiteSpace:"nowrap" }}>{value}</span>
         {note && <div style={{ fontSize:"11px", color:T.textSecondary, whiteSpace:isPhone ? "normal" : "nowrap" }}>{note}</div>}
@@ -10153,7 +10162,7 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
 
   const headLine = step >= 2 && (
     <p style={{ margin:0, fontSize:"12px", color:T.textSecondary, lineHeight:1.6 }}>
-      <strong style={{ color:T.textInk2 }}>{scopeName}</strong> · <span dir="auto">{targetText}</span> · {isTarget ? X.goalPlan : isPct ? X.pricePlanPct : X.pricePlan}
+      <strong style={{ color:T.textInk2 }}>{scopeName}</strong> · <span dir="auto">{targetText}</span> · {isTarget ? X.goalPlan : X.pricePlan}
     </p>
   );
   return (

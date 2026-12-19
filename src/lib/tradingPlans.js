@@ -72,8 +72,15 @@ export const entryMid = (from, to) => {
   if (a > 0 && b > 0) return (a + b) / 2;
   return a > 0 ? a : (b > 0 ? b : 0);
 };
-// A planned asset's quantity: the planned amount at the middle of the entry zone.
-export const plannedQuantity = (plannedAmount, mid) => (num(mid) > 0 ? num(plannedAmount) / num(mid) : 0);
+// A planned asset's quantity (CR-31, the Prince: DCA is part of the planned amount): what is left of
+// the planned amount after the DCA levels, at the middle of the entry zone, plus the DCA levels' units.
+// dca: [{ amt, units }] — each DCA level's money and units.
+export const plannedQuantity = (plannedAmount, mid, dca = []) => {
+  if (!(num(mid) > 0)) return 0;
+  const rows = (dca || []).filter((d) => num(d?.amt) > 0 && num(d?.units) > 0);
+  const dAmt = rows.reduce((s, d) => s + num(d.amt), 0), dU = rows.reduce((s, d) => s + num(d.units), 0);
+  return Math.max(0, num(plannedAmount) - dAmt) / num(mid) + dU;
+};
 
 // ── Sizes ───────────────────────────────────────────────────────────────────────────
 export const DCA_SIZE_UNITS = Object.freeze(["amount", "units", "percent"]);

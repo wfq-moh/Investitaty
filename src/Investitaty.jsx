@@ -8239,7 +8239,7 @@ function buildTradingPlanRows(db, isRTL) {
     const mid = entryMid(a.entryFrom, a.entryTo);
     rows.push({ id:`pa:${a.id}`, scope:"planAsset", planned:true, item:a, plan:a.tradingPlan || {}, name:a.name || "—", sym:a.symbol || "", pfName:p.name || "—", type:p.type, currency:p.currency || "USD",
       cost:null, value:tpNum(a.plannedAmount), roi:null, price:tpNum(a.currentPrice), method:"—", ref:mid || null, entryLo:tpNum(a.entryFrom), entryHi:tpNum(a.entryTo),
-      base:tpNum(a.plannedAmount), Q:plannedQuantity(a.plannedAmount, mid) || null });
+      base:tpNum(a.plannedAmount), Q:plannedQuantity(a.plannedAmount, mid, mid ? tpReadLevels(a.tradingPlan, mid, false).dca.map((d) => tpSize(d, "dca", { base:tpNum(a.plannedAmount), planned:true })) : []) || null });
   });
   plannedPortfolios.forEach((pp) => {
     rows.push({ id:`pp:${pp.id}`, scope:"planPf", planned:true, item:pp, plan:pp.tradingPlan || {}, pfName:pp.name || "—", type:pp.type, currency:pp.currency || "USD",
@@ -9421,6 +9421,8 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
     const row = { p:num(d.p), a:num(d.a), u };
     return { ...row, ...tpSize(row, "dca", sizeCtx), pctA:isPct ? (u === "pct" ? row.a : (row.a != null && exPos ? (row.a / exPos) * 100 : null)) : null };
   });
+  // a planned asset: the DCA levels are part of the planned amount (the Prince, CR-31 item 8.3)
+  if (isPrice && k.entry && base && ref) { Q = plannedQuantity(base, ref, dcaList); sizeCtx.Q = Q; }
   const tpList = (vals.tp || []).map((d) => {
     const u = isPct ? (d.u === "amt" ? "amt" : "pct") : (d.u || "pct");
     const row = { p:num(d.p), a:num(d.a), u };

@@ -13381,8 +13381,8 @@ function MainApp() {
 
   useEffect(() => {
     localStorage.setItem(TAB_STORAGE_KEY, activeTab);
-    const path = activeTab === "planningDashboard" ? "/planning-unit/dashboard" : activeTab === "stockAnalysis" ? "/planning-unit/analysis" : "/";
-    if (window.location.pathname !== path) window.history.replaceState({}, "", path);
+    // CR-31 item 11: every page keeps the address at "/" (old /planning-unit/... links still open the right page above)
+    if (window.location.pathname !== "/") window.history.replaceState({}, "", "/");
   }, [activeTab]);
 
   useEffect(() => {

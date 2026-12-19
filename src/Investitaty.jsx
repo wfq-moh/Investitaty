@@ -8205,6 +8205,15 @@ const tpCount = (isRTL, n, ar, en) => {
   if (n === 2) return ar[2];
   return `${s} ${n >= 3 && n <= 10 ? ar[3] : ar[0]}`;
 };
+const tpArNoun = (n, one, many) => {
+  const whole = Math.abs(n - Math.round(n)) < 1e-9;
+  const m = Math.round(Math.abs(n)) % 100;
+  if (!whole) return one;
+  if (m >= 3 && m <= 10) return many;
+  if (m >= 11) return /[ةاىء]$/.test(one) ? one : `${one}ًا`;
+  return one;
+};
+const tpUnitWord = (isRTL, type, n) => { const w = tpWord(isRTL, type); return isRTL ? tpArNoun(n, w.one, w.many) : (n === 1 ? w.one : w.many); };
 const tpPays = (isRTL, n) => tpCount(isRTL, n, ["دفعة", "دفعة واحدة", "دفعتان", "دفعات"], ["payment", "payments"]);
 const tpYearsTxt = (isRTL, n) => tpCount(isRTL, n, ["سنة", "سنة واحدة", "سنتان", "سنوات"], ["year", "years"]);
 
@@ -8557,7 +8566,7 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
       <div style={{ display:"flex", flexWrap:"wrap", gap:"6px", alignItems:"center", fontSize:"12px", color:T.textSecondary }}>
         {typeChip}{statusChip(r)}{extra && chip(extra)}
         {!pfLike && <span dir="auto">{r.sym ? <><span className="n">{r.sym}</span> · </> : null}{r.pfName}
-          {r.scope === "asset" && r.Q > 0 && <> · {fillMessage(S.hold, { q:tpIso(maskText(tpFmt(r.Q, r.Q % 1 ? 2 : 0))), many:isRTL ? tpWord(isRTL, r.type).one : tpWord(isRTL, r.type).many, c:tpIso(priceTxt(r.ref)) })}</>}
+          {r.scope === "asset" && r.Q > 0 && <> · {fillMessage(S.hold, { q:tpIso(maskText(tpFmt(r.Q, r.Q % 1 ? 2 : 0))), many:tpUnitWord(isRTL, r.type, r.Q), c:tpIso(priceTxt(r.ref)) })}</>}
           {r.scope === "asset" && r.price > 0 && <> · {S.scCur} <span className="n">{priceTxt(r.price)}</span></>}</span>}
       </div>
     );
@@ -8592,7 +8601,7 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
       ];
       return shell(
         <>
-          {head(sched && !r.planned ? fillMessage(S.gGotAria, { n:got, t:sched.cnt }) : null)}
+          {head(r.planned ? S.gNotStarted : sched ? fillMessage(S.gGotAria, { n:got, t:sched.cnt }) : null)}
           <GoalPath sched={sched} profit={profit} isRTL={isRTL} money={money} planned={!!r.planned}/>
           <div style={{ display:"grid", gridTemplateColumns:`repeat(${isPhone ? 2 : 3}, minmax(0, 1fr))`, gap:"10px" }}>
             {facts.map((f) => (
@@ -8606,7 +8615,7 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
         </>,
         <>
           {metric(pctOnly ? XF.gReturnPct : G.profit, null, pctOnly ? (rate != null && sched ? `${tpFmt(rate * sched.yrs)}%` : "—") : (profit == null ? "—" : money(profit)), T.positive,
-            profit != null ? fillMessage(S.gProfitNote, { a:tpIso(money(amount)), r:tpIso(tpFmt(rate)), m:tpIso(tpFmt(sched.months, sched.months % 1 ? 1 : 0)) }) : null)}
+            profit != null ? fillMessage(S.gProfitNote, { a:tpIso(money(amount)), r:tpIso(tpFmt(rate)), m:tpIso(tpFmt(sched.months, sched.months % 1 ? 1 : 0)), mw:S.monthW(sched.months) }) : null)}
           {metric(XF.gPays, null, sched ? tpPays(isRTL, sched.cnt) : "—", null, profit != null ? fillMessage(S.gPerPay, { a:tpIso(money(profit / sched.cnt)) }) : null)}
           {!isPhone && metric(S.gEnd, terms.maturity, tpDateTxt(isRTL, P.endDate), null, sched ? tpAfterStart(S, sched.months) : "")}
         </>
@@ -8772,7 +8781,7 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
         </div>
       </>,
       <>
-        {metric(X.risk, terms.risk, riskPct == null ? "—" : `${tpFmt(riskPct)}%`, riskPct != null ? T.negative : null, riskAmt != null ? money(riskAmt) : (pfLike && riskPct != null ? (r.scope === "planPf" ? S.onEx : XF.perAsset) : ""))}
+        {metric(X.risk, terms.risk, riskPct == null ? "—" : `${tpFmt(riskPct)}%`, riskPct != null ? T.negative : null, riskAmt != null ? (pfLike ? tpIso(`${money(riskAmt)} ${r.currency || ""}`.trim()) : money(riskAmt)) : (pfLike && riskPct != null ? (r.scope === "planPf" ? S.onEx : XF.perAsset) : ""))}
         {metric(<span className="n">R:R</span>, terms.rr, rr == null || rr <= 0 ? "—" : tpFmt(rr, 1), rr != null && rr > 0 && rr < R_R_WARN ? T.warning : null, "")}
         {metric(X.avgCost, terms.avg, avgTxt, null, pfLike ? XF.fromCost : XF.afterDca)}
       </>,
@@ -9184,18 +9193,18 @@ const TP_STEP_TX = {
     gIntro:"هذا الأصل ليس له سعر يومي، فلا يوجد وقف خسارة ولا دعم ولا مقاومة. تكتب المبلغ والعائد والمدة، ويُحسب الربح تلقائيًا.",
     gIntroPf:"أصول هذه المحفظة ليس لها سعر يومي، فلا يوجد وقف خسارة ولا دعم ولا مقاومة. تكتب المبلغ والعائد والمدة، ويُحسب الربح تلقائيًا.",
     gIntroPp:"ستضم هذه المحفظة أصولًا ليس لها سعر يومي، فلا يوجد وقف خسارة ولا دعم ولا مقاومة. تكتب المبلغ والعائد والمدة، ويُحسب الربح تلقائيًا.",
-    hold:"معك {q} {many} بتكلفة {c}", rrWarnV:"أقل من 1.5: الربح قليل مقارنة بالمخاطرة.", afterStart:"بعد {d} من البداية",
-    durM1:"شهر واحد", durM:"{n} شهر", dur1:"سنة واحدة", dur2:"سنتين", durY:"{n} سنوات", durYMany:"{n} سنة",
+    hold:"معك {q} {many} بتكلفة {c}", monthW:(n) => tpArNoun(n, "شهر", "أشهر"), rrWarnV:"أقل من 1.5: الربح قليل مقارنة بالمخاطرة.", afterStart:"بعد {d} من البداية",
+    durM1:"شهر واحد", durM:"{n} {w}", dur1:"سنة واحدة", dur2:"سنتين", durY:"{n} سنوات", durYMany:"{n} سنة",
     gAmtNeed:"اكتب مبلغ أكبر من صفر.", eEntryBoth:"اكتب بداية منطقة الدخول ونهايتها.", eAmtNeed:"اكتب المبلغ المخطط، أكبر من صفر.", eCurPos:"السعر الحالي يجب أن يكون أكبر من صفر، أو اتركه فارغًا.",
     exAsset:"أصل مثال", onEx:"على أصل مثال", rulerPp:"المحفظة ما زالت فارغة، فالمسطرة على أصل مثال تكلفته 100، وكل أصل سيُحسب من تكلفته عند شرائه.",
     scEntry:"منطقة الدخول", scAmt:"المبلغ", scQty:"نحو {n}", scCur:"السعر الحالي", scNotBought:"لم تشترِه بعد", scCcy:"العملة", scAssets:"الأصول المخططة", scNoAssets:"لا توجد أصول بعد",
     pfAmtFrom:"محسوب من مجموع تكلفة الأصول النشطة: {a}. يمكنك تغييره.", pfAmtChanged:"مجموع تكلفة الأصول النشطة {a}، وقد غيّرته.", pfAmtReset:"أرجِعه إلى التكلفة",
     ppAmtEmpty:"المحفظة ما زالت فارغة، فاكتب المبلغ الذي تنوي وضعه فيها.", pfAmtCost:"مجموع تكلفة الأصول النشطة",
-    gPath:"مسار الدفعات", gToday:"اليوم", gStart:"البداية", gEnd:"الاستحقاق", gGot:"وصلت", gNotYet:"لم تصل", gExpected:"دفعة متوقعة", gNext:"الدفعة القادمة {d} · {a}", gNotOk:"يظهر المسار عندما تكتمل الخانات.",
+    gPath:"مسار الدفعات", gToday:"اليوم", gStart:"البداية", gEnd:"الاستحقاق", gGot:"وصلت", gNotYet:"لم تصل", gExpected:"دفعة متوقعة", gNotStarted:"لم تبدأ بعد", gNext:"الدفعة القادمة {d} · {a}", gNotOk:"يظهر المسار عندما تكتمل الخانات.",
     gPayAria:"الدفعة {n}، {d}، {s}", gGotAria:"وصلت {n} من {t}",
     gRetSeg:"العائد: نسبة أم مبلغ", gRetPct:"أي {p}% في السنة", gRetAmt:"أي {a} في السنة", gYear:"في السنة",
     eAmt:"اكتب مبلغًا أكبر من صفر.", eRetAmt:"اكتب عائدًا أكبر من صفر.", eRetBig:"العائد أكبر من المبلغ المخطط نفسه.",
-    gFreq:"كل كم يُصرف العائد", gMat:"ما يحدث عند الاستحقاق", gSumAria:"ملخص خطة الهدف", gProfitNote:"{a} × {r}% × {m} شهر ÷ 12", gPerPay:"{a} لكل دفعة",
+    gFreq:"كل كم يُصرف العائد", gMat:"ما يحدث عند الاستحقاق", gSumAria:"ملخص خطة الهدف", gProfitNote:"{a} × {r}% × {m} {mw} ÷ 12", gPerPay:"{a} لكل دفعة",
     freq:{ monthly:"كل شهر", quarterly:"كل 3 أشهر", semiannual:"كل 6 أشهر", annual:"كل سنة", atMaturity:"عند الاستحقاق" },
   },
   en: {
@@ -9217,14 +9226,14 @@ const TP_STEP_TX = {
     gIntro:"This asset has no daily price, so there is no stop loss, support or resistance. Enter the amount, return and dates; the profit is worked out for you.",
     gIntroPf:"This portfolio's assets have no daily price, so there is no stop loss, support or resistance. Enter the amount, return and dates; the profit is worked out for you.",
     gIntroPp:"This portfolio will hold assets with no daily price, so there is no stop loss, support or resistance. Enter the amount, return and dates; the profit is worked out for you.",
-    hold:"you hold {q} {many} at a cost of {c}", rrWarnV:"below 1.5: the profit is small next to the risk.", afterStart:"{d} after the start",
-    durM1:"1 month", durM:"{n} months", dur1:"1 year", dur2:"2 years", durY:"{n} years", durYMany:"{n} years",
+    hold:"you hold {q} {many} at a cost of {c}", monthW:(n) => (n === 1 ? "month" : "months"), rrWarnV:"below 1.5: the profit is small next to the risk.", afterStart:"{d} after the start",
+    durM1:"1 month", durM:"{n} {w}", dur1:"1 year", dur2:"2 years", durY:"{n} years", durYMany:"{n} years",
     gAmtNeed:"Enter an amount above zero.", eEntryBoth:"Enter the start and end of the entry zone.", eAmtNeed:"Enter the planned amount, above zero.", eCurPos:"The current price must be above zero, or leave it empty.",
     exAsset:"Example asset", onEx:"on an example asset", rulerPp:"The portfolio is still empty, so the ruler uses an example asset costing 100. Each asset is measured from its own cost once you buy it.",
     scEntry:"Entry zone", scAmt:"Amount", scQty:"about {n}", scCur:"Current price", scNotBought:"not bought yet", scCcy:"Currency", scAssets:"Planned assets", scNoAssets:"no assets yet",
     pfAmtFrom:"From the total cost of the active assets: {a}. You can change it.", pfAmtChanged:"The active assets cost {a} in total, and you changed it.", pfAmtReset:"Reset to cost",
     ppAmtEmpty:"The portfolio is still empty, so enter the amount you plan to put in.", pfAmtCost:"Total cost of the active assets",
-    gPath:"Payout timeline", gToday:"Today", gStart:"Start", gEnd:"Maturity", gGot:"Received", gNotYet:"Not yet", gExpected:"Expected payout", gNext:"Next payout {d} · {a}", gNotOk:"The timeline shows once the fields are complete.",
+    gPath:"Payout timeline", gToday:"Today", gStart:"Start", gEnd:"Maturity", gGot:"Received", gNotYet:"Not yet", gExpected:"Expected payout", gNotStarted:"Not started yet", gNext:"Next payout {d} · {a}", gNotOk:"The timeline shows once the fields are complete.",
     gPayAria:"Payout {n}, {d}, {s}", gGotAria:"Received {n} of {t}",
     gRetSeg:"Return: percent or amount", gRetPct:"That is {p}% a year", gRetAmt:"That is {a} a year", gYear:"a year",
     eAmt:"Enter an amount above zero.", eRetAmt:"Enter a yearly return above zero.", eRetBig:"The return is larger than the planned amount itself.",
@@ -9248,7 +9257,7 @@ const tpIsWords = (v) => typeof v === "string" && /[\u0600-\u06FFA-Za-z]/.test(v
 const tpAfterStart = (S, months) => {
   const m = Math.round(months || 0);
   if (!(m > 0)) return "";
-  const d = m % 12 ? fillMessage(m === 1 ? S.durM1 : S.durM, { n:m }) : m === 12 ? S.dur1 : m === 24 ? S.dur2 : fillMessage(m / 12 <= 10 ? S.durY : S.durYMany, { n:m / 12 });
+  const d = m % 12 ? fillMessage(m === 1 ? S.durM1 : S.durM, { n:m, w:S.monthW(m) }) : m === 12 ? S.dur1 : m === 24 ? S.dur2 : fillMessage(m / 12 <= 10 ? S.durY : S.durYMany, { n:m / 12 });
   return fillMessage(S.afterStart, { d });
 };
 const TP_FREQ_MONTHS = { monthly:1, quarterly:3, semiannual:6, annual:12, atMaturity:0 };
@@ -9811,7 +9820,7 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
   const targetText = s1.scope === "pf" ? `${k.targetName} · ${X.allAssets}`
     : s1.scope === "planPf" ? `${s1.ppName || "—"} · ${s1.ppType || "—"} · ${k.cur}`
     : s1.scope === "asset" ? `${k.asset?.name || "—"}${k.asset?.symbol ? ` ${k.asset.symbol}` : ""} · ${k.pf?.name || "—"}`
-      + (Number(k.asset?.quantity) > 0 ? ` · ${fillMessage(S.hold, { q:tpIso(mt(fmt(Number(k.asset.quantity), Number(k.asset.quantity) % 1 ? 2 : 0))), many:isRTL ? W.one : W.many, c:tpIso(fmt(Number(k.asset.purchasePrice) || 0)) })}` : "")
+      + (Number(k.asset?.quantity) > 0 ? ` · ${fillMessage(S.hold, { q:tpIso(mt(fmt(Number(k.asset.quantity), Number(k.asset.quantity) % 1 ? 2 : 0))), many:tpUnitWord(isRTL, k.type, Number(k.asset.quantity)), c:tpIso(fmt(Number(k.asset.purchasePrice) || 0)) })}` : "")
       + (effectiveCurrentPrice(db, k.asset) > 0 ? ` · ${S.scCur} ${tpIso(fmt(effectiveCurrentPrice(db, k.asset)))}` : "")
     : `${s1.paName || "—"}${s1.paSym ? ` ${s1.paSym}` : ""} · ${k.pf?.name || "—"}`;
   // a zone typed high → low is saved low → high
@@ -10099,7 +10108,7 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
   const metrics = step === 1 ? null : isTarget ? (
     <dl aria-label={S.gSumAria} style={{ margin:0, display:"flex", gap:isPhone ? "10px" : "24px", flex:"1 1 auto", minWidth:0 }}>
       {metric(X.gProfit, null, gProfit == null ? "—" : money(gProfit), T.positive,
-        gProfit != null ? <span dir={isRTL ? "rtl" : "ltr"} style={{ unicodeBidi:"isolate", whiteSpace:"normal", display:"block" }}>{fillMessage(S.gProfitNote, { a:tpIso(money(gAmt)), r:tpIso(fmt(gRate)), m:tpIso(fq(sched.months)) })}</span> : null)}
+        gProfit != null ? <span dir={isRTL ? "rtl" : "ltr"} style={{ unicodeBidi:"isolate", whiteSpace:"normal", display:"block" }}>{fillMessage(S.gProfitNote, { a:tpIso(money(gAmt)), r:tpIso(fmt(gRate)), m:tpIso(fq(sched.months)), mw:S.monthW(sched.months) })}</span> : null)}
       {metric(X.gPays, null, sched ? tpPays(isRTL, sched.cnt) : "—", null, gProfit != null && sched ? fillMessage(S.gPerPay, { a:tpIso(money(gProfit / sched.cnt)) }) : null)}
       {!isPhone && metric(X.gMatTitle, TM.maturity, sched ? tpDateTxt(isRTL, sched.b) : "—", null, sched ? tpAfterStart(S, sched.months) : "")}
     </dl>

@@ -8336,7 +8336,7 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
     const ref = r.ref;
     const t1 = tpRows.map((d) => d.p).filter((p) => p != null).sort((a, b) => a - b)[0];
     const riskPct = L.stop != null && ref > 0 && ref > L.stop ? ((ref - L.stop) / ref) * 100 : null;
-    const riskAmt = riskPct != null && r.base > 0 ? (r.base * riskPct) / 100 : null;
+    const riskAmt = riskPct != null && r.base > 0 ? (r.scope === "planAsset" ? (Math.max(0, r.base - dcaRows.reduce((s, d) => s + (d.amt > 0 ? d.amt : 0), 0)) / ref) * (ref - L.stop) : (r.base * riskPct) / 100) : null;
     // expected average cost if every pending DCA level fills (executed ones are already in the cost)
     const pend = dcaRows.filter((d) => !d.executed && d.p != null && d.amt > 0);
     const pAmt = pend.reduce((s, d) => s + d.amt, 0), pU = pend.reduce((s, d) => s + (d.units || 0), 0);
@@ -8580,7 +8580,7 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
       const rateTxt = rate == null ? "—" : `${tpFmt(rate)}%`;
       const rateNote = rate != null && amount != null && !pctOnly ? fillMessage(S.gRetAmt, { a:tpIso(money((amount * rate) / 100)) }) : "";
       const facts = [
-        ...(pctOnly ? [] : [{ k:G.amount, v:money(amount) }]),
+        ...(pctOnly ? [] : [{ k:G.amount, v:money(amount), note:r.scope === "pf" && amount > 0 && Math.abs(amount - visible(db?.investments || []).filter((inv) => inv.portfolioId === r.item?.id && isActiveInvestment(inv) && !isCashInvestment(inv)).reduce((s, inv) => s + (costBasis(inv) || 0), 0)) < 0.005 ? S.pfAmtCost : "" }]),
         { k:G.rate, v:rateTxt, note:rateNote },
         { k:S.gStart, v:tpDateTxt(isRTL, P.startDate) },
         { k:S.gEnd, v:tpDateTxt(isRTL, P.endDate), term:terms.maturity },
@@ -8697,7 +8697,7 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
       // the same numbers as the row's detail
       const t1 = tpRows.map((d) => d.p).filter((p) => p != null).sort((a, b) => a - b)[0];
       riskPct = L.stop != null && ref > 0 && ref > L.stop ? ((ref - L.stop) / ref) * 100 : null;
-      riskAmt = riskPct != null && r.base > 0 ? (r.base * riskPct) / 100 : null;
+      riskAmt = riskPct != null && r.base > 0 ? (r.scope === "planAsset" ? (Math.max(0, r.base - dcaRows.reduce((s, d) => s + (d.amt > 0 ? d.amt : 0), 0)) / ref) * (ref - L.stop) : (r.base * riskPct) / 100) : null;
       const pend = dcaRows.filter((d) => !d.executed && d.p != null && d.amt > 0);
       const pAmt = pend.reduce((s, d) => s + d.amt, 0), pU = pend.reduce((s, d) => s + (d.units || 0), 0);
       let avg = null;
@@ -9152,6 +9152,10 @@ const TP_STEP_TX = {
     notes:"ملاحظات لنفسك (اختياري)", sumAria:"ملخص الخطة", exSome:"{a} من {b} نُفّذ: {names}", exNone:"لم يُنفّذ أي مستوى من {b}",
     // the goal plan
     gIntro:"هذا الأصل ليس له سعر يومي، فلا يوجد وقف خسارة ولا دعم ولا مقاومة. تكتب المبلغ والعائد والمدة، ويُحسب الربح تلقائيًا.",
+    gIntroPf:"أصول هذه المحفظة ليس لها سعر يومي، فلا يوجد وقف خسارة ولا دعم ولا مقاومة. تكتب المبلغ والعائد والمدة، ويُحسب الربح تلقائيًا.",
+    gIntroPp:"ستضم هذه المحفظة أصولًا ليس لها سعر يومي، فلا يوجد وقف خسارة ولا دعم ولا مقاومة. تكتب المبلغ والعائد والمدة، ويُحسب الربح تلقائيًا.",
+    pfAmtFrom:"محسوب من مجموع تكلفة الأصول النشطة: {a}. يمكنك تغييره.", pfAmtChanged:"مجموع تكلفة الأصول النشطة {a}، وقد غيّرته.", pfAmtReset:"أرجِعه إلى التكلفة",
+    ppAmtEmpty:"المحفظة ما زالت فارغة، فاكتب المبلغ الذي تنوي وضعه فيها.", pfAmtCost:"مجموع تكلفة الأصول النشطة",
     gPath:"مسار الدفعات", gToday:"اليوم", gStart:"البداية", gEnd:"الاستحقاق", gGot:"وصلت", gNotYet:"لم تصل", gNext:"الدفعة القادمة {d} · {a}", gNotOk:"يظهر المسار عندما تكتمل الخانات.",
     gPayAria:"الدفعة {n}، {d}، {s}", gGotAria:"وصلت {n} من {t}",
     gRetSeg:"العائد: نسبة أم مبلغ", gRetPct:"أي {p}% في السنة", gRetAmt:"أي {a} في السنة", gYear:"في السنة",
@@ -9176,6 +9180,10 @@ const TP_STEP_TX = {
     banner:"There are {n}, marked in red. Fix them, then save.", bannerOne:"There is 1 error, marked in red. Fix it, then save.", rrWarn:"below 1.5: the profit is small next to the risk. Just a warning; you can still save.",
     notes:"Notes to yourself (optional)", sumAria:"Plan summary", exSome:"{a} of {b} done: {names}", exNone:"0 of {b} done",
     gIntro:"This asset has no daily price, so there is no stop loss, support or resistance. Enter the amount, return and dates; the profit is worked out for you.",
+    gIntroPf:"This portfolio's assets have no daily price, so there is no stop loss, support or resistance. Enter the amount, return and dates; the profit is worked out for you.",
+    gIntroPp:"This portfolio will hold assets with no daily price, so there is no stop loss, support or resistance. Enter the amount, return and dates; the profit is worked out for you.",
+    pfAmtFrom:"From the total cost of the active assets: {a}. You can change it.", pfAmtChanged:"The active assets cost {a} in total, and you changed it.", pfAmtReset:"Reset to cost",
+    ppAmtEmpty:"The portfolio is still empty, so enter the amount you plan to put in.", pfAmtCost:"Total cost of the active assets",
     gPath:"Payout timeline", gToday:"Today", gStart:"Start", gEnd:"Maturity", gGot:"Received", gNotYet:"Not yet", gNext:"Next payout {d} · {a}", gNotOk:"The timeline shows once the fields are complete.",
     gPayAria:"Payout {n}, {d}, {s}", gGotAria:"Received {n} of {t}",
     gRetSeg:"Return: percent or amount", gRetPct:"That is {p}% a year", gRetAmt:"That is {a} a year", gYear:"a year",
@@ -9704,7 +9712,11 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
   let riskPct = null, riskAmt = null, rr = null, avgTxt = "—";
   if (!isTarget && st != null && ref != null && (isPct || ref > 0)) {
     riskPct = isPct ? -st : ((ref - st) / ref) * 100;
-    if (!isPct && base != null) riskAmt = (base * riskPct) / 100;
+    if (!isPct && base != null) {
+      // a planned asset: the money at risk is the first buy only, (planned amount - DCA) at the entry
+      if (k.entry) { const dAll = dcaList.reduce((s, d) => s + (d.amt > 0 ? d.amt : 0), 0); riskAmt = (Math.max(0, base - dAll) / ref) * (ref - st); }
+      else riskAmt = (base * riskPct) / 100;
+    }
     const down = isPct ? -st : ref - st;
     if (tp1 != null && down > 0) rr = (isPct ? tp1 : tp1 - ref) / down;
   }
@@ -10078,10 +10090,20 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
   );
   const goalView = (
     <div style={{ display:"flex", flexDirection:"column", gap:"14px" }}>
-      {!k.noAmount && <p style={{ margin:0, fontSize:"12px", color:T.textInk2, lineHeight:1.7 }}>{S.gIntro}</p>}
-      <GoalPath sched={sched} profit={gProfit} isRTL={isRTL} money={money}/>
+      <p style={{ margin:0, fontSize:"12px", color:T.textInk2, lineHeight:1.7 }}>{k.noAmount ? (k.pf ? S.gIntroPf : S.gIntroPp) : S.gIntro}</p>
+      {!(k.noAmount && !(gAmt > 0)) && <GoalPath sched={sched} profit={gProfit} isRTL={isRTL} money={money}/>}
       <div style={{ display:"grid", gridTemplateColumns:isPhone ? "1fr" : "1fr 1fr", gap:"12px" }}>
-        {gField("amount", X.gAmount, "number", k.cur)}
+        <div style={{ display:"flex", flexDirection:"column", gap:"4px", minWidth:0 }}>
+          {gField("amount", X.gAmount, "number", k.cur)}
+          {k.noAmount && (k.pf && k.defAmt != null ? (
+            Math.abs((gAmt ?? -1) - k.defAmt) < 0.005
+              ? <div style={hpStyle}>{fillMessage(S.pfAmtFrom, { a:tpIso(money(k.defAmt)) })}</div>
+              : <div style={{ ...hpStyle, display:"flex", flexWrap:"wrap", gap:"6px", alignItems:"baseline" }}>
+                  <span>{fillMessage(S.pfAmtChanged, { a:tpIso(money(k.defAmt)) })}</span>
+                  <button type="button" onClick={() => setVals({ amount:tpS(k.defAmt) })} style={{ border:"none", background:"none", padding:0, color:T.primary, fontWeight:700, fontSize:"inherit", cursor:"pointer", textDecoration:"underline", fontFamily:"inherit" }}>{S.pfAmtReset}</button>
+                </div>
+          ) : (!(gAmt > 0) && <div style={hpStyle}>{S.ppAmtEmpty}</div>))}
+        </div>
         <div style={{ display:"flex", flexDirection:"column", gap:"4px", minWidth:0 }}>
           <label htmlFor="tpf-rate" style={{ fontSize:"12px", fontWeight:700, color:T.textInk2 }}>{X.gRate}</label>
           <div style={{ display:"flex", alignItems:"center", gap:"8px" }}>

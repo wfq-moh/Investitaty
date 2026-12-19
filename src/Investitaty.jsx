@@ -3975,6 +3975,8 @@ function Modal({ title, children, onClose, maxWidth = "520px", badge, zIndex = 3
   }, []);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
+  const modalApp = useContext(AppContext); // CR-31: the close button has a name
+  const closeLabel = modalApp?.isRTL ? "إغلاق" : "Close";
   useEffect(() => {
     const id = {};
     openModalStack.push(id);
@@ -4009,7 +4011,7 @@ function Modal({ title, children, onClose, maxWidth = "520px", badge, zIndex = 3
             <h3 style={{ margin:0,fontSize:"1rem",fontWeight:600,color:T.textPrimary }}>{title}</h3>
             {badge}
           </div>
-          <button onClick={onClose} style={{ background:"none",border:"none",cursor:"pointer",color:T.textMuted,padding:"4px",borderRadius:"6px",display:"flex" }}
+          <button type="button" onClick={onClose} aria-label={closeLabel} style={{ background:"none",border:"none",cursor:"pointer",color:T.textMuted,padding:"4px",borderRadius:"6px",display:"flex" }}
             onMouseEnter={e=>e.currentTarget.style.background=T.bgApp}
             onMouseLeave={e=>e.currentTarget.style.background="none"}
           ><X size={18} /></button>
@@ -4753,8 +4755,9 @@ const normalizeTradingPlan = (plan = {}, purchasePrice = 0) => {
     stopLoss,
     resistanceFrom,
     resistanceTo,
-    dcaLevels: dcaLevels.map((row) => ({ mode:row?.mode || "fixed", value:String(row?.value ?? ""), allocation:String(row?.allocation ?? ""), shares:String(row?.shares ?? ""), executed:Boolean(row?.executed), notes:row?.notes || "" })),
-    takeProfitTargets: takeProfitTargets.map((row) => ({ mode:row?.mode || "fixed", value:String(row?.value ?? ""), allocation:String(row?.allocation ?? ""), shares:String(row?.shares ?? ""), executed:Boolean(row?.executed), notes:row?.notes || "" })),
+    // CR-31: a row keeps its own extra fields (sizeUnit, input, pct), so Planning reads its size unit.
+    dcaLevels: dcaLevels.map((row) => ({ ...(row || {}), mode:row?.mode || "fixed", value:String(row?.value ?? ""), allocation:String(row?.allocation ?? ""), shares:String(row?.shares ?? ""), executed:Boolean(row?.executed), notes:row?.notes || "" })),
+    takeProfitTargets: takeProfitTargets.map((row) => ({ ...(row || {}), mode:row?.mode || "fixed", value:String(row?.value ?? ""), allocation:String(row?.allocation ?? ""), shares:String(row?.shares ?? ""), executed:Boolean(row?.executed), notes:row?.notes || "" })),
     notes: plan?.notes || "",
     purchasePrice: Number(purchasePrice) || 0,
   };
@@ -7757,7 +7760,7 @@ const TP_TX = {
     ownPlan:"عليه خطة خاصة، فلا تنطبق عليه خطة المحفظة.", openOwn:"افتح خطته", openOwnAria:"افتح خطة {name}",
     lvStop:"وقف", lvSupport:"دعم", lvTargets:"أهداف", lvResistance:"مقاومة", lvTo:"إلى", lvAnd:"و",
     basisCost:"محسوبة من تكلفتك {n}.", basisEntry:"محسوبة من منطقة الدخول المخططة {a}–{b}، حتى تشتري فعلًا.",
-    risk:"المخاطرة", rr:"العائد إلى المخاطرة", rrWarn:"أقل من 1.5: الربح المتوقع قليل مقارنة بالخسارة الممكنة.",
+    avgCost:"متوسط التكلفة المتوقع", risk:"المخاطرة", rr:"العائد إلى المخاطرة", rrWarn:"أقل من 1.5: الربح المتوقع قليل مقارنة بالخسارة الممكنة.",
     goalNote:"خطة هدف: {w} ليس له سعر سوق يومي، فالخطة بالمبلغ والعائد والاستحقاق.",
     plannedPfNote:"لا تدخل في أي رقم مالي حتى تنشئها.", plannedTag:"مخطط",
     deleteTitle:"حذف خطة {name}؟", deletePlannedPfTitle:"حذف خطة المحفظة المخططة «{name}»؟", deleteBody:"ستُحذف الخطة فقط، ويبقى الأصل وأمواله كما هي.",
@@ -7792,7 +7795,7 @@ const TP_TX = {
     ownPlan:"It has its own plan, so the portfolio plan does not apply to it.", openOwn:"Open its plan", openOwnAria:"Open the {name} plan",
     lvStop:"Stop", lvSupport:"Support", lvTargets:"Targets", lvResistance:"Resistance", lvTo:"to", lvAnd:"and",
     basisCost:"Calculated from your cost {n}.", basisEntry:"Calculated from the planned entry zone {a}–{b}, until you actually buy.",
-    risk:"Risk", rr:"Reward to risk", rrWarn:"Below 1.5: the expected gain is small compared with the possible loss.",
+    avgCost:"Expected average cost", risk:"Risk", rr:"Reward to risk", rrWarn:"Below 1.5: the expected gain is small compared with the possible loss.",
     goalNote:"Goal plan: a {w} has no daily market price, so the plan uses the amount, the return and the maturity.",
     plannedPfNote:"Not in any money figure until you create it.", plannedTag:"Planned",
     deleteTitle:"Delete the {name} plan?", deletePlannedPfTitle:"Delete the planned portfolio plan “{name}”?", deleteBody:"Only the plan is deleted. The asset and its money stay as they are.",
@@ -8003,16 +8006,17 @@ function buildPlanRuler(o, width, X, mt, money) {
   if (o.pct) s(X.sumPct);
   else if (cur == null) s(X.sumNoCur);
   else {
-    if (o.ref != null) {
+    if (o.ref > 0) {
       const r = ((cur - o.ref) / o.ref) * 100;
       s(X.sumNow); s("", mt(f(cur)));
       s(Math.abs(r) < 0.005 ? X.sumSameCost : (r > 0 ? X.sumAboveCost : X.sumBelowCost));
       if (Math.abs(r) >= 0.005) s("", `${f(Math.abs(r))}%`);
-    } else if (o.entryLo != null) {
+    } else if ((o.entryLo ?? o.entryHi) > 0) {
+      const eLo = o.entryLo ?? o.entryHi, eHi = o.entryHi ?? o.entryLo;
       s(X.sumNow); s("", mt(f(cur)));
-      if (cur >= o.entryLo && cur <= o.entryHi) s(X.sumInEntry);
-      else if (cur > o.entryHi) { s(X.sumAboveEntry); s("", `${f(((cur - o.entryHi) / o.entryHi) * 100)}%`); }
-      else { s(X.sumBelowEntry); s("", `${f(((o.entryLo - cur) / o.entryLo) * 100)}%`); }
+      if (cur >= eLo && cur <= eHi) s(X.sumInEntry);
+      else if (cur > eHi) { s(X.sumAboveEntry); s("", `${f(((cur - eHi) / eHi) * 100)}%`); }
+      else { s(X.sumBelowEntry); s("", `${f(((eLo - cur) / eLo) * 100)}%`); }
     }
     if (o.stop != null) {
       if (cur <= o.stop) s(X.sumUnderStop);
@@ -8153,9 +8157,9 @@ const tpTypeKey = (type) => {
 };
 const TP_WORDS = {
   ar: { stocks:["سهم", "السهم", "أسهم"], etf:["وحدة", "الصندوق", "وحدات"], crypto:["عملة", "العملة", "عملات"], commodities:["وحدة", "السلعة", "وحدات"],
-    bonds:["صك", "الصك أو السند", "صكوك"], deposits:["وديعة", "الوديعة", "ودائع"], realestate:["عقار", "العقار", "عقارات"], pe:["حصة", "الحصة", "حصص"], other:["وحدة", "الأصل", "وحدات"] },
+    bonds:["صك", "الصك أو السند", "صكوك"], deposits:["وديعة", "الوديعة", "ودائع"], realestate:["عقار", "العقار", "عقارات"], pe:["حصة", "الحصة", "حصص"], other:["أصل", "الأصل", "أصول"] },
   en: { stocks:["share", "the share", "shares"], etf:["unit", "the fund", "units"], crypto:["coin", "the coin", "coins"], commodities:["unit", "the commodity", "units"],
-    bonds:["bond", "the bond", "bonds"], deposits:["deposit", "the deposit", "deposits"], realestate:["property", "the property", "properties"], pe:["stake", "the stake", "stakes"], other:["unit", "the asset", "units"] },
+    bonds:["bond", "the bond", "bonds"], deposits:["deposit", "the deposit", "deposits"], realestate:["property", "the property", "properties"], pe:["stake", "the stake", "stakes"], other:["asset", "the asset", "assets"] },
 };
 const tpWord = (isRTL, type) => { const w = TP_WORDS[isRTL ? "ar" : "en"][tpTypeKey(type)]; return { one:w[0], the:w[1], many:w[2] }; };
 
@@ -8204,14 +8208,14 @@ function buildTradingPlanRows(db, isRTL) {
     const cost = covered.reduce((s, inv) => s + costBasis(inv), 0);
     const value = covered.reduce((s, inv) => s + curVal(inv, db), 0);
     rows.push({ id:`p:${p.id}`, scope:"pf", planned:false, item:p, plan:p.tradingPlan, pfName:p.name || "—", type:p.type, currency:p.currency || "USD",
-      assets, covered, cost:covered.length ? cost : null, value, roi:cost > 0 ? ((value - cost) / cost) * 100 : null, price:null, method:"—" });
+      assets, covered, cost:covered.length ? cost : null, value:covered.length ? value : null, roi:cost > 0 ? ((value - cost) / cost) * 100 : null, price:null, method:"—" });
   });
   investments.forEach((inv) => {
     if (!hasActiveTradingPlan(inv.tradingPlan)) return;
     const p = pfById.get(inv.portfolioId);
     rows.push({ id:`a:${inv.id}`, scope:"asset", planned:false, inactive:!isActiveInvestment(inv), item:inv, plan:inv.tradingPlan, name:inv.name || "—", sym:inv.symbol || "", pfName:p?.name || "—", type:p?.type, currency:portfolioCurrency(db, inv.portfolioId),
       cost:costBasis(inv), value:curVal(inv, db), roi:roi(inv, db), price:effectiveCurrentPrice(db, inv), method:inv.investmentMethod || "—",
-      ref:Number(inv.purchasePrice) || 0, Q:Number(inv.quantity) || 0 });
+      ref:Number(inv.purchasePrice) || 0, Q:Number(inv.quantity) || 0, base:costBasis(inv) });
   });
   plannedAssets.forEach((a) => {
     if (!a.portfolioId) return; // a planned portfolio's assets show inside its row
@@ -8244,6 +8248,7 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
   const [pfFilter, setPfFilter] = useState("");
   const [openId, setOpenId] = useState("");
   const [gloss, setGloss] = useState(false);
+  const glossBtnRef = useRef(null);
   const [editor, setEditor] = useState(null);
   const [confirmDelete, setConfirmDelete] = useState(null);
   const [toast, setToast] = useState(null);
@@ -8315,6 +8320,15 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
     const ref = r.ref;
     const t1 = tpRows.map((d) => d.p).filter((p) => p != null).sort((a, b) => a - b)[0];
     const riskPct = L.stop != null && ref > 0 && ref > L.stop ? ((ref - L.stop) / ref) * 100 : null;
+    const riskAmt = riskPct != null && r.base > 0 ? (r.base * riskPct) / 100 : null;
+    // expected average cost if every pending DCA level fills (executed ones are already in the cost)
+    const pend = dcaRows.filter((d) => !d.executed && d.p != null && d.amt > 0);
+    const pAmt = pend.reduce((s, d) => s + d.amt, 0), pU = pend.reduce((s, d) => s + (d.units || 0), 0);
+    let avg = null;
+    if (pend.length && ref > 0) {
+      if (r.scope === "planAsset") { const init = (r.base || 0) - pAmt; const q = (init > 0 ? init / ref : 0) + pU; avg = q ? (r.base || 0) / q : null; }
+      else if (r.Q > 0) avg = (r.Q * ref + pAmt) / (r.Q + pU);
+    }
     const rr = riskPct != null && t1 != null ? (t1 - ref) / (ref - L.stop) : null;
     const range = (a, b) => (a == null ? "—" : (b == null || b === a ? priceTxt(a) : `${priceTxt(a)} – ${priceTxt(b)}`));
     const groups = [
@@ -8334,7 +8348,8 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
           stop:L.stop, supLo:L.supLo, supHi:L.supHi, resLo:L.resLo, resHi:L.resHi, dca:dcaRows.map((d) => ({ p:d.p, a:d.amt })), tp:tpRows.map((d) => ({ p:d.p, a:d.pctQ })) }}/>
         <div style={{ display:"flex", flexWrap:"wrap", gap:"8px" }}>{groups.map(groupBox)}</div>
         <div style={{ display:"flex", flexWrap:"wrap", gap:"6px 16px", fontSize:"12px", color:T.textInk2, alignItems:"center" }}>
-          <span>{X.risk} <TermHint term={terms.risk}/> <span className="n" style={{ fontWeight:700, color:T.negative }}>{riskPct == null ? "—" : `${tpFmt(riskPct)}%`}</span></span>
+          <span>{X.risk} <TermHint term={terms.risk}/> <span className="n" style={{ fontWeight:700, color:T.negative }}>{riskPct == null ? "—" : `${tpFmt(riskPct)}%`}</span>{riskAmt != null && <> <span className="n" style={{ color:T.textSecondary }}>({maskText(tpFmt(riskAmt))})</span></>}</span>
+          <span>{X.avgCost} <TermHint term={terms.avg}/> <span className="n" style={{ fontWeight:700 }}>{avg == null ? "—" : priceTxt(Math.round(avg * 100) / 100)}</span></span>
           <span>{X.rr} <span className="n">R:R</span> <TermHint term={terms.rr}/> <span className="n" style={{ fontWeight:700, color:rr != null && rr < R_R_WARN ? T.warning : T.textPrimary }}>{rr == null || rr <= 0 ? "—" : tpFmt(rr, 1)}</span></span>
           {rr != null && rr > 0 && rr < R_R_WARN && <span style={{ color:T.warning }}>{X.rrWarn}</span>}
         </div>
@@ -8432,7 +8447,7 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
     return (
       <div style={{ display:"flex", flexDirection:"column", gap:"8px" }}>
         <div style={{ fontSize:"12px", color:T.textSecondary }}>{X.tagPlanned} · {r.type || "—"} · {country}{r.currency} · {X.plannedPfNote}</div>
-        {line && <div style={{ fontSize:"13px", color:T.textInk2 }}><strong>{X.pfLevels}</strong> <span className="n" style={{ whiteSpace:"normal" }}>{line}</span></div>}
+        {line && <div style={{ fontSize:"13px", color:T.textInk2 }}><strong>{X.pfLevels}</strong> <span>{line}</span></div>}
         {tpIsGoalPlan(r.plan) && goalDetail(r)}
         {r.passets.length > 0 && (
           <div style={{ display:"flex", flexWrap:"wrap", gap:"8px" }}>
@@ -8506,7 +8521,7 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
                     <span dir="auto" style={{ fontWeight:700, fontSize:"15px", color:r.planned ? T.textInk2 : T.textPrimary }}>{rowName(r)}</span>
                     {r.sym && <span className="n" style={{ fontSize:"12px", color:T.textSecondary }}>{r.sym}</span>}{tags(r)}
                   </div>
-                  <div style={{ fontSize:"12px", color:T.textSecondary }}>{r.pfName} · {r.method}{sub(r) ? ` · ${sub(r)}` : ""}</div>
+                  <div style={{ fontSize:"12px", color:T.textSecondary }}><bdi>{r.pfName}</bdi> · <bdi>{r.method}</bdi>{sub(r) && <> · <bdi>{sub(r)}</bdi></>}</div>
                 </div>
                 {statusChip(r)}
               </div>
@@ -8581,7 +8596,7 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
           <div style={{ fontSize:"13px", color:T.textSecondary }}>{countText}</div>
         </div>
         <div style={{ display:"flex", flexWrap:"wrap", gap:"8px", alignItems:"center" }}>
-          <button type="button" onClick={() => setGloss(true)} style={headerBtn}><BookOpen size={16}/>{X.glossary}</button>
+          <button ref={glossBtnRef} type="button" onClick={() => setGloss(true)} style={headerBtn}><BookOpen size={16}/>{X.glossary}</button>
           {toggleHideAmounts && <button type="button" onClick={toggleHideAmounts} aria-pressed={Boolean(hideAmounts)} style={headerBtn}>{hideAmounts ? <EyeOff size={16}/> : <Eye size={16}/>}{hideAmounts ? X.showAmounts : X.hideAmounts}</button>}
           <Btn icon={<Plus size={15}/>} onClick={() => setEditor({ mode:"new" })}>{X.newPlan}</Btn>
         </div>
@@ -8630,7 +8645,7 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
         </>
       )}
 
-      {gloss && <GlossaryPanel onClose={() => setGloss(false)}/>}
+      {gloss && <GlossaryPanel onClose={() => { setGloss(false); requestAnimationFrame(() => glossBtnRef.current?.focus()); }}/>}
       {confirmDelete && (
         <Modal title={fillMessage(confirmDelete.scope === "planPf" ? X.deletePlannedPfTitle : X.deleteTitle, { name:rowLabel(confirmDelete) })} onClose={() => setConfirmDelete(null)} maxWidth="440px" closeOnEsc>
           <div style={{ fontSize:"14px", color:T.textInk2, lineHeight:1.7 }}>{delBody(confirmDelete)}</div>
@@ -8676,19 +8691,19 @@ const TP_FORM_TX = {
     sizeAmt:"المبلغ", sizeCnt:"العدد", sizeUp:"زيادة من المركز", sizeOfPlanned:"نسبة من المبلغ المخطط", sizeOfQty:"نسبة من الكمية",
     helpIsPrice:"أي سعر {p}.", helpPctOf:"{pc}% {dir} {ref}.", above:"أعلى من", below:"أقل من", refCost:"تكلفتك", refEntry:"منتصف منطقة الدخول",
     helpDcaPct:"يزيد مركز كل أصل {a}% إذا نزل السعر إلى هذه النسبة.", helpTpPct:"تبيع {a}% من كل أصل.",
-    helpDcaAmt:"أي نحو {u} {many} بسعر المستوى.", helpDcaCnt:"أي مبلغ {amt} بسعر المستوى.", helpDcaOfPlanned:"من المبلغ المخطط، أي {amt} ونحو {u} {many}.", helpDcaOfQty:"من الكمية التي تملكها، أي {u} {many} بمبلغ {amt}.",
-    helpTpPctQ:"أي نحو {u} {many}، والمبلغ المتوقع {amt}.", helpTpCnt:"{p}% من الكمية، والمبلغ المتوقع {amt}.",
+    helpDcaAmt:"أي كمية نحو {u} بسعر المستوى.", helpDcaCnt:"أي مبلغ {amt} بسعر المستوى.", helpDcaOfPlanned:"من المبلغ المخطط، أي {amt} وكمية نحو {u}.", helpDcaOfQty:"من الكمية التي تملكها، أي كمية {u} بمبلغ {amt}.",
+    helpTpPctQ:"أي كمية نحو {u}، والمبلغ المتوقع {amt}.", helpTpCnt:"{p}% من الكمية، والمبلغ المتوقع {amt}.",
     addDca:"+ مستوى", addTp:"+ هدف", removeLevel:"احذف المستوى {n}", removeTarget:"احذف الهدف {n}", executed:"نُفّذ",
     refPct:"التكلفة (0%)", refEntryName:"سعر الدخول", refAsset:"تكلفتك ({n})",
     eEntry:"يجب أن تكون نهاية منطقة الدخول أكبر من بدايتها.", eStopSup:"يجب أن يكون وقف الخسارة أقل من بداية الدعم.", eStopRef:"يجب أن يكون وقف الخسارة أقل من {ref}.",
     eSupOrder:"يجب أن تكون نهاية الدعم أكبر من بدايته.", eSupRef:"يجب أن يكون الدعم أقل من {ref}.", eResRef:"يجب أن تكون المقاومة أعلى من {ref}.", eResOrder:"يجب أن تكون نهاية المقاومة أكبر من بدايتها.",
-    eDca:"يجب أن يكون بين وقف الخسارة و{ref}.", eTp:"يجب أن يكون الهدف أعلى من {ref}.", eTpPct:"مجموع نسب البيع {n}%، والحد 100%.", eTpUnits:"مجموع البيع {n} {many}، و{have} {q} فقط.",
+    eDca:"يجب أن يكون بين وقف الخسارة و{ref}.", eTp:"يجب أن يكون الهدف أعلى من {ref}.", eTpPct:"مجموع نسب البيع {n}%، والحد 100%.", eTpUnits:"مجموع كمية البيع {n}، و{have} {q} فقط.",
     haveOwn:"ما تملكه", havePlanned:"ما ستشتريه تقريبًا", eDcaAll:"مجموع الشراء المتدرج {a} أكبر من المبلغ المخطط {b}.",
     eRate:"يجب أن يكون العائد أكبر من صفر وأقل من 100%.", eEnd:"يجب أن يكون تاريخ الاستحقاق بعد تاريخ البداية.", eEmpty:"أضف مستوى واحدًا على الأقل قبل الحفظ.",
     banner:"يوجد {n}، وفُتحت الأقسام التي فيها. صحّحها ثم احفظ.",
     risk:"المخاطرة", rr:"العائد إلى المخاطرة", avg:"متوسط التكلفة", perAsset:"من كل أصل", fromCost:"من التكلفة", afterDca:"بعد الشراء المتدرج",
     rrWarn:"العائد إلى المخاطرة أقل من 1.5: الربح المتوقع قليل مقارنة بالخسارة الممكنة.",
-    refLinePct:"كل الأرقام نسبة من تكلفة كل أصل، لأن أسعار الأصول مختلفة.", refLineEntry:"محسوبة من منتصف منطقة الدخول {ref}، أي نحو {q} {many} بالمبلغ المخطط.", refLineAsset:"محسوبة من تكلفتك {ref}، وتملك {q} {many}.",
+    refLinePct:"كل الأرقام نسبة من تكلفة كل أصل، لأن أسعار الأصول مختلفة.", refLineEntry:"محسوبة من منتصف منطقة الدخول {ref}، أي كمية نحو {q} بالمبلغ المخطط.", refLineAsset:"محسوبة من تكلفتك {ref}، وكميتك {q}.",
     gAmount:"المبلغ المخطط", gRate:"العائد السنوي المتوقع", gStart:"تاريخ البداية", gEnd:"تاريخ الاستحقاق أو الهدف", gFreq:"صرف العائد", gMat:"عند الاستحقاق", gMoveTo:"انقل إلى",
     gProfit:"الربح المتوقع حتى الاستحقاق", gReturnPct:"العائد المتوقع حتى الاستحقاق", gYears:"{n} سنة", gPays:"الدفعات", gPer:"{x} لكل دفعة", gPerPct:"{x}% لكل دفعة", gMatTitle:"الاستحقاق",
     gPfNote:"خطة المحفظة بالنسب فقط، فتنطبق على كل {one} فيها حسب مبلغه.", notesLabel:"ملاحظات الخطة",
@@ -8764,7 +8779,7 @@ function tpPlanToForm(plan, form, ctx) {
       if (e && (e.input === "pct" || e.mode === "percentage") && tpFilled(e.value)) {
         v.m[k] = "pct";
         const price = tpNum(v[k]);
-        v.pt[k] = e.input === "pct" && tpFilled(e.pct) ? String(e.pct) : (price != null && ctx.ref > 0 ? tpS((dir * (price - ctx.ref) / ctx.ref) * 100) : "");
+        v.pt[k] = e.input === "pct" && tpFilled(e.pct) ? String(e.pct) : e.mode === "percentage" ? String(e.value) : (price != null && ctx.ref > 0 ? tpS((dir * (price - ctx.ref) / ctx.ref) * 100) : "");
       }
     });
   }
@@ -8773,7 +8788,7 @@ function tpPlanToForm(plan, form, ctx) {
     const out = { p:tpS(d.p), a:tpFilled(r.allocation) ? String(r.allocation) : "", u:pct ? "pct" : (TP_UNIT_IN[r.sizeUnit] || defU), executed:Boolean(r.executed), notes:r.notes || "" };
     if (!pct && (r.input === "pct" || r.mode === "percentage")) {
       out.pm = "pct";
-      out.pt = r.input === "pct" && tpFilled(r.pct) ? String(r.pct) : (d.p != null && ctx.ref > 0 ? tpS((dir * (d.p - ctx.ref) / ctx.ref) * 100) : "");
+      out.pt = r.input === "pct" && tpFilled(r.pct) ? String(r.pct) : r.mode === "percentage" ? String(r.value) : (d.p != null && ctx.ref > 0 ? tpS((dir * (d.p - ctx.ref) / ctx.ref) * 100) : "");
     }
     return out;
   };
@@ -8782,7 +8797,8 @@ function tpPlanToForm(plan, form, ctx) {
   return v;
 }
 // The window's values → a stored plan.
-function tpFormToPlan(v, form) {
+function tpFormToPlan(v, form, opts = {}) {
+  const keepPct = Boolean(opts.keepPct); // an existing asset: % of its cost, as stored before CR-31
   if (form === "target") {
     return { kind:"goal", plannedAmount:v.amount || "", yearlyReturn:v.rate || "", startDate:v.start || "", endDate:v.end || "", frequency:v.freq || "quarterly",
       atMaturity:v.mat || "renew", moveToPortfolioId:v.mat === "moveToPortfolio" ? (v.moveTo || "") : "", notes:v.notes || "", updatedAt:new Date().toISOString() };
@@ -8792,13 +8808,19 @@ function tpFormToPlan(v, form) {
   TP_LEVEL_KEYS.forEach(([k, stored, dir]) => {
     const n = tpNum(v[k]);
     if (n == null) { plan[stored] = { mode:pct ? "percentage" : "fixed", value:"" }; return; }
-    plan[stored] = pct ? { mode:"percentage", value:String(tpR4(dir * n)) }
-      : { mode:"fixed", value:String(tpR4(n)), ...((v.m || {})[k] === "pct" ? { input:"pct", pct:String((v.pt || {})[k] ?? "") } : {}) };
+    const typedPct = (v.m || {})[k] === "pct";
+    const pcVal = tpNum((v.pt || {})[k]);
+    if (pct) plan[stored] = { mode:"percentage", value:String(tpR4(dir * n)) };
+    else if (typedPct && keepPct && pcVal != null) plan[stored] = { mode:"percentage", value:String(tpR4(pcVal)) };
+    else plan[stored] = { mode:"fixed", value:String(tpR4(n)), ...(typedPct ? { input:"pct", pct:String((v.pt || {})[k] ?? "") } : {}) };
   });
   const rows = (list, dir, kind) => (list || []).filter((r) => tpNum(r.p) != null).map((r) => {
     const n = tpNum(r.p);
+    const unit = TP_UNIT_OUT[r.u] || (kind === "dca" ? "amount" : "percent");
+    const pcRow = tpNum(r.pt);
     const base = pct ? { mode:"percentage", value:String(tpR4(dir * n)), sizeUnit:"percent" }
-      : { mode:"fixed", value:String(tpR4(n)), sizeUnit:TP_UNIT_OUT[r.u] || (kind === "dca" ? "amount" : "percent"), ...(r.pm === "pct" ? { input:"pct", pct:String(r.pt ?? "") } : {}) };
+      : (r.pm === "pct" && keepPct && pcRow != null) ? { mode:"percentage", value:String(tpR4(pcRow)), sizeUnit:unit }
+      : { mode:"fixed", value:String(tpR4(n)), sizeUnit:unit, ...(r.pm === "pct" ? { input:"pct", pct:String(r.pt ?? "") } : {}) };
     return { ...base, allocation:r.a || "", shares:"", executed:Boolean(r.executed), notes:r.notes || "" };
   });
   plan.dcaLevels = rows(v.dca, -1, "dca");
@@ -8942,22 +8964,25 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
   const tpList = (vals.tp || []).map((d) => { const row = { p:num(d.p), a:num(d.a), u:isPct ? "pct" : (d.u || "pct") }; return { ...row, ...tpSize(row, "tp", sizeCtx), pctQ:isPct ? row.a : tpSize(row, "tp", sizeCtx).pctQ }; });
   if (!isTarget) {
     const st = g("stop"), sl = g("supLo"), sh = g("supHi"), rl = g("resLo"), rh = g("resHi");
-    if (st != null && sl != null && st >= sl) addErr("stop", X.eStopSup);
+    // a zone with one side filled is checked by that side (its min and max are the same)
+    const supMin = sl ?? sh, supMax = sh ?? sl, supTopKey = sh != null ? "supHi" : "supLo";
+    const resMin = rl ?? rh, resMinKey = rl != null ? "resLo" : "resHi";
+    if (st != null && supMin != null && st >= supMin) addErr("stop", X.eStopSup);
     if (st != null && low != null && st >= low) addErr("stop", fillMessage(X.eStopRef, { ref:refName }));
     if (sl != null && sh != null && sl >= sh) addErr("supHi", X.eSupOrder);
-    if (sh != null && low != null && sh >= low) addErr("supHi", fillMessage(X.eSupRef, { ref:refName }));
-    if (rl != null && high != null && rl <= high) addErr("resLo", fillMessage(X.eResRef, { ref:refName }));
+    if (supMax != null && low != null && supMax >= low) addErr(supTopKey, fillMessage(X.eSupRef, { ref:refName }));
+    if (resMin != null && high != null && resMin <= high) addErr(resMinKey, fillMessage(X.eResRef, { ref:refName }));
     if (rl != null && rh != null && rl >= rh) addErr("resHi", X.eResOrder);
     dcaList.forEach((d, i) => { if (d.p != null && ((st != null && d.p <= st) || (low != null && d.p >= low))) addErr(`dca${i}`, fillMessage(X.eDca, { ref:refName })); });
     tpList.forEach((d, i) => { if (d.p != null && high != null && d.p <= high) addErr(`tp${i}`, fillMessage(X.eTp, { ref:refName })); });
     if (isPct) {
       const sell = tpList.reduce((a, d) => a + (d.a || 0), 0);
       if (sell > 100 + 1e-9) addErr("tpAll", fillMessage(X.eTpPct, { n:fmt(sell, 0) }));
-    } else if (Q != null) {
+    } else {
       const su = tpList.reduce((a, d) => a + (d.units || 0), 0);
       const pctSum = tpList.filter((d) => d.u === "pct").reduce((a, d) => a + (d.a || 0), 0);
       if (pctSum > 100 + 1e-9) addErr("tpAll", fillMessage(X.eTpPct, { n:fmt(pctSum, 0) }));
-      else if (su > Q + 1e-9) addErr("tpAll", fillMessage(X.eTpUnits, { n:fq(su), many:W.many, have:k.entry ? X.havePlanned : X.haveOwn, q:fq(Q) }));
+      else if (Q != null && su > Q + 1e-9) addErr("tpAll", fillMessage(X.eTpUnits, { n:fq(su), many:W.many, have:k.entry ? X.havePlanned : X.haveOwn, q:fq(Q) }));
     }
     const dcaSum = dcaList.reduce((a, d) => a + (d.amt || 0), 0);
     if (k.entry && base != null && dcaSum > base + 0.005) addErr("dcaAll", fillMessage(X.eDcaAll, { a:money(dcaSum), b:money(base) }));
@@ -9126,16 +9151,21 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
     if (!isPct && base != null) riskAmt = (base * riskPct) / 100;
     const down = isPct ? -st : ref - st;
     if (tp1 != null && down > 0) rr = (isPct ? tp1 : tp1 - ref) / down;
+  }
+  // The expected average cost if every pending DCA level fills (BA): executed levels are already in
+  // the quantity and the cost. It does not depend on the stop loss; with no pending level it is "—".
+  const dcaPending = dcaList.filter((d, i) => !(vals.dca || [])[i]?.executed && d.p != null);
+  if (!isTarget && ref != null && dcaPending.length) {
     if (isPct) {
-      const dsum = dcaList.reduce((a, d) => a + (d.a || 0), 0);
-      const sh = dcaList.reduce((a, d) => a + (d.p != null && d.a ? d.a / (1 + d.p / 100) : 0), 0);
+      const dsum = dcaPending.reduce((a, d) => a + (d.a || 0), 0);
+      const sh = dcaPending.reduce((a, d) => a + (d.a ? d.a / (1 + d.p / 100) : 0), 0);
       if (dsum > 0) { const avg = ((100 + dsum) / (100 + sh) - 1) * 100; avgTxt = tpIso(`${avg >= 0 ? "+" : ""}${fmt(avg)}%`); }
-    } else {
-      const dAmt = dcaList.reduce((a, d) => a + (d.amt || 0), 0), dU = dcaList.reduce((a, d) => a + (d.units || 0), 0);
+    } else if (ref > 0) {
+      const dAmt = dcaPending.reduce((a, d) => a + (d.amt || 0), 0), dU = dcaPending.reduce((a, d) => a + (d.units || 0), 0);
       let avg = null;
       if (k.entry && base) { const initAmt = base - dAmt; const sh = (initAmt > 0 ? initAmt / ref : 0) + dU; avg = sh ? base / sh : null; }
       else if (!k.entry && Q) avg = (Q * ref + dAmt) / (Q + dU);
-      avgTxt = avg == null ? "—" : mt(fmt(avg));
+      if (avg != null && dAmt > 0) avgTxt = mt(fmt(avg));
     }
   }
   const warnRR = rr != null && rr > 0 && rr < R_R_WARN;
@@ -9151,7 +9181,7 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
       profit:k.noAmount ? (rate != null && yrs != null ? `${fmt(rate * yrs)}%` : "—") : (prof == null ? "—" : money(prof)),
       profitLabel:k.noAmount ? X.gReturnPct : X.gProfit,
       pays:cnt == null ? "—" : (per ? tpPays(isRTL, cnt) : G.onePayment),
-      per:(k.noAmount || prof == null || !cnt) ? (rate != null ? fillMessage(X.gPerPct, { x:fmt(rate / (per || 1)) }) : "—") : fillMessage(X.gPer, { x:money(prof / cnt) }),
+      per:(k.noAmount || prof == null || !cnt) ? (rate != null ? fillMessage(X.gPerPct, { x:fmt(per ? rate / per : rate * (yrs || 1)) }) : "—") : fillMessage(X.gPer, { x:money(prof / cnt) }),
       years:yrs == null ? "—" : tpYearsTxt(isRTL, Math.round(yrs * 10) / 10),
       mat:`${G.mat[vals.mat] || G.mat.renew}${vals.mat === "moveToPortfolio" && vals.moveTo ? ` · ${portfolios.find((p) => p.id === vals.moveTo)?.name || ""}` : ""}`,
     };
@@ -9185,7 +9215,7 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
     : `${s1.paName || "—"}${s1.paSym ? ` ${s1.paSym}` : ""} · ${k.pf?.name || "—"}`;
   const save = () => {
     if (errCount) { setTried(true); setSecOpen({}); return; }
-    const plan = tpFormToPlan(vals, k.form);
+    const plan = tpFormToPlan(vals, k.form, { keepPct:s1.scope === "asset" });
     let rowId = "";
     if (s1.scope === "pf") { patchItem("portfolios", s1.pfId, { tradingPlan:plan }); rowId = `p:${s1.pfId}`; }
     else if (s1.scope === "asset") { patchItem("investments", s1.assetId, { tradingPlan:plan }); rowId = `a:${s1.assetId}`; }
@@ -9462,7 +9492,11 @@ const TP_LINK_TX = {
 // The levels keep their prices; a % typed from the planned entry is dropped so it is worked out from the real cost.
 const tpDropEntryPct = (plan) => {
   if (!plan || typeof plan !== "object") return plan;
-  const clean = (e) => { if (!e || typeof e !== "object") return e; const { input, pct, ...rest } = e; return rest; };
+  const clean = (e) => {
+    if (!e || typeof e !== "object") return e;
+    const { input, pct, ...rest } = e;
+    return input === "pct" && tpFilled(pct) ? { ...rest, mode:"percentage", value:String(pct) } : rest;
+  };
   const out = { ...plan };
   ["stopLoss", "supportFrom", "supportTo", "resistanceFrom", "resistanceTo"].forEach((k) => { if (out[k]) out[k] = clean(out[k]); });
   ["dcaLevels", "takeProfitTargets"].forEach((k) => { if (Array.isArray(out[k])) out[k] = out[k].map(clean); });
@@ -13542,7 +13576,7 @@ function GlobalTooltipHost() {
       schedule();
     };
     // A click can change the text (an on/off button): read it again.
-    const click = () => { if (current) showFor(current); };
+    const click = () => { if (current) requestAnimationFrame(() => { if (current && current.isConnected) showFor(current); }); };
     // CR-26: a focused element with data-app-tooltip shows its tooltip under it (keyboard users).
     const focusIn = (event) => {
       const target = event.target?.closest?.("[data-app-tooltip]");

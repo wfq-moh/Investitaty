@@ -8619,7 +8619,7 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
       // examples use the plan's assets (those without their own plan first)
       const own = (r.assets || []).filter((inv) => Number(inv.purchasePrice) > 0);
       const free = own.filter((inv) => !hasActiveTradingPlan(inv.tradingPlan));
-      const ex = (free.length ? free : own).map((inv) => ({ name:inv.symbol || inv.name || "—", cost:Number(inv.purchasePrice), qty:Number(inv.quantity) || 0 }));
+      const ex = r.scope === "planPf" ? [{ name:S.exAsset, cost:100, qty:0 }] : (free.length ? free : own).map((inv) => ({ name:inv.symbol || inv.name || "—", cost:Number(inv.purchasePrice), qty:Number(inv.quantity) || 0 }));
       const exShow = ex.length > 1 ? [ex[0], ex[ex.length - 1]] : ex;
       const c0 = ex[0]?.cost || null;
       const amt = (e) => e?.mode === "amount";
@@ -8662,6 +8662,7 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
       const t1 = tpR.map((x) => signed(x, 1)).filter((x) => x != null).sort((p, q) => p - q)[0];
       if (st != null) { riskPct = -st; if (t1 != null && -st > 0) rr = t1 / -st; }
       if ([P.stopLoss, P.supportFrom, P.supportTo, P.resistanceFrom, P.resistanceTo, ...dcaR, ...tpR].some((e) => amt(e) && tv(e) != null)) rulerNote = c0 ? fillMessage(S.rulerEx, { name:ex[0].name, c:money(c0) }) : S.rulerNoEx;
+      if (r.scope === "planPf") rulerNote = S.rulerPp;
     } else {
       const L = tpReadLevels(P, r.ref, false);
       const ctxS = { Q:r.Q, base:r.base, planned:r.scope === "planAsset" };
@@ -8729,9 +8730,25 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
         {list.length ? list.map(item) : <div style={{ ...hp, paddingTop:"6px" }}>—</div>}
       </section>
     );
+    const scopeParts = r.scope === "planAsset"
+      ? [S.scNotBought, r.entryLo != null ? `${S.scEntry} ${tpIso(r.entryHi != null && r.entryHi !== r.entryLo ? `${priceTxt(r.entryLo)} – ${priceTxt(r.entryHi)}` : priceTxt(r.entryLo))}` : "",
+        r.base != null ? `${S.scAmt} ${tpIso(money(r.base))}` : "", r.Q ? fillMessage(S.scQty, { n:`${tpIso(maskText(tpFmt(r.Q, 2)))} ${tpWord(isRTL, r.type).many}` }) : "",
+        r.price > 0 ? `${S.scCur} ${tpIso(priceTxt(r.price))}` : ""]
+      : r.scope === "planPf"
+        ? [r.type || "", `${S.scCcy} ${r.currency}`, `${S.scAssets}: ${(r.passets || []).length ? (r.passets || []).map((a) => a.symbol || a.name).join(isRTL ? "، " : ", ") : S.scNoAssets}`]
+        : [];
+    const scopeLine = scopeParts.filter(Boolean).join(" · ");
     return shell(
       <>
         {head(exLine)}
+        {scopeLine && (
+          <div style={{ display:"flex", alignItems:"baseline", gap:"8px", fontSize:"13px", color:T.textInk2, flexWrap:"wrap" }}>
+            <b style={{ display:"inline-flex", alignItems:"center", gap:"6px", color:T.textPrimary }}>
+              <i className="n" style={{ width:"22px", height:"22px", borderRadius:"999px", display:"inline-flex", alignItems:"center", justifyContent:"center", fontStyle:"normal", fontSize:"12px", background:T.positiveBg, color:T.positive }}>1</i>{S.steps[0]}
+            </b>
+            <span>{scopeLine}</span>
+          </div>
+        )}
         <div style={{ ...cardSt, padding:"12px 14px" }}>
           <PlanRuler o={rulerO}/>
           {rulerNote && <div style={hp}>{rulerNote}</div>}
@@ -8743,7 +8760,7 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
         </div>
       </>,
       <>
-        {metric(X.risk, terms.risk, riskPct == null ? "—" : `${tpFmt(riskPct)}%`, riskPct != null ? T.negative : null, riskAmt != null ? money(riskAmt) : (pfLike && riskPct != null ? XF.perAsset : ""))}
+        {metric(X.risk, terms.risk, riskPct == null ? "—" : `${tpFmt(riskPct)}%`, riskPct != null ? T.negative : null, riskAmt != null ? money(riskAmt) : (pfLike && riskPct != null ? (r.scope === "planPf" ? S.onEx : XF.perAsset) : ""))}
         {metric(<span className="n">R:R</span>, terms.rr, rr == null || rr <= 0 ? "—" : tpFmt(rr, 1), rr != null && rr > 0 && rr < R_R_WARN ? T.warning : null, "")}
         {metric(X.avgCost, terms.avg, avgTxt, null, pfLike ? XF.fromCost : XF.afterDca)}
       </>
@@ -9154,6 +9171,8 @@ const TP_STEP_TX = {
     gIntro:"هذا الأصل ليس له سعر يومي، فلا يوجد وقف خسارة ولا دعم ولا مقاومة. تكتب المبلغ والعائد والمدة، ويُحسب الربح تلقائيًا.",
     gIntroPf:"أصول هذه المحفظة ليس لها سعر يومي، فلا يوجد وقف خسارة ولا دعم ولا مقاومة. تكتب المبلغ والعائد والمدة، ويُحسب الربح تلقائيًا.",
     gIntroPp:"ستضم هذه المحفظة أصولًا ليس لها سعر يومي، فلا يوجد وقف خسارة ولا دعم ولا مقاومة. تكتب المبلغ والعائد والمدة، ويُحسب الربح تلقائيًا.",
+    exAsset:"أصل مثال", onEx:"على أصل مثال", rulerPp:"المحفظة ما زالت فارغة، فالمسطرة على أصل مثال تكلفته 100، وكل أصل سيُحسب من تكلفته عند شرائه.",
+    scEntry:"منطقة الدخول", scAmt:"المبلغ", scQty:"نحو {n}", scCur:"السعر الحالي", scNotBought:"لم تشترِه بعد", scCcy:"العملة", scAssets:"الأصول المخططة", scNoAssets:"لا توجد أصول بعد",
     pfAmtFrom:"محسوب من مجموع تكلفة الأصول النشطة: {a}. يمكنك تغييره.", pfAmtChanged:"مجموع تكلفة الأصول النشطة {a}، وقد غيّرته.", pfAmtReset:"أرجِعه إلى التكلفة",
     ppAmtEmpty:"المحفظة ما زالت فارغة، فاكتب المبلغ الذي تنوي وضعه فيها.", pfAmtCost:"مجموع تكلفة الأصول النشطة",
     gPath:"مسار الدفعات", gToday:"اليوم", gStart:"البداية", gEnd:"الاستحقاق", gGot:"وصلت", gNotYet:"لم تصل", gNext:"الدفعة القادمة {d} · {a}", gNotOk:"يظهر المسار عندما تكتمل الخانات.",
@@ -9182,6 +9201,8 @@ const TP_STEP_TX = {
     gIntro:"This asset has no daily price, so there is no stop loss, support or resistance. Enter the amount, return and dates; the profit is worked out for you.",
     gIntroPf:"This portfolio's assets have no daily price, so there is no stop loss, support or resistance. Enter the amount, return and dates; the profit is worked out for you.",
     gIntroPp:"This portfolio will hold assets with no daily price, so there is no stop loss, support or resistance. Enter the amount, return and dates; the profit is worked out for you.",
+    exAsset:"Example asset", onEx:"on an example asset", rulerPp:"The portfolio is still empty, so the ruler uses an example asset costing 100. Each asset is measured from its own cost once you buy it.",
+    scEntry:"Entry zone", scAmt:"Amount", scQty:"about {n}", scCur:"Current price", scNotBought:"not bought yet", scCcy:"Currency", scAssets:"Planned assets", scNoAssets:"no assets yet",
     pfAmtFrom:"From the total cost of the active assets: {a}. You can change it.", pfAmtChanged:"The active assets cost {a} in total, and you changed it.", pfAmtReset:"Reset to cost",
     ppAmtEmpty:"The portfolio is still empty, so enter the amount you plan to put in.", pfAmtCost:"Total cost of the active assets",
     gPath:"Payout timeline", gToday:"Today", gStart:"Start", gEnd:"Maturity", gGot:"Received", gNotYet:"Not yet", gNext:"Next payout {d} · {a}", gNotOk:"The timeline shows once the fields are complete.",
@@ -9360,7 +9381,7 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
   const isPct = k.form === "pct", isPrice = k.form === "price", isTarget = k.form === "target";
   const W = tpWord(isRTL, k.type);
   const key = [s1.scope, s1.pfId, s1.assetId, s1.paPf, s1.ppType, k.form].join("|");
-  const exA = k.ex || [];
+  const exA = k.ex?.length ? k.ex : (s1.scope === "planPf" && isPct ? [{ name:S.exAsset, cost:100, qty:0 }] : []);
   const c0 = exA[0]?.cost || null; // the example asset's cost: a money level of a portfolio plan as a % on the ruler
 
   // the values: loaded once per scope / target
@@ -9890,7 +9911,7 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
   // ── the ruler ──
   const anyAmt = isPct && (["stop", "supLo", "supHi", "resLo", "resHi"].some((x) => mOf(x) === "amt" && num(ptOf(x)) != null)
     || [...(vals.dca || []), ...(vals.tp || [])].some((d) => d.pm === "amt" && num(d.pt) != null));
-  const rulerNote = !anyAmt ? "" : c0 ? fillMessage(S.rulerEx, { name:exA[0].name, c:mt(fmt(c0)) }) : S.rulerNoEx;
+  const rulerNote = s1.scope === "planPf" && isPct ? S.rulerPp : !anyAmt ? "" : c0 ? fillMessage(S.rulerEx, { name:exA[0].name, c:mt(fmt(c0)) }) : S.rulerNoEx;
   const rulerO = isTarget ? null : {
     pct:isPct, cur:isPct ? null : (k.entry ? (num(s1.paCur) || null) : (k.asset ? (effectiveCurrentPrice(db, k.asset) || null) : null)),
     ref:k.entry ? null : (isPct ? 0 : ref), refName:isPct ? XC.costPct : XC.cost, entryLo:k.entry ? num(vals.entryLo) : null, entryHi:k.entry ? num(vals.entryHi) : null,
@@ -10050,7 +10071,7 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
     </dl>
   ) : (
     <dl aria-label={S.sumAria} style={{ margin:0, display:"flex", gap:isPhone ? "10px" : "24px", flex:"1 1 auto", minWidth:0 }}>
-      {metric(X.risk, TM.risk, riskPct == null ? "—" : `${fmt(riskPct)}%`, riskPct != null ? T.negative : null, riskAmt != null ? money(riskAmt) : (isPct && riskPct != null ? X.perAsset : ""))}
+      {metric(X.risk, TM.risk, riskPct == null ? "—" : `${fmt(riskPct)}%`, riskPct != null ? T.negative : null, riskAmt != null ? money(riskAmt) : (isPct && riskPct != null ? (s1.scope === "planPf" ? S.onEx : X.perAsset) : ""))}
       {metric(<span className="n">R:R</span>, TM.rr, rr == null || rr <= 0 ? "—" : fmt(rr, 1), warnRR ? T.warning : null, "")}
       {metric(X.avg, TM.avg, avgTxt, null, isPct ? X.fromCost : X.afterDca)}
     </dl>

@@ -7754,7 +7754,7 @@ const TP_TX = {
     tagPf:"محفظة", tagAsset:"أصل", tagPlanned:"مخطط", all:"الكل", stActive:"نشطة", stInactive:"الأصل غير نشط", stInactiveTip:"الأصل موقوف أو مقفول. الخطة القديمة باقية للاطلاع، ولا يمكن عمل خطة جديدة عليه.", stPlanned:"مخططة",
     coverSub:"{n} من {m} أصول", plannedAssetsSub:"{n} أصول مخططة", plannedAmount:"مبلغ مخطط", youEntered:"أدخلته بنفسك",
     open:"فتح تفاصيل خطة {name}", close:"إغلاق تفاصيل خطة {name}", details:"التفاصيل", edit:"تعديل", del:"حذف", editPlan:"تعديل خطة {name}", delPlan:"حذف خطة {name}",
-    view:"عرض", viewPlan:"عرض خطة {name}", viewTitle:"خطة {name}", vPriceType:"خطة سعرية", vGoalType:"خطة هدف",
+    view:"عرض", viewPlan:"عرض خطة {name}", viewTitle:"خطة {name}", vtAsset:"خطة أصل · {name}", vtPf:"خطة محفظة · {name}", vtPa:"خطة أصل مخطط · {name}", vtPp:"خطة محفظة مخططة · {name}", vPriceType:"خطة سعرية", vGoalType:"خطة هدف",
     vLevels:"المستويات", vLevel:"المستوى", vValue:"السعر", vValuePf:"من التكلفة", vSize:"الحجم", vState:"الحالة",
     vDone:"نُفّذ", vPending:"لم يُنفّذ", vBuy:"شراء {n}", vSell:"هدف {n}", vQty:"الكمية {n}", vOfQty:"{n}% من الكمية",
     vPerAsset:"{n} لكل أصل", vUnits:"الكمية {n}", vNotes:"ملاحظات", vClose:"إغلاق", vEdit:"تعديل الخطة",
@@ -7792,7 +7792,7 @@ const TP_TX = {
     tagPf:"Portfolio", tagAsset:"Asset", tagPlanned:"Planned", all:"All", stActive:"Active", stInactive:"Asset not active", stInactiveTip:"The asset is paused or closed. The old plan stays for reference, and no new plan can be made on it.", stPlanned:"Planned",
     coverSub:"{n} of {m} assets", plannedAssetsSub:"{n} planned assets", plannedAmount:"Planned amount", youEntered:"Entered by you",
     open:"Open the {name} plan details", close:"Close the {name} plan details", details:"Details", edit:"Edit", del:"Delete", editPlan:"Edit the {name} plan", delPlan:"Delete the {name} plan",
-    view:"View", viewPlan:"View the {name} plan", viewTitle:"{name} plan", vPriceType:"Price plan", vGoalType:"Goal plan",
+    view:"View", viewPlan:"View the {name} plan", viewTitle:"{name} plan", vtAsset:"Asset plan · {name}", vtPf:"Portfolio plan · {name}", vtPa:"Planned asset plan · {name}", vtPp:"Planned portfolio plan · {name}", vPriceType:"Price plan", vGoalType:"Goal plan",
     vLevels:"Levels", vLevel:"Level", vValue:"Price", vValuePf:"From the cost", vSize:"Size", vState:"Status",
     vDone:"Executed", vPending:"Not executed", vBuy:"Buy {n}", vSell:"Target {n}", vQty:"Quantity {n}", vOfQty:"{n}% of the quantity",
     vPerAsset:"{n} per asset", vUnits:"{n} units", vNotes:"Notes", vClose:"Close", vEdit:"Edit the plan",
@@ -8556,13 +8556,13 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
     const head = (extra) => (
       <div style={{ display:"flex", flexWrap:"wrap", gap:"6px", alignItems:"center", fontSize:"12px", color:T.textSecondary }}>
         {typeChip}{statusChip(r)}{extra && chip(extra)}
-        {!pfLike && <span dir="auto">{r.pfName}{r.sym ? <> · <span className="n">{r.sym}</span></> : null}
-          {r.scope === "asset" && r.Q > 0 && <> · {fillMessage(S.hold, { q:tpIso(maskText(tpFmt(r.Q, r.Q % 1 ? 2 : 0))), many:tpWord(isRTL, r.type).many, c:tpIso(priceTxt(r.ref)) })}</>}
+        {!pfLike && <span dir="auto">{r.sym ? <><span className="n">{r.sym}</span> · </> : null}{r.pfName}
+          {r.scope === "asset" && r.Q > 0 && <> · {fillMessage(S.hold, { q:tpIso(maskText(tpFmt(r.Q, r.Q % 1 ? 2 : 0))), many:isRTL ? tpWord(isRTL, r.type).one : tpWord(isRTL, r.type).many, c:tpIso(priceTxt(r.ref)) })}</>}
           {r.scope === "asset" && r.price > 0 && <> · {S.scCur} <span className="n">{priceTxt(r.price)}</span></>}</span>}
       </div>
     );
     const shell = (body, metrics, warnRR) => (
-      <Modal title={fillMessage(X.viewTitle, { name:rowLabel(r) })} onClose={close} maxWidth="820px" closeOnEsc>
+      <Modal title={fillMessage({ asset:X.vtAsset, pf:X.vtPf, planAsset:X.vtPa, planPf:X.vtPp }[r.scope] || X.viewTitle, { name:rowLabel(r) })} onClose={close} maxWidth="820px" closeOnEsc>
         <div style={{ display:"flex", flexDirection:"column", gap:"12px" }}>
           {body}
           {notesCard}
@@ -8593,7 +8593,7 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
       return shell(
         <>
           {head(sched && !r.planned ? fillMessage(S.gGotAria, { n:got, t:sched.cnt }) : null)}
-          <GoalPath sched={sched} profit={profit} isRTL={isRTL} money={money}/>
+          <GoalPath sched={sched} profit={profit} isRTL={isRTL} money={money} planned={!!r.planned}/>
           <div style={{ display:"grid", gridTemplateColumns:`repeat(${isPhone ? 2 : 3}, minmax(0, 1fr))`, gap:"10px" }}>
             {facts.map((f) => (
               <div key={f.k} style={{ ...cardSt, padding:"10px 12px", minWidth:0 }}>
@@ -9191,7 +9191,7 @@ const TP_STEP_TX = {
     scEntry:"منطقة الدخول", scAmt:"المبلغ", scQty:"نحو {n}", scCur:"السعر الحالي", scNotBought:"لم تشترِه بعد", scCcy:"العملة", scAssets:"الأصول المخططة", scNoAssets:"لا توجد أصول بعد",
     pfAmtFrom:"محسوب من مجموع تكلفة الأصول النشطة: {a}. يمكنك تغييره.", pfAmtChanged:"مجموع تكلفة الأصول النشطة {a}، وقد غيّرته.", pfAmtReset:"أرجِعه إلى التكلفة",
     ppAmtEmpty:"المحفظة ما زالت فارغة، فاكتب المبلغ الذي تنوي وضعه فيها.", pfAmtCost:"مجموع تكلفة الأصول النشطة",
-    gPath:"مسار الدفعات", gToday:"اليوم", gStart:"البداية", gEnd:"الاستحقاق", gGot:"وصلت", gNotYet:"لم تصل", gNext:"الدفعة القادمة {d} · {a}", gNotOk:"يظهر المسار عندما تكتمل الخانات.",
+    gPath:"مسار الدفعات", gToday:"اليوم", gStart:"البداية", gEnd:"الاستحقاق", gGot:"وصلت", gNotYet:"لم تصل", gExpected:"دفعة متوقعة", gNext:"الدفعة القادمة {d} · {a}", gNotOk:"يظهر المسار عندما تكتمل الخانات.",
     gPayAria:"الدفعة {n}، {d}، {s}", gGotAria:"وصلت {n} من {t}",
     gRetSeg:"العائد: نسبة أم مبلغ", gRetPct:"أي {p}% في السنة", gRetAmt:"أي {a} في السنة", gYear:"في السنة",
     eAmt:"اكتب مبلغًا أكبر من صفر.", eRetAmt:"اكتب عائدًا أكبر من صفر.", eRetBig:"العائد أكبر من المبلغ المخطط نفسه.",
@@ -9224,7 +9224,7 @@ const TP_STEP_TX = {
     scEntry:"Entry zone", scAmt:"Amount", scQty:"about {n}", scCur:"Current price", scNotBought:"not bought yet", scCcy:"Currency", scAssets:"Planned assets", scNoAssets:"no assets yet",
     pfAmtFrom:"From the total cost of the active assets: {a}. You can change it.", pfAmtChanged:"The active assets cost {a} in total, and you changed it.", pfAmtReset:"Reset to cost",
     ppAmtEmpty:"The portfolio is still empty, so enter the amount you plan to put in.", pfAmtCost:"Total cost of the active assets",
-    gPath:"Payout timeline", gToday:"Today", gStart:"Start", gEnd:"Maturity", gGot:"Received", gNotYet:"Not yet", gNext:"Next payout {d} · {a}", gNotOk:"The timeline shows once the fields are complete.",
+    gPath:"Payout timeline", gToday:"Today", gStart:"Start", gEnd:"Maturity", gGot:"Received", gNotYet:"Not yet", gExpected:"Expected payout", gNext:"Next payout {d} · {a}", gNotOk:"The timeline shows once the fields are complete.",
     gPayAria:"Payout {n}, {d}, {s}", gGotAria:"Received {n} of {t}",
     gRetSeg:"Return: percent or amount", gRetPct:"That is {p}% a year", gRetAmt:"That is {a} a year", gYear:"a year",
     eAmt:"Enter an amount above zero.", eRetAmt:"Enter a yearly return above zero.", eRetBig:"The return is larger than the planned amount itself.",
@@ -9276,13 +9276,15 @@ function tpGoalSchedule(start, end, freq) {
   return { a, b, yrs, cnt, dates, months:Math.round(yrs * 12 * 10) / 10 };
 }
 // The payment path of a goal plan (the goal plan's ruler).
-function GoalPath({ sched, profit, isRTL, money }) {
+function GoalPath({ sched, profit, isRTL, money, planned }) {
   const S = TP_STEP_TX[isRTL ? "ar" : "en"];
   const now = new Date();
   const ok = Boolean(sched);
   const span = ok ? sched.b - sched.a : 1;
   const pos = (d) => `${Math.max(0, Math.min(100, ((d - sched.a) / span) * 100)).toFixed(2)}%`;
-  const got = ok ? sched.dates.filter((d) => d <= now).length : 0;
+  // a planned portfolio is not made yet, so no payout has been received
+  const gotOn = (d) => !planned && d <= now;
+  const got = ok ? sched.dates.filter(gotOn).length : 0;
   const nextD = ok ? sched.dates.find((d) => d > now) : null;
   const per = ok && profit != null ? profit / sched.cnt : null;
   const shift = isRTL ? "translateX(50%)" : "translateX(-50%)";
@@ -9294,12 +9296,12 @@ function GoalPath({ sched, profit, isRTL, money }) {
       </div>
       {ok ? (
         <>
-          <div role="img" aria-label={fillMessage(S.gGotAria, { n:got, t:sched.cnt })} style={{ position:"relative", height:"54px", margin:"24px 10px 0" }}>
+          <div role="img" aria-label={planned ? `${S.gPath} · ${tpPays(isRTL, sched.cnt)}` : fillMessage(S.gGotAria, { n:got, t:sched.cnt })} style={{ position:"relative", height:"54px", margin:"24px 10px 0" }}>
             <div style={{ position:"absolute", insetInline:0, top:"22px", height:"6px", borderRadius:"6px", background:T.border }}/>
-            <div style={{ position:"absolute", insetInlineStart:0, top:"22px", height:"6px", borderRadius:"6px", width:pos(now), background:T.positive }}/>
+            {!planned && <div style={{ position:"absolute", insetInlineStart:0, top:"22px", height:"6px", borderRadius:"6px", width:pos(now), background:T.positive }}/>}
             {sched.dates.map((d, i) => {
-              const isGot = d <= now;
-              return <span key={i} role="img" aria-label={fillMessage(S.gPayAria, { n:i + 1, d:tpDateTxt(isRTL, d), s:isGot ? S.gGot : S.gNotYet })}
+              const isGot = gotOn(d);
+              return <span key={i} role="img" aria-label={fillMessage(S.gPayAria, { n:i + 1, d:tpDateTxt(isRTL, d), s:planned ? S.gExpected : isGot ? S.gGot : S.gNotYet })}
                 style={{ position:"absolute", insetInlineStart:pos(d), top:"25px", width:"14px", height:"14px", borderRadius:"50%", boxSizing:"border-box", transform:`${shift} translateY(-50%)`,
                   background:isGot ? T.positive : T.bgCard, border:`2.5px solid ${isGot ? T.positive : T.borderStrong}` }}/>;
             })}
@@ -9315,8 +9317,8 @@ function GoalPath({ sched, profit, isRTL, money }) {
             <span>{S.gEnd} <b style={{ color:T.textInk2, fontWeight:600 }}>{tpDateTxt(isRTL, sched.b)}</b></span>
           </div>
           <div style={{ display:"flex", gap:"14px", marginTop:"6px", fontSize:"11px", color:T.textSecondary }}>
-            <span style={{ display:"inline-flex", alignItems:"center", gap:"4px" }}><span style={{ width:"12px", height:"12px", borderRadius:"50%", background:T.positive }}/>{S.gGot}</span>
-            <span style={{ display:"inline-flex", alignItems:"center", gap:"4px" }}><span style={{ width:"12px", height:"12px", borderRadius:"50%", boxSizing:"border-box", border:`2.5px solid ${T.borderStrong}` }}/>{S.gNotYet}</span>
+            {!planned && <span style={{ display:"inline-flex", alignItems:"center", gap:"4px" }}><span style={{ width:"12px", height:"12px", borderRadius:"50%", background:T.positive }}/>{S.gGot}</span>}
+            <span style={{ display:"inline-flex", alignItems:"center", gap:"4px" }}><span style={{ width:"12px", height:"12px", borderRadius:"50%", boxSizing:"border-box", border:`2.5px solid ${T.borderStrong}` }}/>{planned ? S.gExpected : S.gNotYet}</span>
           </div>
         </>
       ) : <div style={{ fontSize:"12px", color:T.textSecondary, marginTop:"8px" }}>{S.gNotOk}</div>}
@@ -9809,7 +9811,7 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
   const targetText = s1.scope === "pf" ? `${k.targetName} · ${X.allAssets}`
     : s1.scope === "planPf" ? `${s1.ppName || "—"} · ${s1.ppType || "—"} · ${k.cur}`
     : s1.scope === "asset" ? `${k.asset?.name || "—"}${k.asset?.symbol ? ` ${k.asset.symbol}` : ""} · ${k.pf?.name || "—"}`
-      + (Number(k.asset?.quantity) > 0 ? ` · ${fillMessage(S.hold, { q:tpIso(mt(fmt(Number(k.asset.quantity), Number(k.asset.quantity) % 1 ? 2 : 0))), many:W.many, c:tpIso(fmt(Number(k.asset.purchasePrice) || 0)) })}` : "")
+      + (Number(k.asset?.quantity) > 0 ? ` · ${fillMessage(S.hold, { q:tpIso(mt(fmt(Number(k.asset.quantity), Number(k.asset.quantity) % 1 ? 2 : 0))), many:isRTL ? W.one : W.many, c:tpIso(fmt(Number(k.asset.purchasePrice) || 0)) })}` : "")
       + (effectiveCurrentPrice(db, k.asset) > 0 ? ` · ${S.scCur} ${tpIso(fmt(effectiveCurrentPrice(db, k.asset)))}` : "")
     : `${s1.paName || "—"}${s1.paSym ? ` ${s1.paSym}` : ""} · ${k.pf?.name || "—"}`;
   // a zone typed high → low is saved low → high
@@ -10144,7 +10146,7 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
   const goalView = (
     <div style={{ display:"flex", flexDirection:"column", gap:"14px" }}>
       <p style={{ margin:0, fontSize:"12px", color:T.textInk2, lineHeight:1.7 }}>{k.noAmount ? (k.pf ? S.gIntroPf : S.gIntroPp) : S.gIntro}</p>
-      {!(k.noAmount && !(gAmt > 0)) && <GoalPath sched={sched} profit={gProfit} isRTL={isRTL} money={money}/>}
+      {!(k.noAmount && !(gAmt > 0)) && <GoalPath sched={sched} profit={gProfit} isRTL={isRTL} money={money} planned={s1.scope === "planPf" || s1.scope === "planAsset"}/>}
       <div style={{ display:"grid", gridTemplateColumns:isPhone ? "1fr" : "1fr 1fr", gap:"12px" }}>
         <div style={{ display:"flex", flexDirection:"column", gap:"4px", minWidth:0 }}>
           {gField("amount", X.gAmount, "number", k.cur)}

@@ -7969,6 +7969,7 @@ function buildPlanRuler(o, width, X, mt, money) {
   if (o.supLo != null && o.supHi != null && o.supHi > o.supLo) add("zone", (o.supLo + o.supHi) / 2, terms.support.name, X.supShort, `${pv(o.supLo)} – ${pv(o.supHi)}`, T.warning, terms.support.meaning, { a:o.supLo, b:o.supHi, bg:T.warningBg, near:o.supHi });
   if (o.resLo != null && o.resHi != null && o.resHi > o.resLo) add("zone", (o.resLo + o.resHi) / 2, terms.resistance.name, X.resShort, `${pv(o.resLo)} – ${pv(o.resHi)}`, T.positive, terms.resistance.meaning, { a:o.resLo, b:o.resHi, bg:T.positiveBg, near:o.resLo });
   // CR-31: a zone with a single value (an old plan with one side filled) shows as one mark
+  if (o.entryLo != null && o.entryHi === o.entryLo) add("dot", o.entryLo, terms.entry.name, X.entryShort, pv(o.entryLo), T.info, terms.entry.meaning);
   if (o.supLo != null && o.supHi === o.supLo) add("dot", o.supLo, terms.support.name, X.supShort, pv(o.supLo), T.warning, terms.support.meaning);
   if (o.resLo != null && o.resHi === o.resLo) add("dot", o.resLo, terms.resistance.name, X.resShort, pv(o.resLo), T.positive, terms.resistance.meaning);
   dca.forEach((d, i) => add("dot", d.p, fillMessage(X.dcaN, { n:i + 1 }), fillMessage(X.dcaShortN, { n:i + 1 }), pv(d.p), T.info, terms.dca.meaning,
@@ -9435,7 +9436,8 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
   }, [step, key]); // eslint-disable-line react-hooks/exhaustive-deps
   const vals0 = v && vKey === key ? v : (step >= 2 ? startValues() : {});
   // a planned asset with a price plan: the entry zone and the amount are typed in step 1
-  const vals = k.plannedAsset && k.entry ? { ...vals0, entryLo:s1.paLo, entryHi:s1.paHi, amount:s1.paAmt } : vals0;
+  const paSwap = tpNum(s1.paLo) != null && tpNum(s1.paHi) != null && tpNum(s1.paLo) > tpNum(s1.paHi);
+  const vals = k.plannedAsset && k.entry ? { ...vals0, entryLo:paSwap ? s1.paHi : s1.paLo, entryHi:paSwap ? s1.paLo : s1.paHi, amount:s1.paAmt } : vals0;
   const setVals = (patch) => setV({ ...vals, ...patch });
   // a new step starts at the top of the window
   useEffect(() => { const box = rootRef.current?.parentElement; if (box?.scrollTo) box.scrollTo({ top:0 }); }, [step]);
@@ -9453,7 +9455,7 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
       if (owned) { e.paSym = fillMessage(X.symExists, { name:owned.name || owned.symbol }); if (isActiveInvestment(owned)) e.ownedId = owned.id; }
       if (k.entry) {
         const lo = tpNum(s1.paLo), hi = tpNum(s1.paHi), amt = tpNum(s1.paAmt);
-        if (lo == null || hi == null) e.paEntry = S.eEntryBoth; else if (lo >= hi) e.paEntry = X.eEntry;
+        if (lo == null || hi == null) e.paEntry = S.eEntryBoth;
         if (!(amt > 0)) e.paAmt = S.eAmtNeed;
         if (String(s1.paCur || "").trim() !== "" && !(tpNum(s1.paCur) > 0)) e.paCur = S.eCurPos;
       }
@@ -9483,7 +9485,7 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
       const a = g("entryLo"), b = g("entryHi");
       ref = a != null && b != null ? (a + b) / 2 : (a ?? b);
       low = a ?? b; high = b ?? a; base = g("amount"); Q = base && ref ? base / ref : null;
-      if (a != null && b != null && a >= b) addErr("entryHi", X.eEntry);
+      if (a != null && b != null && a > b) addErr("entryHi", X.eEntry);
     } else if (k.asset) {
       ref = Number(k.asset.purchasePrice) || null; low = ref; high = ref; Q = Number(k.asset.quantity) || 0; base = ref != null ? ref * Q : null;
     }
@@ -9806,7 +9808,7 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
   }
   const warnRR = rr != null && rr > 0 && rr < R_R_WARN;
   const refLine = isTarget || isPct ? ""
-    : (k.entry ? (ref ? fillMessage(X.refLineEntry, { ref:mt(fmt(ref)), q:fq(Q), many:W.many }) : "") : (ref ? fillMessage(X.refLineAsset, { ref:mt(fmt(ref)), q:fq(Q), many:W.many }) : ""));
+    : (k.entry ? (ref ? fillMessage(X.refLineEntry, { ref:mt(fmt(ref)), q:fq(Q), many:tpUnitWord(isRTL, k.type, Q) }) : "") : (ref ? fillMessage(X.refLineAsset, { ref:mt(fmt(ref)), q:fq(Q), many:tpUnitWord(isRTL, k.type, Q) }) : ""));
 
   // ── the goal plan ──
   const gRm = vals.rm || "pct";

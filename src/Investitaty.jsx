@@ -5657,7 +5657,7 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
             ? <EmptyState text={t.noAllocation} />
             : pieData.map((d) => (
               <div key={d.name} style={barRow} data-app-tooltip={`${d.name} · ${moneyText(d.value, { currency:baseCurrency })} · ${fmtPct(d.pct)}`}>
-                <span dir="auto" style={{ fontWeight:600, minWidth:0, overflowWrap:"anywhere", textAlign:"start" }}>{d.name}</span>
+                <span dir="auto" style={{ fontWeight:600, minWidth:0, overflowWrap:"anywhere", textAlign:isRTL ? "right" : "left" }}>{d.name}</span>
                 <Bar_ pct={maxAlloc > 0 ? (d.value / maxAlloc) * 100 : 0}/>
                 <span className="n" style={{ fontWeight:700, textAlign:"end" }}>{fmtPct(d.pct)}</span>
                 <span style={{ fontSize:"13px", color:T.textSecondary, textAlign:"end" }}>{fmtMoney(d.value, { currency:baseCurrency })}</span>
@@ -5679,7 +5679,7 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
                   <button type="button" className="dash-row" onClick={() => setOpenFundingSource(open ? "" : row.name)} aria-expanded={open}
                     data-app-tooltip={`${row.name} · ${moneyText(row.value, { currency:baseCurrency })} · ${fmtPct(row.pct)}`}
                     style={{ ...barRow, borderTop:"none", width:"100%", border:"none", background:"transparent", cursor:"pointer", textAlign:"start", fontFamily:"inherit", borderRadius:"6px", ...(isMobileView ? {} : { padding:"5px 6px", lineHeight:"20px" }) }}>
-                    <span style={{ fontWeight:600, display:"flex", gap:"4px", minWidth:0, alignItems:"baseline" }}><span dir="auto" style={isMobileView ? { minWidth:0, overflowWrap:"anywhere", textAlign:"start" } : { minWidth:0, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap", textAlign:"start" }}>{row.name}</span> <span style={{ color:T.textSecondary, fontWeight:400 }}>{open ? "▴" : "▾"}</span></span>
+                    <span style={{ fontWeight:600, display:"flex", gap:"4px", minWidth:0, alignItems:"baseline" }}><span dir="auto" style={isMobileView ? { minWidth:0, overflowWrap:"anywhere", textAlign:isRTL ? "right" : "left" } : { minWidth:0, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap", textAlign:isRTL ? "right" : "left" }}>{row.name}</span> <span style={{ color:T.textSecondary, fontWeight:400 }}>{open ? "▴" : "▾"}</span></span>
                     <Bar_ pct={maxFunding > 0 ? (row.value / maxFunding) * 100 : 0}/>
                     <span className="n" style={{ fontWeight:700, textAlign:"end" }}>{fmtPct(row.pct)}</span>
                     <span style={{ fontSize:"13px", color:T.textSecondary, textAlign:"end" }}>{fmtMoney(row.value, { currency:baseCurrency })}</span>
@@ -5732,7 +5732,7 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
                   <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", gap:"8px" }}>
                     <div style={{ display:"flex", alignItems:"center", gap:"8px", minWidth:0 }}>
                       <span style={{ width:"10px", height:"10px", borderRadius:"3px", background:color, flex:"none" }}/>
-                      <TruncatedName text={p.name} style={{ fontSize:"16px", fontWeight:700, color:T.textPrimary }}/>
+                      <TruncatedName text={p.name} isRTL={isRTL} style={{ fontSize:"16px", fontWeight:700, color:T.textPrimary }}/>
                     </div>
                     {p.type && <span style={{ fontSize:"12px", fontWeight:600, padding:"2px 8px", borderRadius:"6px", background:T.bgApp, color:T.textInk2, whiteSpace:"nowrap" }}>{p.type}</span>}
                   </div>
@@ -6050,7 +6050,7 @@ function PortfoliosTab({ onQuickAddInvestment, onViewInvestments, onOpenTradingP
                   <ChevronDown size={16} style={{ flex:"none", color:T.textSecondary, transform:isCollapsed ? (isRTL ? "rotate(90deg)" : "rotate(-90deg)") : "none", transition:"transform .15s" }}/>
                   <span style={{ width:"10px", height:"10px", borderRadius:"3px", background:color, flex:"none" }}/>
                   {/* CR-25: a long name is cut before the icons, with the full name in a tooltip. */}
-                  <TruncatedName text={p.name} style={{ fontSize:"16px", fontWeight:700, color:T.textPrimary }}/>
+                  <TruncatedName text={p.name} isRTL={isRTL} style={{ fontSize:"16px", fontWeight:700, color:T.textPrimary }}/>
                 </button>
                 <button type="button" onClick={()=>onQuickAddInvestment?.(p.id)} aria-label={t.addInvestmentAction} data-icon-tooltip={t.addInvestmentAction} style={pfIconBtn}><Plus size={16}/></button>
                 <button type="button" onClick={() => setMenuFor(menuOpen ? null : p.id)} aria-label={t.morePortfolioActions} aria-haspopup="menu" aria-expanded={menuOpen} data-icon-tooltip={t.morePortfolioActions} style={pfIconBtn}><MoreVertical size={16} style={{ transform:"rotate(90deg)" }}/></button>
@@ -7657,7 +7657,7 @@ function PlanningUnitDashboard({ onOpenPlan } = {}) {
     <button key={r.inv.id} type="button" className="dash-row" onClick={() => onOpenPlan?.(r.inv.id)}
       aria-label={`${r.inv.name} · ${levelLabel} ${price(level)} · ${t.puNow} ${price(r.current)}`}
       style={{ display:"grid", gridTemplateColumns:"minmax(0, 1fr) auto", gap:"4px 10px", width:"100%", padding:"10px 6px", border:"none", borderTop:`1px solid ${T.border}`, background:"transparent", color:"inherit", textAlign:"start", cursor:"pointer", fontFamily:"inherit", borderRadius:"6px" }}>
-      <span dir="auto" style={{ fontWeight:600, minWidth:0, overflowWrap:"anywhere", textAlign:"start" }}>{r.inv.name}</span>
+      <span dir="auto" style={{ fontWeight:600, minWidth:0, overflowWrap:"anywhere", textAlign:isRTL ? "right" : "left" }}>{r.inv.name}</span>
       <span className="n" style={{ fontWeight:700 }}>{fmtPct(Math.abs(distance))}</span>
       <span style={{ fontSize:"12px", color:T.textSecondary }}>{levelLabel} <span className="n">{price(level)}</span> · {t.puNow} <span className="n">{price(r.current)}</span></span>
       <span style={{ fontSize:"12px", color:T.textSecondary }}>{t.puDistance}</span>
@@ -7693,7 +7693,7 @@ function PlanningUnitDashboard({ onOpenPlan } = {}) {
         {kpis.map((k) => (
           <div key={k.key} style={{ background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"16px", padding:"16px", minWidth:0 }}>
             <div style={{ fontSize:"13px", color:T.textSecondary }}>{k.label}</div>
-            <div className="n" style={{ fontSize:"24px", fontWeight:700, color:k.color, textAlign:"start" }}>{k.value}</div>
+            <div className="n" style={{ fontSize:"24px", fontWeight:700, color:k.color, textAlign:isRTL ? "right" : "left" }}>{k.value}</div>
             {k.bar !== undefined && <div style={{ height:"6px", borderRadius:"999px", background:"var(--track)", overflow:"hidden", margin:"6px 0" }}><div style={{ height:"100%", width:`${Math.max(0, Math.min(100, k.bar))}%`, background:"var(--bar)" }}/></div>}
             <div style={{ fontSize:"12px", color:T.textSecondary }}>{k.note}</div>
             {k.extra && (
@@ -7733,16 +7733,16 @@ function PlanningUnitDashboard({ onOpenPlan } = {}) {
               <tbody>
                 {dcaRows.map(({ r, levels, prices, amount }) => (
                   <tr key={r.inv.id} className="dash-row" onClick={() => onOpenPlan?.(r.inv.id)} style={{ cursor:"pointer" }}>
-                    <td style={td}><button type="button" onClick={(e) => { e.stopPropagation(); onOpenPlan?.(r.inv.id); }} style={{ border:"none", background:"none", padding:0, color:T.textPrimary, fontWeight:600, cursor:"pointer", fontFamily:"inherit", textAlign:"start" }} dir="auto">{r.inv.name}</button></td>
+                    <td style={td}><button type="button" onClick={(e) => { e.stopPropagation(); onOpenPlan?.(r.inv.id); }} style={{ border:"none", background:"none", padding:0, color:T.textPrimary, fontWeight:600, cursor:"pointer", fontFamily:"inherit", textAlign:isRTL ? "right" : "left" }} dir="auto">{r.inv.name}</button></td>
                     <td style={td}>{levels}</td>
-                    <td style={td} className="n">{prices}</td>
-                    <td style={td} className="n">{price(r.current)}</td>
-                    <td style={{ ...td, textAlign:"end", fontWeight:600 }} className="n">{num2(amount)}</td>
+                    <td style={{ ...td, textAlign:isRTL ? "right" : "left" }} className="n">{prices}</td>
+                    <td style={{ ...td, textAlign:isRTL ? "right" : "left" }} className="n">{price(r.current)}</td>
+                    <td style={{ ...td, textAlign:isRTL ? "left" : "right", fontWeight:600 }} className="n">{num2(amount)}</td>
                   </tr>
                 ))}
                 <tr style={{ background:T.surface2, fontWeight:700 }}>
                   <td style={td} colSpan={4}>{t.totalLabel}</td>
-                  <td style={{ ...td, textAlign:"end" }} className="n">{num2(totals.liquidity)}</td>
+                  <td style={{ ...td, textAlign:isRTL ? "left" : "right" }} className="n">{num2(totals.liquidity)}</td>
                 </tr>
               </tbody>
             </table>
@@ -8367,7 +8367,7 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
       <div style={{ display:"flex", alignItems:"center", gap:"6px", fontSize:"12px", color:T.textSecondary }}>
         <span aria-hidden="true" style={{ width:"8px", height:"8px", borderRadius:"2px", background:g.c, flex:"none" }}/>{g.t}{g.term && <TermHint term={g.term}/>}
       </div>
-      <div className="n" style={{ fontSize:"13px", fontWeight:700, textAlign:"start", whiteSpace:"normal" }}>{g.v}</div>
+      <div className="n" style={{ fontSize:"13px", fontWeight:700, textAlign:isRTL ? "right" : "left", whiteSpace:"normal" }}>{g.v}</div>
     </div>
   );
   const priceDetail = (r) => {
@@ -8411,9 +8411,17 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
           <span>{X.rr} <span className="n">R:R</span> <TermHint term={terms.rr}/> <span className="n" style={{ fontWeight:700, color:rr != null && rr < R_R_WARN ? T.warning : T.textPrimary }}>{rr == null || rr <= 0 ? "—" : tpFmt(rr, 1)}</span></span>
           {rr != null && rr > 0 && rr < R_R_WARN && <span style={{ color:T.warning }}>{X.rrWarn}</span>}
         </div>
-        {tpFilled(r.plan?.notes) && <div dir="auto" style={{ fontSize:"12px", color:T.textSecondary, whiteSpace:"pre-wrap" }}>{r.plan.notes}</div>}
+        {tpFilled(r.plan?.notes) && <div dir="auto" style={{ fontSize:"12px", color:T.textSecondary, whiteSpace:"pre-wrap", textAlign:isRTL ? "right" : "left" }}>{r.plan.notes}</div>}
       </div>
     );
+  };
+  // CR-32 (QA B7): on a phone the start and maturity boxes share one line only when both
+  // dates fit; a long date (never cut, never on two lines) puts each box on its own line.
+  const goalDatesRow = isPhone ? { gridColumn:"1 / -1", display:"flex", flexWrap:"wrap", minWidth:0 } : { display:"contents" };
+  const goalDateBox = isPhone ? { flex:"1 1 0", minWidth:"min-content" } : { minWidth:0 };
+  const goalBoxes = (list, gap, box) => {
+    const at = list.findIndex((s) => s.date);
+    return <>{list.slice(0, at).map(box)}<div style={{ ...goalDatesRow, gap:`${gap}px` }}>{list.slice(at, at + 2).map(box)}</div>{list.slice(at + 2).map(box)}</>;
   };
   const goalDetail = (r) => {
     const P = r.plan || {};
@@ -8425,8 +8433,8 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
     const stats = [
       ...((r.scope === "pf" || r.scope === "planPf") && !(amount > 0) ? [] : [{ t:G.amount, v:money(amount) }]),
       { t:G.rate, v:rate == null ? "—" : `${tpFmt(rate)}%` },
-      { t:G.from, v:formatDateDisplay(P.startDate) || "—" },
-      { t:G.maturity, v:formatDateDisplay(P.endDate) || "—", term:terms.maturity },
+      { date:true, t:G.from, v:formatDateDisplay(P.startDate) || "—" },
+      { date:true, t:G.maturity, v:formatDateDisplay(P.endDate) || "—", term:terms.maturity },
       { t:G.payout, v:`${G.freq[P.frequency] || "—"}${pays != null ? ` · ${per ? tpPays(isRTL, pays) : G.onePayment}` : ""}` },
       { t:G.atMat, v:`${G.mat[P.atMaturity] || "—"}${moveTo ? ` · ${moveTo}` : ""}` },
       ...((r.scope === "pf" || r.scope === "planPf") && !(amount > 0) ? [] : [{ t:G.profit, v:money(profit) }]),
@@ -8435,10 +8443,10 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
       <div style={{ display:"flex", flexDirection:"column", gap:"8px" }}>
         <div style={{ fontSize:"12px", color:T.textSecondary }}>{fillMessage(X.goalNote, { w:tpWord(isRTL, r.type).one })}</div>
         <dl style={{ margin:0, display:"grid", gridTemplateColumns:`repeat(${isPhone ? 2 : 4}, minmax(0, 1fr))`, gap:"8px" }}>
-          {stats.map((s) => (
-            <div key={s.t} style={{ border:`1px solid ${T.border}`, borderRadius:"10px", padding:"8px 10px", background:T.bgCard, minWidth:0 }}>
+          {goalBoxes(stats, 8, (s) => (
+            <div key={s.t} style={{ border:`1px solid ${T.border}`, borderRadius:"10px", padding:"8px 10px", background:T.bgCard, minWidth:0, ...(s.date ? goalDateBox : {}) }}>
               <dt style={{ fontSize:"12px", color:T.textSecondary, display:"flex", alignItems:"center", gap:"4px" }}>{s.t}{s.term && <TermHint term={s.term}/>}</dt>
-              <dd className="n" style={{ margin:"2px 0 0", fontSize:"13px", fontWeight:700, textAlign:"start", whiteSpace:"normal" }}>{s.v}</dd>
+              <dd className="n" style={{ margin:"2px 0 0", fontSize:"13px", fontWeight:700, textAlign:isRTL ? "right" : "left", whiteSpace:"normal" }}>{s.v}</dd>
             </div>
           ))}
         </dl>
@@ -8486,7 +8494,7 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
             return (
               <div key={inv.id} style={{ border:`1px solid ${T.border}`, borderRadius:"12px", padding:"12px", background:T.bgCard, minWidth:0 }}>
                 <div style={{ display:"flex", justifyContent:"space-between", alignItems:"baseline", gap:"8px" }}>
-                  <span dir="auto" style={{ fontWeight:700, minWidth:0, overflowWrap:"anywhere" }}>{inv.name || "—"} {inv.symbol && <span className="n" style={{ fontSize:"12px", color:T.textSecondary, fontWeight:500 }}>{inv.symbol}</span>}</span>
+                  <span dir="auto" style={{ fontWeight:700, minWidth:0, overflowWrap:"anywhere", textAlign:isRTL ? "right" : "left" }}>{inv.name || "—"} {inv.symbol && <span className="n" style={{ fontSize:"12px", color:T.textSecondary, fontWeight:500 }}>{inv.symbol}</span>}</span>
                   <span style={{ fontSize:"12px", color:T.textSecondary, whiteSpace:"nowrap" }}>{X.colCost} <span className="n">{priceTxt(c)}</span></span>
                 </div>
                 {own ? (
@@ -8591,7 +8599,7 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
     const notesCard = tpFilled(P.notes) && (
       <div style={{ ...cardSt, padding:"10px 14px" }}>
         <div style={{ fontSize:"12px", fontWeight:700, color:T.textSecondary }}>{X.vNotes}</div>
-        <p dir="auto" style={{ margin:"2px 0 0", fontSize:"13px", lineHeight:1.7, whiteSpace:"pre-wrap" }}>{P.notes}</p>
+        <p dir="auto" style={{ margin:"2px 0 0", fontSize:"13px", lineHeight:1.7, whiteSpace:"pre-wrap", textAlign:isRTL ? "right" : "left" }}>{P.notes}</p>
       </div>
     );
     const typeChip = chip(goal ? X.vGoalType : X.vPriceType);
@@ -8628,8 +8636,8 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
       const facts = [
         ...(pctOnly ? [] : [{ k:G.amount, v:money(amount), note:r.scope === "pf" && amount > 0 && Math.abs(amount - visible(db?.investments || []).filter((inv) => inv.portfolioId === r.item?.id && isActiveInvestment(inv) && !isCashInvestment(inv)).reduce((s, inv) => s + (costBasis(inv) || 0), 0)) < 0.005 ? S.pfAmtCost : "" }]),
         { k:G.rate, v:rateTxt, note:rateNote },
-        { k:S.gStart, v:tpDateTxt(P.startDate) },
-        { k:S.gEnd, v:tpDateTxt(P.endDate), term:terms.maturity },
+        { date:true, k:S.gStart, v:tpDateTxt(P.startDate) },
+        { date:true, k:S.gEnd, v:tpDateTxt(P.endDate), term:terms.maturity },
         { k:G.payout, v:S.freq[P.frequency] || "—", note:sched ? tpPays(isRTL, sched.cnt) : "" },
         { k:G.atMat, v:G.mat[P.atMaturity] || "—", note:moveTo || "" },
       ];
@@ -8638,10 +8646,10 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
           {head(r.planned ? S.gNotStarted : sched ? fillMessage(S.gGotAria, { n:got, t:sched.cnt }) : null)}
           <GoalPath sched={sched} profit={profit} isRTL={isRTL} money={money} planned={!!r.planned}/>
           <div style={{ display:"grid", gridTemplateColumns:`repeat(${isPhone ? 2 : 3}, minmax(0, 1fr))`, gap:"10px" }}>
-            {facts.map((f) => (
-              <div key={f.k} style={{ ...cardSt, padding:"10px 12px", minWidth:0 }}>
+            {goalBoxes(facts, 10, (f) => (
+              <div key={f.k} style={{ ...cardSt, padding:"10px 12px", minWidth:0, ...(f.date ? goalDateBox : {}) }}>
                 <div style={{ fontSize:"12px", color:T.textSecondary, display:"flex", alignItems:"center", gap:"4px" }}>{f.k}{f.term && <TermHint term={f.term}/>}</div>
-                <div className={tpIsWords(f.v) ? undefined : "n"} dir={tpIsWords(f.v) ? (isRTL ? "rtl" : "ltr") : undefined} style={{ fontSize:"15px", fontWeight:700, marginTop:"2px", textAlign:"start", whiteSpace:"normal" }}>{f.v}</div>
+                <div className={tpIsWords(f.v) ? undefined : "n"} dir={tpIsWords(f.v) ? (isRTL ? "rtl" : "ltr") : undefined} style={{ fontSize:"15px", fontWeight:700, marginTop:"2px", textAlign:isRTL ? "right" : "left", whiteSpace:"normal" }}>{f.v}</div>
                 {f.note && <div style={{ fontSize:"11px", color:T.textInk2, marginTop:"2px" }}>{f.note}</div>}
               </div>
             ))}
@@ -8873,7 +8881,7 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
               <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", gap:"8px" }}>
                 <div style={{ minWidth:0 }}>
                   <div style={{ display:"flex", alignItems:"center", gap:"6px", flexWrap:"wrap" }}>
-                    <span dir="auto" style={{ fontWeight:700, fontSize:"15px", color:r.planned ? T.textInk2 : T.textPrimary }}>{rowName(r)}</span>
+                    <span dir="auto" style={{ textAlign:isRTL ? "right" : "left", fontWeight:700, fontSize:"15px", color:r.planned ? T.textInk2 : T.textPrimary }}>{rowName(r)}</span>
                     {r.sym && <span className="n" style={{ fontSize:"12px", color:T.textSecondary }}>{r.sym}</span>}{tags(r)}
                   </div>
                   <div style={{ fontSize:"12px", color:T.textSecondary }}><bdi>{r.pfName}</bdi> · <bdi>{r.method}</bdi>{sub(r) && <> · <bdi>{sub(r)}</bdi></>}</div>
@@ -8882,7 +8890,7 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
               </div>
               <dl style={{ margin:0, display:"grid", gridTemplateColumns:"repeat(3, minmax(0, 1fr))", gap:"6px", fontSize:"12px" }}>
                 <div><dt style={{ color:T.textSecondary }}>{X.colValue}</dt><dd style={{ margin:0, fontWeight:700 }}>{valueCell(r)}</dd></div>
-                <div><dt style={{ color:T.textSecondary }}>{X.colRoi}</dt><dd className="n" style={{ margin:0, fontWeight:700, color:roiColor(r.roi), textAlign:"start" }}>{signedPct(r.roi)}</dd></div>
+                <div><dt style={{ color:T.textSecondary }}>{X.colRoi}</dt><dd className="n" style={{ margin:0, fontWeight:700, color:roiColor(r.roi), textAlign:isRTL ? "right" : "left" }}>{signedPct(r.roi)}</dd></div>
                 <div><dt style={{ color:T.textSecondary }}>{X.colPrice}</dt><dd style={{ margin:0, fontWeight:700 }}>{priceCell(r)}</dd></div>
               </dl>
               <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center" }}>
@@ -8913,12 +8921,12 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
                   <td style={{ ...td, padding:"6px 4px", borderInlineStart:plannedEdge(r) }}>{toggleBtn(r, open)}</td>
                   <td style={{ ...td, whiteSpace:"normal", minWidth:"180px" }}>
                     <div style={{ display:"flex", alignItems:"center", gap:"8px", flexWrap:"wrap" }}>
-                      <span dir="auto" style={{ fontWeight:700, color:r.planned ? T.textInk2 : T.textPrimary }}>{rowName(r)}</span>
+                      <span dir="auto" style={{ textAlign:isRTL ? "right" : "left", fontWeight:700, color:r.planned ? T.textInk2 : T.textPrimary }}>{rowName(r)}</span>
                       {r.sym && <span className="n" style={{ fontSize:"12px", color:T.textSecondary }}>{r.sym}</span>}{tags(r)}
                     </div>
                     {sub(r) && <div style={{ fontSize:"12px", color:T.textSecondary }}>{sub(r)}</div>}
                   </td>
-                  <td style={td} dir="auto">{r.pfName}</td>
+                  <td style={{ ...td, textAlign:isRTL ? "right" : "left" }} dir="auto">{r.pfName}</td>
                   <td style={{ ...td, color:T.textInk2 }}>{r.method}</td>
                   <td style={td}><span className="n">{money(r.cost)}</span></td>
                   <td style={td}>{valueCell(r)}</td>
@@ -9349,7 +9357,7 @@ function GoalPath({ sched, profit, isRTL, money, planned }) {
               </>
             )}
           </div>
-          <div style={{ display:"flex", justifyContent:"space-between", fontSize:"11px", color:T.textSecondary }}>
+          <div style={{ display:"flex", justifyContent:"space-between", flexWrap:"wrap", gap:"2px 14px", fontSize:"11px", color:T.textSecondary }}>
             <span>{S.gStart} <b style={{ color:T.textInk2, fontWeight:600 }}>{tpDateTxt(sched.a)}</b></span>
             <span>{S.gEnd} <b style={{ color:T.textInk2, fontWeight:600 }}>{tpDateTxt(sched.b)}</b></span>
           </div>
@@ -9950,7 +9958,7 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
           {field1(X.portfolio, <select aria-label={X.portfolio} value={s1.paPf} onChange={(e) => set1({ paPf:e.target.value })} style={selectStyle(Boolean(s1Err.paPf))}>
             <option value="">{X.pickPf}</option>{portfolios.map((p) => <option key={p.id} value={p.id}>{p.name}{p.type ? ` · ${p.type}` : ""}</option>)}
           </select>, s1Err.paPf)}
-          {field1(fillMessage(X.nameOf, { the:paW.the }), <input dir="auto" aria-label={fillMessage(X.nameOf, { the:paW.the })} value={s1.paName} onChange={(e) => set1({ paName:e.target.value })} style={inputStyle(Boolean(s1Err.paName))}/>, s1Err.paName)}
+          {field1(fillMessage(X.nameOf, { the:paW.the }), <input dir="auto" aria-label={fillMessage(X.nameOf, { the:paW.the })} value={s1.paName} onChange={(e) => set1({ paName:e.target.value })} style={{ ...inputStyle(Boolean(s1Err.paName)), textAlign:isRTL ? "right" : "left" }}/>, s1Err.paName)}
           {field1(fillMessage(X.symOf, { the:paW.the }), <>
             <input dir="ltr" aria-label={fillMessage(X.symOf, { the:paW.the })} value={s1.paSym} onChange={(e) => set1({ paSym:e.target.value })} style={inputStyle(Boolean(s1Err.paSym))}/>
             {s1Err.ownedId && <div><Btn size="sm" variant="secondary" onClick={() => set1({ scope:"asset", assetId:s1Err.ownedId })}>{X.planExisting}</Btn></div>}
@@ -9973,7 +9981,7 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
       {s1.scope === "planPf" && (
         <div style={{ display:"flex", flexDirection:"column", gap:"12px" }}>
           <div style={{ display:"flex", flexWrap:"wrap", gap:"12px" }}>
-            {field1(X.ppName, <input dir="auto" aria-label={X.ppName} value={s1.ppName} onChange={(e) => set1({ ppName:e.target.value })} style={inputStyle(Boolean(s1Err.ppName))}/>, s1Err.ppName)}
+            {field1(X.ppName, <input dir="auto" aria-label={X.ppName} value={s1.ppName} onChange={(e) => set1({ ppName:e.target.value })} style={{ ...inputStyle(Boolean(s1Err.ppName)), textAlign:isRTL ? "right" : "left" }}/>, s1Err.ppName)}
             {field1(X.ppType, <select aria-label={X.ppType} value={s1.ppType} onChange={(e) => set1({ ppType:e.target.value })} style={selectStyle(false)}>{types.map((ty) => <option key={ty} value={ty}>{ty}</option>)}</select>)}
             {field1(X.ppCountry, <select aria-label={X.ppCountry} value={s1.ppCountry} onChange={(e) => set1({ ppCountry:e.target.value })} style={selectStyle(false)}>{countries.map((c) => <option key={c} value={c}>{c} · {countryCurrency(c)}</option>)}</select>)}
           </div>
@@ -9982,7 +9990,7 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
             <div style={{ display:"flex", flexDirection:"column", gap:"8px" }}>
               {s1.ppAssets.map((a, i) => (
                 <div key={a.id || `n${i}`} style={{ display:"flex", gap:"8px", alignItems:"center" }}>
-                  <input dir="auto" aria-label={`${X.name} ${i + 1}`} placeholder={X.name} value={a.n} onChange={(e) => { const x = s1.ppAssets.slice(); x[i] = { ...x[i], n:e.target.value }; set1({ ppAssets:x }); }} style={{ ...inputStyle(false), flex:"2 1 0" }}/>
+                  <input dir="auto" aria-label={`${X.name} ${i + 1}`} placeholder={X.name} value={a.n} onChange={(e) => { const x = s1.ppAssets.slice(); x[i] = { ...x[i], n:e.target.value }; set1({ ppAssets:x }); }} style={{ ...inputStyle(false), flex:"2 1 0", textAlign:isRTL ? "right" : "left" }}/>
                   <input dir="ltr" aria-label={`${X.symbol} ${i + 1}`} placeholder={X.symbol} value={a.s} onChange={(e) => { const x = s1.ppAssets.slice(); x[i] = { ...x[i], s:e.target.value }; set1({ ppAssets:x }); }} style={{ ...inputStyle(false), flex:"1 1 0" }}/>
                   <button type="button" onClick={() => set1({ ppAssets:s1.ppAssets.filter((_, j) => j !== i) })} aria-label={fillMessage(X.removeX, { name:a.n || `${ppW.one} ${i + 1}` })}
                     style={{ width:"40px", height:"40px", flex:"none", border:"none", borderRadius:"8px", background:"transparent", color:T.negative, cursor:"pointer", display:"inline-flex", alignItems:"center", justifyContent:"center" }}><Trash2 size={15}/></button>
@@ -10020,7 +10028,7 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
     <div style={{ border:`1px solid ${T.border}`, borderRadius:"14px", padding:"10px 12px" }}>
       <label htmlFor="tp-notes" style={{ fontSize:"12px", fontWeight:700, color:T.textSecondary }}>{S.notes}</label>
       <textarea id="tp-notes" dir="auto" value={vals.notes || ""} onChange={(e) => setVals({ notes:e.target.value })} rows={2}
-        style={{ ...inputStyle(false), display:"block", height:"auto", marginTop:"4px", padding:"8px 10px", resize:"vertical", lineHeight:1.6, fontSize:"13px" }}/>
+        style={{ ...inputStyle(false), display:"block", height:"auto", marginTop:"4px", padding:"8px 10px", resize:"vertical", lineHeight:1.6, fontSize:"13px", textAlign:isRTL ? "right" : "left" }}/>
     </div>
   );
 
@@ -11837,7 +11845,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
                   <div key={txRowId} style={{ padding:"12px 14px", borderBottom:i < paginatedTransactions.length - 1 ? `1px solid ${T.border}` : "none", display:"flex", flexDirection:"column", gap:"6px" }}>
                     <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", gap:"8px" }}>
                       <div style={{ minWidth:0 }}>
-                        <div dir="auto" style={{ fontWeight:600, color:T.textPrimary, overflowWrap:"anywhere", textAlign:"start" }}>{inv?.name || tx.category || "—"}</div>
+                        <div dir="auto" style={{ fontWeight:600, color:T.textPrimary, overflowWrap:"anywhere", textAlign:isRTL ? "right" : "left" }}>{inv?.name || tx.category || "—"}</div>
                         <div style={{ fontSize:"12px", color:T.textSecondary }}>{tx.category || "—"} · <span className="n">{formatDateDisplay(tx.date) || "—"}</span></div>
                       </div>
                       <div style={{ fontWeight:700, color:tx.type==="income"?T.positive:T.negative, whiteSpace:"nowrap" }}>
@@ -12500,7 +12508,7 @@ function SettingsTab() {
         <input value={newItems[key]||""} onChange={(e) => { setNewItems((p) => ({ ...p, [key]:e.target.value })); setAddErrors((p) => ({ ...p, [key]:"" })); }}
           onKeyDown={(e) => e.key === "Enter" && addItem(key)} placeholder={key === "countries" ? t.sMarketExample : fillMessage(t.addItemPlaceholder, { label })} dir="auto"
           aria-invalid={Boolean(addErrors[key])} aria-describedby={addErrors[key] ? `add-err-${key}` : undefined}
-          style={{ ...inputStyle, flex:1, borderColor:addErrors[key] ? T.negative : T.borderStrong }}/>
+          style={{ ...inputStyle, flex:1, textAlign:isRTL ? "right" : "left", borderColor:addErrors[key] ? T.negative : T.borderStrong }}/>
         <Btn onClick={() => addItem(key)} icon={<Plus size={14}/>}>{t.sAdd}</Btn>
       </div>
       {addErrors[key] && <div id={`add-err-${key}`} role="alert" style={{ marginTop:"6px", fontSize:"12px", color:T.negative }}>{addErrors[key]}</div>}
@@ -12528,10 +12536,12 @@ function SettingsTab() {
                 {isEditing ? (
                   <input value={editingItems[editKey]} onChange={(e) => setEditingItems((prev) => ({ ...prev, [editKey]:e.target.value }))}
                     onKeyDown={(e) => { if (e.key === "Enter") saveEditItem(key, i); if (e.key === "Escape") cancelEditItem(editKey); }} dir="auto" aria-label={`${t.edit} ${item}`}
-                    style={{ ...inputStyle, width:"100%" }} autoFocus/>
+                    style={{ ...inputStyle, width:"100%", textAlign:isRTL ? "right" : "left" }} autoFocus/>
                 ) : (
                   <>
-                    <div dir="auto" style={{ fontSize:"14px", fontWeight:600, color:T.textPrimary, overflowWrap:"anywhere", textAlign:"start" }}>{item}</div>
+                    {/* CR-32: the name reads in its own direction but starts on the page's side, like the
+                        line under it, so the side comes from the page's language, not from the name. */}
+                    <div dir="auto" style={{ fontSize:"14px", fontWeight:600, color:T.textPrimary, overflowWrap:"anywhere", textAlign:isRTL ? "right" : "left" }}>{item}</div>
                     <div style={{ fontSize:"12px", color:T.textSecondary }}>{note}</div>
                   </>
                 )}
@@ -12566,11 +12576,11 @@ function SettingsTab() {
             <div style={{ flex:"1 1 160px", minWidth:0 }}>
               {isEditing ? (
                 <input value={editingItems[editKey]} onChange={(e) => setEditingItems((prev) => ({ ...prev, [editKey]:e.target.value }))}
-                  onKeyDown={(e) => { if (e.key === "Enter") renameCountry(i); if (e.key === "Escape") cancelEditItem(editKey); }} dir="auto" style={{ ...inputStyle, width:"100%" }} autoFocus/>
+                  onKeyDown={(e) => { if (e.key === "Enter") renameCountry(i); if (e.key === "Escape") cancelEditItem(editKey); }} dir="auto" style={{ ...inputStyle, width:"100%", textAlign:isRTL ? "right" : "left" }} autoFocus/>
               ) : (
                 <>
                   <div style={{ display:"flex", alignItems:"center", gap:"6px", flexWrap:"wrap" }}>
-                    <span dir="auto" style={{ fontSize:"14px", fontWeight:600, color:T.textPrimary }}>{country}</span>
+                    <span dir="auto" style={{ fontSize:"14px", fontWeight:600, color:T.textPrimary, overflowWrap:"anywhere", textAlign:isRTL ? "right" : "left" }}>{country}</span>
                     {isDefault && <span style={{ fontSize:"11px", fontWeight:700, padding:"1px 8px", borderRadius:"999px", background:T.positiveBg, color:T.positive }}>{t.defaultBadge}</span>}
                   </div>
                   <div style={{ fontSize:"12px", color:T.textSecondary }}>{usedBy > 0 ? usedText(usedBy) : t.sNotUsed}</div>
@@ -12636,7 +12646,7 @@ function SettingsTab() {
       <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", gap:"10px", flexWrap:"wrap", padding:"12px", borderRadius:"12px", background:T.surface2, marginBottom:"8px" }}>
         <div>
           <div style={{ fontSize:"12px", color:T.textSecondary }}>{t.backupInfo}</div>
-          <div className="n" style={{ fontSize:"15px", fontWeight:700, color:T.textPrimary, textAlign:"start" }}>{shownDate}</div>
+          <div className="n" style={{ fontSize:"15px", fontWeight:700, color:T.textPrimary, textAlign:isRTL ? "right" : "left" }}>{shownDate}</div>
         </div>
         <Btn onClick={handleManualBackup} disabled={backupBusy || previewState.active} icon={<RefreshCw size={14}/>}>{t.backupNow}</Btn>
       </div>
@@ -12644,8 +12654,8 @@ function SettingsTab() {
       {backupFiles.map((backup) => (
         <div key={backup.id} style={rowStyle}>
           <div style={{ flex:"1 1 180px", minWidth:0 }}>
-            <div style={{ fontSize:"13px", fontWeight:600, color:T.textPrimary, overflowWrap:"anywhere" }} dir="ltr">{backup.name}</div>
-            <div className="n" style={{ fontSize:"12px", color:T.textSecondary, textAlign:"start" }}>{formatDateTimeDisplay(backup.createdTime)}</div>
+            <div style={{ fontSize:"13px", fontWeight:600, color:T.textPrimary, overflowWrap:"anywhere", textAlign:isRTL ? "right" : "left" }} dir="ltr">{backup.name}</div>
+            <div className="n" style={{ fontSize:"12px", color:T.textSecondary, textAlign:isRTL ? "right" : "left" }}>{formatDateTimeDisplay(backup.createdTime)}</div>
           </div>
           <div style={{ display:"flex", gap:"6px" }}>
             <Btn size="sm" variant="secondary" onClick={() => enterBackupPreview(backup)} icon={<Eye size={13}/>}>{t.backupPreview}</Btn>
@@ -12788,7 +12798,7 @@ function SettingsTab() {
       {restoreCandidate && (
         <Modal title={t.sRestoreTitle} onClose={() => setRestoreCandidate(null)} maxWidth="440px" closeOnEsc>
           <p style={{ margin:"0 0 6px", fontSize:"14px", color:T.textInk2 }}>{t.backupRestoreConfirm}</p>
-          <p className="n" style={{ margin:"0 0 16px", fontSize:"12px", color:T.textSecondary, textAlign:"start" }}>{restoreCandidate.name} · {formatDateTimeDisplay(restoreCandidate.createdTime)}</p>
+          <p className="n" style={{ margin:"0 0 16px", fontSize:"12px", color:T.textSecondary, textAlign:isRTL ? "right" : "left" }}>{restoreCandidate.name} · {formatDateTimeDisplay(restoreCandidate.createdTime)}</p>
           <div style={{ display:"flex",justifyContent:"flex-end",gap:"8px" }}>
             <Btn variant="secondary" onClick={() => setRestoreCandidate(null)}>{t.cancel}</Btn>
             <Btn onClick={confirmRestore}>{t.restoreBackupAction}</Btn>
@@ -12798,7 +12808,7 @@ function SettingsTab() {
 
       {toast && (
         <div role="status" style={{ position:"fixed", bottom:"20px", insetInlineStart:"50%", transform:isRTL ? "translateX(50%)" : "translateX(-50%)", zIndex:400, maxWidth:"min(520px, calc(100vw - 32px))", display:"flex", alignItems:"center", gap:"12px", padding:"10px 14px", borderRadius:"10px", background:T.textPrimary, color:T.bgCard, boxShadow:"0 12px 32px rgba(15,23,42,.25)", fontSize:"13px", fontWeight:600 }}>
-          <span dir="auto" style={{ flex:1, minWidth:0 }}>{toast}</span>
+          <span dir="auto" style={{ flex:1, minWidth:0, textAlign:isRTL ? "right" : "left" }}>{toast}</span>
           <button type="button" onClick={() => setToast("")} aria-label={t.closeNotice} style={{ background:"none", border:"none", color:"inherit", cursor:"pointer", display:"flex", padding:"2px" }}><X size={14}/></button>
         </div>
       )}
@@ -13283,7 +13293,7 @@ function StatisticsTab() {
   const barList = (columns) => ({ marginTop:"10px", display:"grid", columnGap:"10px", gridTemplateColumns:columns });
   const barRowGrid = { display:"grid", gridColumn:"1 / -1", gridTemplateColumns:"subgrid", alignItems:"center" };
   const barCols = "minmax(min-content, 1.1fr) minmax(24px, 1.6fr) max-content max-content";
-  const barNameCss = { minWidth:0, maxWidth:isMobileView ? "130px" : "260px", overflow:"hidden", textOverflow:"ellipsis", textAlign:"start" };
+  const barNameCss = { minWidth:0, maxWidth:isMobileView ? "130px" : "260px", overflow:"hidden", textOverflow:"ellipsis", textAlign:isRTL ? "right" : "left" };
   const emptyChart = <div style={{ padding:"28px 0", textAlign:"center", color:T.textSecondary, fontSize:"13px" }}>{t.noAllocation}</div>;
   const nameCell = (name, dot) => (
     <span style={{ display:"flex", alignItems:"center", gap:"6px", fontWeight:600 }}>
@@ -13419,7 +13429,7 @@ function StatisticsTab() {
               <div style={{ gridColumn:"1 / -1", minWidth:0, margin:"0 4px 8px", padding:"6px 10px", borderRadius:"8px", background:T.surface2, display:"flex", flexDirection:"column", gap:"4px" }}>
                 {(f.breakdown || []).map((item, idx) => (
                   <div key={`${item.investment}-${idx}`} style={{ display:"flex", justifyContent:"space-between", gap:"8px", fontSize:"12px", color:T.textInk2 }}>
-                    <span dir="auto" style={{ minWidth:0, overflowWrap:"anywhere" }}>{item.investment}</span>
+                    <span dir="auto" style={{ minWidth:0, overflowWrap:"anywhere", textAlign:isRTL ? "right" : "left" }}>{item.investment}</span>
                     <span className="n">{plain(item.amount)}</span>
                   </div>
                 ))}
@@ -13916,8 +13926,8 @@ function UserManagementTab() {
         <div style={{ display:"flex", alignItems:"center", gap:"10px", minWidth:0 }}>
           <span aria-hidden="true" style={{ width:"32px", height:"32px", borderRadius:"999px", background:tint(avatarTone(entry.email), 18), color:avatarTone(entry.email), display:"flex", alignItems:"center", justifyContent:"center", fontSize:"13px", fontWeight:700, flex:"none" }}>{name.trim().charAt(0).toUpperCase()}</span>
           <span style={{ minWidth:0 }}>
-            <span dir="auto" style={{ display:"block", fontWeight:600, color:T.textPrimary, overflowWrap:"anywhere" }}>{name} {isMe && <span style={{ fontSize:"12px", fontWeight:600, color:T.textSecondary }}>{t.uYou}</span>}</span>
-            <span className="n" style={{ display:"block", fontSize:"12px", color:T.textSecondary, textAlign:"start", whiteSpace:"normal", overflowWrap:"anywhere" }}>{entry.email}</span>
+            <span dir="auto" style={{ display:"block", fontWeight:600, color:T.textPrimary, overflowWrap:"anywhere", textAlign:isRTL ? "right" : "left" }}>{name} {isMe && <span style={{ fontSize:"12px", fontWeight:600, color:T.textSecondary }}>{t.uYou}</span>}</span>
+            <span className="n" style={{ display:"block", fontSize:"12px", color:T.textSecondary, textAlign:isRTL ? "right" : "left", whiteSpace:"normal", overflowWrap:"anywhere" }}>{entry.email}</span>
           </span>
         </div>
       ),
@@ -14331,7 +14341,7 @@ function MainApp() {
 // CR-25: a one-line name cut with "…" at its own end (dir="auto", so an English name in
 // the Arabic UI is cut at its end too). The full name shows in the app tooltip only while
 // the name is cut.
-function TruncatedName({ text, style }) {
+function TruncatedName({ text, style, isRTL }) {
   const ref = useRef(null);
   const [cut, setCut] = useState(false);
   useEffect(() => {
@@ -14346,7 +14356,7 @@ function TruncatedName({ text, style }) {
   }, [text]);
   return (
     <span ref={ref} dir="auto" data-app-tooltip={cut ? text : undefined}
-      style={{ display:"block", minWidth:0, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap", ...style }}>
+      style={{ display:"block", minWidth:0, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap", textAlign:isRTL ? "right" : "left", ...style }}>
       {text}
     </span>
   );

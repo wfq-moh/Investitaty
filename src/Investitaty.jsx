@@ -405,8 +405,8 @@ const TRANSLATIONS = {
     smartStatusOnTime: "On Time",
     smartStatusOverdue: "Overdue",
     dayCount: (n) => `${n} ${n === 1 ? "day" : "days"}`,
-    flowIn: "In {d}",
-    flowLate: "{d} late",
+    dayShort: (n) => `${n}d`,
+    flowTip: "{s} · {d}",
     smartStatusSearchPlaceholder: "Filter by smart status",
     smartStatusAll: "All Smart Status",
     transactionDateRange: "Transaction Date Range",
@@ -1183,9 +1183,9 @@ const TRANSLATIONS = {
     smartStatusEarly: "سداد مبكر",
     smartStatusOnTime: "في الموعد",
     smartStatusOverdue: "متأخرة",
-    dayCount: (n, afterWord) => (n === 1 ? "يوم واحد" : n === 2 ? (afterWord ? "يومين" : "يومان") : `${n} ${tpArNoun(n, "يوم", "أيام")}`),
-    flowIn: "بعد {d}",
-    flowLate: "متأخرة {d}",
+    dayCount: (n, afterWord) => (n === 1 ? (afterWord ? "يومًا واحدًا" : "يوم واحد") : n === 2 ? (afterWord ? "يومين" : "يومان") : `${n} ${tpArNoun(n, "يوم", "أيام")}`),
+    dayShort: (n) => (n === 1 ? "يوم واحد" : n === 2 ? "يومان" : `${n} ${tpArNoun(n, "يوم", "أيام")}`),
+    flowTip: "{s} {d}",
     smartStatusSearchPlaceholder: "تصفية حسب الحالة الذكية",
     smartStatusAll: "كل الحالات الذكية",
     transactionDateRange: "نطاق تاريخ المعاملة",
@@ -3793,7 +3793,7 @@ function MultiChipRow({ options, picks, onChange, label, foldBack = true }) {
     );
   };
   return (
-    <div role="group" aria-label={label} style={{ display:"flex", gap:"6px", alignItems:"center", overflowX:"auto", maxWidth:"100%" }}>
+    <div role="group" aria-label={label} className="chip-row" style={{ display:"flex", gap:"6px", alignItems:"center", overflowX:"auto", maxWidth:"100%" }}>
       {chip("", options.allLabel, options.allCount)}
       {options.map((option) => chip(option.value, option.label, option.count, option.color, option.icon))}
     </div>
@@ -5115,13 +5115,23 @@ const transactionSmartCell = (tx, t, short = false) => {
   return { label:`${label} · ${diff === 0 ? t.today : t.dayCount(Math.abs(diff))}`, kind };
 };
 // The days chip of the Dashboard's cash flow, in the same colours. It counts from the due
-// date, or from the transaction date when there is none, as before.
+// date, or from the transaction date when there is none, as before. CR-32 (the Prince): the
+// chip is short ("5 days" / "Overdue"), and its tooltip has the date, then the days late.
 const cashFlowChip = (tx, t) => {
   const days = transactionRemainingDays(tx);
   if (!Number.isFinite(days)) return { label:"—", color:T.textMuted, bg:T.bgApp };
-  if (transactionSmartStatus(tx) === "defaulted") return transactionSmartCell(tx, t);
-  if (days < 0) return { label:fillTemplate(t.flowLate, { d:t.dayCount(-days, true) }), kind:"overdue" };
-  return { label:days === 0 ? t.today : fillTemplate(t.flowIn, { d:t.dayCount(days, true) }), kind:days <= NEAR_DUE_DAYS ? "near" : "upcoming" };
+  if (days < 0) {
+    const kind = transactionSmartStatus(tx) === "defaulted" ? "defaulted" : "overdue";
+    return { label:kind === "defaulted" ? t.smartStatusDefaulted : t.smartStatusOverdue, kind };
+  }
+  return { label:days === 0 ? t.today : t.dayShort(days), kind:days <= NEAR_DUE_DAYS ? "near" : "upcoming" };
+};
+const cashFlowTip = (tx, t) => {
+  const due = getTransactionExecutionDate(tx);
+  if (!due) return undefined;
+  const line = fillTemplate(t.txDueOn, { d:formatDateDisplay(due) });
+  const days = transactionRemainingDays(tx);
+  return days < 0 ? `${line}\n${fillTemplate(t.flowTip, { s:cashFlowChip(tx, t).label, d:t.dayCount(-days, true) })}` : line;
 };
 // CR-26 item 6.4 (Prince approved; BA final list): the dates behind a status, only from the
 // stored due / deposited / collected dates; an empty one is left out. Steps follow the fixed
@@ -5586,7 +5596,7 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
           <div style={{ display:"flex", flexWrap:"wrap", gap:"4px 10px", marginTop:"6px", fontSize:"12px", color:T.textSecondary }}>
             <span data-app-tooltip={t.achievedVsExpectedIncome}><b className="n" style={{ color:T.textPrimary }}>{fmtPct(achievedIncomePct)}</b> {t.achievedWord}</span>
             <button type="button" onClick={() => goToTransactionsByStatus("collected")} style={linkBtn(T.positive)}>{fillTemplate(t.collectedCountLink, { n: totalCollectedCount })}</button>
-            <button type="button" onClick={() => goToTransactionsByStatus("deposited")} style={linkBtn(T.info)}>{fillTemplate(t.depositedCountLink, { n: totalDepositedCount })}</button>
+            <button type="button" onClick={() => goToTransactionsByStatus("deposited")} style={linkBtn(T.positive)}>{fillTemplate(t.depositedCountLink, { n: totalDepositedCount })}</button>
           </div>
           <div style={{ marginTop:"4px", fontSize:"12px", color:T.textSecondary }} data-app-tooltip={t.expectedVsPrincipalIncome}>
             {t.expectedEquals} <span className="n">{fmtPct(expectedVsPrincipalPct)}</span> {t.ofPrincipalShort} · {t.capitalGains} {fmtMoney(expectedCapitalGains, { currency:baseCurrency })}
@@ -5616,7 +5626,6 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
             : upcoming.map((tx, i) => {
               const inv = (db.investments||[]).find((x) => x.id === tx.investmentId);
               const investmentName = inv?.name || tx.investmentName || "";
-              const dueRaw = getTransactionExecutionDate(tx);
               // CR-28: "<portfolio> - <income type>", cut with "..." and the full text on hover.
               const portfolioName = (db.portfolios || []).find((x) => x.id === tx.portfolioId)?.name || "";
               const subLine = [portfolioName, tx.category].filter(Boolean).join(" - ");
@@ -5629,8 +5638,8 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
                   </span>
                   <span style={{ display:"flex", alignItems:"center", gap:"8px", flex:"none" }}>
                     <span style={{ fontSize:"14px", lineHeight:"20px", fontWeight:700, color:T.positive }}>{fmtMoney(tx.amount, { currency:portfolioCurrency(db, tx.portfolioId), sign:"+" })}</span>
-                    {/* CR-32 part 4: the date the days are counted from. */}
-                    <StatusChip st={cashFlowChip(tx, t)} data-app-tooltip={dueRaw ? fillTemplate(t.txDueOn, { d:formatDateDisplay(dueRaw) }) : undefined} style={{ minHeight:"22px", lineHeight:"18px", padding:"0 8px" }}/>
+                    {/* CR-32 part 4: hovering shows the date the days are counted from. */}
+                    <StatusChip st={cashFlowChip(tx, t)} data-app-tooltip={cashFlowTip(tx, t)} style={{ minHeight:"22px", lineHeight:"18px", padding:"0 8px" }}/>
                   </span>
                 </button>
               );
@@ -5992,7 +6001,7 @@ function PortfoliosTab({ onQuickAddInvestment, onViewInvestments, onOpenTradingP
           <option value="">{t.investmentTargets}</option>
           {(db?.settings?.investmentTargets||[]).map((v) => <option key={v} value={v}>{v}</option>)}
         </select>
-        <div className="pf-chips" style={{ display:"flex", gap:"6px", alignItems:"center", overflowX:"auto", maxWidth:"100%" }}>
+        <div className="pf-chips chip-row" style={{ display:"flex", gap:"6px", alignItems:"center", overflowX:"auto", maxWidth:"100%" }}>
           {[{ value:"", label:t.allLabel }, ...statusOpts, { value:ARCHIVED_FILTER, label:t.archivedFilter }].map((opt) => {
             const on = filterStatus === opt.value;
             return (
@@ -7038,7 +7047,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
       {/* CR-28: status buttons with counts. CR-29 part 3: the other filters sit in "More filters". */}
       <MoreFiltersBar
         chips={(
-          <div role="group" aria-label={t.status} style={{ display:"flex", gap:"6px", alignItems:"center", overflowX:"auto", maxWidth:"100%" }}>
+          <div role="group" aria-label={t.status} className="chip-row" style={{ display:"flex", gap:"6px", alignItems:"center", overflowX:"auto", maxWidth:"100%" }}>
             {[{ value:"", label:t.allLabel }, ...statusOpts, { value:ARCHIVED_FILTER, label:t.archivedFilter }].map((opt) => {
               const on = filterStatus === opt.value;
               return (
@@ -13169,7 +13178,9 @@ function StatisticsTab() {
   };
   const riskProfitBars = barRows(riskColumns.map((_, i) => ({ name:riskHeaderLabels[i], dot:riskChartColor(i), value:riskProfitTotals[i] || 0 })));
   const scheduledGroupKey = statusGroupKey("scheduled");
-  const statusBars = barRows(statusGroups.map((group, i) => ({ name:group.label, value:statusTotals[i] || 0, striped:group.key === scheduledGroupKey })));
+  // CR-32: each status in its own colour (Scheduled stays striped, as expected money).
+  const STATUS_BAR_COLORS = { scheduled:"var(--st-sched)", deposited:"color-mix(in srgb, var(--pos) 45%, var(--surface))", collected:"var(--pos)" };
+  const statusBars = barRows(statusGroups.map((group, i) => ({ name:group.label, value:statusTotals[i] || 0, striped:group.key === scheduledGroupKey, color:STATUS_BAR_COLORS[group.key] })));
   const capitalValues = riskValues(capitalByRisk);
   const capitalTotal = sumNumbers(capitalValues);
   const capitalBars = barRows(riskColumns.map((_, i) => ({ name:riskHeaderLabels[i], dot:riskChartColor(i), value:capitalValues[i] || 0 })));
@@ -13197,9 +13208,9 @@ function StatisticsTab() {
       <span dir="auto" style={barNameCss}>{name}</span>
     </span>
   );
-  const barTrack = (w, striped) => (
+  const barTrack = (w, striped, color) => (
     <span style={{ height:"10px", borderRadius:"4px", background:"var(--track)", overflow:"hidden", display:"flex" }}>
-      <span className={striped ? "st-exp" : undefined} style={{ display:"block", height:"100%", width:w, borderRadius:"4px", background:"var(--bar)" }}/>
+      <span className={striped ? "st-exp" : undefined} style={{ display:"block", height:"100%", width:w, borderRadius:"4px", ...(color ? { "--bar":color } : {}), background:"var(--bar)" }}/>
     </span>
   );
   const renderBars = (rows) => (rows.length ? (
@@ -13207,7 +13218,7 @@ function StatisticsTab() {
       {rows.map((b) => (
         <div key={b.name} data-app-tooltip={`${b.name} · ${plain(b.value)} ${curText} · ${fmtPct(b.pct)}`} style={{ ...barRowGrid, padding:"8px 4px", borderTop:`1px solid ${T.border}`, fontSize:"13px" }}>
           {nameCell(b.name, b.dot)}
-          {barTrack(b.w, b.striped)}
+          {barTrack(b.w, b.striped, b.color)}
           <span className="n" style={{ fontWeight:700, textAlign:"end" }}>{fmtPct(b.pct)}</span>
           <span className="n" style={{ fontSize:"12px", color:T.textSecondary, textAlign:"end" }}>{plain(b.value)}</span>
         </div>

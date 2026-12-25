@@ -534,7 +534,7 @@ const TRANSLATIONS = {
     noPortfoliosMatch: "No portfolios match these filters.",
     clearFilters: "Clear filters",
     dashboardLinkChip: "From the Dashboard: {n} transactions",
-    morePortfolioActions: "More actions",
+    moreActions: "More actions",
     settingsTitle: "Settings & Lookup Categories",
     settingsDesc: "Manage dropdown options used across all forms",
     sSections: "Settings sections",
@@ -1321,7 +1321,7 @@ const TRANSLATIONS = {
     noPortfoliosMatch: "لا توجد محافظ تطابق هذه الفلاتر.",
     clearFilters: "مسح الفلاتر",
     dashboardLinkChip: "من لوحة التحكم: {n} معاملة",
-    morePortfolioActions: "إجراءات أخرى",
+    moreActions: "إجراءات أخرى",
     settingsTitle: "الإعدادات وفئات القوائم",
     settingsDesc: "إدارة خيارات القوائم المنسدلة المستخدمة في جميع النماذج",
     sSections: "أقسام الإعدادات",
@@ -6053,7 +6053,7 @@ function PortfoliosTab({ onQuickAddInvestment, onViewInvestments, onOpenTradingP
                   <TruncatedName text={p.name} isRTL={isRTL} style={{ fontSize:"16px", fontWeight:700, color:T.textPrimary }}/>
                 </button>
                 <button type="button" onClick={()=>onQuickAddInvestment?.(p.id)} aria-label={t.addInvestmentAction} data-icon-tooltip={t.addInvestmentAction} style={pfIconBtn}><Plus size={16}/></button>
-                <button type="button" onClick={() => setMenuFor(menuOpen ? null : p.id)} aria-label={t.morePortfolioActions} aria-haspopup="menu" aria-expanded={menuOpen} data-icon-tooltip={t.morePortfolioActions} style={pfIconBtn}><MoreVertical size={16} style={{ transform:"rotate(90deg)" }}/></button>
+                <button type="button" onClick={() => setMenuFor(menuOpen ? null : p.id)} aria-label={t.moreActions} aria-haspopup="menu" aria-expanded={menuOpen} data-icon-tooltip={t.moreActions} style={pfIconBtn}><MoreVertical size={16} style={{ transform:"rotate(90deg)" }}/></button>
               </div>
               {menuOpen && (
                 <div role="menu" ref={pfMenuRef} style={{ position:"absolute", top:"54px", insetInlineEnd:"16px", zIndex:30, width:"210px", background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"12px", boxShadow:"0 12px 32px rgba(15,23,42,.18)", padding:"6px" }}>
@@ -6569,7 +6569,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
   const rowTypeMenuRef = useRef(null);
   useEffect(() => {
     if (!rowTypeMenu) return undefined;
-    const close = (e) => { if (rowTypeMenuRef.current && !rowTypeMenuRef.current.contains(e.target)) setRowTypeMenu(null); };
+    const close = (e) => { if (rowTypeMenuRef.current && !rowTypeMenuRef.current.contains(e.target) && !rowTypeMenu.anchor?.contains(e.target)) setRowTypeMenu(null); }; // its own button closes it by its click
     const closeNow = () => setRowTypeMenu(null);
     const onKey = (e) => { if (e.key === "Escape") setRowTypeMenu(null); };
     document.addEventListener("mousedown", close);
@@ -6584,9 +6584,10 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
     };
   }, [rowTypeMenu]);
   const openRowTypeMenu = (event, inv) => {
-    const rect = event.currentTarget.getBoundingClientRect();
+    const anchor = event.currentTarget;
+    const rect = anchor.getBoundingClientRect();
     setRowTypeMenu((current) => current?.inv?.id === inv.id ? null : {
-      inv, top: rect.bottom + 6, left: isRTL ? rect.left : rect.right,
+      inv, anchor, top: rect.bottom + 6, left: isRTL ? rect.left : rect.right,
     });
   };
   const rowTypeOptions = (inv) => (isCashInvestment(inv)
@@ -8905,7 +8906,9 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
       })}
     </div>
   ) : (
-    <div style={{ marginTop:"12px", background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"16px", overflowX:"auto" }}>
+    // position:relative keeps the two hidden header words inside this box; without it they
+    // stuck out of it and the whole page moved sideways on a tablet (QA B8).
+    <div style={{ position:"relative", marginTop:"12px", background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"16px", overflowX:"auto" }}>
       <table style={{ width:"100%", minWidth:"900px", borderCollapse:"collapse" }}>
         <thead><tr style={{ background:T.surface2 }}>
           <th scope="col" style={{ ...th, width:"44px" }}><span className="sr-only" style={{ position:"absolute", width:"1px", height:"1px", overflow:"hidden", clip:"rect(0 0 0 0)" }}>{X.details}</span></th>
@@ -11859,7 +11862,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
                       </span>
                       <div style={{ display:"flex", alignItems:"center", gap:"6px", position:"relative" }}>
                         <Btn size="sm" variant="secondary" onClick={() => openView(tx)}>{t.txDetails}</Btn>
-                        <button type="button" aria-label={t.settings} onClick={(e)=>setOpenMenu(openMenu?.id===txRowId ? null : { id: txRowId, anchorEl: e.currentTarget })}
+                        <button type="button" aria-label={t.moreActions} onClick={(e)=>setOpenMenu(openMenu?.id===txRowId ? null : { id: txRowId, anchorEl: e.currentTarget })}
                           style={{ width:"32px", height:"32px", border:`1px solid ${T.borderStrong}`, borderRadius:"8px", background:T.bgCard, color:T.textSecondary, display:"flex", alignItems:"center", justifyContent:"center", cursor:"pointer" }}><MoreVertical size={14}/></button>
                         {openMenu?.id===txRowId && <TxActionMenu tx={tx} anchorEl={openMenu?.anchorEl} onClose={()=>setOpenMenu(null)} onMarkScheduled={markTransactionScheduled} onView={openView}/>}
                       </div>
@@ -11942,8 +11945,8 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
                         <div style={{ display:"flex",gap:"3px",justifyContent:"flex-end" }}>
                           <button data-icon-tooltip={t.viewDetails} onClick={()=>openView(tx)} style={{ background:"none",border:"none",cursor:"pointer",color:T.textMuted,padding:"4px",borderRadius:"5px",display:"flex" }} onMouseEnter={e=>e.currentTarget.style.color=T.info} onMouseLeave={e=>e.currentTarget.style.color=T.textMuted}><Eye size={13}/></button>
                           <button
-                            aria-label={t.settings}
-                            data-icon-tooltip={t.settings} aria-haspopup="menu" aria-expanded={openMenu?.id===txRowId}
+                            aria-label={t.moreActions}
+                            data-icon-tooltip={t.moreActions} aria-haspopup="menu" aria-expanded={openMenu?.id===txRowId}
                             onClick={(e)=>setOpenMenu(openMenu?.id===txRowId ? null : { id: txRowId, anchorEl: e.currentTarget })}
                             style={{ background:"none",border:"none",cursor:"pointer",color:T.textMuted,padding:"4px",borderRadius:"5px",display:"flex",position:"relative" }}
                             onMouseEnter={e=>{e.currentTarget.style.background=T.bgApp; e.currentTarget.style.color=T.warning;}} onMouseLeave={e=>{e.currentTarget.style.background="none"; e.currentTarget.style.color=T.textMuted;}}>

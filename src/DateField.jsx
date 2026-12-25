@@ -16,14 +16,14 @@ const TEXTS = {
     today:"اليوم", clear:"مسح", now:"الآن", done:"تم", time:"الساعة", minute:"الدقيقة", h24:"نظام 24 ساعة",
     open:"فتح التقويم", calendar:"التقويم", prevMonth:"الشهر السابق", nextMonth:"الشهر التالي", prevYear:"السنة السابقة", nextYear:"السنة التالية",
     prevYears:"السنوات السابقة", nextYears:"السنوات التالية", pickMonth:"اختيار الشهر", pickYear:"اختيار السنة", more:"زيادة", less:"إنقاص",
-    invalid:"تاريخ غير صحيح. اكتبه بالشكل",
+    invalid:"تاريخ غير صحيح. اكتبه بالشكل", after:"يجب ألا يكون التاريخ بعد", before:"يجب ألا يكون التاريخ قبل",
   },
   en: {
     days:["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"],
     today:"Today", clear:"Clear", now:"Now", done:"Done", time:"Time", minute:"Minute", h24:"24-hour",
     open:"Open the calendar", calendar:"Calendar", prevMonth:"Previous month", nextMonth:"Next month", prevYear:"Previous year", nextYear:"Next year",
     prevYears:"Previous years", nextYears:"Next years", pickMonth:"Choose the month", pickYear:"Choose the year", more:"Increase", less:"Decrease",
-    invalid:"Not a valid date. Type it as",
+    invalid:"Not a valid date. Type it as", after:"The date can't be after", before:"The date can't be before",
   },
 };
 
@@ -119,9 +119,17 @@ export default function DateField({ value = "", onChange, label, id, withTime = 
   // The form changed the value (reset, clear filters): the typed text is out of date.
   useEffect(() => { setDraft(null); markBad(false); }, [value]);
 
+  const parse = (s) => (withTime ? parseTypedDateTime(s, prefs) : parseTypedDate(s, prefs));
   const read = (s) => {
-    const next = withTime ? parseTypedDateTime(s, prefs) : parseTypedDate(s, prefs);
+    const next = parse(s);
     return next && !blocked(next.slice(0, 10)) ? next : null;
+  };
+  // Why the typed text is not taken: a real date past the field's limit names the limit.
+  const problem = () => {
+    const typed = parse(draft || "")?.slice(0, 10);
+    if (typed && max && typed > max) return [tx.after, dateText(max, prefs)];
+    if (typed && min && typed < min) return [tx.before, dateText(min, prefs)];
+    return [tx.invalid, dateExample(withTime, prefs)];
   };
   // Takes the typed text; false when it is not a date (it stays in the field, in red).
   const commit = () => {
@@ -134,6 +142,8 @@ export default function DateField({ value = "", onChange, label, id, withTime = 
     if (next !== value) onChange(next);
     return true;
   };
+  // The other end of the range moved and the typed date fits now: take it.
+  useEffect(() => { if (bad && draft && read(draft)) commit(); }, [min, max]);
   const openCalendar = (intoDays = false) => {
     if (disabled) return;
     if (!open) {
@@ -343,7 +353,7 @@ export default function DateField({ value = "", onChange, label, id, withTime = 
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>
         </button>
       </div>
-      {bad && <div id={errId} role="alert" className="df-err">{tx.invalid} <bdi style={{ whiteSpace:"nowrap" }}>{dateExample(withTime, prefs)}</bdi></div>}
+      {bad && (([words, date]) => <div id={errId} role="alert" className="df-err">{words} <bdi style={{ whiteSpace:"nowrap" }}>{date}</bdi></div>)(problem())}
       {popover}
     </div>
   );

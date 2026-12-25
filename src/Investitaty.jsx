@@ -5014,7 +5014,7 @@ const isSamePriceValue = (left, right) => {
   return String(left ?? "").trim() === String(right ?? "").trim();
 };
 // CR-07: a scheduled transaction more than this many days past its due date is Defaulted.
-const DEFAULTED_AFTER_DAYS = 90;
+const DEFAULTED_AFTER_DAYS = 180; // CR-32 (the Prince), was 90 in CR-07
 // The smart status of an income/expense transaction (CR-07). Top level so the
 // Transactions page and the transaction window (CR-25) use the same rule.
 const transactionSmartStatus = (tx) => {
@@ -5035,7 +5035,7 @@ const transactionSmartStatus = (tx) => {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   if (today <= due) return "upcoming";
-  // CR-07: 1–90 days past due = Overdue, from day 91 = Defaulted.
+  // CR-07, CR-32: 1–180 days past due = Overdue, from day 181 = Defaulted.
   // Math.round keeps the day count right across daylight-saving changes.
   const daysPastDue = Math.round((today - due) / 86400000);
   return daysPastDue > DEFAULTED_AFTER_DAYS ? "defaulted" : "overdue";
@@ -5100,8 +5100,8 @@ const transactionStoredStatus = (tx, t) => {
   const color = statusColor(tx?.status);
   return { label:transactionStatusLabel(tx?.status, t) || "—", color, bg:tint(color, 12) };
 };
-// The smart status chip, with its days unless short: Upcoming · N days, Overdue · N days (1–90),
-// Defaulted · N days (from 91). The payments have no days. No smart status (cancelled) = null.
+// The smart status chip, with its days unless short: Upcoming · N days, Overdue · N days (1–180),
+// Defaulted · N days (from 181). The payments have no days. No smart status (cancelled) = null.
 const transactionSmartCell = (tx, t, short = false) => {
   const smart = transactionSmartStatus(tx);
   if (!smart) return null;
@@ -5119,6 +5119,7 @@ const transactionSmartCell = (tx, t, short = false) => {
 const cashFlowChip = (tx, t) => {
   const days = transactionRemainingDays(tx);
   if (!Number.isFinite(days)) return { label:"—", color:T.textMuted, bg:T.bgApp };
+  if (transactionSmartStatus(tx) === "defaulted") return transactionSmartCell(tx, t);
   if (days < 0) return { label:fillTemplate(t.flowLate, { d:t.dayCount(-days, true) }), kind:"overdue" };
   return { label:days === 0 ? t.today : fillTemplate(t.flowIn, { d:t.dayCount(days, true) }), kind:days <= NEAR_DUE_DAYS ? "near" : "upcoming" };
 };

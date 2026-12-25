@@ -7,7 +7,7 @@ import {
   TrendingUp, Wallet, DollarSign, BarChart2, Globe, LogOut,
   Cloud, Shield, Layers, Tag, FolderOpen, ArrowUpRight, PieChart as PieChartIcon,
   ArrowDownRight, Eye, EyeOff, AlertCircle, CheckCircle2, ChevronUp,
-  Menu, Search, Landmark, ListTree, CircleDollarSign, Lock, Unlock, Undo2, RotateCcw, CalendarClock, Info, Download,
+  Menu, Search, Landmark, ListTree, CircleDollarSign, Lock, Unlock, Undo2, RotateCcw, Calendar, CalendarClock, Info, Download,
 } from "lucide-react";
 import { supabase, hasSupabaseConfig, hasSupabaseClient } from "./lib/supabaseClient";
 import { GOOGLE_CLIENT_ID, GOOGLE_API_KEY, EMERGENCY_OWNER_SHA256 } from "./lib/config";
@@ -25,7 +25,7 @@ import {
   cashEntries, replayCash, openingTradeFor, cleanMoney,
 } from "./lib/trades";
 import { downloadXlsx } from "./lib/xlsxWriter";
-import { DEFAULT_CALENDAR, DEFAULT_DATE_FORMAT, setDatePrefs, getDatePrefs, formatDate, formatDateWithTime } from "./lib/dates"; // CR-32
+import { DEFAULT_CALENDAR, DEFAULT_DATE_FORMAT, dateFormatsFor, setDatePrefs, getDatePrefs, formatDate, formatDateWithTime } from "./lib/dates"; // CR-32
 import {
   planKindForType, assetWordKey, levelPrice, entryMid, plannedQuantity, dcaSizeUnit, tpSizeUnit,
   dcaAmount, dcaUnits, tpUnits, tpAmount, pricePlanMetrics, validatePricePlan, goalExpectedProfit,
@@ -542,6 +542,18 @@ const TRANSLATIONS = {
     sgLists: "Dropdown lists",
     sgCountries: "Countries & currencies",
     sgData: "Data",
+    sgDisplay: "Display",
+    dcTitle: "Date & calendar", // CR-32
+    dcType: "Calendar",
+    dcTypeHint: "Hijri follows the Umm al-Qura calendar; dates are still saved in Gregorian.",
+    dcTypes: { gregorian:"Gregorian", hijri:"Hijri" },
+    dcFormat: "Date format",
+    dcFormatHint: "Every date in the app shows this way.",
+    dcFormats: { dayFirst:"Day first", yearFirst:"Year first", monthFirst:"Month first", long:"Month name, full", short:"Month name, short" },
+    dcDefault: "Default",
+    dcPreview: "Preview",
+    dcPreviewDue: "Due date",
+    dcPreviewEdited: "Last edited",
     sdPortfolioTypes: "Used when adding a portfolio and in asset allocation.",
     sdInvestmentTargets: "Used in portfolios and the Statistics filter.",
     sdRiskLevels: "Their order (lowest first) is the order of the Statistics columns.",
@@ -1318,6 +1330,18 @@ const TRANSLATIONS = {
     sgLists: "قوائم الاختيار",
     sgCountries: "الدول والعملات",
     sgData: "البيانات",
+    sgDisplay: "العرض",
+    dcTitle: "التاريخ والتقويم", // CR-32
+    dcType: "نوع التقويم",
+    dcTypeHint: "الهجري حسب تقويم أم القرى، وتُحفظ التواريخ بالميلادي كما هي.",
+    dcTypes: { gregorian:"ميلادي", hijri:"هجري" },
+    dcFormat: "شكل التاريخ",
+    dcFormatHint: "يظهر به كل تاريخ في التطبيق.",
+    dcFormats: { dayFirst:"اليوم أولًا", yearFirst:"السنة أولًا", monthFirst:"الشهر أولًا", long:"اسم الشهر" },
+    dcDefault: "الأساسي",
+    dcPreview: "معاينة",
+    dcPreviewDue: "تاريخ الاستحقاق",
+    dcPreviewEdited: "آخر تعديل",
     sdPortfolioTypes: "تظهر عند إضافة محفظة وفي توزيع الأصول.",
     sdInvestmentTargets: "تظهر في المحافظ وفي فلتر الإحصائيات.",
     sdRiskLevels: "ترتيبها من الأقل إلى الأعلى هو ترتيب أعمدة الإحصائيات.",
@@ -8027,8 +8051,8 @@ function buildPlanRuler(o, width, X, mt, money) {
   });
   const deepest = (side) => { const l = ["3", "2", "1"].find((n) => lanes[side + n].length); return l ? Number(l) : 0; };
   const nA = deepest("a"), nB = deepest("b");
-  const LH = 18, track = nA * LH + 16, h = track + 12 + nB * LH + 2;
-  const labelTop = (ln) => (ln[0] === "a" ? track - 12 - Number(ln[1]) * LH : track + 12 + (Number(ln[1]) - 1) * LH);
+  const LH = 18, track = nA * LH + 24, h = track + 12 + nB * LH + 2;
+  const labelTop = (ln) => (ln[0] === "a" ? track - 20 - Number(ln[1]) * LH : track + 12 + (Number(ln[1]) - 1) * LH);
   const zones = [], marks = [], labels = [], leaders = [];
   placed.forEach((it) => {
     const x = Xp(it.x), d = it.kind === "zone" ? dist(it.near) : dist(it.x);
@@ -8040,7 +8064,8 @@ function buildPlanRuler(o, width, X, mt, money) {
     const lt = labelTop(it.ln);
     labels.push({ left:it.lx, top:lt, txt:it.nm, val:it.val, color:it.color, bold:it.kind === "now" ? 700 : 600 });
     const y1 = it.ln[0] === "a" ? lt + 15 : track + 8, y2 = it.ln[0] === "a" ? track - (it.kind === "now" ? 13 : 8) : lt;
-    if (y2 - y1 > 2) leaders.push({ left:x, top:y1, h:y2 - y1 });
+    // The current price right above its ▼ needs no line: the 8px between them stays empty.
+    if (y2 - y1 > 2 && !(it.kind === "now" && it.ln === "a1")) leaders.push({ left:x, top:y1, h:y2 - y1 });
   });
 
   // The one-line summary above the ruler.
@@ -12208,6 +12233,7 @@ function SettingsTab() {
     countries:{ label:t.countries, desc:t.sdCountries },
     currencies:{ label:t.currencies, desc:t.sdCurrencies },
     backup:{ label:t.backupTitle, desc:t.sdBackup },
+    dates:{ label:t.dcTitle, icon:<Calendar size={18} color={T.textSecondary} aria-hidden="true"/> }, // CR-32
   };
   const navGroups = [
     { label:t.sgLists, items:listSections.map((s) => ({ key:s.key, label:s.label, count:(db?.settings?.[s.key] || []).length })) },
@@ -12215,6 +12241,7 @@ function SettingsTab() {
       { key:"countries", label:t.countries, count:(db?.settings?.countries || []).length },
       { key:"currencies", label:t.currencies, count:(db?.settings?.currencies || []).length },
     ] },
+    { label:t.sgDisplay, items:[{ key:"dates", label:t.dcTitle }] },
     { label:t.sgData, items:[{ key:"backup", label:t.backupTitle, count:backupFiles.length }] },
   ];
   const usedText = (count) => fillMessage(t.sUsedIn, { c: countPhrase(t.countRecords, count) });
@@ -12637,12 +12664,61 @@ function SettingsTab() {
     </>
   );
 
+  // CR-32: the calendar type and the date format. A choice applies at once to every date in
+  // the app; it only changes how dates are shown and read, never what is saved.
+  const renderDates = () => {
+    const prefs = getDatePrefs();
+    const saveDates = (patch) => updateDb((prev) => ({ ...prev, settings:{ ...prev.settings, ...patch } }));
+    const row = (first) => ({ display:"grid", gridTemplateColumns:isMobileView ? "minmax(0, 1fr)" : "180px minmax(0, 1fr)", gap:isMobileView ? "8px" : "16px", padding:"14px 0", borderTop:first ? "none" : `1px solid ${T.border}` });
+    const head = (id, title, hint) => (
+      <div>
+        <div id={id} style={{ fontSize:"14px", fontWeight:700, color:T.textPrimary }}>{title}</div>
+        <div style={{ fontSize:"12px", color:T.textSecondary }}>{hint}</div>
+      </div>
+    );
+    return (
+      <div style={{ maxWidth:"720px" }}>
+        <div style={row(true)}>
+          {head("dc-type", t.dcType, t.dcTypeHint)}
+          <div><SegControl label={t.dcType} size={36} options={["gregorian", "hijri"].map((key) => ({ key, label:t.dcTypes[key] }))} value={prefs.calendar} onChange={(calendarType) => saveDates({ calendarType })}/></div>
+        </div>
+        <div style={row(false)}>
+          {head("dc-format", t.dcFormat, t.dcFormatHint)}
+          <div>
+            <div role="radiogroup" aria-labelledby="dc-format" style={{ display:"grid", gap:"8px" }}>
+              {dateFormatsFor(prefs.lang).map((format) => {
+                const on = prefs.format === format;
+                return (
+                  <label key={format} style={{ display:"flex", alignItems:"center", gap:"10px", padding:"10px 12px", borderRadius:"10px", border:`1px solid ${on ? T.positive : T.border}`, background:on ? T.positiveBg : T.bgCard, cursor:"pointer" }}>
+                    <input type="radio" name="dc-format" checked={on} onChange={() => saveDates({ dateFormat:format })}
+                      style={{ appearance:"none", WebkitAppearance:"none", flex:"none", width:"16px", height:"16px", margin:0, borderRadius:"50%", border:`1.5px solid ${on ? T.positive : T.borderStrong}`, background:on ? `radial-gradient(circle, ${T.positive} 0 4px, transparent 4.5px)` : "transparent", cursor:"pointer" }}/>
+                    <span style={{ flex:1, minWidth:0, fontSize:"13.5px", fontWeight:600, color:T.textPrimary }}>
+                      {t.dcFormats[format]}{" "}
+                      {format === DEFAULT_DATE_FORMAT && <span style={{ marginInlineStart:"6px", fontSize:"11px", fontWeight:700, color:T.positive }}>{t.dcDefault}</span>}
+                    </span>
+                    <span style={{ fontSize:"13.5px", fontWeight:700, color:T.textPrimary, textAlign:"end" }}>{formatDate(todayIso(), { ...prefs, format })}</span>
+                  </label>
+                );
+              })}
+            </div>
+            <div style={{ marginTop:"12px", padding:"10px 12px", borderRadius:"10px", background:T.surface2, display:"grid", gap:"3px", fontSize:"13px", color:T.textInk2 }}>
+              <strong>{t.dcPreview}</strong>
+              <span>{t.dcPreviewDue}: {formatDate("2026-06-12")}</span>
+              <span>{t.dcPreviewEdited}: {formatDateWithTime(todayIso(), "15:41")}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
   const listMeta = listSections.find((s) => s.key === activeSection);
   const current = listMeta || (otherSections[activeSection] ? { key:activeSection, ...otherSections[activeSection] } : null);
   const panelBody = !current ? null
     : listMeta ? renderList(listMeta.key, listMeta.label)
     : activeSection === "countries" ? renderCountries()
     : activeSection === "currencies" ? renderCurrencies()
+    : activeSection === "dates" ? renderDates()
     : renderBackup();
 
   const navCard = (
@@ -12656,7 +12732,7 @@ function SettingsTab() {
               <button key={item.key} type="button" aria-current={on ? "page" : undefined} onClick={() => { setActiveSection(item.key); setEditingCurrency(null); setCurrencyError(""); }}
                 style={{ display:"flex", alignItems:"center", justifyContent:"space-between", gap:"8px", width:"100%", minHeight:"38px", padding:"0 10px", border:"none", borderRadius:"8px", background:on ? T.positiveBg : "transparent", color:on ? T.positive : T.textPrimary, fontSize:"13px", fontWeight:on ? 700 : 500, cursor:"pointer", textAlign:"start", fontFamily:"inherit" }}>
                 <span style={{ minWidth:0 }}>{item.label}</span>
-                <span className="n" style={{ fontSize:"12px", color:on ? T.positive : T.textSecondary }}>{item.count}</span>
+                {item.count != null && <span className="n" style={{ fontSize:"12px", color:on ? T.positive : T.textSecondary }}>{item.count}</span>}
               </button>
             );
           })}
@@ -12672,8 +12748,8 @@ function SettingsTab() {
           {isRTL ? <ChevronRight size={15}/> : <ChevronLeft size={15}/>}{t.settingsTitle}
         </button>
       )}
-      <h2 style={{ margin:0, fontSize:"18px", fontWeight:700, color:T.textPrimary }}>{current.label}</h2>
-      <div style={{ fontSize:"13px", color:T.textSecondary, marginBottom:"10px" }}>{current.desc}</div>
+      <h2 style={{ margin:0, fontSize:"18px", fontWeight:700, color:T.textPrimary, display:"flex", alignItems:"center", gap:"8px" }}>{current.icon}{current.label}</h2>
+      {current.desc && <div style={{ fontSize:"13px", color:T.textSecondary, marginBottom:"10px" }}>{current.desc}</div>}
       {panelBody}
     </section>
   );

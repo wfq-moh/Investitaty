@@ -12077,9 +12077,10 @@ function TxActionMenu({ tx, onClose, anchorEl, onMarkScheduled, onView }) {
   }, [anchorEl]);
 
   useEffect(() => {
-    const h = e => { if(ref.current&&!ref.current.contains(e.target)) onClose(); };
+    // The menu's own button closes it by its click; closing here too made that click open it again.
+    const h = e => { if(ref.current&&!ref.current.contains(e.target)&&!anchorEl?.contains(e.target)) onClose(); };
     document.addEventListener("mousedown",h); return ()=>document.removeEventListener("mousedown",h);
-  }, [onClose]);
+  }, [onClose, anchorEl]);
   const statuses = db?.settings?.transactionStatuses || CORE_TX_STATUSES;
   const normalizedStatus = String(tx?.status || "").trim().toLowerCase();
   const transactionActions = getTransactionActionAvailability(tx);

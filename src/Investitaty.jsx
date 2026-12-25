@@ -539,10 +539,10 @@ const TRANSLATIONS = {
     settingsDesc: "Manage dropdown options used across all forms",
     sSections: "Settings sections",
     sgLists: "Dropdown Lists",
-    sgCore: "Core definitions",
+    sgCore: "Core Definitions",
     sgData: "Data",
     sgDisplay: "Display",
-    dcTitle: "Date & calendar", // CR-32
+    dcTitle: "Date & Calendar", // CR-32
     dcType: "Calendar",
     dcTypeHint: "Hijri follows the Umm al-Qura calendar; dates are still saved in Gregorian.",
     dcTypes: { gregorian:"Gregorian", hijri:"Hijri" },
@@ -561,7 +561,8 @@ const TRANSLATIONS = {
     sdInvestmentStatuses: "The first is the default; the order is fixed.",
     sdTransactionStatuses: "Core statuses can't be deleted.",
     sdTransactionCategories: "Used when adding a transaction.",
-    sdCountries: "Each country has a base currency. The default is the one the app opens on.",
+    sdCountries: "Each market has a base currency. The default is the one the app opens on.", // CR-32: "country" is shown as "financial market"; the stored names stay
+    sMarketExample: "e.g. Saudi Arabia",
     sdCurrencies: "Exchange rates against the US dollar.",
     sdBackup: "Back up now, preview a backup, or restore one.",
     sOrderHint: "This order is used in forms and reports.",
@@ -573,7 +574,7 @@ const TRANSLATIONS = {
     sLockFixed: "Fixed",
     sLockBaseCurrency: "Base currency",
     sLockCountryCurrency: "Base currency of {country}",
-    sLockDefaultCountry: "Default country: set another default first",
+    sLockDefaultCountry: "Default market: set another default first",
     sCantDelete: "Can't delete: {why}",
     sErrEmpty: "Type a name first",
     sErrExists: "\"{value}\" already exists",
@@ -633,10 +634,10 @@ const TRANSLATIONS = {
     addItem: "Add",
     dataStorage: "Data stored in",
     language: "Language",
-    country: "Country",
-    countries: "Countries",
+    country: "Financial Market",
+    countries: "Financial Markets",
     countryBaseCurrency: "Currency",
-    defaultCountry: "Default Country",
+    defaultCountry: "Default Market",
     setAsDefault: "Set as Default",
     selectPortfolio: "Select Portfolio",
     selectType: "Select type",
@@ -865,7 +866,7 @@ const TRANSLATIONS = {
     backupPreview: "Preview backup",
     backupPreviewBanner: "Preview mode",
     settingsValueInUse: "\"{value}\" is used by {count} record(s), so it can't be deleted.",
-    settingsCountryInUse: "\"{value}\" has {count} portfolio(s). Move or delete them before removing this country.",
+    settingsCountryInUse: "\"{value}\" has {count} portfolio(s). Move or delete them before removing this market.",
     settingsCoreStatusLocked: "\"{value}\" is a core transaction status and can't be deleted.",
     settingsFixedSourceLocked: "\"{value}\" is a fixed funding source and can't be deleted or renamed.",
     settingsDeleteConfirm: "Delete \"{value}\"?",
@@ -1347,7 +1348,8 @@ const TRANSLATIONS = {
     sdInvestmentStatuses: "الأولى هي الافتراضية، والترتيب ثابت.",
     sdTransactionStatuses: "الحالات الأساسية ثابتة ولا تُحذف.",
     sdTransactionCategories: "تظهر عند إضافة معاملة.",
-    sdCountries: "لكل دولة عملة أساسية. والافتراضية هي التي يفتح عليها التطبيق.",
+    sdCountries: "لكل سوق مالية عملة أساسية. والافتراضية هي التي يفتح عليها التطبيق.",
+    sMarketExample: "مثل: السعودية",
     sdCurrencies: "أسعار التحويل مقابل الدولار الأمريكي.",
     sdBackup: "أنشئ نسخة الآن، أو اعرض نسخة، أو استرجعها.",
     sOrderHint: "هذا الترتيب هو ترتيب القائمة في النماذج والتقارير.",
@@ -1359,7 +1361,7 @@ const TRANSLATIONS = {
     sLockFixed: "ثابت",
     sLockBaseCurrency: "العملة الأساسية",
     sLockCountryCurrency: "العملة الأساسية لـ {country}",
-    sLockDefaultCountry: "الدولة الافتراضية: اختر دولة افتراضية أخرى أولًا",
+    sLockDefaultCountry: "السوق المالية الافتراضية: اختر سوقًا افتراضية أخرى أولًا",
     sCantDelete: "لا يمكن الحذف: {why}",
     sErrEmpty: "اكتب الاسم أولًا",
     sErrExists: "\"{value}\" موجودة من قبل",
@@ -1419,10 +1421,10 @@ const TRANSLATIONS = {
     addItem: "إضافة",
     dataStorage: "البيانات محفوظة في",
     language: "اللغة",
-    country: "الدولة",
-    countries: "الدول",
+    country: "السوق المالية",
+    countries: "الأسواق المالية",
     countryBaseCurrency: "العملة",
-    defaultCountry: "الدولة الافتراضية",
+    defaultCountry: "السوق المالية الافتراضية",
     setAsDefault: "تعيين كافتراضي",
     selectPortfolio: "اختر المحفظة",
     selectType: "اختر النوع",
@@ -1651,7 +1653,7 @@ const TRANSLATIONS = {
     backupPreview: "معاينة النسخة",
     backupPreviewBanner: "وضع المعاينة",
     settingsValueInUse: "لا يمكن حذف \"{value}\" لأنه مستخدم في {count} سجل.",
-    settingsCountryInUse: "لا يمكن حذف الدولة \"{value}\" لأن بها {count} محفظة. انقل المحافظ أو احذفها أولاً.",
+    settingsCountryInUse: "لا يمكن حذف السوق المالية \"{value}\" لأن بها {count} محفظة. انقل المحافظ أو احذفها أولًا.",
     settingsCoreStatusLocked: "\"{value}\" حالة أساسية للمعاملات ولا يمكن حذفها.",
     settingsFixedSourceLocked: "«{value}» مصدر تمويل ثابت في النظام ولا يمكن حذفه أو تغيير اسمه.",
     settingsDeleteConfirm: "هل تريد حذف \"{value}\"؟",
@@ -4425,7 +4427,7 @@ const NAV_ICON_PATHS = {
   sync: "M21 12a9 9 0 0 1-15.5 6.2M3 12A9 9 0 0 1 18.5 5.8M18 2v4h-4M6 22v-4h4",
   globe: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18",
   theme: "M12 20a8 8 0 1 0 0-16z",
-  flag: "M5 21V4M5 4h11l-2 4 2 4H5",
+  exchange: "M3 9L12 4l9 5H3zM6 12v5M10 12v5M14 12v5M18 12v5M4 20h16", // CR-32: the financial market
   signOut: "M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11",
 };
 function NavIcon({ name, size = 18 }) {
@@ -4663,7 +4665,7 @@ function Sidebar({ activeTab, setActiveTab, isOpen, setIsOpen, isMobile, mobileO
             <button type="button" onClick={() => setLang(lang === "en" ? "ar" : "en")} aria-label={t.language} data-app-tooltip={t.language} style={iconBtn}><NavIcon name="globe"/></button>
             <button type="button" onClick={() => setTheme(theme === "dark" ? "light" : "dark")} aria-label={t.themeLabel} data-app-tooltip={`${t.themeLabel}: ${theme === "dark" ? t.themeDark : t.themeLight}`} style={iconBtn}><NavIcon name="theme"/></button>
             <button type="button" onClick={toggleHideAmounts} aria-pressed={hideAmounts} aria-label={amountsLabel} data-app-tooltip={amountsLabel} style={iconBtn}>{hideAmounts ? <EyeOff size={18}/> : <Eye size={18}/>}</button>
-            <span role="img" tabIndex={0} aria-label={`${t.country}: ${selectedCountry?.name || "—"}`} data-app-tooltip={`${t.country}: ${selectedCountry?.name || "—"}`} style={{ ...iconBtn, cursor:"default" }}><NavIcon name="flag"/></span>
+            <span role="img" tabIndex={0} aria-label={`${t.country}: ${selectedCountry?.name || "—"}`} data-app-tooltip={`${t.country}: ${selectedCountry?.name || "—"}`} style={{ ...iconBtn, cursor:"default" }}><NavIcon name="exchange"/></span>
             <span role="img" tabIndex={0} aria-label={user?.name || user?.email || ""} data-app-tooltip={user?.name || user?.email || ""} style={{ width:"32px", height:"32px", borderRadius:"999px", background:"#334155", color:"#fff", display:"flex", alignItems:"center", justifyContent:"center", fontSize:"13px", fontWeight:700, overflow:"hidden" }}>
               {user?.picture ? <img src={user.picture} alt="" style={{ width:"100%", height:"100%", objectFit:"cover" }}/> : initial}
             </span>
@@ -9028,7 +9030,7 @@ const TP_FORM_TX = {
       planAsset:["أصل مخطط", "أصل لم تشتره بعد، في محفظة موجودة."], planPf:["محفظة مخططة", "محفظة ستنشئها لاحقًا، ومعها أصولها المخططة إن أردت."] },
     exists:"موجود", planned:"مخطط", scopeGroup:"نوع الخطة",
     portfolio:"المحفظة", asset:"الأصل", pickPf:"اختر محفظة", pickAsset:"اختر أصلًا", nameOf:"اسم {the}", symOf:"رمز {the}", curPrice:"السعر الحالي (اختياري)", curPriceHint:"أدخله بنفسك لتظهر المسافات على المسطرة.",
-    ppName:"اسم المحفظة", ppType:"النوع", ppCountry:"الدولة", ppAssets:"الأصول المخططة (اختياري)", ppAdd:"+ أضف أصلًا مخططًا", name:"الاسم", symbol:"الرمز", removeX:"احذف {name}",
+    ppName:"اسم المحفظة", ppType:"النوع", ppCountry:"السوق المالية", ppAssets:"الأصول المخططة (اختياري)", ppAdd:"+ أضف أصلًا مخططًا", name:"الاسم", symbol:"الرمز", removeX:"احذف {name}",
     hasPlan:"لهذا الاختيار خطة، وستعدّلها.", symExists:"هذا الرمز موجود عندك في هذه المحفظة: {name}. لا يمكن تخطيطه كأصل جديد.", planExisting:"أنشئ خطة للأصل الموجود", errPickPf:"اختر محفظة.", errPickAsset:"اختر أصلًا.", errName:"اكتب الاسم.", noPortfolios:"لا توجد محافظ بعد. يمكنك تخطيط محفظة جديدة.", noAssets:"لا توجد أصول نشطة بعد.",
     next:"التالي", back:"رجوع", cancel:"إلغاء", save:"احفظ الخطة",
     scopeName:{ pf:"خطة محفظة", asset:"خطة أصل", planAsset:"خطة أصل مخطط", planPf:"خطة محفظة مخططة" },
@@ -9068,7 +9070,7 @@ const TP_FORM_TX = {
       planAsset:["Planned asset", "An asset you have not bought yet, in an existing portfolio."], planPf:["Planned portfolio", "A portfolio you will create later, with its planned assets if you like."] },
     exists:"Existing", planned:"Planned", scopeGroup:"Plan type",
     portfolio:"Portfolio", asset:"Asset", pickPf:"Choose a portfolio", pickAsset:"Choose an asset", nameOf:"Name of {the}", symOf:"Symbol of {the}", curPrice:"Current price (optional)", curPriceHint:"Enter it yourself so the ruler shows distances.",
-    ppName:"Portfolio name", ppType:"Type", ppCountry:"Country", ppAssets:"Planned assets (optional)", ppAdd:"+ Add a planned {one}", name:"Name", symbol:"Symbol", removeX:"Remove {name}",
+    ppName:"Portfolio name", ppType:"Type", ppCountry:"Financial Market", ppAssets:"Planned assets (optional)", ppAdd:"+ Add a planned {one}", name:"Name", symbol:"Symbol", removeX:"Remove {name}",
     hasPlan:"This already has a plan, and you will edit it.", symExists:"This symbol is already in this portfolio: {name}. It can't be planned as a new asset.", planExisting:"Make a plan for the existing asset", errPickPf:"Choose a portfolio.", errPickAsset:"Choose an asset.", errName:"Enter the name.", noPortfolios:"No portfolios yet. You can plan a new portfolio.", noAssets:"No active assets yet.",
     next:"Next", back:"Back", cancel:"Cancel", save:"Save plan",
     scopeName:{ pf:"Portfolio plan", asset:"Asset plan", planAsset:"Planned asset plan", planPf:"Planned portfolio plan" },
@@ -10701,6 +10703,8 @@ const formatDateTimeDisplay = (value) => {
   return local ? formatDateWithTime(local.slice(0, 10), local.slice(11)) : raw;
 };
 const formatDateDisplay = (value) => formatDate(value);
+// CR-32: a login is stored in UTC. A text without its zone would be read as local time.
+const loginMoment = (value) => (/T\d{2}:\d{2}[\d:.]*$/.test(String(value)) ? `${value}Z` : value);
 
 // The Buy & Sell rows the tab shows, newest first, after its filters. The Excel export
 // uses the same function, so sheet 2 matches the tab (CR-13, BA decision).
@@ -12493,7 +12497,7 @@ function SettingsTab() {
     <div style={{ marginTop:"12px" }}>
       <div style={{ display:"flex", gap:"8px" }}>
         <input value={newItems[key]||""} onChange={(e) => { setNewItems((p) => ({ ...p, [key]:e.target.value })); setAddErrors((p) => ({ ...p, [key]:"" })); }}
-          onKeyDown={(e) => e.key === "Enter" && addItem(key)} placeholder={fillMessage(t.addItemPlaceholder, { label })} dir="auto"
+          onKeyDown={(e) => e.key === "Enter" && addItem(key)} placeholder={key === "countries" ? t.sMarketExample : fillMessage(t.addItemPlaceholder, { label })} dir="auto"
           aria-invalid={Boolean(addErrors[key])} aria-describedby={addErrors[key] ? `add-err-${key}` : undefined}
           style={{ ...inputStyle, flex:1, borderColor:addErrors[key] ? T.negative : T.borderStrong }}/>
         <Btn onClick={() => addItem(key)} icon={<Plus size={14}/>}>{t.sAdd}</Btn>
@@ -13916,7 +13920,7 @@ function UserManagementTab() {
           </span>
         </div>
       ),
-      last:<span className="n" style={{ color:T.textInk2 }}>{entry.lastLogin ? formatDateWithTime(entry.lastLogin, String(entry.lastLogin).slice(11, 16)) : t.uNever}</span>,
+      last:<span className="n" style={{ color:T.textInk2 }}>{entry.lastLogin ? formatDateTimeDisplay(loginMoment(entry.lastLogin)) : t.uNever}</span>,
       role:canRowRole ? (
         <select value={normalizeRole(entry.role)} onChange={(e) => handleRoleChange(entry, e.target.value)} disabled={isUpdating}
           aria-label={fillMessage(t.uRoleOf, { name })} style={selectStyle}>

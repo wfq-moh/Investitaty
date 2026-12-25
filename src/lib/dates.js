@@ -120,6 +120,8 @@ export const getDatePrefs = () => current;
 // ── Showing ───────────────────────────────────────────────────────────────────────
 // A date keeps its own direction inside any sentence (Unicode isolates): numbers and English
 // month names run left to right, Arabic month names right to left.
+// It also stays on one line (CR-32 item 15): its spaces and the hyphen of "al-" never break.
+const oneLine = (text) => text.replace(/ /g, "\u00A0").replace(/-/g, "-\u2060");
 const isolate = (text, rtl) => `${rtl ? "\u2067" : "\u2066"}${text}\u2069`;
 
 export const monthName = (calendar, m, lang, short = false) => MONTHS[calendar === "hijri" ? "hijri" : "gregorian"][lang === "ar" ? "ar" : short ? "short" : "en"][m - 1];
@@ -143,19 +145,21 @@ export function formatDate(value, prefs = current) {
   if (!value) return "";
   const p = normalizeDatePrefs(prefs);
   const text = dateText(value, p);
-  return text ? isolate(text, isRtlDate(p)) : String(value);
+  return text ? isolate(oneLine(text), isRtlDate(p)) : String(value);
 }
 // A date and "HH:mm", as "25/12/2026 15:41".
 export function formatDateWithTime(value, time, prefs = current) {
   const p = normalizeDatePrefs(prefs);
   const text = dateText(value, p);
-  return text ? isolate(`${text} ${time}`, isRtlDate(p)) : `${value} ${time}`;
+  return text ? isolate(`${oneLine(text)} ${time}`, isRtlDate(p)) : `${value} ${time}`;
 }
 
 // ── Reading a typed date ──────────────────────────────────────────────────────────
 const latinDigits = (s) => s
   .replace(/[\u0660-\u0669]/g, (c) => String(c.charCodeAt(0) - 0x0660))
   .replace(/[\u06F0-\u06F9]/g, (c) => String(c.charCodeAt(0) - 0x06F0));
+// A shown date can be copied into a field: drop its direction and one-line marks.
+const typedText = (text) => latinDigits(String(text ?? "")).replace(/[\u200E\u200F\u2060\u2066-\u2069]/g, "").replace(/\u00A0/g, " ").trim();
 const nameKey = (s) => s.toLowerCase().replace(/[أإآ]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه").replace(/[^a-z\u0621-\u064A]/g, "").replace(/^ذي/, "ذو"); // "ذي الحجة" is accepted too
 const findMonth = (calendar, name) => {
   const key = nameKey(name);
@@ -178,7 +182,7 @@ export const LAST_DAY = "2100-12-31";
 // language) works in every format, and the name formats also take numbers, day first.
 export function parseTypedDate(text, prefs = current) {
   const p = normalizeDatePrefs(prefs);
-  const s = latinDigits(String(text ?? "")).replace(/[\u200E\u200F\u2066-\u2069]/g, "").trim();
+  const s = typedText(text);
   if (!s) return null;
   const read = () => {
     const num = /^(\d{1,4})\s*[\/\-.\s]\s*(\d{1,2})\s*[\/\-.\s]\s*(\d{1,4})$/.exec(s);
@@ -206,7 +210,7 @@ export const dateTimeText = (value, prefs = current) => {
 };
 // "12/06/2026 15:41" → "2026-06-12T15:41", null when the date or the time is missing or wrong.
 export function parseTypedDateTime(text, prefs = current) {
-  const match = /^(.*\S)\s+(\d{1,2}):(\d{2})$/.exec(latinDigits(String(text ?? "")).replace(/[\u200E\u200F\u2066-\u2069]/g, "").trim());
+  const match = /^(.*\S)\s+(\d{1,2}):(\d{2})$/.exec(typedText(text));
   if (!match || +match[2] > 23 || +match[3] > 59) return null;
   const iso = parseTypedDate(match[1], prefs);
   return iso ? `${iso}T${pad(+match[2])}:${match[3]}` : null;

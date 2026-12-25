@@ -401,7 +401,9 @@ const TRANSLATIONS = {
     smartStatusEarly: "Early Payment",
     smartStatusOnTime: "On Time",
     smartStatusOverdue: "Overdue",
-    daysCount: "{n} days",
+    dayCount: (n) => `${n} ${n === 1 ? "day" : "days"}`,
+    flowIn: "In {d}",
+    flowLate: "{d} late",
     smartStatusSearchPlaceholder: "Filter by smart status",
     smartStatusAll: "All Smart Status",
     transactionDateRange: "Transaction Date Range",
@@ -912,7 +914,6 @@ const TRANSLATIONS = {
     statusMigrationToDeposited: "{count} became Deposited (they had a deposit date only)",
     statusMigrationToScheduled: "{count} became Scheduled (they had no deposit or collection date)",
     syncFailed: "Sync failed. Changes may not be saved.",
-    days: "d",
     overdue: "Overdue",
     today: "Today",
     deployed: "deployed",
@@ -1179,7 +1180,9 @@ const TRANSLATIONS = {
     smartStatusEarly: "سداد مبكر",
     smartStatusOnTime: "في الموعد",
     smartStatusOverdue: "متأخرة",
-    daysCount: "{n} يوم",
+    dayCount: (n, afterWord) => (n === 1 ? "يوم واحد" : n === 2 ? (afterWord ? "يومين" : "يومان") : `${n} ${tpArNoun(n, "يوم", "أيام")}`),
+    flowIn: "بعد {d}",
+    flowLate: "متأخرة {d}",
     smartStatusSearchPlaceholder: "تصفية حسب الحالة الذكية",
     smartStatusAll: "كل الحالات الذكية",
     transactionDateRange: "نطاق تاريخ المعاملة",
@@ -1687,7 +1690,6 @@ const TRANSLATIONS = {
     statusMigrationToDeposited: "{count} أصبحت مودعة (كان لها تاريخ إيداع فقط)",
     statusMigrationToScheduled: "{count} أصبحت مجدولة (لم يكن لها تاريخ إيداع ولا تحصيل)",
     syncFailed: "فشلت المزامنة. ربما لم تُحفظ التغييرات.",
-    days: "يوم",
     overdue: "متأخر",
     today: "اليوم",
     deployed: "مُودَع",
@@ -3774,19 +3776,19 @@ function MultiChipRow({ options, picks, onChange, label, foldBack = true }) {
     const next = picks.includes(value) ? picks.filter((key) => key !== value) : [...picks, value];
     onChange(foldBack && next.length >= keys.length ? [] : next);
   };
-  const chip = (value, text, count, color) => {
+  const chip = (value, text, count, color, icon) => {
     const on = value ? picks.includes(value) : !picks.length;
     return (
       <button key={value || "all"} type="button" aria-pressed={on} onClick={() => pick(value)}
-        style={{ height:"28px", padding:"0 11px", borderRadius:"999px", border:`1px solid ${on ? T.textPrimary : T.borderStrong}`, background:on ? T.textPrimary : T.bgCard, color:on ? T.bgCard : (color || T.textPrimary), fontSize:"12px", fontWeight:600, cursor:"pointer", whiteSpace:"nowrap", flex:"none", fontFamily:"inherit" }}>
-        {on && value ? "✓ " : ""}{text} <span className="n">{count}</span>
+        style={{ height:"28px", padding:"0 11px", borderRadius:"999px", border:`1px solid ${on ? T.textPrimary : T.borderStrong}`, background:on ? T.textPrimary : T.bgCard, color:on ? T.bgCard : (color || T.textPrimary), fontSize:"12px", fontWeight:600, cursor:"pointer", whiteSpace:"nowrap", flex:"none", fontFamily:"inherit", display:"inline-flex", alignItems:"center", gap:"5px", "--chip-bg":on ? T.textPrimary : T.bgCard }}>
+        {on && value ? <span aria-hidden="true">✓</span> : null}<StatusIcon name={icon}/>{text} <span className="n">{count}</span>
       </button>
     );
   };
   return (
     <div role="group" aria-label={label} style={{ display:"flex", gap:"6px", alignItems:"center", overflowX:"auto", maxWidth:"100%" }}>
       {chip("", options.allLabel, options.allCount)}
-      {options.map((option) => chip(option.value, option.label, option.count, option.color))}
+      {options.map((option) => chip(option.value, option.label, option.count, option.color, option.icon))}
     </div>
   );
 }
@@ -5002,23 +5004,6 @@ const transactionRemainingDays = (tx) => {
   return Math.ceil((due - today) / 86400000);
 };
 const isTransactionDone = (tx) => !isCancelledTransaction(tx) && (isDepositedTransaction(tx) || isCollectedTransaction(tx));
-const formatTransactionRemainingTime = (tx, t = {}) => {
-  // A cancelled transaction has no remaining time (no smart status), whatever its dates.
-  if (isCancelledTransaction(tx)) return "—";
-  if (isTransactionDone(tx)) return t.done || "Done";
-  const days = transactionRemainingDays(tx);
-  if (!Number.isFinite(days)) return "—";
-  // Past due and not paid yet = Overdue (CR-28 item 9: "Late" now means paid late).
-  if (days < 0) return t.smartStatusOverdue || "Overdue";
-  return `${Math.max(days, 0)}${t.days || "d"}`;
-};
-const remainingTimeBadgeColor = (tx) => {
-  if (isTransactionDone(tx)) return T.positive;
-  const days = transactionRemainingDays(tx);
-  if (!Number.isFinite(days)) return T.textMuted;
-  if (days < 0) return T.negative;
-  return days <= 7 ? T.warning : T.positive;
-};
 const isLateRemainingTransaction = (tx) => !isCancelledTransaction(tx) && !isTransactionDone(tx) && transactionRemainingDays(tx) < 0;
 const isSamePriceValue = (left, right) => {
   const leftNum = Number(left);
@@ -5062,29 +5047,60 @@ const smartStatusOptionsFor = (t) => [
   { value:"onTime", label:t.smartStatusOnTime },
 ];
 const smartStatusText = (status, t) => smartStatusOptionsFor(t).find((item) => item.value === status)?.label || "—";
-const smartStatusColor = (status) => {
-  if (status === "early") return T.positive;
-  if (status === "onTime") return T.info;
-  if (status === "upcoming") return T.info;
-  if (status === "late") return T.warning;
-  if (status === "overdue") return T.negative;
-  if (status === "defaulted") return T.negative;
-  return T.textMuted;
+// CR-32 part 3 (the Prince's pick): every status has its own colour, except the payments
+// (early, on time, late): one green, told apart by their icons. The same colour and icon
+// everywhere: the table, the phone cards, the filters, the details window, the cash flow.
+// The colours are CSS variables (index.html), so they follow the light / dark theme.
+const NEAR_DUE_DAYS = 7;
+const STATUS_LOOKS = {
+  scheduled: { color:"var(--st-sched)", border:"1px dashed var(--st-sched-bd)", icon:"scheduled" },
+  deposited: { color:"var(--pos)", bg:"var(--pos-bg)", icon:"deposited" },
+  collected: { color:"var(--st-coll)", bg:"var(--pos)", icon:"collected", text:"var(--pos)" },
+  cancelled: { color:"var(--st-cx)", bg:"var(--st-cx-bg)", border:"1px solid var(--st-cx-bd)", strike:true, text:T.textInk2 },
+  upcoming:  { color:"var(--st-up)", bg:"var(--st-up-bg)" },
+  near:      { color:"var(--warn)", bg:"var(--warn-bg)" },
+  early:     { color:"var(--st-pay)", bg:"var(--st-pay-bg)", icon:"early" },
+  onTime:    { color:"var(--st-pay)", bg:"var(--st-pay-bg)", icon:"onTime" },
+  late:      { color:"var(--st-pay)", bg:"var(--st-pay-bg)", icon:"late" },
+  overdue:   { color:"var(--st-over)", bg:"var(--st-over-bg)" },
+  defaulted: { color:"var(--st-def)", bg:"var(--st-def-bg)", bold:true },
 };
+const STATUS_ICONS = {
+  scheduled: <circle cx="6" cy="6" r="4.6" fill="none" stroke="currentColor" strokeWidth="1.6"/>,
+  deposited: <><circle cx="6" cy="6" r="4.6" fill="none" stroke="currentColor" strokeWidth="1.6"/><path d="M6 1.4a4.6 4.6 0 0 1 0 9.2z" fill="currentColor"/></>,
+  collected: <><circle cx="6" cy="6" r="5.4" fill="currentColor"/><path d="M3.6 6.1l1.6 1.6 3.2-3.3" fill="none" stroke="var(--chip-bg)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></>,
+  early: <path d="M7 .6L2.3 7h3.2l-.9 4.4L9.7 5H6.5z" fill="currentColor"/>,
+  onTime: <><rect x="1.4" y="2.2" width="9.2" height="8.6" rx="1.6" fill="none" stroke="currentColor" strokeWidth="1.3"/><path d="M1.4 4.9h9.2M4 1v2.2M8 1v2.2" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round"/><path d="M4.1 7.7l1.3 1.2 2.5-2.4" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round"/></>,
+  late: <><path d="M2.8 1.2h6.4M2.8 10.8h6.4M3.6 1.2C3.6 4 6 4.6 6 6S3.6 8 3.6 10.8M8.4 1.2C8.4 4 6 4.6 6 6s2.4 2 2.4 4.8" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round"/><path d="M4.3 10.4c.4-1.4 1.1-1.9 1.7-2.3.6.4 1.3.9 1.7 2.3z" fill="currentColor"/></>,
+};
+function StatusIcon({ name }) {
+  if (!STATUS_ICONS[name]) return null;
+  return <svg width="13" height="13" viewBox="0 0 12 12" aria-hidden="true" style={{ flex:"none" }}>{STATUS_ICONS[name]}</svg>;
+}
+// st: { label, kind } with a kind from STATUS_LOOKS, or { label, color, bg } for a status the
+// user added in Settings. Other props (a tooltip, tabIndex, …) go to the chip itself.
+function StatusChip({ st, style, ...rest }) {
+  const look = STATUS_LOOKS[st.kind] || st;
+  return (
+    <span {...rest} style={{ display:"inline-flex", alignItems:"center", gap:"5px", minHeight:"24px", boxSizing:"border-box", padding:"2px 9px", borderRadius:"6px", border:look.border || "1px solid transparent",
+      fontSize:"12px", fontWeight:look.bold ? 800 : 600, whiteSpace:"nowrap", color:look.color, background:look.bg || "transparent", textDecoration:look.strike ? "line-through" : "none", "--chip-bg":look.bg || "var(--surface)", ...style }}>
+      <StatusIcon name={look.icon}/>{st.label}
+    </span>
+  );
+}
 // CR-28 item 9 (changes CR-26 ثانيًا item 1): the Status column shows the stored status
 // only, with no days; the smart status (CR-07) is back in its own column after it.
 const transactionStoredStatus = (tx, t) => {
-  if (isCancelledTransaction(tx)) return { label:t.cancelled, color:T.textSecondary, bg:T.bgApp, strike:true };
-  if (isCollectedTransaction(tx)) return { label:t.collected, color:T.positive, bg:T.positiveBg };
-  if (isDepositedTransaction(tx)) return { label:t.deposited, color:"var(--teal)", bg:"var(--teal-bg)" };
-  if (isScheduledTransaction(tx)) return { label:t.scheduled, color:T.info, bg:T.infoBg };
+  if (isCancelledTransaction(tx)) return { label:t.cancelled, kind:"cancelled" };
+  if (isCollectedTransaction(tx)) return { label:t.collected, kind:"collected" };
+  if (isDepositedTransaction(tx)) return { label:t.deposited, kind:"deposited" };
+  if (isScheduledTransaction(tx)) return { label:t.scheduled, kind:"scheduled" };
   const color = statusColor(tx?.status);
   return { label:transactionStatusLabel(tx?.status, t) || "—", color, bg:tint(color, 12) };
 };
-// The smart status cell: colored like smartStatusColor, with the days the CR-26 cell had
-// (Upcoming · N days, Overdue · N days for 1–90, Defaulted · N days from 91, in bold).
-// Late payment, Early payment and On time have no days. No smart status (cancelled) = null.
-const transactionSmartCell = (tx, t) => {
+// The smart status chip, with its days unless short: Upcoming · N days, Overdue · N days (1–90),
+// Defaulted · N days (from 91). The payments have no days. No smart status (cancelled) = null.
+const transactionSmartCell = (tx, t, short = false) => {
   const smart = transactionSmartStatus(tx);
   if (!smart) return null;
   const label = smartStatusText(smart, t);
@@ -5092,14 +5108,19 @@ const transactionSmartCell = (tx, t) => {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const diff = due ? Math.round((due - today) / 86400000) : 0;
-  if (smart === "upcoming") return { label:`${label} · ${fillTemplate(t.daysCount, { n: Math.max(diff, 0) })}`, color:T.info, bg:T.infoBg };
-  if (smart === "overdue") return { label:`${label} · ${fillTemplate(t.daysCount, { n: -diff })}`, color:T.negative, bg:T.negativeBg };
-  if (smart === "defaulted") return { label:`${label} · ${fillTemplate(t.daysCount, { n: -diff })}`, color:T.negative, bg:T.negativeBg, bold:true };
-  if (smart === "late") return { label, color:T.warning, bg:T.warningBg };
-  if (smart === "early") return { label, color:T.positive, bg:T.positiveBg };
-  return { label, color:T.info, bg:T.infoBg };
+  const kind = smart === "upcoming" && diff <= NEAR_DUE_DAYS ? "near" : smart;
+  if (short || !["upcoming", "overdue", "defaulted"].includes(smart)) return { label, kind };
+  return { label:`${label} · ${diff === 0 ? t.today : t.dayCount(Math.abs(diff))}`, kind };
 };
-const statusChipCss = (st) => ({ display:"inline-flex", alignItems:"center", minHeight:"24px", padding:"2px 10px", borderRadius:"6px", fontSize:"12px", fontWeight:st.bold ? 800 : 600, whiteSpace:"nowrap", color:st.color, background:st.bg, textDecoration:st.strike ? "line-through" : "none" });
+// The days chip of the Dashboard's cash flow, in the same colours. It counts from the due
+// date, or from the transaction date when there is none, as before.
+const cashFlowChip = (tx, t) => {
+  const days = transactionRemainingDays(tx);
+  if (!Number.isFinite(days)) return { label:"—", color:T.textMuted, bg:T.bgApp };
+  if (transactionSmartStatus(tx) === "defaulted") return transactionSmartCell(tx, t);
+  if (days < 0) return { label:fillTemplate(t.flowLate, { d:t.dayCount(-days, true) }), kind:"overdue" };
+  return { label:days === 0 ? t.today : fillTemplate(t.flowIn, { d:t.dayCount(days, true) }), kind:days <= NEAR_DUE_DAYS ? "near" : "upcoming" };
+};
 // CR-26 item 6.4 (Prince approved; BA final list): the dates behind a status, only from the
 // stored due / deposited / collected dates; an empty one is left out. Steps follow the fixed
 // lifecycle order Due → Deposited → Collected into cash (or Cancelled), whatever the dates.
@@ -5511,10 +5532,6 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
   const maxAlloc = Math.max(0, ...pieData.map((d) => d.value));
   const fundingSorted = [...fundingDistribution].sort((a, b) => b.value - a.value);
   const maxFunding = Math.max(0, ...fundingSorted.map((d) => d.value));
-  const flowChip = (tx) => {
-    if (isLateRemainingTransaction(tx)) return { bg:T.negativeBg, color:T.negative };
-    return transactionRemainingDays(tx) <= 7 ? { bg:T.warningBg, color:T.warning } : { bg:T.infoBg, color:T.info };
-  };
   const openTransaction = (tx, investmentName) => {
     if (!investmentName) return;
     onNavigateTransactionsByInvestment?.({ transactionId: tx.id || "", investmentId: tx.investmentId || "", investmentName, portfolioId: tx.portfolioId || "", stamp: Date.now() });
@@ -5597,7 +5614,7 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
             : upcoming.map((tx, i) => {
               const inv = (db.investments||[]).find((x) => x.id === tx.investmentId);
               const investmentName = inv?.name || tx.investmentName || "";
-              const chip = flowChip(tx);
+              const dueRaw = getTransactionExecutionDate(tx);
               // CR-28: "<portfolio> - <income type>", cut with "..." and the full text on hover.
               const portfolioName = (db.portfolios || []).find((x) => x.id === tx.portfolioId)?.name || "";
               const subLine = [portfolioName, tx.category].filter(Boolean).join(" - ");
@@ -5610,7 +5627,8 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
                   </span>
                   <span style={{ display:"flex", alignItems:"center", gap:"8px", flex:"none" }}>
                     <span style={{ fontSize:"14px", lineHeight:"20px", fontWeight:700, color:T.positive }}>{fmtMoney(tx.amount, { currency:portfolioCurrency(db, tx.portfolioId), sign:"+" })}</span>
-                    <span style={{ fontSize:"12px", lineHeight:"18px", fontWeight:600, padding:"1px 8px", borderRadius:"6px", whiteSpace:"nowrap", background:chip.bg, color:chip.color }}>{formatTransactionRemainingTime(tx, t)}</span>
+                    {/* CR-32 part 4: the date the days are counted from. */}
+                    <StatusChip st={cashFlowChip(tx, t)} data-app-tooltip={dueRaw ? fillTemplate(t.txDueOn, { d:formatDateDisplay(dueRaw) }) : undefined} style={{ minHeight:"22px", lineHeight:"18px", padding:"0 8px" }}/>
                   </span>
                 </button>
               );
@@ -7774,7 +7792,7 @@ const TP_TX = {
     // ruler
     now:"السعر الحالي", nowMeaning:"آخر سعر للأصل، وتُحسب منه كل المسافات.", cost:"تكلفتك", costPct:"التكلفة", costMeaning:"متوسط السعر الذي اشتريت به، وتُحسب منه النسب.", costPctMeaning:"تكلفة كل أصل، وكل النسب محسوبة منها.",
     entryShort:"الدخول", stopShort:"وقف", supShort:"الدعم", resShort:"المقاومة", dcaN:"الشراء المتدرج {n}", dcaShortN:"شراء {n}", tpN:"هدف البيع {n}", tpShortN:"هدف {n}", entryPrice:"سعر الدخول",
-    distPct:"من تكلفة كل أصل", distNoCur:"لا يوجد سعر حالي", distAt:"عند السعر الحالي تمامًا", distBelow:"أقل من السعر الحالي بـ", distAbove:"أعلى من السعر الحالي بـ",
+    sep:"، ", distPct:"من تكلفة كل أصل", distNoCur:"لا يوجد سعر حالي", distAt:"عند السعر الحالي تمامًا", distBelow:"أقل من السعر الحالي بـ", distAbove:"أعلى من السعر الحالي بـ",
     exDcaPct:"يزيد المركز {n}%", exDcaAmt:"بمبلغ {n}", exTpSell:"تبيع {n}% من الكمية",
     sumPct:"كل علامة نسبة من تكلفة كل أصل: وقف الخسارة والدعم أقل منها، والمقاومة والأهداف أعلى منها.",
     sumNoCur:"لا يوجد سعر حالي لهذا الأصل، لذلك لا تظهر المسافات. يمكنك كتابته في الخطة.",
@@ -7811,7 +7829,7 @@ const TP_TX = {
     deleteOk:"Delete plan", cancel:"Cancel", deleted:"The {name} plan was deleted.", deletedPf:"The {name} plan and its planned assets were deleted.", dismiss:"Dismiss",
     now:"Current price", nowMeaning:"The asset's latest price. Every distance is measured from it.", cost:"Your cost", costPct:"Cost", costMeaning:"The average price you paid. The percentages are measured from it.", costPctMeaning:"Each asset's cost. Every percentage is measured from it.",
     entryShort:"Entry", stopShort:"Stop", supShort:"Support", resShort:"Resistance", dcaN:"DCA {n}", dcaShortN:"Buy {n}", tpN:"Target {n}", tpShortN:"Target {n}", entryPrice:"Entry price",
-    distPct:"from each asset's cost", distNoCur:"No current price", distAt:"Exactly at the current price", distBelow:"Below the current price by", distAbove:"Above the current price by",
+    sep:", ", distPct:"from each asset's cost", distNoCur:"No current price", distAt:"Exactly at the current price", distBelow:"Below the current price by", distAbove:"Above the current price by",
     exDcaPct:"adds {n}% to the position", exDcaAmt:"for {n}", exTpSell:"sell {n}% of the quantity",
     sumPct:"Each mark is a percentage of each asset's cost: the stop and support are below it, the resistance and targets above it.",
     sumNoCur:"This asset has no current price, so distances are not shown. You can enter one in the plan.",
@@ -8005,7 +8023,7 @@ function buildPlanRuler(o, width, X, mt, money) {
     const x = Xp(it.x), d = it.kind === "zone" ? dist(it.near) : dist(it.x);
     const head = `${it.name} ${tpIso(it.value)}${it.extra ? ` · ${it.extra}` : ""}`;
     const tip = `${head}\n${d.t}${d.n ? ` ${tpIso(d.n)}` : ""}\n${it.meaning}`;
-    const aria = `${it.name} ${it.value}${it.extra ? `، ${it.extra}` : ""}، ${d.t} ${d.n}. ${it.meaning}`;
+    const aria = `${it.name} ${it.value}${it.extra ? `${X.sep}${it.extra}` : ""}${X.sep}${d.t}${d.n ? ` ${d.n}` : ""}. ${it.meaning}`;
     if (it.kind === "zone") zones.push({ left:Xp(it.a), width:Xp(it.b) - Xp(it.a), top:track - 8, bg:it.bg, bd:it.color, tip, aria });
     else marks.push({ left:x, top:it.kind === "now" ? track - 13 : track - 12, kind:it.kind, color:it.color, tip, aria });
     const lt = labelTop(it.ln);
@@ -8206,10 +8224,10 @@ const tpCount = (isRTL, n, ar, en) => {
   if (n === 2) return ar[2];
   return `${s} ${n >= 3 && n <= 10 ? ar[3] : ar[0]}`;
 };
+// Arabic counted noun: 3–10 plural, 11–99 singular accusative ("18 شهرًا"), else singular
+// ("100 سهم"). A fraction follows its whole part ("269.35 سهمًا").
 const tpArNoun = (n, one, many) => {
-  const whole = Math.abs(n - Math.round(n)) < 1e-9;
-  const m = Math.round(Math.abs(n)) % 100;
-  if (!whole) return one;
+  const m = Math.floor(Math.abs(n) + 1e-9) % 100;
   if (m >= 3 && m <= 10) return many;
   if (m >= 11) return /[ةاىء]$/.test(one) ? one : `${one}ًا`;
   return one;
@@ -8753,7 +8771,7 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
     );
     const scopeParts = r.scope === "planAsset"
       ? [S.scNotBought, r.entryLo != null ? `${S.scEntry} ${tpIso(r.entryHi != null && r.entryHi !== r.entryLo ? `${priceTxt(r.entryLo)} – ${priceTxt(r.entryHi)}` : priceTxt(r.entryLo))}` : "",
-        r.base != null ? `${S.scAmt} ${tpIso(money(r.base))}` : "", r.Q ? fillMessage(S.scQty, { n:`${tpIso(maskText(tpFmt(r.Q, 2)))} ${tpWord(isRTL, r.type).many}` }) : "",
+        r.base != null ? `${S.scAmt} ${tpIso(money(r.base))}` : "", r.Q ? fillMessage(S.scQty, { n:`${tpIso(maskText(tpFmt(r.Q, 2)))} ${tpUnitWord(isRTL, r.type, r.Q)}` }) : "",
         r.price > 0 ? `${S.scCur} ${tpIso(priceTxt(r.price))}` : ""]
       : r.scope === "planPf"
         ? [r.type || "", `${S.scCcy} ${r.currency}`, `${S.scAssets}: ${(r.passets || []).length ? (r.passets || []).map((a) => a.symbol || a.name).join(isRTL ? "، " : ", ") : S.scNoAssets}`]
@@ -9417,7 +9435,6 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
     return { form, entry:form === "price", plannedAsset:true, type:pf?.type, cur:pf?.currency || "USD", pf, plan, pa, targetName:s1.paName || "—", ex:[] };
   }, [s1, db]); // eslint-disable-line react-hooks/exhaustive-deps
   const isPct = k.form === "pct", isPrice = k.form === "price", isTarget = k.form === "target";
-  const W = tpWord(isRTL, k.type);
   const key = [s1.scope, s1.pfId, s1.assetId, s1.paPf, s1.ppType, k.form].join("|");
   const exA = k.ex?.length ? k.ex : (s1.scope === "planPf" && isPct ? [{ name:S.exAsset, cost:100, qty:0 }] : []);
   const c0 = exA[0]?.cost || null; // the example asset's cost: a money level of a portfolio plan as a % on the ruler
@@ -9531,7 +9548,7 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
       const su = tpList.reduce((a, d) => a + (d.units || 0), 0);
       const pctSum = tpList.filter((d) => d.u === "pct").reduce((a, d) => a + (d.a || 0), 0);
       if (pctSum > 100 + 1e-9) addErr("tpAll", fillMessage(X.eTpPct, { n:fmt(pctSum, 0) }));
-      else if (Q != null && su > Q + 1e-9) addErr("tpAll", fillMessage(X.eTpUnits, { n:fq(su), many:W.many, have:k.entry ? X.havePlanned : X.haveOwn, q:fq(Q) }));
+      else if (Q != null && su > Q + 1e-9) addErr("tpAll", fillMessage(X.eTpUnits, { n:fq(su), many:tpUnitWord(isRTL, k.type, su), have:k.entry ? X.havePlanned : X.haveOwn, q:fq(Q) }));
     }
     const dcaSum = dcaList.reduce((a, d) => a + (d.amt || 0), 0);
     if (k.entry && base != null && dcaSum > base + 0.005) addErr("dcaAll", fillMessage(X.eDcaAll, { a:money(dcaSum), b:money(base) }));
@@ -9722,7 +9739,7 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
     };
     const units = isPct ? ["pct", "amt"] : (kind === "dca" ? ["amt", "cnt", "pct"] : ["pct", "cnt"]);
     const uLabel = { amt:X.unit.amt, cnt:X.unit.cnt, pct:X.unit.pct };
-    const sizeSfx = d.u === "pct" ? "%" : d.u === "cnt" ? W.many : k.cur;
+    const sizeSfx = d.u === "pct" ? "%" : d.u === "cnt" ? tpUnitWord(isRTL, k.type, d.a ?? 5) : k.cur;
     // what the price means, and what the size means
     let pHelp = S.typeNum;
     if (isPct) {
@@ -9734,10 +9751,10 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
     if (d.a != null) {
       if (isPct) sHelp = fillMessage(kind === "dca" ? (d.u === "amt" ? S.pfDcaAmt : S.pfDcaPct) : (d.u === "amt" ? S.pfTpAmt : S.pfTpPct), { a:tpIso(d.u === "amt" ? `${money(d.a)} ${k.cur}` : fq(d.a)) });
       else if (d.p != null) {
-        if (kind === "dca") sHelp = d.u === "amt" ? fillMessage(X.helpDcaAmt, { u:fq(d.units), many:W.many })
+        if (kind === "dca") sHelp = d.u === "amt" ? fillMessage(X.helpDcaAmt, { u:fq(d.units), many:tpUnitWord(isRTL, k.type, d.units) })
           : d.u === "cnt" ? fillMessage(X.helpDcaCnt, { amt:money(d.amt) })
-          : (k.entry ? fillMessage(X.helpDcaOfPlanned, { amt:money(d.amt), u:fq(d.units), many:W.many }) : fillMessage(X.helpDcaOfQty, { u:fq(d.units), many:W.many, amt:money(d.amt) }));
-        else sHelp = d.u === "pct" ? fillMessage(X.helpTpPctQ, { u:fq(d.units), many:W.many, amt:money(d.amt) }) : fillMessage(X.helpTpCnt, { p:fq(d.pctQ), amt:money(d.amt) });
+          : (k.entry ? fillMessage(X.helpDcaOfPlanned, { amt:money(d.amt), u:fq(d.units), many:tpUnitWord(isRTL, k.type, d.units) }) : fillMessage(X.helpDcaOfQty, { u:fq(d.units), many:tpUnitWord(isRTL, k.type, d.units), amt:money(d.amt) }));
+        else sHelp = d.u === "pct" ? fillMessage(X.helpTpPctQ, { u:fq(d.units), many:tpUnitWord(isRTL, k.type, d.units), amt:money(d.amt) }) : fillMessage(X.helpTpCnt, { p:fq(d.pctQ), amt:money(d.amt) });
       } else sHelp = "";
     }
     const err = shownErrs.includes(`${kind}${i}`) && errs[`${kind}${i}`];
@@ -11166,14 +11183,12 @@ function TransactionFormModal({ request, onClose, onReturn, onSaved, fallbackInv
         {modalMode === "view" ? (
           <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))", gap:"10px" }}>
             <ReadOnlyField label={t.transactionType} value={form.type === "expense" ? t.expense : form.type === "income" ? t.income : form.type} />
-            <ReadOnlyField label={t.status} value={transactionStatusLabel(form.status, t)} />
+            <ReadOnlyField label={t.status} value={form.status ? <StatusChip st={transactionStoredStatus(form, t)}/> : ""} />
             <ReadOnlyField
               label={t.smartStatusLabel}
               value={(() => {
-                const popupSmartStatus = transactionSmartStatus(editItem || form);
-                return popupSmartStatus
-                  ? <Chip color={smartStatusColor(popupSmartStatus)}>{smartStatusText(popupSmartStatus, t)}</Chip>
-                  : "—";
+                const smartCell = transactionSmartCell(editItem || form, t, true);
+                return smartCell ? <StatusChip st={smartCell}/> : "—";
               })()}
             />
             <ReadOnlyField label={t.amount} value={fmtMoney(Number(form.amount || 0), { currency:portfolioCurrency(db, form.portfolioId) })} />
@@ -11315,7 +11330,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
   const investmentsForFilter = filterPortfolio
     ? allInvestments.filter((inv) => inv.portfolioId === filterPortfolio)
     : allInvestments;
-  const smartStatusOptions = smartStatusOptionsFor(t);
+  const smartStatusOptions = smartStatusOptionsFor(t).map((o) => ({ ...o, chip:{ label:o.label, kind:o.value } }));
   const smartStatusLabel = (status) => smartStatusText(status, t);
   const getTransactionsSmartStatus = transactionSmartStatus;
   const allTx = db?.transactions||[];
@@ -11529,8 +11544,10 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
     ...transactionStatusGroups(db?.settings?.transactionStatuses, t).map((group) => ({
       value: group.custom ? `${CUSTOM_STATUS_FILTER}${group.label}` : group.key,
       label: group.label,
+      color: STATUS_LOOKS[group.key]?.text || STATUS_LOOKS[group.key]?.color,
+      icon: STATUS_LOOKS[group.key]?.icon,
     })),
-    { value:ARCHIVED_FILTER, label:t.archivedFilter },
+    { value:ARCHIVED_FILTER, label:t.archivedFilter, color:T.textMuted },
   ];
   useEffect(() => {
     if (!modalPrefill) return;
@@ -11816,8 +11833,8 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
                     </div>
                     <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", gap:"8px", flexWrap:"wrap" }}>
                       <span style={{ display:"inline-flex", alignItems:"center", gap:"6px", flexWrap:"wrap" }}>
-                        {smartCell && <span style={statusChipCss(smartCell)}>{smartCell.label}</span>}
-                        <span style={statusChipCss(st)}>{st.label}</span>
+                        {smartCell && <StatusChip st={smartCell}/>}
+                        <StatusChip st={st}/>
                       </span>
                       <div style={{ display:"flex", alignItems:"center", gap:"6px", position:"relative" }}>
                         <Btn size="sm" variant="secondary" onClick={() => openView(tx)}>{t.txDetails}</Btn>
@@ -11887,14 +11904,14 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
                           // BA: a cancelled row's tooltip says "Cancelled" only, with no date.
                           const dateTip = isCancelledTransaction(tx) ? t.txCancelledNote : transactionDateSteps(tx, t).map((s) => s.text).join("\n");
                           return (
-                            <span tabIndex={0} data-app-tooltip={dateTip || undefined} aria-label={dateTip ? `${st.label}. ${dateTip.replace(/\n/g, ". ")}` : undefined} style={{ cursor:"default", ...statusChipCss(st) }}>{st.label}</span>
+                            <StatusChip st={st} tabIndex={0} data-app-tooltip={dateTip || undefined} aria-label={dateTip ? `${st.label}. ${dateTip.replace(/\n/g, ". ")}` : undefined} style={{ cursor:"default" }}/>
                           );
                         })()}
                       </td>
                       <td style={{ padding:"11px 14px",textAlign:isRTL?"right":"left" }}>
                         {(() => {
                           const smartCell = transactionSmartCell(tx, t);
-                          return smartCell ? <span style={statusChipCss(smartCell)}>{smartCell.label}</span> : <span style={{ color:T.textMuted }}>—</span>;
+                          return smartCell ? <StatusChip st={smartCell}/> : <span style={{ color:T.textMuted }}>—</span>;
                         })()}
                       </td>
                       <td style={{ padding:"11px 14px",color:T.textSecondary,textAlign:isRTL?"right":"left" }}>{formatDateDisplay(tx.depositedAt || tx.deposited_at) || "—"}</td>
@@ -12756,7 +12773,7 @@ function SearchableSingleSelect({ options, value, onChange, placeholder, searchP
   return (
     <div ref={ref} style={{ position:"relative", minWidth }}>
       <button type="button" onClick={()=>setOpen((v)=>!v)} style={{ width:"100%", display:"flex", alignItems:"center", justifyContent:"space-between", gap:"8px", padding:"9px 10px", border:markWhenSet && value ? `1px solid ${T.positive}` : palette.buttonBorder, borderRadius:"8px", background:palette.buttonBg, color:palette.buttonColor, fontFamily:font, fontSize:big ? "16px" : "0.8rem", cursor:"pointer", minHeight:big ? "40px" : "38px" }}>
-        <span style={{ whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis", textAlign:isRTL?"right":"left", flex:1 }}>{selected?.label || placeholder}</span>
+        <span style={{ whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis", textAlign:isRTL?"right":"left", flex:1 }}>{selected?.chip ? <StatusChip st={selected.chip} style={{ minHeight:"20px", padding:"0 8px" }}/> : (selected?.label || placeholder)}</span>
         <ChevronDown size={14} style={{ transform:open?"rotate(180deg)":"rotate(0deg)", transition:"transform 0.2s" }} />
       </button>
       {open && (
@@ -12779,7 +12796,7 @@ function SearchableSingleSelect({ options, value, onChange, placeholder, searchP
                   onMouseEnter={(e)=>{e.currentTarget.style.background=palette.optionHoverBg;}}
                   onMouseLeave={(e)=>{e.currentTarget.style.background="transparent";}}
                 >
-                  {optionLabel}
+                  {opt.chip ? <StatusChip st={opt.chip}/> : optionLabel}
                 </button>
               );
             })}
@@ -13174,12 +13191,18 @@ function StatisticsTab() {
   const fundingTotal = fundingRows.reduce((sum, row) => sum + row.total, 0);
   const fundingBars = barRows(fundingRows.map((row) => ({ name:row.source, value:row.total, breakdown:row.breakdown })));
 
-  const barCols = isMobileView ? "minmax(0, 1fr) minmax(40px, 1fr) 58px 84px" : "minmax(0, 1.1fr) minmax(60px, 1.6fr) 60px 96px";
+  // CR-32: the name column is never narrower than its longest word, so a word ("Medium",
+  // "Scheduled") does not break in the middle; the bar gives up its width first. The rows share
+  // the list's columns (subgrid), so the bars still line up. A very long word ends in "…".
+  const barList = (columns) => ({ marginTop:"10px", display:"grid", columnGap:"10px", gridTemplateColumns:columns });
+  const barRowGrid = { display:"grid", gridColumn:"1 / -1", gridTemplateColumns:"subgrid", alignItems:"center" };
+  const barCols = "minmax(min-content, 1.1fr) minmax(24px, 1.6fr) max-content max-content";
+  const barNameCss = { minWidth:0, maxWidth:isMobileView ? "130px" : "260px", overflow:"hidden", textOverflow:"ellipsis", textAlign:"start" };
   const emptyChart = <div style={{ padding:"28px 0", textAlign:"center", color:T.textSecondary, fontSize:"13px" }}>{t.noAllocation}</div>;
   const nameCell = (name, dot) => (
-    <span style={{ display:"flex", alignItems:"center", gap:"6px", fontWeight:600, minWidth:0 }}>
+    <span style={{ display:"flex", alignItems:"center", gap:"6px", fontWeight:600 }}>
       {dot && <span style={{ width:"8px", height:"8px", borderRadius:"999px", background:dot, flex:"none" }}/>}
-      <span dir="auto" style={{ minWidth:0, overflowWrap:"anywhere", textAlign:"start" }}>{name}</span>
+      <span dir="auto" style={barNameCss}>{name}</span>
     </span>
   );
   const barTrack = (w, striped) => (
@@ -13188,9 +13211,9 @@ function StatisticsTab() {
     </span>
   );
   const renderBars = (rows) => (rows.length ? (
-    <div style={{ marginTop:"10px" }}>
+    <div style={barList(barCols)}>
       {rows.map((b) => (
-        <div key={b.name} data-app-tooltip={`${b.name} · ${plain(b.value)} ${curText} · ${fmtPct(b.pct)}`} style={{ display:"grid", gridTemplateColumns:barCols, gap:"10px", alignItems:"center", padding:"8px 4px", borderTop:`1px solid ${T.border}`, fontSize:"13px" }}>
+        <div key={b.name} data-app-tooltip={`${b.name} · ${plain(b.value)} ${curText} · ${fmtPct(b.pct)}`} style={{ ...barRowGrid, padding:"8px 4px", borderTop:`1px solid ${T.border}`, fontSize:"13px" }}>
           {nameCell(b.name, b.dot)}
           {barTrack(b.w, b.striped)}
           <span className="n" style={{ fontWeight:700, textAlign:"end" }}>{fmtPct(b.pct)}</span>
@@ -13268,12 +13291,12 @@ function StatisticsTab() {
   );
 
   const priceChart = (
-    <div style={{ marginTop:"10px" }}>
+    <div style={barList("minmax(min-content, 1fr) minmax(40px, 2fr) max-content")}>
       {riskColumns.map((column, i) => {
         const v = priceChartValues[i] || 0;
         if (column === UNSPECIFIED_RISK && !v) return null;
         return (
-          <div key={column} data-app-tooltip={`${riskHeaderLabels[i]} · ${signedNum(v)} ${curText}`} style={{ display:"grid", gridTemplateColumns:isMobileView ? "minmax(0, 1fr) minmax(80px, 1.6fr) 88px" : "minmax(0, 1fr) minmax(120px, 2fr) 96px", gap:"10px", alignItems:"center", padding:"8px 4px", borderTop:`1px solid ${T.border}`, fontSize:"13px" }}>
+          <div key={column} data-app-tooltip={`${riskHeaderLabels[i]} · ${signedNum(v)} ${curText}`} style={{ ...barRowGrid, padding:"8px 4px", borderTop:`1px solid ${T.border}`, fontSize:"13px" }}>
             {nameCell(riskHeaderLabels[i], riskChartColor(i))}
             <span style={{ direction:"ltr", display:"flex", height:"10px" }}>
               <span style={{ flex:1, display:"flex", justifyContent:"flex-end", borderRight:`1px solid ${T.borderStrong}` }}><span style={{ width:v < 0 ? `${(-v / priceMax) * 100}%` : "0%", background:"var(--bar-neg)", borderRadius:"4px 0 0 4px" }}/></span>
@@ -13283,22 +13306,22 @@ function StatisticsTab() {
           </div>
         );
       })}
-      <div style={{ display:"flex", justifyContent:"space-between", direction:"ltr", fontSize:"11px", color:T.textSecondary, marginTop:"6px", padding:"0 4px" }}><span>{t.stLoss}</span><span>{t.stGain}</span></div>
+      <div style={{ gridColumn:"1 / -1", display:"flex", justifyContent:"space-between", direction:"ltr", fontSize:"11px", color:T.textSecondary, marginTop:"6px", padding:"0 4px" }}><span>{t.stLoss}</span><span>{t.stGain}</span></div>
     </div>
   );
 
   // BA (part ثانيًا item 4): a funding source opens its investments in place.
   const fundingChart = (fundingBars.length ? (
-    <div style={{ marginTop:"10px" }}>
+    <div style={barList(barCols)}>
       {(fundingCut ? fundingBars.slice(0, STATS_FUNDING_TOP) : fundingBars).map((f) => {
         const open = openStatsFunding === f.name;
         return (
-          <div key={f.name} style={{ borderTop:`1px solid ${T.border}` }}>
+          <div key={f.name} style={{ ...barRowGrid, borderTop:`1px solid ${T.border}` }}>
             <button type="button" className="dash-row" onClick={() => setOpenStatsFunding(open ? "" : f.name)} aria-expanded={open}
               data-app-tooltip={`${f.name} · ${plain(f.value)} ${curText} · ${fmtPct(f.pct)}`}
-              style={{ display:"grid", gridTemplateColumns:barCols, gap:"10px", alignItems:"center", width:"100%", padding:"7px 4px", border:"none", background:"transparent", color:"inherit", textAlign:"start", cursor:"pointer", borderRadius:"6px", fontSize:"13px", fontFamily:"inherit" }}>
-              <span style={{ fontWeight:600, minWidth:0, display:"flex", gap:"4px", alignItems:"baseline" }}>
-                <span dir="auto" style={{ minWidth:0, overflowWrap:"anywhere", textAlign:"start" }}>{f.name}</span>
+              style={{ ...barRowGrid, width:"100%", padding:"7px 4px", border:"none", background:"transparent", color:"inherit", textAlign:"start", cursor:"pointer", borderRadius:"6px", fontSize:"13px", fontFamily:"inherit" }}>
+              <span style={{ fontWeight:600, display:"flex", gap:"4px", alignItems:"baseline" }}>
+                <span dir="auto" style={barNameCss}>{f.name}</span>
                 <span aria-hidden="true" style={{ color:T.textSecondary, fontWeight:400 }}>{open ? "▴" : "▾"}</span>
               </span>
               {barTrack(f.w)}
@@ -13306,7 +13329,7 @@ function StatisticsTab() {
               <span className="n" style={{ fontSize:"12px", color:T.textSecondary, textAlign:"end" }}>{plain(f.value)}</span>
             </button>
             {open && (
-              <div style={{ margin:"0 4px 8px", padding:"6px 10px", borderRadius:"8px", background:T.surface2, display:"flex", flexDirection:"column", gap:"4px" }}>
+              <div style={{ gridColumn:"1 / -1", minWidth:0, margin:"0 4px 8px", padding:"6px 10px", borderRadius:"8px", background:T.surface2, display:"flex", flexDirection:"column", gap:"4px" }}>
                 {(f.breakdown || []).map((item, idx) => (
                   <div key={`${item.investment}-${idx}`} style={{ display:"flex", justifyContent:"space-between", gap:"8px", fontSize:"12px", color:T.textInk2 }}>
                     <span dir="auto" style={{ minWidth:0, overflowWrap:"anywhere" }}>{item.investment}</span>

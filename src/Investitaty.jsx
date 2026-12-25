@@ -25,6 +25,7 @@ import {
   cashEntries, replayCash, openingTradeFor, cleanMoney,
 } from "./lib/trades";
 import { downloadXlsx } from "./lib/xlsxWriter";
+import { DEFAULT_CALENDAR, DEFAULT_DATE_FORMAT, setDatePrefs, getDatePrefs, formatDate, formatDateWithTime } from "./lib/dates"; // CR-32
 import {
   planKindForType, assetWordKey, levelPrice, entryMid, plannedQuantity, dcaSizeUnit, tpSizeUnit,
   dcaAmount, dcaUnits, tpUnits, tpAmount, pricePlanMetrics, validatePricePlan, goalExpectedProfit,
@@ -146,6 +147,8 @@ const INITIAL_SCHEMA = {
     defaultCountry: "USA",
     baseCurrency: "USD",
     cashRuleVersion: CASH_RULE_VERSION, // CR-27: new data starts on the new cash rule
+    calendarType: DEFAULT_CALENDAR, // CR-32: how dates are shown, see src/lib/dates.js
+    dateFormat: DEFAULT_DATE_FORMAT,
     currencyRates: { USD: 1, SAR: 3.75, AED: 3.67, EUR: 0.92, GBP: 0.79 },
   },
   portfolios:   [],   // { id, name, type, currency, risk, status, color, current_price, notes, created_at, is_hidden }
@@ -3174,7 +3177,7 @@ function AppProvider({ children }) {
   const lastTradeAlertRef = useRef({ key: "", at: 0 });
 
   const tradeErrorMessage = useCallback((error) => {
-    const values = { name: error?.name || "—", source: error?.source || "—", date: error?.date || "—" };
+    const values = { name: error?.name || "—", source: error?.source || "—", date: formatDateDisplay(error?.date) || "—" };
     const template = {
       quantity: t.tradeErrorQuantity,
       funding: t.tradeErrorFunding,
@@ -3539,6 +3542,10 @@ function AppProvider({ children }) {
     return true;
   }, [flushPendingSave]);
 
+  // CR-32: every shown date follows the user's calendar and format. Set while rendering, so
+  // the pages below already read the new choice in the same pass (no refresh needed).
+  setDatePrefs({ calendar:rawDb?.settings?.calendarType, format:rawDb?.settings?.dateFormat, lang });
+
   // CR-25: every screen reads investments with each portfolio's cash account first
   // (display order only; the stored list keeps its order).
   const db = useMemo(() => {
@@ -3814,7 +3821,8 @@ function ClearFiltersButton({ show, onClick }) {
 // The panel only moves the same filters; each one filters exactly as before. On the phone the
 // buttons keep their row, the rest goes on the next one, and the panel opens in the page.
 const PanelPhoneContext = createContext(false);
-const dateRangeText = (start, end) => `${start || "--"} → ${end || "--"}`;
+// CR-32: the arrow follows the reading direction, from the start date to the end date.
+const dateRangeText = (start, end) => `${formatDate(start) || "--"} ${getDatePrefs().lang === "ar" ? "←" : "→"} ${formatDate(end) || "--"}`;
 function MoreFiltersBar({ chips, search, fields, extra, onClearPanel, showClear, onClearAll }) {
   const { t } = useApp();
   const phone = useIsMobile(760);
@@ -3904,13 +3912,7 @@ function DateRangeFilter({ startDate, endDate, onChange, onClear, isRTL, label, 
     return () => document.removeEventListener("mousedown", close);
   }, []);
 
-  const displayValue = startDate && endDate
-    ? `${startDate} → ${endDate}`
-    : startDate
-      ? `${startDate} → --`
-      : endDate
-        ? `-- → ${endDate}`
-        : label;
+  const displayValue = startDate || endDate ? dateRangeText(startDate, endDate) : label;
 
   return (
     <div ref={wrapRef} style={{ position:"relative", width:fullWidth ? "100%" : "240px", maxWidth:"100%" }}>
@@ -5117,7 +5119,6 @@ const transactionSmartCell = (tx, t, short = false) => {
 const cashFlowChip = (tx, t) => {
   const days = transactionRemainingDays(tx);
   if (!Number.isFinite(days)) return { label:"—", color:T.textMuted, bg:T.bgApp };
-  if (transactionSmartStatus(tx) === "defaulted") return transactionSmartCell(tx, t);
   if (days < 0) return { label:fillTemplate(t.flowLate, { d:t.dayCount(-days, true) }), kind:"overdue" };
   return { label:days === 0 ? t.today : fillTemplate(t.flowIn, { d:t.dayCount(days, true) }), kind:days <= NEAR_DUE_DAYS ? "near" : "upcoming" };
 };
@@ -6378,7 +6379,7 @@ function InvestmentLedgerPanel({ rows, currency, filter, onFilterChange, highlig
                 onMouseEnter={(e) => { if (!highlighted) e.currentTarget.style.background = T.bgApp; }}
                 onMouseLeave={(e) => { if (!highlighted) e.currentTarget.style.background = T.bgCard; }}>
                 <span style={{ minWidth:"62px", fontSize:"0.72rem", fontWeight:700, color, padding:"2px 8px", borderRadius:"100px", background:`${tint(color, 9)}`, textAlign:"center" }}>{labelOf[row.kind]}</span>
-                <span style={{ fontSize:"0.76rem", color:T.textSecondary, minWidth:"78px" }} dir="ltr">{row.date || "—"}</span>
+                <span style={{ fontSize:"0.76rem", color:T.textSecondary, minWidth:"78px" }} dir="ltr">{formatDateDisplay(row.date) || "—"}</span>
                 <span style={{ flex:"1 1 140px", minWidth:0, fontSize:"0.78rem", color:T.textPrimary, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>
                   {detail}
                   {row.auto && <span style={{ marginInlineStart:"6px", fontSize:"0.68rem", color:T.textMuted }}>({t.autoFromSale})</span>}
@@ -6467,7 +6468,7 @@ function CashStatementPanel({ rows, currency, filter, onFilterChange, highlightI
                     style={{ cursor:editable ? "pointer" : "default", background:highlighted ? `${T.emerald}14` : "transparent", transition:"background 0.4s ease" }}
                     onMouseEnter={(e) => { if (editable && !highlighted) e.currentTarget.style.background = T.bgApp; }}
                     onMouseLeave={(e) => { if (!highlighted) e.currentTarget.style.background = "transparent"; }}>
-                    <td style={{ ...cell, color:T.textSecondary }} dir="ltr">{row.date || "—"}</td>
+                    <td style={{ ...cell, color:T.textSecondary }} dir="ltr">{formatDateDisplay(row.date) || "—"}</td>
                     <td style={cell}>
                       <span style={{ fontWeight:700, color }}>{labelOf[row.kind]}</span>
                       {!editable && <span style={{ marginInlineStart:"6px", fontSize:"0.68rem", color:T.textMuted }}>({fillMessage(t.autoFromInvestment, { name:row.fromName || "—" })})</span>}
@@ -7152,8 +7153,8 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
                                 <span style={{ fontWeight:500,color:T.textPrimary }}>{inv.name}</span>
                               </div>
                             </td>
-                            <td style={{ padding:"12px 14px",color:T.textSecondary,textAlign:isRTL?"right":"left" }}>{inv.startDate || inv.purchaseDate || "—"}</td>
-                            <td style={{ padding:"12px 14px",color:T.textSecondary,textAlign:isRTL?"right":"left" }}>{inv.endDate || "—"}</td>
+                            <td style={{ padding:"12px 14px",color:T.textSecondary,textAlign:isRTL?"right":"left" }}>{formatDateDisplay(inv.startDate || inv.purchaseDate) || "—"}</td>
+                            <td style={{ padding:"12px 14px",color:T.textSecondary,textAlign:isRTL?"right":"left" }}>{formatDateDisplay(inv.endDate) || "—"}</td>
                             <td style={{ padding:"12px 14px",color:T.textSecondary,textAlign:isRTL?"right":"left" }}>{inv.investmentMethod || "—"}</td>
                             <td style={{ padding:"12px 14px",color:T.textSecondary,textAlign:isRTL?"right":"left" }}>{fmtMoney(purchasePrice,{currency:portfolioCurrency(db, inv.portfolioId), decimals:priceDecimals(purchasePrice)})}</td>
                             <td style={{ padding:"12px 14px",textAlign:isRTL?"right":"left" }}>
@@ -7266,9 +7267,9 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
                   <ReadOnlyField label={t.purchasePrice} value={maskText(form.purchasePrice)} previous={changedPrevious.purchasePrice} />
                   <ReadOnlyField label={t.currentPrice} value={maskText(form.inheritPrice ? portfolioCurrentPrice(db, form.portfolioId) : form.currentPrice)} previous={changedPrevious.currentPrice} />
                   <ReadOnlyField label={t.balance} value={maskText(((Number(form.quantity)||0) * (Number(form.purchasePrice)||0)).toFixed(2))} previous={changedPrevious.balance} />
-                  <ReadOnlyField label={t.purchaseDate} value={form.purchaseDate} />
-                  <ReadOnlyField label={t.startDate} value={form.startDate} />
-                  <ReadOnlyField label={t.endDate} value={form.endDate} />
+                  <ReadOnlyField label={t.purchaseDate} value={formatDateDisplay(form.purchaseDate)} />
+                  <ReadOnlyField label={t.startDate} value={formatDateDisplay(form.startDate)} />
+                  <ReadOnlyField label={t.endDate} value={formatDateDisplay(form.endDate)} />
                   <ReadOnlyField label={t.investmentMethod} value={form.investmentMethod} />
                   <ReadOnlyField label={t.investmentType} value={form.investmentType} />
                   <ReadOnlyField label={t.risk} value={form.risk} />
@@ -8411,8 +8412,8 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
     const stats = [
       ...((r.scope === "pf" || r.scope === "planPf") && !(amount > 0) ? [] : [{ t:G.amount, v:money(amount) }]),
       { t:G.rate, v:rate == null ? "—" : `${tpFmt(rate)}%` },
-      { t:G.from, v:P.startDate || "—" },
-      { t:G.maturity, v:P.endDate || "—", term:terms.maturity },
+      { t:G.from, v:formatDateDisplay(P.startDate) || "—" },
+      { t:G.maturity, v:formatDateDisplay(P.endDate) || "—", term:terms.maturity },
       { t:G.payout, v:`${G.freq[P.frequency] || "—"}${pays != null ? ` · ${per ? tpPays(isRTL, pays) : G.onePayment}` : ""}` },
       { t:G.atMat, v:`${G.mat[P.atMaturity] || "—"}${moveTo ? ` · ${moveTo}` : ""}` },
       ...((r.scope === "pf" || r.scope === "planPf") && !(amount > 0) ? [] : [{ t:G.profit, v:money(profit) }]),
@@ -8613,8 +8614,8 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
       const facts = [
         ...(pctOnly ? [] : [{ k:G.amount, v:money(amount), note:r.scope === "pf" && amount > 0 && Math.abs(amount - visible(db?.investments || []).filter((inv) => inv.portfolioId === r.item?.id && isActiveInvestment(inv) && !isCashInvestment(inv)).reduce((s, inv) => s + (costBasis(inv) || 0), 0)) < 0.005 ? S.pfAmtCost : "" }]),
         { k:G.rate, v:rateTxt, note:rateNote },
-        { k:S.gStart, v:tpDateTxt(isRTL, P.startDate) },
-        { k:S.gEnd, v:tpDateTxt(isRTL, P.endDate), term:terms.maturity },
+        { k:S.gStart, v:tpDateTxt(P.startDate) },
+        { k:S.gEnd, v:tpDateTxt(P.endDate), term:terms.maturity },
         { k:G.payout, v:S.freq[P.frequency] || "—", note:sched ? tpPays(isRTL, sched.cnt) : "" },
         { k:G.atMat, v:G.mat[P.atMaturity] || "—", note:moveTo || "" },
       ];
@@ -8636,7 +8637,7 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
           {metric(pctOnly ? XF.gReturnPct : G.profit, null, pctOnly ? (rate != null && sched ? `${tpFmt(rate * sched.yrs)}%` : "—") : (profit == null ? "—" : money(profit)), T.positive,
             profit != null ? fillMessage(S.gProfitNote, { a:tpIso(money(amount)), r:tpIso(tpFmt(rate)), m:tpIso(tpFmt(sched.months, sched.months % 1 ? 1 : 0)), mw:S.monthW(sched.months) }) : null)}
           {metric(XF.gPays, null, sched ? tpPays(isRTL, sched.cnt) : "—", null, profit != null ? fillMessage(S.gPerPay, { a:tpIso(money(profit / sched.cnt)) }) : null)}
-          {!isPhone && metric(S.gEnd, terms.maturity, tpDateTxt(isRTL, P.endDate), null, sched ? tpAfterStart(S, sched.months) : "")}
+          {!isPhone && metric(S.gEnd, terms.maturity, tpDateTxt(P.endDate), null, sched ? tpAfterStart(S, sched.months) : "")}
         </>
       );
     }
@@ -9260,16 +9261,10 @@ const TP_STEP_TX = {
     freq:{ monthly:"Monthly", quarterly:"Every 3 months", semiannual:"Every 6 months", annual:"Yearly", atMaturity:"At maturity" },
   },
 };
-const TP_MONTHS = {
-  ar:["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"],
-  en:["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],
-};
-// A date as "1 يناير 2027" / "January 1, 2027".
-const tpDateTxt = (isRTL, d) => {
+// A plan's date (text or Date) in the chosen format, "—" when there is none.
+const tpDateTxt = (d) => {
   const x = d instanceof Date ? d : new Date(d || "");
-  if (!Number.isFinite(x.getTime())) return "—";
-  const m = TP_MONTHS[isRTL ? "ar" : "en"][x.getUTCMonth()];
-  return isRTL ? `${x.getUTCDate()} ${m} ${x.getUTCFullYear()}` : `${m} ${x.getUTCDate()}, ${x.getUTCFullYear()}`;
+  return Number.isFinite(x.getTime()) ? formatDate(x.toISOString()) : "—";
 };
 const tpIsWords = (v) => typeof v === "string" && /[\u0600-\u06FFA-Za-z]/.test(v);
 // "4 years after the start" under a goal plan's maturity (the design)
@@ -9320,7 +9315,7 @@ function GoalPath({ sched, profit, isRTL, money, planned }) {
     <div style={{ border:`1px solid ${T.border}`, borderRadius:"14px", background:T.bgCard, padding:"14px 16px 12px" }}>
       <div style={{ display:"flex", justifyContent:"space-between", alignItems:"baseline", gap:"8px", flexWrap:"wrap" }}>
         <div style={{ fontSize:"13px", fontWeight:700 }}>{S.gPath}</div>
-        {nextD && <div style={{ fontSize:"12px", color:T.textInk2 }}>{fillMessage(S.gNext, { d:tpDateTxt(isRTL, nextD), a:per == null ? "—" : tpIso(money(per)) })}</div>}
+        {nextD && <div style={{ fontSize:"12px", color:T.textInk2 }}>{fillMessage(S.gNext, { d:tpDateTxt(nextD), a:per == null ? "—" : tpIso(money(per)) })}</div>}
       </div>
       {ok ? (
         <>
@@ -9329,7 +9324,7 @@ function GoalPath({ sched, profit, isRTL, money, planned }) {
             {!planned && <div style={{ position:"absolute", insetInlineStart:0, top:"22px", height:"6px", borderRadius:"6px", width:pos(now), background:T.positive }}/>}
             {sched.dates.map((d, i) => {
               const isGot = gotOn(d);
-              return <span key={i} role="img" aria-label={fillMessage(S.gPayAria, { n:i + 1, d:tpDateTxt(isRTL, d), s:planned ? S.gExpected : isGot ? S.gGot : S.gNotYet })}
+              return <span key={i} role="img" aria-label={fillMessage(S.gPayAria, { n:i + 1, d:tpDateTxt(d), s:planned ? S.gExpected : isGot ? S.gGot : S.gNotYet })}
                 style={{ position:"absolute", insetInlineStart:pos(d), top:"25px", width:"14px", height:"14px", borderRadius:"50%", boxSizing:"border-box", transform:`${shift} translateY(-50%)`,
                   background:isGot ? T.positive : T.bgCard, border:`2.5px solid ${isGot ? T.positive : T.borderStrong}` }}/>;
             })}
@@ -9341,8 +9336,8 @@ function GoalPath({ sched, profit, isRTL, money, planned }) {
             )}
           </div>
           <div style={{ display:"flex", justifyContent:"space-between", fontSize:"11px", color:T.textSecondary }}>
-            <span>{S.gStart} <b style={{ color:T.textInk2, fontWeight:600 }}>{tpDateTxt(isRTL, sched.a)}</b></span>
-            <span>{S.gEnd} <b style={{ color:T.textInk2, fontWeight:600 }}>{tpDateTxt(isRTL, sched.b)}</b></span>
+            <span>{S.gStart} <b style={{ color:T.textInk2, fontWeight:600 }}>{tpDateTxt(sched.a)}</b></span>
+            <span>{S.gEnd} <b style={{ color:T.textInk2, fontWeight:600 }}>{tpDateTxt(sched.b)}</b></span>
           </div>
           <div style={{ display:"flex", gap:"14px", marginTop:"6px", fontSize:"11px", color:T.textSecondary }}>
             {!planned && <span style={{ display:"inline-flex", alignItems:"center", gap:"4px" }}><span style={{ width:"12px", height:"12px", borderRadius:"50%", background:T.positive }}/>{S.gGot}</span>}
@@ -10129,7 +10124,7 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
       {metric(X.gProfit, null, gProfit == null ? "—" : money(gProfit), T.positive,
         gProfit != null ? <span dir={isRTL ? "rtl" : "ltr"} style={{ unicodeBidi:"isolate", whiteSpace:"normal", display:"block" }}>{fillMessage(S.gProfitNote, { a:tpIso(money(gAmt)), r:tpIso(fmt(gRate)), m:tpIso(fq(sched.months)), mw:S.monthW(sched.months) })}</span> : null)}
       {metric(X.gPays, null, sched ? tpPays(isRTL, sched.cnt) : "—", null, gProfit != null && sched ? fillMessage(S.gPerPay, { a:tpIso(money(gProfit / sched.cnt)) }) : null)}
-      {!isPhone && metric(X.gMatTitle, TM.maturity, sched ? tpDateTxt(isRTL, sched.b) : "—", null, sched ? tpAfterStart(S, sched.months) : "")}
+      {!isPhone && metric(X.gMatTitle, TM.maturity, sched ? tpDateTxt(sched.b) : "—", null, sched ? tpAfterStart(S, sched.months) : "")}
     </dl>
   ) : (
     <dl aria-label={S.sumAria} style={{ margin:0, display:"flex", gap:isPhone ? "10px" : "24px", flex:"1 1 auto", minWidth:0 }}>
@@ -10358,7 +10353,7 @@ function InvestmentDetailExpanded({ inv, txs, db }) {
                     <div style={{ display:"flex",alignItems:"center",gap:"6px",minWidth:0 }}>
                       <span style={{ fontSize:"0.64rem",fontWeight:700,color:LEDGER_COLORS[row.kind],padding:"1px 7px",borderRadius:"100px",background:`${tint(LEDGER_COLORS[row.kind], 9)}`,whiteSpace:"nowrap" }}>{ledgerLabels[row.kind]}</span>
                       {row.record?.category && row.source === "tx" && <span style={{ fontWeight:500,color:T.textPrimary,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap" }}>{row.record.category}</span>}
-                      <span style={{ color:T.textMuted,fontSize:"0.66rem",whiteSpace:"nowrap" }} dir="ltr">{row.date}</span>
+                      <span style={{ color:T.textMuted,fontSize:"0.66rem",whiteSpace:"nowrap" }} dir="ltr">{formatDateDisplay(row.date)}</span>
                     </div>
                     <span style={{ fontWeight:600,color:LEDGER_COLORS[row.kind], whiteSpace:"nowrap", textDecoration:row.cancelled?"line-through":"none" }}>
                       {fmtMoney(row.amount,{currency})}
@@ -10675,22 +10670,18 @@ function TradeModal({ kind, trade = null, presetPortfolioId = "", presetInvestme
 
 // A stored date shown as YYYY-MM-DD (a date-time is cut to its date; anything else as is).
 // Top level so both the Transactions table and the Buy & Sell tab can use it.
-// CR-25 (QA): a stored date-time shown the same in both languages, YYYY-MM-DD HH:mm
-// (local time). A plain date stays a date; anything unreadable is shown as it is.
+// CR-25 (QA), CR-32: a stored date-time as the date in the chosen format, then HH:mm (local
+// time). A plain date stays a date; anything unreadable is shown as it is.
 const formatDateTimeDisplay = (value) => {
   if (!value) return "";
   const raw = String(value);
-  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return formatDate(raw);
   const date = new Date(raw);
   if (Number.isNaN(date.getTime())) return raw;
   const pad = (n) => String(n).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  return formatDateWithTime(`${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`, `${pad(date.getHours())}:${pad(date.getMinutes())}`);
 };
-const formatDateDisplay = (value) => {
-  if (!value) return "";
-  const raw = String(value);
-  return /^\d{4}-\d{2}-\d{2}/.test(raw) ? raw.slice(0, 10) : raw;
-};
+const formatDateDisplay = (value) => formatDate(value);
 
 // The Buy & Sell rows the tab shows, newest first, after its filters. The Excel export
 // uses the same function, so sheet 2 matches the tab (CR-13, BA decision).
@@ -10913,7 +10904,7 @@ function TradesPanel({ onEditTrade, filters = EMPTY_TRADE_FILTERS, onFiltersChan
                     const realized = num(x.realized);
                     return (
                       <tr key={x.id} style={{ borderBottom:`1px solid ${T.border}` }}>
-                        <td style={cell}>{formatDateDisplay(x.date) || x.date || "—"}</td>
+                        <td style={cell}>{formatDateDisplay(x.date) || "—"}</td>
                         <td style={cell}>{portfolios.find((p) => p.id === x.portfolioId)?.name || "—"}</td>
                         <td style={{ ...cell, color:T.textPrimary, fontWeight:500 }}>{inv?.name || "—"}</td>
                         <td style={cell}>
@@ -10928,7 +10919,7 @@ function TradesPanel({ onEditTrade, filters = EMPTY_TRADE_FILTERS, onFiltersChan
                         </td>
                         <td style={cell}>
                           {/* CR-26 (BA): a trade is "Executed"; the tooltip has its execution date only. */}
-                          <span tabIndex={0} data-app-tooltip={x.date ? fillTemplate(t.txExecutedOn, { d: formatDateDisplay(x.date) || x.date }) : undefined}
+                          <span tabIndex={0} data-app-tooltip={x.date ? fillTemplate(t.txExecutedOn, { d: formatDateDisplay(x.date) }) : undefined}
                             style={{ display:"inline-flex", alignItems:"center", minHeight:"24px", padding:"2px 10px", borderRadius:"6px", fontSize:"12px", fontWeight:600, whiteSpace:"nowrap", color:T.textInk2, background:T.bgApp, cursor:"default" }}>{t.txExecuted}</span>
                         </td>
                         <td style={{ padding:"11px 10px" }}>
@@ -11101,7 +11092,7 @@ function TransactionFormModal({ request, onClose, onReturn, onSaved, fallbackInv
     }
     if (collectedBeforeDeposit) {
       // The Collected form has no Deposited At field, so the message names the deposit date.
-      setFormError(String(t.collectedBeforeDeposited || "").split("{date}").join(depositedDay));
+      setFormError(String(t.collectedBeforeDeposited || "").split("{date}").join(formatDateDisplay(depositedDay)));
       return;
     }
     setFormError("");
@@ -11825,7 +11816,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
                     <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", gap:"8px" }}>
                       <div style={{ minWidth:0 }}>
                         <div dir="auto" style={{ fontWeight:600, color:T.textPrimary, overflowWrap:"anywhere", textAlign:"start" }}>{inv?.name || tx.category || "—"}</div>
-                        <div style={{ fontSize:"12px", color:T.textSecondary }}>{tx.category || "—"} · <span className="n">{tx.date || "—"}</span></div>
+                        <div style={{ fontSize:"12px", color:T.textSecondary }}>{tx.category || "—"} · <span className="n">{formatDateDisplay(tx.date) || "—"}</span></div>
                       </div>
                       <div style={{ fontWeight:700, color:tx.type==="income"?T.positive:T.negative, whiteSpace:"nowrap" }}>
                         {fmtMoney(tx.amount,{currency:portfolioCurrency(db, tx.portfolioId), sign:tx.type==="income"?"+":"-"})}
@@ -11890,7 +11881,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
                       onMouseEnter={e=>e.currentTarget.style.background=T.bgApp}
                       onMouseLeave={e=>e.currentTarget.style.background="transparent"}
                     >
-                      <td style={{ padding:"11px 14px",color:T.textSecondary,textAlign:isRTL?"right":"left" }}>{tx.date||"—"}</td>
+                      <td style={{ padding:"11px 14px",color:T.textSecondary,textAlign:isRTL?"right":"left" }}>{formatDateDisplay(tx.date) || "—"}</td>
                       <td style={{ padding:"11px 14px",fontWeight:500,color:T.textPrimary,textAlign:isRTL?"right":"left" }}>{tx.category||"—"}</td>
                       <td style={{ padding:"11px 14px",color:T.textSecondary,textAlign:isRTL?"right":"left" }}>{ptf?.name||"—"}</td>
                       <td style={{ padding:"11px 14px",color:T.textSecondary,textAlign:isRTL?"right":"left" }}>{inv?.name||"—"}</td>
@@ -13834,7 +13825,7 @@ function UserManagementTab() {
           </span>
         </div>
       ),
-      last:<span className="n" style={{ color:T.textInk2 }}>{entry.lastLogin ? String(entry.lastLogin).replace("T", " ").slice(0, 16) : t.uNever}</span>,
+      last:<span className="n" style={{ color:T.textInk2 }}>{entry.lastLogin ? formatDateWithTime(entry.lastLogin, String(entry.lastLogin).slice(11, 16)) : t.uNever}</span>,
       role:canRowRole ? (
         <select value={normalizeRole(entry.role)} onChange={(e) => handleRoleChange(entry, e.target.value)} disabled={isUpdating}
           aria-label={fillMessage(t.uRoleOf, { name })} style={selectStyle}>

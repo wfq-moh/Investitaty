@@ -7,7 +7,7 @@ import {
   TrendingUp, Wallet, DollarSign, BarChart2, Globe, LogOut,
   Cloud, Shield, Layers, Tag, FolderOpen, ArrowUpRight, PieChart as PieChartIcon,
   ArrowDownRight, Eye, EyeOff, AlertCircle, CheckCircle2, ChevronUp,
-  Menu, Search, Landmark, ListTree, CircleDollarSign, Lock, Unlock, Undo2, RotateCcw, Calendar, CalendarClock, Info, Download,
+  Menu, Search, Landmark, ListTree, CircleDollarSign, Lock, Unlock, Undo2, RotateCcw, Calendar, Info, Download,
 } from "lucide-react";
 import { supabase, hasSupabaseConfig, hasSupabaseClient } from "./lib/supabaseClient";
 import { GOOGLE_CLIENT_ID, GOOGLE_API_KEY, EMERGENCY_OWNER_SHA256 } from "./lib/config";
@@ -26,6 +26,7 @@ import {
 } from "./lib/trades";
 import { downloadXlsx } from "./lib/xlsxWriter";
 import { DEFAULT_CALENDAR, DEFAULT_DATE_FORMAT, dateFormatsFor, setDatePrefs, getDatePrefs, formatDate, formatDateWithTime } from "./lib/dates"; // CR-32
+import DateField, { focusBadDate } from "./DateField"; // CR-32: the app's own calendar
 import {
   planKindForType, assetWordKey, levelPrice, entryMid, plannedQuantity, dcaSizeUnit, tpSizeUnit,
   dcaAmount, dcaUnits, tpUnits, tpAmount, pricePlanMetrics, validatePricePlan, goalExpectedProfit,
@@ -413,7 +414,6 @@ const TRANSLATIONS = {
     dateFrom: "From",
     dateTo: "To",
     investmentDateRange: "Investment Date Range",
-    clearDateRange: "Clear",
     allLabel: "All",
     allStatuses: "All statuses",
     unarchive: "Unarchive",
@@ -1204,7 +1204,6 @@ const TRANSLATIONS = {
     dateFrom: "من",
     dateTo: "إلى",
     investmentDateRange: "نطاق تاريخ الاستثمار",
-    clearDateRange: "مسح",
     allLabel: "الكل",
     allStatuses: "كل الحالات",
     unarchive: "إلغاء الأرشفة",
@@ -3854,9 +3853,10 @@ function MoreFiltersBar({ chips, search, fields, extra, onClearPanel, showClear,
   const wrapRef = useRef(null);
   const buttonRef = useRef(null);
   const idBase = useId();
+  const [clears, setClears] = useState(0); // CR-32: clearing also drops a date typed wrong
   useEffect(() => {
     if (!open) return undefined;
-    const onDown = (e) => { if (!phone && wrapRef.current && !wrapRef.current.contains(e.target)) setOpen(false); };
+    const onDown = (e) => { if (e.target.closest?.("[data-date-pop]")) return; if (!phone && wrapRef.current && !wrapRef.current.contains(e.target)) setOpen(false); };
     const onKey = (e) => { if (e.key === "Escape" && !e.defaultPrevented) { setOpen(false); buttonRef.current?.focus(); } };
     document.addEventListener("mousedown", onDown);
     document.addEventListener("keydown", onKey);
@@ -3887,16 +3887,16 @@ function MoreFiltersBar({ chips, search, fields, extra, onClearPanel, showClear,
         : { position:"absolute", top:"calc(100% + 6px)", insetInlineStart:0, zIndex:20, width:"min(640px, 100%)", boxSizing:"border-box", background:T.bgCard, border:"1px solid var(--line-strong)", borderRadius:"12px", boxShadow:"var(--menu-shadow)", padding:"14px" }}>
       <div style={{ display:"grid", gridTemplateColumns:phone ? "minmax(0, 1fr)" : "repeat(auto-fill, minmax(180px, 1fr))", gap:"10px" }}>
         {fields.map((f) => (
-          <div key={f.key} role="group" aria-labelledby={`${idBase}-${f.key}`} style={{ display:"flex", flexDirection:"column", gap:"4px", minWidth:0 }}>
+          <div key={f.key} role="group" aria-labelledby={`${idBase}-${f.key}`} style={{ display:"flex", flexDirection:"column", gap:"4px", minWidth:0, ...(f.wide ? { gridColumn:"1 / -1" } : {}) }}>
             <span id={`${idBase}-${f.key}`} style={{ fontSize:"12px", fontWeight:600, color:T.textSecondary }}>{f.label}</span>
-            <PanelPhoneContext.Provider value={phone}>{f.control}</PanelPhoneContext.Provider>
+            <PanelPhoneContext.Provider key={clears} value={phone}>{f.control}</PanelPhoneContext.Provider>
           </div>
         ))}
       </div>
       {extra}
       <div style={{ display:"flex", gap:"8px", marginTop:"12px" }}>
         <Btn onClick={() => { setOpen(false); buttonRef.current?.focus(); }}>{t.stDone}</Btn>
-        <Btn variant="secondary" onClick={onClearPanel}>{t.clearFilters}</Btn>
+        <Btn variant="secondary" onClick={() => { onClearPanel(); setClears((n) => n + 1); }}>{t.clearFilters}</Btn>
       </div>
     </div>
   );
@@ -3921,49 +3921,21 @@ function MoreFiltersBar({ chips, search, fields, extra, onClearPanel, showClear,
 // Native selects inside the panel: full width, "All" first (40px / 16px on the phone).
 const panelSelectCss = (isRTL, phone) => ({ ...filterInputCss(isRTL), flex:"none", width:"100%", minWidth:0, boxSizing:"border-box", ...(phone ? { minHeight:"40px", fontSize:"16px" } : {}) });
 
-function DateRangeFilter({ startDate, endDate, onChange, onClear, isRTL, label, clearLabel, panelTop, fullWidth = false }) {
+// CR-32: two fields side by side (one under the other on the phone), each with the app's
+// calendar. A day that would put the start after the end is blocked in both.
+function DateRangeFilter({ startDate, endDate, onChange }) {
   const { t } = useApp();
-  const big = useContext(PanelPhoneContext);
-  const startLabel = t?.dateFrom || "From";
-  const endLabel = t?.dateTo || "To";
-  const [open, setOpen] = useState(false);
-  const wrapRef = useRef(null);
-  useEffect(() => {
-    const close = (e) => {
-      if (wrapRef.current && !wrapRef.current.contains(e.target)) setOpen(false);
-    };
-    document.addEventListener("mousedown", close);
-    return () => document.removeEventListener("mousedown", close);
-  }, []);
-
-  const displayValue = startDate || endDate ? dateRangeText(startDate, endDate) : label;
-
+  const phone = useContext(PanelPhoneContext);
+  const cell = (label, field) => (
+    <div style={{ display:"flex", flexDirection:"column", gap:"4px", minWidth:0 }}>
+      <span aria-hidden="true" style={{ fontSize:"12px", color:T.textSecondary }}>{label}</span>
+      {field}
+    </div>
+  );
   return (
-    <div ref={wrapRef} style={{ position:"relative", width:fullWidth ? "100%" : "240px", maxWidth:"100%" }}>
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        style={{ ...filterInputCss(isRTL), width:"100%", display:"flex", alignItems:"center", justifyContent:"space-between", cursor:"pointer", textAlign:isRTL?"right":"left", ...(big ? { minHeight:"40px", fontSize:"16px" } : {}) }}
-      >
-        <span style={{ color:(startDate || endDate) ? T.textPrimary : T.textMuted, fontSize:big ? "16px" : "0.82rem" }}>{displayValue}</span>
-        <CalendarClock size={14} color={T.textMuted} />
-      </button>
-      {open && (
-        <div style={{ position:"absolute", top:"calc(100% + 6px)", zIndex:1000, width:"100%", maxWidth:"240px", background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"10px", boxShadow:"0 12px 28px rgba(15,23,42,0.14)", padding:"10px" }}>
-          <div style={{ display:"grid", gap:"8px" }}>
-            {panelTop}
-            <>
-              {/* CR-27 part 2: the end can't be before the start. A start after the end moves
-                  the end to the start; an end typed before the start is not taken. */}
-              <input type="date" value={startDate} max={endDate || undefined} aria-label={startLabel}
-                onChange={(e)=>{ const next = e.target.value; onChange(next, next && endDate && endDate < next ? next : endDate); }} style={{ ...filterInputCss(isRTL), minHeight:big ? "40px" : "34px", ...(big ? { fontSize:"16px" } : {}) }} />
-              <input type="date" value={endDate} min={startDate || undefined} aria-label={endLabel}
-                onChange={(e)=>{ const next = e.target.value; if (next && startDate && next < startDate) return; onChange(startDate, next); }} style={{ ...filterInputCss(isRTL), minHeight:big ? "40px" : "34px", ...(big ? { fontSize:"16px" } : {}) }} />
-            </>
-            <button type="button" onClick={()=>{ onClear(); setOpen(false); }} style={{ background:"none", border:`1px solid ${T.border}`, borderRadius:"8px", padding:"6px 10px", cursor:"pointer", fontSize:"0.78rem", color:T.textSecondary }}>{clearLabel}</button>
-          </div>
-        </div>
-      )}
+    <div style={{ display:"grid", gridTemplateColumns:phone ? "minmax(0, 1fr)" : "minmax(0, 1fr) minmax(0, 1fr)", gap:"10px" }}>
+      {cell(t.dateFrom, <DateField label={t.dateFrom} value={startDate} max={endDate} rangeOther={endDate} clearable group="filter" onChange={(v) => onChange(v, endDate)}/>)}
+      {cell(t.dateTo, <DateField label={t.dateTo} value={endDate} min={startDate} rangeOther={startDate} clearable group="filter" onChange={(v) => onChange(startDate, v)}/>)}
     </div>
   );
 }
@@ -6739,6 +6711,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
 
 
   const handleSave = () => {
+    if (focusBadDate()) return; // CR-32
     const nextInvalid = {
       portfolioId: !form.portfolioId,
       name: !form.name.trim(),
@@ -7097,10 +7070,9 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
             </select>,
           },
           {
-            key:"dates", label:t.investmentDateRange || t.transactionDateRange, active:Boolean(filterStartDate || filterEndDate), valueText:dateRangeText(filterStartDate, filterEndDate),
+            key:"dates", wide:true, label:t.investmentDateRange || t.transactionDateRange, active:Boolean(filterStartDate || filterEndDate), valueText:dateRangeText(filterStartDate, filterEndDate),
             onRemove:() => { setFilterStartDate(""); setFilterEndDate(""); },
-            control:<DateRangeFilter startDate={filterStartDate} endDate={filterEndDate} onChange={(start, end) => { setFilterStartDate(start); setFilterEndDate(end); }}
-              onClear={() => { setFilterStartDate(""); setFilterEndDate(""); }} isRTL={isRTL} label={t.allLabel} clearLabel={t.clearDateRange} fullWidth/>,
+            control:<DateRangeFilter startDate={filterStartDate} endDate={filterEndDate} onChange={(start, end) => { setFilterStartDate(start); setFilterEndDate(end); }}/>,
           },
         ]}
         extra={(
@@ -7385,9 +7357,9 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
               </FormField>
               )}
               <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
-                <FormField label={t.purchaseDate} required><Input type="date" value={form.purchaseDate} onChange={e=>{f("purchaseDate")(e.target.value);setInvalidFields(prev=>({...prev,purchaseDate:false}));}} invalid={invalidFields.purchaseDate} isRTL={isRTL}/></FormField>
-                <FormField label={t.startDate} required><Input type="date" value={form.startDate} onChange={e=>{f("startDate")(e.target.value);setInvalidFields(prev=>({...prev,startDate:false}));}} invalid={invalidFields.startDate} isRTL={isRTL}/></FormField>
-                <FormField label={t.endDate}><Input type="date" value={form.endDate} onChange={e=>{f("endDate")(e.target.value);setInvalidFields(prev=>({...prev,endDate:false}));}} invalid={invalidFields.endDate} isRTL={isRTL}/></FormField>
+                <FormField label={t.purchaseDate} required><DateField label={t.purchaseDate} value={form.purchaseDate} onChange={(v)=>{f("purchaseDate")(v);setInvalidFields(prev=>({...prev,purchaseDate:false}));}} invalid={invalidFields.purchaseDate}/></FormField>
+                <FormField label={t.startDate} required><DateField label={t.startDate} value={form.startDate} onChange={(v)=>{f("startDate")(v);setInvalidFields(prev=>({...prev,startDate:false}));}} invalid={invalidFields.startDate}/></FormField>
+                <FormField label={t.endDate}><DateField label={t.endDate} value={form.endDate} onChange={(v)=>{f("endDate")(v);setInvalidFields(prev=>({...prev,endDate:false}));}} invalid={invalidFields.endDate} clearable/></FormField>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-4 gap-2">
                 <FormField label={t.risk} required><Select value={form.risk} onChange={e=>{f("risk")(e.target.value);setInvalidFields(prev=>({...prev,risk:false}));}} invalid={invalidFields.risk} options={db?.settings?.riskLevels||[]} placeholder={t.selectRisk} isRTL={isRTL}/></FormField>
@@ -7496,7 +7468,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
                     const rowDraft = historyDraft[entry.id] || {
                       purchasePrice: entry.purchasePrice ?? "",
                       currentPrice: entry.currentPrice ?? "",
-                      timestamp: ts ? new Date(ts).toISOString().slice(0, 16) : "",
+                      timestamp: localDateTime(ts), // CR-32: the row's own time, not UTC, so saving does not move it
                     };
                     return (
                       <tr key={entry.id} style={{ background:idx % 2 ? T.bgCard : "transparent" }}>
@@ -7516,7 +7488,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
                         </td>
                         <td style={{ padding:"8px 10px", borderTop:`1px solid ${T.border}` }}>
                           {isEditing ? (
-                            <Input type="datetime-local" value={rowDraft.timestamp} onChange={(e)=>setHistoryDraft((prev)=>({ ...prev, [entry.id]: { ...rowDraft, timestamp:e.target.value } }))} isRTL={isRTL} />
+                            <div style={{ minWidth:"270px" }}><DateField withTime group="history" label={t.date} value={rowDraft.timestamp} onChange={(v)=>setHistoryDraft((prev)=>({ ...prev, [entry.id]: { ...rowDraft, ...prev[entry.id], timestamp:v } }))}/></div>
                           ) : (
                             <span style={{ color:T.textSecondary, whiteSpace:"nowrap" }}>{ts ? <span dir="ltr">{formatDateTimeDisplay(ts)}</span> : "—"}</span>
                           )}
@@ -7539,6 +7511,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
                                 type="button"
                                 data-icon-tooltip={t.save}
                                 onClick={() => {
+                                  if (focusBadDate("history")) return;
                                   patchItem("priceHistory", entry.id, {
                                     purchasePrice: rowDraft.purchasePrice ?? "",
                                     currentPrice: rowDraft.currentPrice ?? "",
@@ -9894,6 +9867,7 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
     return null;
   };
   const save = () => {
+    if (focusBadDate()) return; // CR-32
     if (errCount) { setTried(true); const bad = isTarget ? null : firstBadStep(); if (bad) setStep(bad); return; }
     const plan = tpFormToPlan(ordered(), k.form, { keepPct:s1.scope === "asset" });
     let rowId = "";
@@ -10187,7 +10161,7 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
       <div style={{ display:"flex", flexDirection:"column", gap:"4px", minWidth:0 }}>
         <label htmlFor={`tpf-${fkey}`} style={{ fontSize:"12px", fontWeight:700, color:T.textInk2 }}>{label}</label>
         {type === "number" ? numField({ id:`tpf-${fkey}`, value:vals[fkey] ?? "", onChange:(e) => setVals({ [fkey]:e.target.value }), suffix, bad:Boolean(err), label, errId:`tpe-${fkey}`, grow:"0 0 auto" })
-          : <input id={`tpf-${fkey}`} type={type} value={vals[fkey] ?? ""} onChange={(e) => setVals({ [fkey]:e.target.value })} aria-invalid={Boolean(err) || undefined} style={inputStyle(Boolean(err))}/>}
+          : <DateField id={`tpf-${fkey}`} label={label} value={vals[fkey] ?? ""} onChange={(v) => setVals({ [fkey]:v })} invalid={Boolean(err)} describedBy={err ? `tpe-${fkey}` : undefined}/>}
         {errLine(`tpe-${fkey}`, err)}
       </div>
     );
@@ -10537,6 +10511,7 @@ function TradeModal({ kind, trade = null, presetPortfolioId = "", presetInvestme
 
   const handleSave = () => {
     setError("");
+    if (focusBadDate()) return; // CR-32
     if (!form.portfolioId || !investmentId || !form.date) { setError(t.requiredFieldsError); return; }
     if (!(quantity > 0) || !(price > 0) || !(amount > 0)) { setError(t.positiveNumberRequired); return; }
     if (isCashKind) {
@@ -10632,7 +10607,7 @@ function TradeModal({ kind, trade = null, presetPortfolioId = "", presetInvestme
           : infoBox(t.holdingQuantity, (investmentId ? before.quantity : 0).toLocaleString("en-US", { maximumFractionDigits: 6 }))}
         {!isCashKind && infoBox(t.avgPurchasePrice || "Average purchase price", fmtMoney(investmentId ? before.avgPrice : 0, { currency }))}
       </div>
-      <FormField label={t.date} required><Input type="date" value={form.date} onChange={(e) => set("date")(e.target.value)} isRTL={isRTL}/></FormField>
+      <FormField label={t.date} required><DateField label={t.date} value={form.date} onChange={(v) => set("date")(v)}/></FormField>
       {isCashKind ? (
         <FormField label={t.amount} required><Input type="number" value={form.amount} onChange={(e) => set("amount")(e.target.value)} isRTL={isRTL} placeholder="0.00" style={{ maxWidth:"220px" }}/></FormField>
       ) : (
@@ -10707,14 +10682,19 @@ function TradeModal({ kind, trade = null, presetPortfolioId = "", presetInvestme
 // Top level so both the Transactions table and the Buy & Sell tab can use it.
 // CR-25 (QA), CR-32: a stored date-time as the date in the chosen format, then HH:mm (local
 // time). A plain date stays a date; anything unreadable is shown as it is.
+// A stored moment as "YYYY-MM-DDTHH:mm" on the user's clock, for a date and time field.
+const localDateTime = (value) => {
+  const date = new Date(value || NaN);
+  if (Number.isNaN(date.getTime())) return "";
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+};
 const formatDateTimeDisplay = (value) => {
   if (!value) return "";
   const raw = String(value);
   if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return formatDate(raw);
-  const date = new Date(raw);
-  if (Number.isNaN(date.getTime())) return raw;
-  const pad = (n) => String(n).padStart(2, "0");
-  return formatDateWithTime(`${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`, `${pad(date.getHours())}:${pad(date.getMinutes())}`);
+  const local = localDateTime(raw);
+  return local ? formatDateWithTime(local.slice(0, 10), local.slice(11)) : raw;
 };
 const formatDateDisplay = (value) => formatDate(value);
 
@@ -10871,12 +10851,10 @@ function TradesPanel({ onEditTrade, filters = EMPTY_TRADE_FILTERS, onFiltersChan
               font={font} minWidth="0" variant="lightFilter" isRTL={isRTL}/>,
           },
           {
-            key:"dates", label:t.transactionDateRange, active:Boolean(filterStartDate || filterEndDate), valueText:dateRangeText(filterStartDate, filterEndDate),
+            key:"dates", wide:true, label:t.transactionDateRange, active:Boolean(filterStartDate || filterEndDate), valueText:dateRangeText(filterStartDate, filterEndDate),
             onRemove:() => onFiltersChange?.({ ...filters, startDate:"", endDate:"" }),
             control:<DateRangeFilter startDate={filterStartDate} endDate={filterEndDate}
-              onChange={(start, end) => onFiltersChange?.({ ...filters, startDate: start, endDate: end })}
-              onClear={() => onFiltersChange?.({ ...filters, startDate: "", endDate: "" })}
-              isRTL={isRTL} label={t.allLabel} clearLabel={t.clearDateRange} fullWidth/>,
+              onChange={(start, end) => onFiltersChange?.({ ...filters, startDate: start, endDate: end })}/>,
           },
         ]}
         onClearPanel={() => onFiltersChange?.({ ...filters, portfolioId:"", investmentId:"", startDate:"", endDate:"" })}
@@ -11086,6 +11064,7 @@ function TransactionFormModal({ request, onClose, onReturn, onSaved, fallbackInv
   };
 
   const handleSave = () => {
+    if (focusBadDate()) return; // CR-32
     const savingStatus = String(form.status || "").toLowerCase();
     // CR-12: the amount must be greater than zero (income or expense comes from the type).
     const amountNotPositive = String(form.amount ?? "").trim() !== "" && !(parseFloat(form.amount) > 0);
@@ -11256,13 +11235,13 @@ function TransactionFormModal({ request, onClose, onReturn, onSaved, fallbackInv
           <FormField label={t.amount} required><Input type="number" value={form.amount} onChange={e=>{f("amount")(e.target.value);setInvalidFields(prev=>({...prev,amount:false}));}} invalid={invalidFields.amount} isRTL={isRTL} placeholder="0.00" style={{ maxWidth:"220px" }}/></FormField>
         </div>
         <div style={{ display:"grid",gridTemplateColumns:"1fr 1fr",gap:"12px" }}>
-          <FormField label={t.date} required><Input type="date" value={form.date} onChange={e=>{f("date")(e.target.value);setInvalidFields(prev=>({...prev,date:false}));}} invalid={invalidFields.date} isRTL={isRTL}/></FormField>
+          <FormField label={t.date} required><DateField label={t.date} value={form.date} onChange={(v)=>{f("date")(v);setInvalidFields(prev=>({...prev,date:false}));}} invalid={invalidFields.date}/></FormField>
           <FormField label={t.status}><Select value={form.status} onChange={e=>handleStatusChange(e.target.value)} options={statusOpts} isRTL={isRTL}/></FormField>
         </div>
         <div style={{ display:"grid",gridTemplateColumns:"1fr",gap:"12px" }}>
-          {showDueDate && <FormField label={t.dueDate} required={requireDueDate}><Input type="date" value={form.dueDate} onChange={e=>{f("dueDate")(e.target.value);setInvalidFields(prev=>({...prev,dueDate:false}));}} invalid={invalidFields.dueDate} isRTL={isRTL}/></FormField>}
-          {showDepositedAt && <FormField label={t.depositedDate} required><Input type="date" value={form.depositedAt} onChange={e=>{f("depositedAt")(e.target.value);setInvalidFields(prev=>({...prev,depositedAt:false}));}} invalid={invalidFields.depositedAt} isRTL={isRTL}/></FormField>}
-          {showCollectedAt && <FormField label={t.collectedDate} required><Input type="date" value={form.collectedAt} onChange={e=>{f("collectedAt")(e.target.value);setInvalidFields(prev=>({...prev,collectedAt:false}));}} invalid={invalidFields.collectedAt} isRTL={isRTL}/></FormField>}
+          {showDueDate && <FormField label={t.dueDate} required={requireDueDate}><DateField label={t.dueDate} value={form.dueDate} onChange={(v)=>{f("dueDate")(v);setInvalidFields(prev=>({...prev,dueDate:false}));}} invalid={invalidFields.dueDate} clearable={!requireDueDate}/></FormField>}
+          {showDepositedAt && <FormField label={t.depositedDate} required><DateField label={t.depositedDate} value={form.depositedAt} onChange={(v)=>{f("depositedAt")(v);setInvalidFields(prev=>({...prev,depositedAt:false}));}} invalid={invalidFields.depositedAt}/></FormField>}
+          {showCollectedAt && <FormField label={t.collectedDate} required><DateField label={t.collectedDate} value={form.collectedAt} onChange={(v)=>{f("collectedAt")(v);setInvalidFields(prev=>({...prev,collectedAt:false}));}} invalid={invalidFields.collectedAt}/></FormField>}
         </div>
         <FormField label={t.notes}><Input value={form.notes} onChange={e=>f("notes")(e.target.value)} isRTL={isRTL} placeholder={`(${t.optional})`}/></FormField>
           </MoneyMaskContext.Provider>
@@ -11824,10 +11803,9 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
               searchPlaceholder={t.smartStatusSearchPlaceholder} font={font} minWidth="0" variant="lightFilter" isRTL={isRTL} markWhenSet/>,
           },
           {
-            key:"dates", label:t.transactionDateRange, active:Boolean(filterStartDate || filterEndDate), valueText:dateRangeText(filterStartDate, filterEndDate),
+            key:"dates", wide:true, label:t.transactionDateRange, active:Boolean(filterStartDate || filterEndDate), valueText:dateRangeText(filterStartDate, filterEndDate),
             onRemove:() => { setFilterStartDate(""); setFilterEndDate(""); },
-            control:<DateRangeFilter startDate={filterStartDate} endDate={filterEndDate} onChange={(start, end) => { setFilterStartDate(start); setFilterEndDate(end); }}
-              onClear={() => { setFilterStartDate(""); setFilterEndDate(""); }} isRTL={isRTL} label={t.allLabel} clearLabel={t.clearDateRange} fullWidth/>,
+            control:<DateRangeFilter startDate={filterStartDate} endDate={filterEndDate} onChange={(start, end) => { setFilterStartDate(start); setFilterEndDate(end); }}/>,
           },
         ]}
         onClearPanel={() => { setFilterPortfolio(""); setFilterInvestment(""); setFilterInvestmentMethod(""); setFilterSmartStatus(""); setFilterStartDate(""); setFilterEndDate(""); setFilterDateField(""); setCurrentPage(1); }}
@@ -12241,7 +12219,7 @@ function SettingsTab() {
       { key:"countries", label:t.countries, count:(db?.settings?.countries || []).length },
       { key:"currencies", label:t.currencies, count:(db?.settings?.currencies || []).length },
     ] },
-    { label:t.sgDisplay, items:[{ key:"dates", label:t.dcTitle }] },
+    { label:t.sgDisplay, items:[{ key:"dates", wide:true, label:t.dcTitle }] },
     { label:t.sgData, items:[{ key:"backup", label:t.backupTitle, count:backupFiles.length }] },
   ];
   const usedText = (count) => fillMessage(t.sUsedIn, { c: countPhrase(t.countRecords, count) });

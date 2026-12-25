@@ -198,3 +198,61 @@ export function parseTypedDate(text, prefs = current) {
   const outside = parts && parts.y > HIJRI_LAST_YEAR ? partsToIso("gregorian", parts) : null;
   return outside && !isoToHijri(outside) ? outside : null;
 }
+
+// ── A date with a time ("YYYY-MM-DDTHH:mm"), for the price history ─────────────────
+export const dateTimeText = (value, prefs = current) => {
+  const text = dateText(value, prefs);
+  return text ? `${text} ${String(value).slice(11, 16) || "00:00"}` : "";
+};
+// "12/06/2026 15:41" → "2026-06-12T15:41", null when the date or the time is missing or wrong.
+export function parseTypedDateTime(text, prefs = current) {
+  const match = /^(.*\S)\s+(\d{1,2}):(\d{2})$/.exec(latinDigits(String(text ?? "")).replace(/[\u200E\u200F\u2066-\u2069]/g, "").trim());
+  if (!match || +match[2] > 23 || +match[3] > 59) return null;
+  const iso = parseTypedDate(match[1], prefs);
+  return iso ? `${iso}T${pad(+match[2])}:${match[3]}` : null;
+}
+
+// ── What a field asks for ─────────────────────────────────────────────────────────
+const EXAMPLE_DAY = "2026-06-12";
+export const dateExample = (withTime = false, prefs = current) => (withTime ? dateTimeText(`${EXAMPLE_DAY}T15:41`, prefs) : dateText(EXAMPLE_DAY, prefs));
+export function datePlaceholder(withTime = false, prefs = current) {
+  const p = normalizeDatePrefs(prefs);
+  const shape = {
+    ar:{ dayFirst:"يوم / شهر / سنة", yearFirst:"سنة - شهر - يوم", monthFirst:"شهر / يوم / سنة" },
+    en:{ dayFirst:"DD/MM/YYYY", yearFirst:"YYYY-MM-DD", monthFirst:"MM/DD/YYYY" },
+  }[p.lang][p.format];
+  return `${shape || dateText(EXAMPLE_DAY, p)}${withTime ? (p.lang === "ar" ? " ساعة:دقيقة" : " HH:MM") : ""}`;
+}
+
+// ── The calendar's pages ──────────────────────────────────────────────────────────
+export const CALENDAR_YEARS = { gregorian:[1900, 2199], hijri:[HIJRI_FIRST_YEAR, HIJRI_LAST_YEAR] };
+// { y, m, d } of a stored day in a calendar, null when that calendar does not reach it.
+export const isoToParts = (calendar, value) => (calendar === "hijri" ? isoToHijri(value) : parseIsoDate(value));
+export function addDaysIso(value, days) {
+  const x = parseIsoDate(value);
+  return x ? isoFromDayNumber(toDayNumber(x.y, x.m, x.d) + days) : null;
+}
+export const weekdayOf = (value) => {
+  const x = parseIsoDate(value);
+  return x ? (((toDayNumber(x.y, x.m, x.d) + 4) % 7) + 7) % 7 : 0; // 0 = Sunday
+};
+// The same day some months away, on the last day when that month is shorter.
+export function addMonthsIso(calendar, value, months) {
+  const x = isoToParts(calendar, value);
+  if (!x) return null;
+  const at = x.y * 12 + x.m - 1 + months;
+  const y = Math.floor(at / 12), m = (at % 12) + 1;
+  return partsToIso(calendar, { y, m, d:Math.min(x.d, monthLength(calendar, y, m)) });
+}
+// The days a month page shows: whole weeks from Sunday, with the days around the month.
+export function monthPage(calendar, y, m) {
+  const first = partsToIso(calendar, { y, m, d:1 });
+  if (!first) return [];
+  const lead = weekdayOf(first);
+  const cells = Math.ceil((lead + monthLength(calendar, y, m)) / 7) * 7;
+  return Array.from({ length:cells }, (_, i) => {
+    const iso = addDaysIso(first, i - lead);
+    const x = isoToParts(calendar, iso);
+    return x ? { iso, d:x.d, out:x.m !== m } : null;
+  });
+}

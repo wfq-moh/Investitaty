@@ -3843,7 +3843,11 @@ function ClearFiltersButton({ show, onClick }) {
 // buttons keep their row, the rest goes on the next one, and the panel opens in the page.
 const PanelPhoneContext = createContext(false);
 // CR-32: the arrow follows the reading direction, from the start date to the end date.
-const dateRangeText = (start, end) => `${formatDate(start) || "--"} ${getDatePrefs().lang === "ar" ? "←" : "→"} ${formatDate(end) || "--"}`;
+// The whole range is isolated in that direction: numbers alone would read left to right.
+const dateRangeText = (start, end) => {
+  const rtl = getDatePrefs().lang === "ar";
+  return `${rtl ? "\u2067" : "\u2066"}${formatDate(start) || "--"} ${rtl ? "←" : "→"} ${formatDate(end) || "--"}\u2069`;
+};
 function MoreFiltersBar({ chips, search, fields, extra, onClearPanel, showClear, onClearAll }) {
   const { t } = useApp();
   const phone = useIsMobile(760);

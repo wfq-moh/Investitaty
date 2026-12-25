@@ -11943,7 +11943,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
                           <button data-icon-tooltip={t.viewDetails} onClick={()=>openView(tx)} style={{ background:"none",border:"none",cursor:"pointer",color:T.textMuted,padding:"4px",borderRadius:"5px",display:"flex" }} onMouseEnter={e=>e.currentTarget.style.color=T.info} onMouseLeave={e=>e.currentTarget.style.color=T.textMuted}><Eye size={13}/></button>
                           <button
                             aria-label={t.settings}
-                            data-icon-tooltip={openMenu?.id===txRowId ? undefined : t.settings}
+                            data-icon-tooltip={t.settings} aria-haspopup="menu" aria-expanded={openMenu?.id===txRowId}
                             onClick={(e)=>setOpenMenu(openMenu?.id===txRowId ? null : { id: txRowId, anchorEl: e.currentTarget })}
                             style={{ background:"none",border:"none",cursor:"pointer",color:T.textMuted,padding:"4px",borderRadius:"5px",display:"flex",position:"relative" }}
                             onMouseEnter={e=>{e.currentTarget.style.background=T.bgApp; e.currentTarget.style.color=T.warning;}} onMouseLeave={e=>{e.currentTarget.style.background="none"; e.currentTarget.style.color=T.textMuted;}}>
@@ -14401,6 +14401,10 @@ function GlobalTooltipHost() {
     let pointer = { x:0, y:0 };
     let anchor = null; // set for a keyboard focus: the box sits under the element
     let frame = 0;
+    // CR-32: a button that opens a menu loses its tooltip once the menu is open, so it never
+    // covers the menu. It comes back only after the mouse has left the button.
+    let muted = null;
+    const menuIsOpen = (el) => el.matches('[aria-haspopup="menu"][aria-expanded="true"]');
 
     const resolveTooltipText = (el) => (el ? (el.getAttribute("data-app-tooltip") || el.getAttribute("data-icon-tooltip") || "") : "");
     const findTarget = (node) => node?.closest?.("[data-app-tooltip], [data-icon-tooltip]");
@@ -14428,6 +14432,8 @@ function GlobalTooltipHost() {
       box.style.display = "none";
     };
     const showFor = (target) => {
+      if (menuIsOpen(target)) muted = target;
+      if (muted === target) { hide(); return; }
       const text = resolveTooltipText(target);
       if (!text) { hide(); return; }
       current = target;
@@ -14449,6 +14455,7 @@ function GlobalTooltipHost() {
     const over = (event) => {
       const target = findTarget(event.target);
       pointer = { x:event.clientX, y:event.clientY }; anchor = null;
+      if (target !== muted) muted = null;
       if (!target) { if (current) hide(); return; }
       if (target !== current || box.style.display === "none") showFor(target);
     };

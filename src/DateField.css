@@ -4,7 +4,7 @@
 html.th-dark .df, html.th-dark .dp-wrap { --brand-soft:rgba(16,185,129,.28); --faint:#64748b; --dp-shadow:0 12px 32px rgba(0,0,0,.45), 0 2px 6px rgba(0,0,0,.3); }
 
 .df { min-width:0; width:100%; }
-.df-box { display:flex; align-items:center; gap:8px; height:40px; padding:0 12px; box-sizing:border-box; border:1px solid var(--line-strong); border-radius:10px; background:var(--surface); cursor:text; }
+.df-box { display:flex; align-items:center; gap:6px; height:40px; padding:0; padding-inline:12px 8px; box-sizing:border-box; border:1px solid var(--line-strong); border-radius:10px; background:var(--surface); cursor:text; }
 .df-box:focus-within, .df-box.open { border-color:var(--brand); box-shadow:0 0 0 3px var(--brand-soft); }
 .df-box.err { border-color:var(--neg); box-shadow:0 0 0 3px var(--neg-bg); }
 .df-box.off { background:var(--surface-2); opacity:.85; cursor:not-allowed; }

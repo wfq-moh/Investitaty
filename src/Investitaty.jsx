@@ -538,8 +538,8 @@ const TRANSLATIONS = {
     settingsTitle: "Settings & Lookup Categories",
     settingsDesc: "Manage dropdown options used across all forms",
     sSections: "Settings sections",
-    sgLists: "Dropdown lists",
-    sgCountries: "Countries & currencies",
+    sgLists: "Dropdown Lists",
+    sgCore: "Core definitions",
     sgData: "Data",
     sgDisplay: "Display",
     dcTitle: "Date & calendar", // CR-32
@@ -1325,7 +1325,7 @@ const TRANSLATIONS = {
     settingsDesc: "إدارة خيارات القوائم المنسدلة المستخدمة في جميع النماذج",
     sSections: "أقسام الإعدادات",
     sgLists: "قوائم الاختيار",
-    sgCountries: "الدول والعملات",
+    sgCore: "التعريفات الأساسية",
     sgData: "البيانات",
     sgDisplay: "العرض",
     dcTitle: "التاريخ والتقويم", // CR-32
@@ -7161,8 +7161,8 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
                                 <span style={{ fontWeight:500,color:T.textPrimary }}>{inv.name}</span>
                               </div>
                             </td>
-                            <td style={{ padding:"12px 14px",color:T.textSecondary,textAlign:isRTL?"right":"left" }}>{formatDateDisplay(inv.startDate || inv.purchaseDate) || "—"}</td>
-                            <td style={{ padding:"12px 14px",color:T.textSecondary,textAlign:isRTL?"right":"left" }}>{formatDateDisplay(inv.endDate) || "—"}</td>
+                            <td style={{ padding:"12px 14px",color:T.textSecondary,textAlign:isRTL?"right":"left",whiteSpace:"nowrap" }}>{formatDateDisplay(inv.startDate || inv.purchaseDate) || "—"}</td>
+                            <td style={{ padding:"12px 14px",color:T.textSecondary,textAlign:isRTL?"right":"left",whiteSpace:"nowrap" }}>{formatDateDisplay(inv.endDate) || "—"}</td>
                             <td style={{ padding:"12px 14px",color:T.textSecondary,textAlign:isRTL?"right":"left" }}>{inv.investmentMethod || "—"}</td>
                             <td style={{ padding:"12px 14px",color:T.textSecondary,textAlign:isRTL?"right":"left" }}>{fmtMoney(purchasePrice,{currency:portfolioCurrency(db, inv.portfolioId), decimals:priceDecimals(purchasePrice)})}</td>
                             <td style={{ padding:"12px 14px",textAlign:isRTL?"right":"left" }}>
@@ -7490,7 +7490,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
                         </td>
                         <td style={{ padding:"8px 10px", borderTop:`1px solid ${T.border}` }}>
                           {isEditing ? (
-                            <div style={{ minWidth:"290px" }}><DateField withTime group="history" label={t.date} value={rowDraft.timestamp} onChange={(v)=>setHistoryDraft((prev)=>({ ...prev, [entry.id]: { ...rowDraft, ...prev[entry.id], timestamp:v } }))}/></div>
+                            <div style={{ minWidth:"320px" }}><DateField withTime group="history" label={t.date} value={rowDraft.timestamp} onChange={(v)=>setHistoryDraft((prev)=>({ ...prev, [entry.id]: { ...rowDraft, ...prev[entry.id], timestamp:v } }))}/></div>
                           ) : (
                             <span style={{ color:T.textSecondary, whiteSpace:"nowrap" }}>{ts ? <span dir="ltr">{formatDateTimeDisplay(ts)}</span> : "—"}</span>
                           )}
@@ -11238,7 +11238,8 @@ function TransactionFormModal({ request, onClose, onReturn, onSaved, fallbackInv
           <FormField label={t.transactionType}><Select value={form.type} onChange={e=>f("type")(e.target.value)} options={typeOpts} isRTL={isRTL}/></FormField>
           <FormField label={t.amount} required><Input type="number" value={form.amount} onChange={e=>{f("amount")(e.target.value);setInvalidFields(prev=>({...prev,amount:false}));}} invalid={invalidFields.amount} isRTL={isRTL} placeholder="0.00" style={{ maxWidth:"220px" }}/></FormField>
         </div>
-        <div style={{ display:"grid",gridTemplateColumns:"1fr 1fr",gap:"12px" }}>
+        {/* CR-32: on a phone the date gets its own line, so a long month name is not cut. */}
+        <div style={{ display:"grid",gridTemplateColumns:"repeat(auto-fit, minmax(min(100%, 200px), 1fr))",columnGap:"12px" }}>
           <FormField label={t.date} required><DateField label={t.date} value={form.date} onChange={(v)=>{f("date")(v);setInvalidFields(prev=>({...prev,date:false}));}} invalid={invalidFields.date}/></FormField>
           <FormField label={t.status}><Select value={form.status} onChange={e=>handleStatusChange(e.target.value)} options={statusOpts} isRTL={isRTL}/></FormField>
         </div>
@@ -11898,7 +11899,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
                       onMouseEnter={e=>e.currentTarget.style.background=T.bgApp}
                       onMouseLeave={e=>e.currentTarget.style.background="transparent"}
                     >
-                      <td style={{ padding:"11px 14px",color:T.textSecondary,textAlign:isRTL?"right":"left" }}>{formatDateDisplay(tx.date) || "—"}</td>
+                      <td style={{ padding:"11px 14px",color:T.textSecondary,textAlign:isRTL?"right":"left",whiteSpace:"nowrap" }}>{formatDateDisplay(tx.date) || "—"}</td>
                       <td style={{ padding:"11px 14px",fontWeight:500,color:T.textPrimary,textAlign:isRTL?"right":"left" }}>{tx.category||"—"}</td>
                       <td style={{ padding:"11px 14px",color:T.textSecondary,textAlign:isRTL?"right":"left" }}>{ptf?.name||"—"}</td>
                       <td style={{ padding:"11px 14px",color:T.textSecondary,textAlign:isRTL?"right":"left" }}>{inv?.name||"—"}</td>
@@ -11922,8 +11923,8 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
                           return smartCell ? <StatusChip st={smartCell}/> : <span style={{ color:T.textMuted }}>—</span>;
                         })()}
                       </td>
-                      <td style={{ padding:"11px 14px",color:T.textSecondary,textAlign:isRTL?"right":"left" }}>{formatDateDisplay(tx.depositedAt || tx.deposited_at) || "—"}</td>
-                      <td style={{ padding:"11px 14px",color:T.textSecondary,textAlign:isRTL?"right":"left" }}>{formatDateDisplay(tx.collectedAt || tx.collected_at) || "—"}</td>
+                      <td style={{ padding:"11px 14px",color:T.textSecondary,textAlign:isRTL?"right":"left",whiteSpace:"nowrap" }}>{formatDateDisplay(tx.depositedAt || tx.deposited_at) || "—"}</td>
+                      <td style={{ padding:"11px 14px",color:T.textSecondary,textAlign:isRTL?"right":"left",whiteSpace:"nowrap" }}>{formatDateDisplay(tx.collectedAt || tx.collected_at) || "—"}</td>
                       <td style={{ padding:"11px 10px",position:"relative" }} onClick={e=>e.stopPropagation()}>
                         <div style={{ display:"flex",gap:"3px",justifyContent:"flex-end" }}>
                           <button data-icon-tooltip={t.viewDetails} onClick={()=>openView(tx)} style={{ background:"none",border:"none",cursor:"pointer",color:T.textMuted,padding:"4px",borderRadius:"5px",display:"flex" }} onMouseEnter={e=>e.currentTarget.style.color=T.info} onMouseLeave={e=>e.currentTarget.style.color=T.textMuted}><Eye size={13}/></button>
@@ -12177,6 +12178,14 @@ const REORDERABLE_SETTINGS = new Set(["portfolioTypes", "investmentTargets", "ri
 const fillMessage = (template, values) =>
   Object.entries(values).reduce((text, [name, val]) => text.split(`{${name}}`).join(String(val)), String(template || ""));
 
+// CR-32: the icon beside each group name in the Settings menu (the design's own drawings).
+const SETTINGS_GROUP_ICONS = {
+  lists: <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"><path d="M6 4h7M6 8h7M6 12h7"/><circle cx="3" cy="4" r=".9" fill="currentColor" stroke="none"/><circle cx="3" cy="8" r=".9" fill="currentColor" stroke="none"/><circle cx="3" cy="12" r=".9" fill="currentColor" stroke="none"/></svg>,
+  core: <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" strokeLinecap="round"><path d="M8 2l6 3-6 3-6-3 6-3z"/><path d="M2 8l6 3 6-3"/><path d="M2 11l6 3 6-3"/></svg>,
+  display: <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round"><rect x="2" y="3" width="12" height="8.5" rx="1.6"/><path d="M6 14h4M8 11.5V14"/></svg>,
+  data: <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><ellipse cx="8" cy="4" rx="5" ry="2"/><path d="M3 4v8c0 1.1 2.2 2 5 2s5-.9 5-2V4M3 8c0 1.1 2.2 2 5 2s5-.9 5-2"/></svg>,
+};
+
 function SettingsTab() {
   const {
     db, rawDb, updateDb, t, isRTL, font, backupFiles, lastBackupAt, backupBusy, triggerBackup, restoreBackup, fetchBackups,
@@ -12218,13 +12227,13 @@ function SettingsTab() {
     dates:{ label:t.dcTitle, icon:<Calendar size={18} color={T.textSecondary} aria-hidden="true"/> }, // CR-32
   };
   const navGroups = [
-    { label:t.sgLists, items:listSections.map((s) => ({ key:s.key, label:s.label, count:(db?.settings?.[s.key] || []).length })) },
-    { label:t.sgCountries, items:[
+    { key:"lists", label:t.sgLists, items:listSections.map((s) => ({ key:s.key, label:s.label, count:(db?.settings?.[s.key] || []).length })) },
+    { key:"core", label:t.sgCore, items:[
       { key:"countries", label:t.countries, count:(db?.settings?.countries || []).length },
       { key:"currencies", label:t.currencies, count:(db?.settings?.currencies || []).length },
     ] },
-    { label:t.sgDisplay, items:[{ key:"dates", wide:true, label:t.dcTitle }] },
-    { label:t.sgData, items:[{ key:"backup", label:t.backupTitle, count:backupFiles.length }] },
+    { key:"display", label:t.sgDisplay, items:[{ key:"dates", wide:true, label:t.dcTitle }] },
+    { key:"data", label:t.sgData, items:[{ key:"backup", label:t.backupTitle, count:backupFiles.length }] },
   ];
   const usedText = (count) => fillMessage(t.sUsedIn, { c: countPhrase(t.countRecords, count) });
 
@@ -12705,20 +12714,31 @@ function SettingsTab() {
 
   const navCard = (
     <nav aria-label={t.sSections} style={{ background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"16px", padding:"10px", alignSelf:"start" }}>
-      {navGroups.map((group) => (
-        <div key={group.label} style={{ marginBottom:"8px" }}>
-          <div style={{ fontSize:"11px", fontWeight:700, color:T.textSecondary, padding:"6px 8px", textTransform:"uppercase", letterSpacing:"0.04em" }}>{group.label}</div>
+      {navGroups.map((group, groupIdx) => (
+        <section key={group.key} aria-labelledby={`set-group-${group.key}`} style={groupIdx ? { marginTop:"12px", paddingTop:"12px", borderTop:`1px solid ${T.border}` } : undefined}>
+          {/* CR-32: a group's name is a heading with an icon, not a row to press. */}
+          <h3 id={`set-group-${group.key}`} style={{ margin:"0 0 4px", display:"flex", alignItems:"center", gap:"9px", padding:"2px 4px", fontSize:isMobileView ? "16.5px" : "15px", fontWeight:800, color:T.textPrimary, cursor:"default" }}>
+            <span aria-hidden="true" style={{ flex:"none", width:"26px", height:"26px", borderRadius:"8px", background:T.positiveBg, color:T.positive, display:"grid", placeItems:"center" }}>{SETTINGS_GROUP_ICONS[group.key]}</span>
+            {group.label}
+          </h3>
+          <ul aria-labelledby={`set-group-${group.key}`} style={{ listStyle:"none", margin:0, marginInlineStart:"16px", padding:0, paddingInlineStart:"8px", borderInlineStart:`2px solid ${T.border}` }}>
           {group.items.map((item) => {
             const on = activeSection === item.key;
             return (
-              <button key={item.key} type="button" aria-current={on ? "page" : undefined} onClick={() => { setActiveSection(item.key); setEditingCurrency(null); setCurrencyError(""); }}
-                style={{ display:"flex", alignItems:"center", justifyContent:"space-between", gap:"8px", width:"100%", minHeight:"38px", padding:"0 10px", border:"none", borderRadius:"8px", background:on ? T.positiveBg : "transparent", color:on ? T.positive : T.textPrimary, fontSize:"13px", fontWeight:on ? 700 : 500, cursor:"pointer", textAlign:"start", fontFamily:"inherit" }}>
-                <span style={{ minWidth:0 }}>{item.label}</span>
-                {item.count != null && <span className="n" style={{ fontSize:"12px", color:on ? T.positive : T.textSecondary }}>{item.count}</span>}
-              </button>
+              <li key={item.key}>
+                <button type="button" aria-current={on ? "page" : undefined} onClick={() => { setActiveSection(item.key); setEditingCurrency(null); setCurrencyError(""); }}
+                  style={{ display:"flex", alignItems:"center", justifyContent:"space-between", gap:"8px", width:"100%", minHeight:isMobileView ? "46px" : "38px", padding:"0 10px", border:"none", borderRadius:"9px", background:on ? T.positiveBg : "transparent", color:on ? T.positive : T.textInk2, fontSize:isMobileView ? "15px" : "13.5px", fontWeight:on ? 600 : 500, cursor:"pointer", textAlign:"start", fontFamily:"inherit" }}>
+                  <span style={{ minWidth:0 }}>{item.label}</span>
+                  <span style={{ flex:"none", display:"flex", alignItems:"center", gap:"6px" }}>
+                    {item.count != null && <span className="n" style={{ fontSize:"12px", fontWeight:600, color:on ? T.positive : T.textSecondary }}>{item.count}</span>}
+                    {isMobileView && (isRTL ? <ChevronLeft size={14} color={T.textMuted} aria-hidden="true"/> : <ChevronRight size={14} color={T.textMuted} aria-hidden="true"/>)}
+                  </span>
+                </button>
+              </li>
             );
           })}
-        </div>
+          </ul>
+        </section>
       ))}
     </nav>
   );

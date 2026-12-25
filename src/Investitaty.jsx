@@ -5049,7 +5049,7 @@ const smartStatusOptionsFor = (t) => [
   { value:"onTime", label:t.smartStatusOnTime },
 ];
 const smartStatusText = (status, t) => smartStatusOptionsFor(t).find((item) => item.value === status)?.label || "—";
-// CR-32 part 3 (the Prince's pick): every status has its own colour, except the payments
+// CR-32 part 3 (the Prince's pick): no colour repeats inside one column, except the payments
 // (early, on time, late): one green, told apart by their icons. The same colour and icon
 // everywhere: the table, the phone cards, the filters, the details window, the cash flow.
 // The colours are CSS variables (index.html), so they follow the light / dark theme.
@@ -5059,7 +5059,7 @@ const STATUS_LOOKS = {
   deposited: { color:"var(--pos)", bg:"var(--pos-bg)", icon:"deposited" },
   collected: { color:"var(--st-coll)", bg:"var(--pos)", icon:"collected", text:"var(--pos)" },
   cancelled: { color:"var(--st-cx)", bg:"var(--st-cx-bg)", border:"1px solid var(--st-cx-bd)", strike:true, text:T.textInk2 },
-  upcoming:  { color:"var(--st-up)", bg:"var(--st-up-bg)" },
+  upcoming:  { color:T.info, bg:T.infoBg },
   near:      { color:"var(--warn)", bg:"var(--warn-bg)" },
   early:     { color:"var(--st-pay)", bg:"var(--st-pay-bg)", icon:"early" },
   onTime:    { color:"var(--st-pay)", bg:"var(--st-pay-bg)", icon:"onTime" },
@@ -11879,7 +11879,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
                     { label:t.collectedDate, sortKey:"collectedAt" },
                     { label:"" },
                   ].map((h,i)=>(
-                    <th key={i} style={{ padding:"10px 14px",textAlign:isRTL?"right":"left",fontSize:"0.7rem",fontWeight:600,color:T.textMuted,borderBottom:`1px solid ${T.border}`,whiteSpace:"nowrap" }}>
+                    <th key={i} style={{ padding:"10px 8px",paddingInlineStart:i ? "8px" : "12px",textAlign:isRTL?"right":"left",fontSize:"0.7rem",fontWeight:600,color:T.textMuted,borderBottom:`1px solid ${T.border}`,whiteSpace:"nowrap" }}>
                       {h.sortKey ? (
                         <button type="button" onClick={() => toggleSort(h.sortKey)} aria-sort={sortConfig.key === h.sortKey ? (sortConfig.direction === "asc" ? "ascending" : "descending") : undefined}
                           onMouseEnter={(e) => { e.currentTarget.style.color = T.textPrimary; e.currentTarget.style.textDecoration = "underline"; }}
@@ -11903,15 +11903,16 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
                       onMouseEnter={e=>e.currentTarget.style.background=T.bgApp}
                       onMouseLeave={e=>e.currentTarget.style.background="transparent"}
                     >
-                      <td style={{ padding:"11px 14px",color:T.textSecondary,textAlign:isRTL?"right":"left",whiteSpace:"nowrap" }}>{formatDateDisplay(tx.date) || "—"}</td>
-                      <td style={{ padding:"11px 14px",fontWeight:500,color:T.textPrimary,textAlign:isRTL?"right":"left" }}>{tx.category||"—"}</td>
-                      <td style={{ padding:"11px 14px",color:T.textSecondary,textAlign:isRTL?"right":"left" }}>{ptf?.name||"—"}</td>
-                      <td style={{ padding:"11px 14px",color:T.textSecondary,textAlign:isRTL?"right":"left" }}>{inv?.name||"—"}</td>
-                      <td style={{ padding:"11px 14px",fontWeight:600,color:tx.type==="income"?T.positive:T.negative,textAlign:isRTL?"right":"left" }}>
+                      {/* CR-32: narrow gaps and dates on one line, so the row and its buttons fit a 1440 screen. */}
+                      <td style={{ padding:"11px 8px",paddingInlineStart:"12px",fontSize:"0.78rem",color:T.textSecondary,textAlign:isRTL?"right":"left",whiteSpace:"nowrap" }}>{formatDateDisplay(tx.date) || "—"}</td>
+                      <td style={{ padding:"11px 8px",fontWeight:500,color:T.textPrimary,textAlign:isRTL?"right":"left" }}>{tx.category||"—"}</td>
+                      <td style={{ padding:"11px 8px",color:T.textSecondary,textAlign:isRTL?"right":"left" }}><div style={{ width:"max-content",maxWidth:"150px" }}>{ptf?.name||"—"}</div></td>
+                      <td style={{ padding:"11px 8px",color:T.textSecondary,textAlign:isRTL?"right":"left" }}><div style={{ width:"max-content",maxWidth:"150px" }}>{inv?.name||"—"}</div></td>
+                      <td style={{ padding:"11px 8px",fontWeight:600,color:tx.type==="income"?T.positive:T.negative,textAlign:isRTL?"right":"left" }}>
                         {fmtMoney(tx.amount,{currency:portfolioCurrency(db, tx.portfolioId), sign:tx.type==="income"?"+":"-"})}
                       </td>
-                      <td style={{ padding:"11px 14px",textAlign:isRTL?"right":"left" }}><Chip color={tx.type==="income"?T.positive:T.negative}>{tx.type==="income"?t.income:t.expense}</Chip></td>
-                      <td style={{ padding:"11px 14px",textAlign:isRTL?"right":"left" }}>
+                      <td style={{ padding:"11px 8px",textAlign:isRTL?"right":"left" }}><Chip color={tx.type==="income"?T.positive:T.negative}>{tx.type==="income"?t.income:t.expense}</Chip></td>
+                      <td style={{ padding:"11px 8px",textAlign:isRTL?"right":"left" }}>
                         {(() => {
                           const st = transactionStoredStatus(tx, t);
                           // BA: a cancelled row's tooltip says "Cancelled" only, with no date.
@@ -11921,15 +11922,15 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
                           );
                         })()}
                       </td>
-                      <td style={{ padding:"11px 14px",textAlign:isRTL?"right":"left" }}>
+                      <td style={{ padding:"11px 8px",textAlign:isRTL?"right":"left" }}>
                         {(() => {
                           const smartCell = transactionSmartCell(tx, t);
                           return smartCell ? <StatusChip st={smartCell}/> : <span style={{ color:T.textMuted }}>—</span>;
                         })()}
                       </td>
-                      <td style={{ padding:"11px 14px",color:T.textSecondary,textAlign:isRTL?"right":"left",whiteSpace:"nowrap" }}>{formatDateDisplay(tx.depositedAt || tx.deposited_at) || "—"}</td>
-                      <td style={{ padding:"11px 14px",color:T.textSecondary,textAlign:isRTL?"right":"left",whiteSpace:"nowrap" }}>{formatDateDisplay(tx.collectedAt || tx.collected_at) || "—"}</td>
-                      <td style={{ padding:"11px 10px",position:"relative" }} onClick={e=>e.stopPropagation()}>
+                      <td style={{ padding:"11px 8px",fontSize:"0.78rem",color:T.textSecondary,textAlign:isRTL?"right":"left",whiteSpace:"nowrap" }}>{formatDateDisplay(tx.depositedAt || tx.deposited_at) || "—"}</td>
+                      <td style={{ padding:"11px 8px",fontSize:"0.78rem",color:T.textSecondary,textAlign:isRTL?"right":"left",whiteSpace:"nowrap" }}>{formatDateDisplay(tx.collectedAt || tx.collected_at) || "—"}</td>
+                      <td style={{ padding:"11px 6px",position:"relative" }} onClick={e=>e.stopPropagation()}>
                         <div style={{ display:"flex",gap:"3px",justifyContent:"flex-end" }}>
                           <button data-icon-tooltip={t.viewDetails} onClick={()=>openView(tx)} style={{ background:"none",border:"none",cursor:"pointer",color:T.textMuted,padding:"4px",borderRadius:"5px",display:"flex" }} onMouseEnter={e=>e.currentTarget.style.color=T.info} onMouseLeave={e=>e.currentTarget.style.color=T.textMuted}><Eye size={13}/></button>
                           <button

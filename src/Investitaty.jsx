@@ -7,7 +7,7 @@ import {
   TrendingUp, Wallet, DollarSign, BarChart2, Globe, LogOut,
   Cloud, Shield, Layers, Tag, FolderOpen, ArrowUpRight, PieChart as PieChartIcon,
   ArrowDownRight, Eye, EyeOff, AlertCircle, CheckCircle2, ChevronUp,
-  Menu, Search, Landmark, ListTree, CircleDollarSign, Lock, Unlock, Undo2, RotateCcw, CalendarClock, Info, Download,
+  Menu, Search, Landmark, ListTree, CircleDollarSign, Lock, Unlock, Undo2, RotateCcw, Calendar, Info, Download,
 } from "lucide-react";
 import { supabase, hasSupabaseConfig, hasSupabaseClient } from "./lib/supabaseClient";
 import { GOOGLE_CLIENT_ID, GOOGLE_API_KEY, EMERGENCY_OWNER_SHA256 } from "./lib/config";
@@ -25,6 +25,8 @@ import {
   cashEntries, replayCash, openingTradeFor, cleanMoney,
 } from "./lib/trades";
 import { downloadXlsx } from "./lib/xlsxWriter";
+import { DEFAULT_CALENDAR, DEFAULT_DATE_FORMAT, dateFormatsFor, setDatePrefs, getDatePrefs, formatDate, formatDateWithTime } from "./lib/dates"; // CR-32
+import DateField, { focusBadDate } from "./DateField"; // CR-32: the app's own calendar
 import {
   planKindForType, assetWordKey, levelPrice, entryMid, plannedQuantity, dcaSizeUnit, tpSizeUnit,
   dcaAmount, dcaUnits, tpUnits, tpAmount, pricePlanMetrics, validatePricePlan, goalExpectedProfit,
@@ -146,6 +148,8 @@ const INITIAL_SCHEMA = {
     defaultCountry: "USA",
     baseCurrency: "USD",
     cashRuleVersion: CASH_RULE_VERSION, // CR-27: new data starts on the new cash rule
+    calendarType: DEFAULT_CALENDAR, // CR-32: how dates are shown, see src/lib/dates.js
+    dateFormat: DEFAULT_DATE_FORMAT,
     currencyRates: { USD: 1, SAR: 3.75, AED: 3.67, EUR: 0.92, GBP: 0.79 },
   },
   portfolios:   [],   // { id, name, type, currency, risk, status, color, current_price, notes, created_at, is_hidden }
@@ -393,22 +397,22 @@ const TRANSLATIONS = {
     editInModal: "Edit",
     deleteItem: "Delete",
     archivedFilter: "Archived",
-    smartStatusLabel: "Smart status",
-    smartStatusColumn: "Smart Status",
+    smartStatusLabel: "Due Status",
+    smartStatusColumn: "Due Status",
     smartStatusUpcoming: "Upcoming",
     smartStatusLate: "Late payment",
     smartStatusDefaulted: "Defaulted",
     smartStatusEarly: "Early Payment",
     smartStatusOnTime: "On Time",
     smartStatusOverdue: "Overdue",
-    daysCount: "{n} days",
-    smartStatusSearchPlaceholder: "Filter by smart status",
-    smartStatusAll: "All Smart Status",
+    dayCount: (n) => `${n} ${n === 1 ? "day" : "days"}`,
+    dayShort: (n) => `${n}d`,
+    smartStatusSearchPlaceholder: "Filter by due status",
+    smartStatusAll: "All Due Statuses",
     transactionDateRange: "Transaction Date Range",
     dateFrom: "From",
     dateTo: "To",
     investmentDateRange: "Investment Date Range",
-    clearDateRange: "Clear",
     allLabel: "All",
     allStatuses: "All statuses",
     unarchive: "Unarchive",
@@ -530,13 +534,25 @@ const TRANSLATIONS = {
     noPortfoliosMatch: "No portfolios match these filters.",
     clearFilters: "Clear filters",
     dashboardLinkChip: "From the Dashboard: {n} transactions",
-    morePortfolioActions: "More actions",
+    moreActions: "More actions",
     settingsTitle: "Settings & Lookup Categories",
     settingsDesc: "Manage dropdown options used across all forms",
     sSections: "Settings sections",
-    sgLists: "Dropdown lists",
-    sgCountries: "Countries & currencies",
+    sgLists: "Dropdown Lists",
+    sgCore: "Core Definitions",
     sgData: "Data",
+    sgDisplay: "Display",
+    dcTitle: "Date & Calendar", // CR-32
+    dcType: "Calendar",
+    dcTypeHint: "Hijri follows the Umm al-Qura calendar; dates are still saved in Gregorian.",
+    dcTypes: { gregorian:"Gregorian", hijri:"Hijri" },
+    dcFormat: "Date format",
+    dcFormatHint: "Every date in the app shows this way.",
+    dcFormats: { dayFirst:"Day first", yearFirst:"Year first", monthFirst:"Month first", long:"Month name, full", short:"Month name, short" },
+    dcDefault: "Default",
+    dcPreview: "Preview",
+    dcPreviewDue: "Due date",
+    dcPreviewEdited: "Last edited",
     sdPortfolioTypes: "Used when adding a portfolio and in asset allocation.",
     sdInvestmentTargets: "Used in portfolios and the Statistics filter.",
     sdRiskLevels: "Their order (lowest first) is the order of the Statistics columns.",
@@ -545,7 +561,8 @@ const TRANSLATIONS = {
     sdInvestmentStatuses: "The first is the default; the order is fixed.",
     sdTransactionStatuses: "Core statuses can't be deleted.",
     sdTransactionCategories: "Used when adding a transaction.",
-    sdCountries: "Each country has a base currency. The default is the one the app opens on.",
+    sdCountries: "Each market has a base currency. The default is the one the app opens on.", // CR-32: "country" is shown as "financial market"; the stored names stay
+    sMarketExample: "e.g. Saudi Arabia",
     sdCurrencies: "Exchange rates against the US dollar.",
     sdBackup: "Back up now, preview a backup, or restore one.",
     sOrderHint: "This order is used in forms and reports.",
@@ -557,7 +574,7 @@ const TRANSLATIONS = {
     sLockFixed: "Fixed",
     sLockBaseCurrency: "Base currency",
     sLockCountryCurrency: "Base currency of {country}",
-    sLockDefaultCountry: "Default country: set another default first",
+    sLockDefaultCountry: "Default market: set another default first",
     sCantDelete: "Can't delete: {why}",
     sErrEmpty: "Type a name first",
     sErrExists: "\"{value}\" already exists",
@@ -617,10 +634,10 @@ const TRANSLATIONS = {
     addItem: "Add",
     dataStorage: "Data stored in",
     language: "Language",
-    country: "Country",
-    countries: "Countries",
+    country: "Financial Market",
+    countries: "Financial Markets",
     countryBaseCurrency: "Currency",
-    defaultCountry: "Default Country",
+    defaultCountry: "Default Market",
     setAsDefault: "Set as Default",
     selectPortfolio: "Select Portfolio",
     selectType: "Select type",
@@ -849,7 +866,7 @@ const TRANSLATIONS = {
     backupPreview: "Preview backup",
     backupPreviewBanner: "Preview mode",
     settingsValueInUse: "\"{value}\" is used by {count} record(s), so it can't be deleted.",
-    settingsCountryInUse: "\"{value}\" has {count} portfolio(s). Move or delete them before removing this country.",
+    settingsCountryInUse: "\"{value}\" has {count} portfolio(s). Move or delete them before removing this market.",
     settingsCoreStatusLocked: "\"{value}\" is a core transaction status and can't be deleted.",
     settingsFixedSourceLocked: "\"{value}\" is a fixed funding source and can't be deleted or renamed.",
     settingsDeleteConfirm: "Delete \"{value}\"?",
@@ -912,7 +929,6 @@ const TRANSLATIONS = {
     statusMigrationToDeposited: "{count} became Deposited (they had a deposit date only)",
     statusMigrationToScheduled: "{count} became Scheduled (they had no deposit or collection date)",
     syncFailed: "Sync failed. Changes may not be saved.",
-    days: "d",
     overdue: "Overdue",
     today: "Today",
     deployed: "deployed",
@@ -1171,22 +1187,22 @@ const TRANSLATIONS = {
     editInModal: "تعديل",
     deleteItem: "حذف",
     archivedFilter: "المؤرشفة",
-    smartStatusLabel: "الحالة الذكية",
-    smartStatusColumn: "الحالة الذكية",
+    smartStatusLabel: "حالة الاستحقاق",
+    smartStatusColumn: "حالة الاستحقاق",
     smartStatusUpcoming: "قادمة",
     smartStatusLate: "سداد متأخر",
     smartStatusDefaulted: "متعثرة",
     smartStatusEarly: "سداد مبكر",
     smartStatusOnTime: "في الموعد",
     smartStatusOverdue: "متأخرة",
-    daysCount: "{n} يوم",
-    smartStatusSearchPlaceholder: "تصفية حسب الحالة الذكية",
-    smartStatusAll: "كل الحالات الذكية",
+    dayCount: (n) => (n === 1 ? "يوم واحد" : n === 2 ? "يومان" : `${n} ${tpArNoun(n, "يوم", "أيام")}`),
+    dayShort: (n) => (n === 1 ? "يوم واحد" : n === 2 ? "يومان" : `${n} ${tpArNoun(n, "يوم", "أيام")}`),
+    smartStatusSearchPlaceholder: "تصفية حسب حالة الاستحقاق",
+    smartStatusAll: "كل حالات الاستحقاق",
     transactionDateRange: "نطاق تاريخ المعاملة",
     dateFrom: "من",
     dateTo: "إلى",
     investmentDateRange: "نطاق تاريخ الاستثمار",
-    clearDateRange: "مسح",
     allLabel: "الكل",
     allStatuses: "كل الحالات",
     unarchive: "إلغاء الأرشفة",
@@ -1305,13 +1321,25 @@ const TRANSLATIONS = {
     noPortfoliosMatch: "لا توجد محافظ تطابق هذه الفلاتر.",
     clearFilters: "مسح الفلاتر",
     dashboardLinkChip: "من لوحة التحكم: {n} معاملة",
-    morePortfolioActions: "إجراءات أخرى",
+    moreActions: "إجراءات أخرى",
     settingsTitle: "الإعدادات وفئات القوائم",
     settingsDesc: "إدارة خيارات القوائم المنسدلة المستخدمة في جميع النماذج",
     sSections: "أقسام الإعدادات",
     sgLists: "قوائم الاختيار",
-    sgCountries: "الدول والعملات",
+    sgCore: "التعريفات الأساسية",
     sgData: "البيانات",
+    sgDisplay: "العرض",
+    dcTitle: "التاريخ والتقويم", // CR-32
+    dcType: "نوع التقويم",
+    dcTypeHint: "الهجري حسب تقويم أم القرى، وتُحفظ التواريخ بالميلادي كما هي.",
+    dcTypes: { gregorian:"ميلادي", hijri:"هجري" },
+    dcFormat: "شكل التاريخ",
+    dcFormatHint: "يظهر به كل تاريخ في التطبيق.",
+    dcFormats: { dayFirst:"اليوم أولًا", yearFirst:"السنة أولًا", monthFirst:"الشهر أولًا", long:"اسم الشهر" },
+    dcDefault: "الأساسي",
+    dcPreview: "معاينة",
+    dcPreviewDue: "تاريخ الاستحقاق",
+    dcPreviewEdited: "آخر تعديل",
     sdPortfolioTypes: "تظهر عند إضافة محفظة وفي توزيع الأصول.",
     sdInvestmentTargets: "تظهر في المحافظ وفي فلتر الإحصائيات.",
     sdRiskLevels: "ترتيبها من الأقل إلى الأعلى هو ترتيب أعمدة الإحصائيات.",
@@ -1320,7 +1348,8 @@ const TRANSLATIONS = {
     sdInvestmentStatuses: "الأولى هي الافتراضية، والترتيب ثابت.",
     sdTransactionStatuses: "الحالات الأساسية ثابتة ولا تُحذف.",
     sdTransactionCategories: "تظهر عند إضافة معاملة.",
-    sdCountries: "لكل دولة عملة أساسية. والافتراضية هي التي يفتح عليها التطبيق.",
+    sdCountries: "لكل سوق مالية عملة أساسية. والافتراضية هي التي يفتح عليها التطبيق.",
+    sMarketExample: "مثل: السعودية",
     sdCurrencies: "أسعار التحويل مقابل الدولار الأمريكي.",
     sdBackup: "أنشئ نسخة الآن، أو اعرض نسخة، أو استرجعها.",
     sOrderHint: "هذا الترتيب هو ترتيب القائمة في النماذج والتقارير.",
@@ -1332,7 +1361,7 @@ const TRANSLATIONS = {
     sLockFixed: "ثابت",
     sLockBaseCurrency: "العملة الأساسية",
     sLockCountryCurrency: "العملة الأساسية لـ {country}",
-    sLockDefaultCountry: "الدولة الافتراضية: اختر دولة افتراضية أخرى أولًا",
+    sLockDefaultCountry: "السوق المالية الافتراضية: اختر سوقًا افتراضية أخرى أولًا",
     sCantDelete: "لا يمكن الحذف: {why}",
     sErrEmpty: "اكتب الاسم أولًا",
     sErrExists: "\"{value}\" موجودة من قبل",
@@ -1392,10 +1421,10 @@ const TRANSLATIONS = {
     addItem: "إضافة",
     dataStorage: "البيانات محفوظة في",
     language: "اللغة",
-    country: "الدولة",
-    countries: "الدول",
+    country: "السوق المالية",
+    countries: "الأسواق المالية",
     countryBaseCurrency: "العملة",
-    defaultCountry: "الدولة الافتراضية",
+    defaultCountry: "السوق المالية الافتراضية",
     setAsDefault: "تعيين كافتراضي",
     selectPortfolio: "اختر المحفظة",
     selectType: "اختر النوع",
@@ -1624,7 +1653,7 @@ const TRANSLATIONS = {
     backupPreview: "معاينة النسخة",
     backupPreviewBanner: "وضع المعاينة",
     settingsValueInUse: "لا يمكن حذف \"{value}\" لأنه مستخدم في {count} سجل.",
-    settingsCountryInUse: "لا يمكن حذف الدولة \"{value}\" لأن بها {count} محفظة. انقل المحافظ أو احذفها أولاً.",
+    settingsCountryInUse: "لا يمكن حذف السوق المالية \"{value}\" لأن بها {count} محفظة. انقل المحافظ أو احذفها أولًا.",
     settingsCoreStatusLocked: "\"{value}\" حالة أساسية للمعاملات ولا يمكن حذفها.",
     settingsFixedSourceLocked: "«{value}» مصدر تمويل ثابت في النظام ولا يمكن حذفه أو تغيير اسمه.",
     settingsDeleteConfirm: "هل تريد حذف \"{value}\"؟",
@@ -1687,7 +1716,6 @@ const TRANSLATIONS = {
     statusMigrationToDeposited: "{count} أصبحت مودعة (كان لها تاريخ إيداع فقط)",
     statusMigrationToScheduled: "{count} أصبحت مجدولة (لم يكن لها تاريخ إيداع ولا تحصيل)",
     syncFailed: "فشلت المزامنة. ربما لم تُحفظ التغييرات.",
-    days: "يوم",
     overdue: "متأخر",
     today: "اليوم",
     deployed: "مُودَع",
@@ -3172,7 +3200,7 @@ function AppProvider({ children }) {
   const lastTradeAlertRef = useRef({ key: "", at: 0 });
 
   const tradeErrorMessage = useCallback((error) => {
-    const values = { name: error?.name || "—", source: error?.source || "—", date: error?.date || "—" };
+    const values = { name: error?.name || "—", source: error?.source || "—", date: formatDateDisplay(error?.date) || "—" };
     const template = {
       quantity: t.tradeErrorQuantity,
       funding: t.tradeErrorFunding,
@@ -3537,6 +3565,10 @@ function AppProvider({ children }) {
     return true;
   }, [flushPendingSave]);
 
+  // CR-32: every shown date follows the user's calendar and format. Set while rendering, so
+  // the pages below already read the new choice in the same pass (no refresh needed).
+  setDatePrefs({ calendar:rawDb?.settings?.calendarType, format:rawDb?.settings?.dateFormat, lang });
+
   // CR-25: every screen reads investments with each portfolio's cash account first
   // (display order only; the stored list keeps its order).
   const db = useMemo(() => {
@@ -3774,19 +3806,19 @@ function MultiChipRow({ options, picks, onChange, label, foldBack = true }) {
     const next = picks.includes(value) ? picks.filter((key) => key !== value) : [...picks, value];
     onChange(foldBack && next.length >= keys.length ? [] : next);
   };
-  const chip = (value, text, count, color) => {
+  const chip = (value, text, count, color, icon) => {
     const on = value ? picks.includes(value) : !picks.length;
     return (
       <button key={value || "all"} type="button" aria-pressed={on} onClick={() => pick(value)}
-        style={{ height:"28px", padding:"0 11px", borderRadius:"999px", border:`1px solid ${on ? T.textPrimary : T.borderStrong}`, background:on ? T.textPrimary : T.bgCard, color:on ? T.bgCard : (color || T.textPrimary), fontSize:"12px", fontWeight:600, cursor:"pointer", whiteSpace:"nowrap", flex:"none", fontFamily:"inherit" }}>
-        {on && value ? "✓ " : ""}{text} <span className="n">{count}</span>
+        style={{ height:"28px", padding:"0 11px", borderRadius:"999px", border:`1px solid ${on ? T.textPrimary : T.borderStrong}`, background:on ? T.textPrimary : T.bgCard, color:on ? T.bgCard : (color || T.textPrimary), fontSize:"12px", fontWeight:600, cursor:"pointer", whiteSpace:"nowrap", flex:"none", fontFamily:"inherit", display:"inline-flex", alignItems:"center", gap:"5px", "--chip-bg":on ? T.textPrimary : T.bgCard }}>
+        {on && value ? <span aria-hidden="true">✓</span> : null}<StatusIcon name={icon}/>{text} <span className="n">{count}</span>
       </button>
     );
   };
   return (
-    <div role="group" aria-label={label} style={{ display:"flex", gap:"6px", alignItems:"center", overflowX:"auto", maxWidth:"100%" }}>
+    <div role="group" aria-label={label} className="chip-row" style={{ display:"flex", gap:"6px", alignItems:"center", overflowX:"auto", maxWidth:"100%" }}>
       {chip("", options.allLabel, options.allCount)}
-      {options.map((option) => chip(option.value, option.label, option.count, option.color))}
+      {options.map((option) => chip(option.value, option.label, option.count, option.color, option.icon))}
     </div>
   );
 }
@@ -3812,7 +3844,12 @@ function ClearFiltersButton({ show, onClick }) {
 // The panel only moves the same filters; each one filters exactly as before. On the phone the
 // buttons keep their row, the rest goes on the next one, and the panel opens in the page.
 const PanelPhoneContext = createContext(false);
-const dateRangeText = (start, end) => `${start || "--"} → ${end || "--"}`;
+// CR-32: the arrow follows the reading direction, from the start date to the end date.
+// The whole range is isolated in that direction: numbers alone would read left to right.
+const dateRangeText = (start, end) => {
+  const rtl = getDatePrefs().lang === "ar";
+  return `${rtl ? "\u2067" : "\u2066"}${formatDate(start) || "--"} ${rtl ? "←" : "→"} ${formatDate(end) || "--"}\u2069`;
+};
 function MoreFiltersBar({ chips, search, fields, extra, onClearPanel, showClear, onClearAll }) {
   const { t } = useApp();
   const phone = useIsMobile(760);
@@ -3820,9 +3857,10 @@ function MoreFiltersBar({ chips, search, fields, extra, onClearPanel, showClear,
   const wrapRef = useRef(null);
   const buttonRef = useRef(null);
   const idBase = useId();
+  const [clears, setClears] = useState(0); // CR-32: clearing also drops a date typed wrong
   useEffect(() => {
     if (!open) return undefined;
-    const onDown = (e) => { if (!phone && wrapRef.current && !wrapRef.current.contains(e.target)) setOpen(false); };
+    const onDown = (e) => { if (e.target.closest?.("[data-date-pop]")) return; if (!phone && wrapRef.current && !wrapRef.current.contains(e.target)) setOpen(false); };
     const onKey = (e) => { if (e.key === "Escape" && !e.defaultPrevented) { setOpen(false); buttonRef.current?.focus(); } };
     document.addEventListener("mousedown", onDown);
     document.addEventListener("keydown", onKey);
@@ -3853,16 +3891,16 @@ function MoreFiltersBar({ chips, search, fields, extra, onClearPanel, showClear,
         : { position:"absolute", top:"calc(100% + 6px)", insetInlineStart:0, zIndex:20, width:"min(640px, 100%)", boxSizing:"border-box", background:T.bgCard, border:"1px solid var(--line-strong)", borderRadius:"12px", boxShadow:"var(--menu-shadow)", padding:"14px" }}>
       <div style={{ display:"grid", gridTemplateColumns:phone ? "minmax(0, 1fr)" : "repeat(auto-fill, minmax(180px, 1fr))", gap:"10px" }}>
         {fields.map((f) => (
-          <div key={f.key} role="group" aria-labelledby={`${idBase}-${f.key}`} style={{ display:"flex", flexDirection:"column", gap:"4px", minWidth:0 }}>
+          <div key={f.key} role="group" aria-labelledby={`${idBase}-${f.key}`} style={{ display:"flex", flexDirection:"column", gap:"4px", minWidth:0, ...(f.wide ? { gridColumn:"1 / -1" } : {}) }}>
             <span id={`${idBase}-${f.key}`} style={{ fontSize:"12px", fontWeight:600, color:T.textSecondary }}>{f.label}</span>
-            <PanelPhoneContext.Provider value={phone}>{f.control}</PanelPhoneContext.Provider>
+            <PanelPhoneContext.Provider key={clears} value={phone}>{f.control}</PanelPhoneContext.Provider>
           </div>
         ))}
       </div>
       {extra}
       <div style={{ display:"flex", gap:"8px", marginTop:"12px" }}>
         <Btn onClick={() => { setOpen(false); buttonRef.current?.focus(); }}>{t.stDone}</Btn>
-        <Btn variant="secondary" onClick={onClearPanel}>{t.clearFilters}</Btn>
+        <Btn variant="secondary" onClick={() => { onClearPanel(); setClears((n) => n + 1); }}>{t.clearFilters}</Btn>
       </div>
     </div>
   );
@@ -3887,55 +3925,21 @@ function MoreFiltersBar({ chips, search, fields, extra, onClearPanel, showClear,
 // Native selects inside the panel: full width, "All" first (40px / 16px on the phone).
 const panelSelectCss = (isRTL, phone) => ({ ...filterInputCss(isRTL), flex:"none", width:"100%", minWidth:0, boxSizing:"border-box", ...(phone ? { minHeight:"40px", fontSize:"16px" } : {}) });
 
-function DateRangeFilter({ startDate, endDate, onChange, onClear, isRTL, label, clearLabel, panelTop, fullWidth = false }) {
+// CR-32: two fields side by side (one under the other on the phone), each with the app's
+// calendar. A day that would put the start after the end is blocked in both.
+function DateRangeFilter({ startDate, endDate, onChange }) {
   const { t } = useApp();
-  const big = useContext(PanelPhoneContext);
-  const startLabel = t?.dateFrom || "From";
-  const endLabel = t?.dateTo || "To";
-  const [open, setOpen] = useState(false);
-  const wrapRef = useRef(null);
-  useEffect(() => {
-    const close = (e) => {
-      if (wrapRef.current && !wrapRef.current.contains(e.target)) setOpen(false);
-    };
-    document.addEventListener("mousedown", close);
-    return () => document.removeEventListener("mousedown", close);
-  }, []);
-
-  const displayValue = startDate && endDate
-    ? `${startDate} → ${endDate}`
-    : startDate
-      ? `${startDate} → --`
-      : endDate
-        ? `-- → ${endDate}`
-        : label;
-
+  const phone = useContext(PanelPhoneContext);
+  const cell = (label, field) => (
+    <div style={{ display:"flex", flexDirection:"column", gap:"4px", minWidth:0 }}>
+      <span aria-hidden="true" style={{ fontSize:"12px", color:T.textSecondary }}>{label}</span>
+      {field}
+    </div>
+  );
   return (
-    <div ref={wrapRef} style={{ position:"relative", width:fullWidth ? "100%" : "240px", maxWidth:"100%" }}>
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        style={{ ...filterInputCss(isRTL), width:"100%", display:"flex", alignItems:"center", justifyContent:"space-between", cursor:"pointer", textAlign:isRTL?"right":"left", ...(big ? { minHeight:"40px", fontSize:"16px" } : {}) }}
-      >
-        <span style={{ color:(startDate || endDate) ? T.textPrimary : T.textMuted, fontSize:big ? "16px" : "0.82rem" }}>{displayValue}</span>
-        <CalendarClock size={14} color={T.textMuted} />
-      </button>
-      {open && (
-        <div style={{ position:"absolute", top:"calc(100% + 6px)", zIndex:1000, width:"100%", maxWidth:"240px", background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"10px", boxShadow:"0 12px 28px rgba(15,23,42,0.14)", padding:"10px" }}>
-          <div style={{ display:"grid", gap:"8px" }}>
-            {panelTop}
-            <>
-              {/* CR-27 part 2: the end can't be before the start. A start after the end moves
-                  the end to the start; an end typed before the start is not taken. */}
-              <input type="date" value={startDate} max={endDate || undefined} aria-label={startLabel}
-                onChange={(e)=>{ const next = e.target.value; onChange(next, next && endDate && endDate < next ? next : endDate); }} style={{ ...filterInputCss(isRTL), minHeight:big ? "40px" : "34px", ...(big ? { fontSize:"16px" } : {}) }} />
-              <input type="date" value={endDate} min={startDate || undefined} aria-label={endLabel}
-                onChange={(e)=>{ const next = e.target.value; if (next && startDate && next < startDate) return; onChange(startDate, next); }} style={{ ...filterInputCss(isRTL), minHeight:big ? "40px" : "34px", ...(big ? { fontSize:"16px" } : {}) }} />
-            </>
-            <button type="button" onClick={()=>{ onClear(); setOpen(false); }} style={{ background:"none", border:`1px solid ${T.border}`, borderRadius:"8px", padding:"6px 10px", cursor:"pointer", fontSize:"0.78rem", color:T.textSecondary }}>{clearLabel}</button>
-          </div>
-        </div>
-      )}
+    <div style={{ display:"grid", gridTemplateColumns:phone ? "minmax(0, 1fr)" : "minmax(0, 1fr) minmax(0, 1fr)", gap:"10px" }}>
+      {cell(t.dateFrom, <DateField label={t.dateFrom} value={startDate} max={endDate} rangeOther={endDate} clearable group="filter" onChange={(v) => onChange(v, endDate)}/>)}
+      {cell(t.dateTo, <DateField label={t.dateTo} value={endDate} min={startDate} rangeOther={startDate} clearable group="filter" onChange={(v) => onChange(startDate, v)}/>)}
     </div>
   );
 }
@@ -4423,7 +4427,7 @@ const NAV_ICON_PATHS = {
   sync: "M21 12a9 9 0 0 1-15.5 6.2M3 12A9 9 0 0 1 18.5 5.8M18 2v4h-4M6 22v-4h4",
   globe: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18",
   theme: "M12 20a8 8 0 1 0 0-16z",
-  flag: "M5 21V4M5 4h11l-2 4 2 4H5",
+  exchange: "M3 9L12 4l9 5H3zM6 12v5M10 12v5M14 12v5M18 12v5M4 20h16", // CR-32: the financial market
   signOut: "M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11",
 };
 function NavIcon({ name, size = 18 }) {
@@ -4661,7 +4665,7 @@ function Sidebar({ activeTab, setActiveTab, isOpen, setIsOpen, isMobile, mobileO
             <button type="button" onClick={() => setLang(lang === "en" ? "ar" : "en")} aria-label={t.language} data-app-tooltip={t.language} style={iconBtn}><NavIcon name="globe"/></button>
             <button type="button" onClick={() => setTheme(theme === "dark" ? "light" : "dark")} aria-label={t.themeLabel} data-app-tooltip={`${t.themeLabel}: ${theme === "dark" ? t.themeDark : t.themeLight}`} style={iconBtn}><NavIcon name="theme"/></button>
             <button type="button" onClick={toggleHideAmounts} aria-pressed={hideAmounts} aria-label={amountsLabel} data-app-tooltip={amountsLabel} style={iconBtn}>{hideAmounts ? <EyeOff size={18}/> : <Eye size={18}/>}</button>
-            <span role="img" tabIndex={0} aria-label={`${t.country}: ${selectedCountry?.name || "—"}`} data-app-tooltip={`${t.country}: ${selectedCountry?.name || "—"}`} style={{ ...iconBtn, cursor:"default" }}><NavIcon name="flag"/></span>
+            <span role="img" tabIndex={0} aria-label={`${t.country}: ${selectedCountry?.name || "—"}`} data-app-tooltip={`${t.country}: ${selectedCountry?.name || "—"}`} style={{ ...iconBtn, cursor:"default" }}><NavIcon name="exchange"/></span>
             <span role="img" tabIndex={0} aria-label={user?.name || user?.email || ""} data-app-tooltip={user?.name || user?.email || ""} style={{ width:"32px", height:"32px", borderRadius:"999px", background:"#334155", color:"#fff", display:"flex", alignItems:"center", justifyContent:"center", fontSize:"13px", fontWeight:700, overflow:"hidden" }}>
               {user?.picture ? <img src={user.picture} alt="" style={{ width:"100%", height:"100%", objectFit:"cover" }}/> : initial}
             </span>
@@ -5002,23 +5006,6 @@ const transactionRemainingDays = (tx) => {
   return Math.ceil((due - today) / 86400000);
 };
 const isTransactionDone = (tx) => !isCancelledTransaction(tx) && (isDepositedTransaction(tx) || isCollectedTransaction(tx));
-const formatTransactionRemainingTime = (tx, t = {}) => {
-  // A cancelled transaction has no remaining time (no smart status), whatever its dates.
-  if (isCancelledTransaction(tx)) return "—";
-  if (isTransactionDone(tx)) return t.done || "Done";
-  const days = transactionRemainingDays(tx);
-  if (!Number.isFinite(days)) return "—";
-  // Past due and not paid yet = Overdue (CR-28 item 9: "Late" now means paid late).
-  if (days < 0) return t.smartStatusOverdue || "Overdue";
-  return `${Math.max(days, 0)}${t.days || "d"}`;
-};
-const remainingTimeBadgeColor = (tx) => {
-  if (isTransactionDone(tx)) return T.positive;
-  const days = transactionRemainingDays(tx);
-  if (!Number.isFinite(days)) return T.textMuted;
-  if (days < 0) return T.negative;
-  return days <= 7 ? T.warning : T.positive;
-};
 const isLateRemainingTransaction = (tx) => !isCancelledTransaction(tx) && !isTransactionDone(tx) && transactionRemainingDays(tx) < 0;
 const isSamePriceValue = (left, right) => {
   const leftNum = Number(left);
@@ -5027,7 +5014,7 @@ const isSamePriceValue = (left, right) => {
   return String(left ?? "").trim() === String(right ?? "").trim();
 };
 // CR-07: a scheduled transaction more than this many days past its due date is Defaulted.
-const DEFAULTED_AFTER_DAYS = 90;
+const DEFAULTED_AFTER_DAYS = 180; // CR-32 (the Prince), was 90 in CR-07
 // The smart status of an income/expense transaction (CR-07). Top level so the
 // Transactions page and the transaction window (CR-25) use the same rule.
 const transactionSmartStatus = (tx) => {
@@ -5048,7 +5035,7 @@ const transactionSmartStatus = (tx) => {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   if (today <= due) return "upcoming";
-  // CR-07: 1–90 days past due = Overdue, from day 91 = Defaulted.
+  // CR-07, CR-32: 1–180 days past due = Overdue, from day 181 = Defaulted.
   // Math.round keeps the day count right across daylight-saving changes.
   const daysPastDue = Math.round((today - due) / 86400000);
   return daysPastDue > DEFAULTED_AFTER_DAYS ? "defaulted" : "overdue";
@@ -5062,29 +5049,60 @@ const smartStatusOptionsFor = (t) => [
   { value:"onTime", label:t.smartStatusOnTime },
 ];
 const smartStatusText = (status, t) => smartStatusOptionsFor(t).find((item) => item.value === status)?.label || "—";
-const smartStatusColor = (status) => {
-  if (status === "early") return T.positive;
-  if (status === "onTime") return T.info;
-  if (status === "upcoming") return T.info;
-  if (status === "late") return T.warning;
-  if (status === "overdue") return T.negative;
-  if (status === "defaulted") return T.negative;
-  return T.textMuted;
+// CR-32 part 3 (the Prince's pick): no colour repeats inside one column, except the payments
+// (early, on time, late): one green, told apart by their icons. The same colour and icon
+// everywhere: the table, the phone cards, the filters, the details window, the cash flow.
+// The colours are CSS variables (index.html), so they follow the light / dark theme.
+const NEAR_DUE_DAYS = 7;
+const STATUS_LOOKS = {
+  scheduled: { color:"var(--st-sched)", border:"1px dashed var(--st-sched-bd)", icon:"scheduled" },
+  deposited: { color:"var(--pos)", bg:"var(--pos-bg)", icon:"deposited" },
+  collected: { color:"var(--st-coll)", bg:"var(--pos)", icon:"collected", text:"var(--pos)" },
+  cancelled: { color:"var(--st-cx)", bg:"var(--st-cx-bg)", border:"1px solid var(--st-cx-bd)", strike:true, text:T.textInk2 },
+  upcoming:  { color:T.info, bg:T.infoBg },
+  near:      { color:"var(--warn)", bg:"var(--warn-bg)" },
+  early:     { color:"var(--st-pay)", bg:"var(--st-pay-bg)", icon:"early" },
+  onTime:    { color:"var(--st-pay)", bg:"var(--st-pay-bg)", icon:"onTime" },
+  late:      { color:"var(--st-pay)", bg:"var(--st-pay-bg)", icon:"late" },
+  overdue:   { color:"var(--st-over)", bg:"var(--st-over-bg)" },
+  defaulted: { color:"var(--st-def)", bg:"var(--st-def-bg)", bold:true },
 };
+const STATUS_ICONS = {
+  scheduled: <circle cx="6" cy="6" r="4.6" fill="none" stroke="currentColor" strokeWidth="1.6"/>,
+  deposited: <><circle cx="6" cy="6" r="4.6" fill="none" stroke="currentColor" strokeWidth="1.6"/><path d="M6 1.4a4.6 4.6 0 0 1 0 9.2z" fill="currentColor"/></>,
+  collected: <><circle cx="6" cy="6" r="5.4" fill="currentColor"/><path d="M3.6 6.1l1.6 1.6 3.2-3.3" fill="none" stroke="var(--chip-bg)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></>,
+  early: <path d="M7 .6L2.3 7h3.2l-.9 4.4L9.7 5H6.5z" fill="currentColor"/>,
+  onTime: <><rect x="1.4" y="2.2" width="9.2" height="8.6" rx="1.6" fill="none" stroke="currentColor" strokeWidth="1.3"/><path d="M1.4 4.9h9.2M4 1v2.2M8 1v2.2" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round"/><path d="M4.1 7.7l1.3 1.2 2.5-2.4" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round"/></>,
+  late: <><path d="M2.8 1.2h6.4M2.8 10.8h6.4M3.6 1.2C3.6 4 6 4.6 6 6S3.6 8 3.6 10.8M8.4 1.2C8.4 4 6 4.6 6 6s2.4 2 2.4 4.8" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round"/><path d="M4.3 10.4c.4-1.4 1.1-1.9 1.7-2.3.6.4 1.3.9 1.7 2.3z" fill="currentColor"/></>,
+};
+function StatusIcon({ name }) {
+  if (!STATUS_ICONS[name]) return null;
+  return <svg width="13" height="13" viewBox="0 0 12 12" aria-hidden="true" style={{ flex:"none" }}>{STATUS_ICONS[name]}</svg>;
+}
+// st: { label, kind } with a kind from STATUS_LOOKS, or { label, color, bg } for a status the
+// user added in Settings. Other props (a tooltip, tabIndex, …) go to the chip itself.
+function StatusChip({ st, style, ...rest }) {
+  const look = STATUS_LOOKS[st.kind] || st;
+  return (
+    <span {...rest} style={{ display:"inline-flex", alignItems:"center", gap:"5px", minHeight:"24px", boxSizing:"border-box", padding:"2px 9px", borderRadius:"6px", border:look.border || "1px solid transparent",
+      fontSize:"12px", fontWeight:look.bold ? 800 : 600, whiteSpace:"nowrap", color:look.color, background:look.bg || "transparent", textDecoration:look.strike ? "line-through" : "none", "--chip-bg":look.bg || "var(--surface)", ...style }}>
+      <StatusIcon name={look.icon}/>{st.label}
+    </span>
+  );
+}
 // CR-28 item 9 (changes CR-26 ثانيًا item 1): the Status column shows the stored status
 // only, with no days; the smart status (CR-07) is back in its own column after it.
 const transactionStoredStatus = (tx, t) => {
-  if (isCancelledTransaction(tx)) return { label:t.cancelled, color:T.textSecondary, bg:T.bgApp, strike:true };
-  if (isCollectedTransaction(tx)) return { label:t.collected, color:T.positive, bg:T.positiveBg };
-  if (isDepositedTransaction(tx)) return { label:t.deposited, color:"var(--teal)", bg:"var(--teal-bg)" };
-  if (isScheduledTransaction(tx)) return { label:t.scheduled, color:T.info, bg:T.infoBg };
+  if (isCancelledTransaction(tx)) return { label:t.cancelled, kind:"cancelled" };
+  if (isCollectedTransaction(tx)) return { label:t.collected, kind:"collected" };
+  if (isDepositedTransaction(tx)) return { label:t.deposited, kind:"deposited" };
+  if (isScheduledTransaction(tx)) return { label:t.scheduled, kind:"scheduled" };
   const color = statusColor(tx?.status);
   return { label:transactionStatusLabel(tx?.status, t) || "—", color, bg:tint(color, 12) };
 };
-// The smart status cell: colored like smartStatusColor, with the days the CR-26 cell had
-// (Upcoming · N days, Overdue · N days for 1–90, Defaulted · N days from 91, in bold).
-// Late payment, Early payment and On time have no days. No smart status (cancelled) = null.
-const transactionSmartCell = (tx, t) => {
+// The smart status chip, with its days unless short: Upcoming · N days, Overdue · N days (1–180),
+// Defaulted · N days (from 181). The payments have no days. No smart status (cancelled) = null.
+const transactionSmartCell = (tx, t, short = false) => {
   const smart = transactionSmartStatus(tx);
   if (!smart) return null;
   const label = smartStatusText(smart, t);
@@ -5092,14 +5110,29 @@ const transactionSmartCell = (tx, t) => {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const diff = due ? Math.round((due - today) / 86400000) : 0;
-  if (smart === "upcoming") return { label:`${label} · ${fillTemplate(t.daysCount, { n: Math.max(diff, 0) })}`, color:T.info, bg:T.infoBg };
-  if (smart === "overdue") return { label:`${label} · ${fillTemplate(t.daysCount, { n: -diff })}`, color:T.negative, bg:T.negativeBg };
-  if (smart === "defaulted") return { label:`${label} · ${fillTemplate(t.daysCount, { n: -diff })}`, color:T.negative, bg:T.negativeBg, bold:true };
-  if (smart === "late") return { label, color:T.warning, bg:T.warningBg };
-  if (smart === "early") return { label, color:T.positive, bg:T.positiveBg };
-  return { label, color:T.info, bg:T.infoBg };
+  const kind = smart === "upcoming" && diff <= NEAR_DUE_DAYS ? "near" : smart;
+  if (short || !["upcoming", "overdue", "defaulted"].includes(smart)) return { label, kind };
+  return { label:`${label} · ${diff === 0 ? t.today : t.dayCount(Math.abs(diff))}`, kind };
 };
-const statusChipCss = (st) => ({ display:"inline-flex", alignItems:"center", minHeight:"24px", padding:"2px 10px", borderRadius:"6px", fontSize:"12px", fontWeight:st.bold ? 800 : 600, whiteSpace:"nowrap", color:st.color, background:st.bg, textDecoration:st.strike ? "line-through" : "none" });
+// The days chip of the Dashboard's cash flow, in the same colours. It counts from the due
+// date, or from the transaction date when there is none, as before. CR-32 (the Prince): the
+// chip is short ("5 days" / "Overdue"), and its tooltip has the date, then the days late.
+const cashFlowChip = (tx, t) => {
+  const days = transactionRemainingDays(tx);
+  if (!Number.isFinite(days)) return { label:"—", color:T.textMuted, bg:T.bgApp };
+  if (days < 0) {
+    const kind = transactionSmartStatus(tx) === "defaulted" ? "defaulted" : "overdue";
+    return { label:kind === "defaulted" ? t.smartStatusDefaulted : t.smartStatusOverdue, kind };
+  }
+  return { label:days === 0 ? t.today : t.dayShort(days), kind:days <= NEAR_DUE_DAYS ? "near" : "upcoming" };
+};
+const cashFlowTip = (tx, t) => {
+  const due = getTransactionExecutionDate(tx);
+  if (!due) return undefined;
+  const line = fillTemplate(t.txDueOn, { d:formatDateDisplay(due) });
+  const days = transactionRemainingDays(tx);
+  return days < 0 ? `${line}\n${cashFlowChip(tx, t).label} · ${t.dayCount(-days)}` : line;
+};
 // CR-26 item 6.4 (Prince approved; BA final list): the dates behind a status, only from the
 // stored due / deposited / collected dates; an empty one is left out. Steps follow the fixed
 // lifecycle order Due → Deposited → Collected into cash (or Cancelled), whatever the dates.
@@ -5511,10 +5544,6 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
   const maxAlloc = Math.max(0, ...pieData.map((d) => d.value));
   const fundingSorted = [...fundingDistribution].sort((a, b) => b.value - a.value);
   const maxFunding = Math.max(0, ...fundingSorted.map((d) => d.value));
-  const flowChip = (tx) => {
-    if (isLateRemainingTransaction(tx)) return { bg:T.negativeBg, color:T.negative };
-    return transactionRemainingDays(tx) <= 7 ? { bg:T.warningBg, color:T.warning } : { bg:T.infoBg, color:T.info };
-  };
   const openTransaction = (tx, investmentName) => {
     if (!investmentName) return;
     onNavigateTransactionsByInvestment?.({ transactionId: tx.id || "", investmentId: tx.investmentId || "", investmentName, portfolioId: tx.portfolioId || "", stamp: Date.now() });
@@ -5567,7 +5596,7 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
           <div style={{ display:"flex", flexWrap:"wrap", gap:"4px 10px", marginTop:"6px", fontSize:"12px", color:T.textSecondary }}>
             <span data-app-tooltip={t.achievedVsExpectedIncome}><b className="n" style={{ color:T.textPrimary }}>{fmtPct(achievedIncomePct)}</b> {t.achievedWord}</span>
             <button type="button" onClick={() => goToTransactionsByStatus("collected")} style={linkBtn(T.positive)}>{fillTemplate(t.collectedCountLink, { n: totalCollectedCount })}</button>
-            <button type="button" onClick={() => goToTransactionsByStatus("deposited")} style={linkBtn(T.info)}>{fillTemplate(t.depositedCountLink, { n: totalDepositedCount })}</button>
+            <button type="button" onClick={() => goToTransactionsByStatus("deposited")} style={linkBtn(T.positive)}>{fillTemplate(t.depositedCountLink, { n: totalDepositedCount })}</button>
           </div>
           <div style={{ marginTop:"4px", fontSize:"12px", color:T.textSecondary }} data-app-tooltip={t.expectedVsPrincipalIncome}>
             {t.expectedEquals} <span className="n">{fmtPct(expectedVsPrincipalPct)}</span> {t.ofPrincipalShort} · {t.capitalGains} {fmtMoney(expectedCapitalGains, { currency:baseCurrency })}
@@ -5597,7 +5626,6 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
             : upcoming.map((tx, i) => {
               const inv = (db.investments||[]).find((x) => x.id === tx.investmentId);
               const investmentName = inv?.name || tx.investmentName || "";
-              const chip = flowChip(tx);
               // CR-28: "<portfolio> - <income type>", cut with "..." and the full text on hover.
               const portfolioName = (db.portfolios || []).find((x) => x.id === tx.portfolioId)?.name || "";
               const subLine = [portfolioName, tx.category].filter(Boolean).join(" - ");
@@ -5610,7 +5638,8 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
                   </span>
                   <span style={{ display:"flex", alignItems:"center", gap:"8px", flex:"none" }}>
                     <span style={{ fontSize:"14px", lineHeight:"20px", fontWeight:700, color:T.positive }}>{fmtMoney(tx.amount, { currency:portfolioCurrency(db, tx.portfolioId), sign:"+" })}</span>
-                    <span style={{ fontSize:"12px", lineHeight:"18px", fontWeight:600, padding:"1px 8px", borderRadius:"6px", whiteSpace:"nowrap", background:chip.bg, color:chip.color }}>{formatTransactionRemainingTime(tx, t)}</span>
+                    {/* CR-32 part 4: hovering shows the date the days are counted from. */}
+                    <StatusChip st={cashFlowChip(tx, t)} data-app-tooltip={cashFlowTip(tx, t)} style={{ minHeight:"22px", lineHeight:"18px", padding:"0 8px" }}/>
                   </span>
                 </button>
               );
@@ -5628,7 +5657,7 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
             ? <EmptyState text={t.noAllocation} />
             : pieData.map((d) => (
               <div key={d.name} style={barRow} data-app-tooltip={`${d.name} · ${moneyText(d.value, { currency:baseCurrency })} · ${fmtPct(d.pct)}`}>
-                <span dir="auto" style={{ fontWeight:600, minWidth:0, overflowWrap:"anywhere", textAlign:"start" }}>{d.name}</span>
+                <span dir="auto" style={{ fontWeight:600, minWidth:0, overflowWrap:"anywhere", textAlign:isRTL ? "right" : "left" }}>{d.name}</span>
                 <Bar_ pct={maxAlloc > 0 ? (d.value / maxAlloc) * 100 : 0}/>
                 <span className="n" style={{ fontWeight:700, textAlign:"end" }}>{fmtPct(d.pct)}</span>
                 <span style={{ fontSize:"13px", color:T.textSecondary, textAlign:"end" }}>{fmtMoney(d.value, { currency:baseCurrency })}</span>
@@ -5650,7 +5679,7 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
                   <button type="button" className="dash-row" onClick={() => setOpenFundingSource(open ? "" : row.name)} aria-expanded={open}
                     data-app-tooltip={`${row.name} · ${moneyText(row.value, { currency:baseCurrency })} · ${fmtPct(row.pct)}`}
                     style={{ ...barRow, borderTop:"none", width:"100%", border:"none", background:"transparent", cursor:"pointer", textAlign:"start", fontFamily:"inherit", borderRadius:"6px", ...(isMobileView ? {} : { padding:"5px 6px", lineHeight:"20px" }) }}>
-                    <span style={{ fontWeight:600, display:"flex", gap:"4px", minWidth:0, alignItems:"baseline" }}><span dir="auto" style={isMobileView ? { minWidth:0, overflowWrap:"anywhere", textAlign:"start" } : { minWidth:0, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap", textAlign:"start" }}>{row.name}</span> <span style={{ color:T.textSecondary, fontWeight:400 }}>{open ? "▴" : "▾"}</span></span>
+                    <span style={{ fontWeight:600, display:"flex", gap:"4px", minWidth:0, alignItems:"baseline" }}><span dir="auto" style={isMobileView ? { minWidth:0, overflowWrap:"anywhere", textAlign:isRTL ? "right" : "left" } : { minWidth:0, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap", textAlign:isRTL ? "right" : "left" }}>{row.name}</span> <span style={{ color:T.textSecondary, fontWeight:400 }}>{open ? "▴" : "▾"}</span></span>
                     <Bar_ pct={maxFunding > 0 ? (row.value / maxFunding) * 100 : 0}/>
                     <span className="n" style={{ fontWeight:700, textAlign:"end" }}>{fmtPct(row.pct)}</span>
                     <span style={{ fontSize:"13px", color:T.textSecondary, textAlign:"end" }}>{fmtMoney(row.value, { currency:baseCurrency })}</span>
@@ -5703,7 +5732,7 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
                   <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", gap:"8px" }}>
                     <div style={{ display:"flex", alignItems:"center", gap:"8px", minWidth:0 }}>
                       <span style={{ width:"10px", height:"10px", borderRadius:"3px", background:color, flex:"none" }}/>
-                      <TruncatedName text={p.name} style={{ fontSize:"16px", fontWeight:700, color:T.textPrimary }}/>
+                      <TruncatedName text={p.name} isRTL={isRTL} style={{ fontSize:"16px", fontWeight:700, color:T.textPrimary }}/>
                     </div>
                     {p.type && <span style={{ fontSize:"12px", fontWeight:600, padding:"2px 8px", borderRadius:"6px", background:T.bgApp, color:T.textInk2, whiteSpace:"nowrap" }}>{p.type}</span>}
                   </div>
@@ -5972,7 +6001,7 @@ function PortfoliosTab({ onQuickAddInvestment, onViewInvestments, onOpenTradingP
           <option value="">{t.investmentTargets}</option>
           {(db?.settings?.investmentTargets||[]).map((v) => <option key={v} value={v}>{v}</option>)}
         </select>
-        <div className="pf-chips" style={{ display:"flex", gap:"6px", alignItems:"center", overflowX:"auto", maxWidth:"100%" }}>
+        <div className="pf-chips chip-row" style={{ display:"flex", gap:"6px", alignItems:"center", overflowX:"auto", maxWidth:"100%" }}>
           {[{ value:"", label:t.allLabel }, ...statusOpts, { value:ARCHIVED_FILTER, label:t.archivedFilter }].map((opt) => {
             const on = filterStatus === opt.value;
             return (
@@ -6021,10 +6050,10 @@ function PortfoliosTab({ onQuickAddInvestment, onViewInvestments, onOpenTradingP
                   <ChevronDown size={16} style={{ flex:"none", color:T.textSecondary, transform:isCollapsed ? (isRTL ? "rotate(90deg)" : "rotate(-90deg)") : "none", transition:"transform .15s" }}/>
                   <span style={{ width:"10px", height:"10px", borderRadius:"3px", background:color, flex:"none" }}/>
                   {/* CR-25: a long name is cut before the icons, with the full name in a tooltip. */}
-                  <TruncatedName text={p.name} style={{ fontSize:"16px", fontWeight:700, color:T.textPrimary }}/>
+                  <TruncatedName text={p.name} isRTL={isRTL} style={{ fontSize:"16px", fontWeight:700, color:T.textPrimary }}/>
                 </button>
                 <button type="button" onClick={()=>onQuickAddInvestment?.(p.id)} aria-label={t.addInvestmentAction} data-icon-tooltip={t.addInvestmentAction} style={pfIconBtn}><Plus size={16}/></button>
-                <button type="button" onClick={() => setMenuFor(menuOpen ? null : p.id)} aria-label={t.morePortfolioActions} aria-haspopup="menu" aria-expanded={menuOpen} data-icon-tooltip={t.morePortfolioActions} style={pfIconBtn}><MoreVertical size={16} style={{ transform:"rotate(90deg)" }}/></button>
+                <button type="button" onClick={() => setMenuFor(menuOpen ? null : p.id)} aria-label={t.moreActions} aria-haspopup="menu" aria-expanded={menuOpen} data-icon-tooltip={t.moreActions} style={pfIconBtn}><MoreVertical size={16} style={{ transform:"rotate(90deg)" }}/></button>
               </div>
               {menuOpen && (
                 <div role="menu" ref={pfMenuRef} style={{ position:"absolute", top:"54px", insetInlineEnd:"16px", zIndex:30, width:"210px", background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"12px", boxShadow:"0 12px 32px rgba(15,23,42,.18)", padding:"6px" }}>
@@ -6360,7 +6389,7 @@ function InvestmentLedgerPanel({ rows, currency, filter, onFilterChange, highlig
                 onMouseEnter={(e) => { if (!highlighted) e.currentTarget.style.background = T.bgApp; }}
                 onMouseLeave={(e) => { if (!highlighted) e.currentTarget.style.background = T.bgCard; }}>
                 <span style={{ minWidth:"62px", fontSize:"0.72rem", fontWeight:700, color, padding:"2px 8px", borderRadius:"100px", background:`${tint(color, 9)}`, textAlign:"center" }}>{labelOf[row.kind]}</span>
-                <span style={{ fontSize:"0.76rem", color:T.textSecondary, minWidth:"78px" }} dir="ltr">{row.date || "—"}</span>
+                <span style={{ fontSize:"0.76rem", color:T.textSecondary, minWidth:"78px" }} dir="ltr">{formatDateDisplay(row.date) || "—"}</span>
                 <span style={{ flex:"1 1 140px", minWidth:0, fontSize:"0.78rem", color:T.textPrimary, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>
                   {detail}
                   {row.auto && <span style={{ marginInlineStart:"6px", fontSize:"0.68rem", color:T.textMuted }}>({t.autoFromSale})</span>}
@@ -6449,7 +6478,7 @@ function CashStatementPanel({ rows, currency, filter, onFilterChange, highlightI
                     style={{ cursor:editable ? "pointer" : "default", background:highlighted ? `${T.emerald}14` : "transparent", transition:"background 0.4s ease" }}
                     onMouseEnter={(e) => { if (editable && !highlighted) e.currentTarget.style.background = T.bgApp; }}
                     onMouseLeave={(e) => { if (!highlighted) e.currentTarget.style.background = "transparent"; }}>
-                    <td style={{ ...cell, color:T.textSecondary }} dir="ltr">{row.date || "—"}</td>
+                    <td style={{ ...cell, color:T.textSecondary }} dir="ltr">{formatDateDisplay(row.date) || "—"}</td>
                     <td style={cell}>
                       <span style={{ fontWeight:700, color }}>{labelOf[row.kind]}</span>
                       {!editable && <span style={{ marginInlineStart:"6px", fontSize:"0.68rem", color:T.textMuted }}>({fillMessage(t.autoFromInvestment, { name:row.fromName || "—" })})</span>}
@@ -6540,7 +6569,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
   const rowTypeMenuRef = useRef(null);
   useEffect(() => {
     if (!rowTypeMenu) return undefined;
-    const close = (e) => { if (rowTypeMenuRef.current && !rowTypeMenuRef.current.contains(e.target)) setRowTypeMenu(null); };
+    const close = (e) => { if (rowTypeMenuRef.current && !rowTypeMenuRef.current.contains(e.target) && !rowTypeMenu.anchor?.contains(e.target)) setRowTypeMenu(null); }; // its own button closes it by its click
     const closeNow = () => setRowTypeMenu(null);
     const onKey = (e) => { if (e.key === "Escape") setRowTypeMenu(null); };
     document.addEventListener("mousedown", close);
@@ -6555,9 +6584,10 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
     };
   }, [rowTypeMenu]);
   const openRowTypeMenu = (event, inv) => {
-    const rect = event.currentTarget.getBoundingClientRect();
+    const anchor = event.currentTarget;
+    const rect = anchor.getBoundingClientRect();
     setRowTypeMenu((current) => current?.inv?.id === inv.id ? null : {
-      inv, top: rect.bottom + 6, left: isRTL ? rect.left : rect.right,
+      inv, anchor, top: rect.bottom + 6, left: isRTL ? rect.left : rect.right,
     });
   };
   const rowTypeOptions = (inv) => (isCashInvestment(inv)
@@ -6686,6 +6716,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
 
 
   const handleSave = () => {
+    if (focusBadDate()) return; // CR-32
     const nextInvalid = {
       portfolioId: !form.portfolioId,
       name: !form.name.trim(),
@@ -7018,7 +7049,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
       {/* CR-28: status buttons with counts. CR-29 part 3: the other filters sit in "More filters". */}
       <MoreFiltersBar
         chips={(
-          <div role="group" aria-label={t.status} style={{ display:"flex", gap:"6px", alignItems:"center", overflowX:"auto", maxWidth:"100%" }}>
+          <div role="group" aria-label={t.status} className="chip-row" style={{ display:"flex", gap:"6px", alignItems:"center", overflowX:"auto", maxWidth:"100%" }}>
             {[{ value:"", label:t.allLabel }, ...statusOpts, { value:ARCHIVED_FILTER, label:t.archivedFilter }].map((opt) => {
               const on = filterStatus === opt.value;
               return (
@@ -7044,10 +7075,9 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
             </select>,
           },
           {
-            key:"dates", label:t.investmentDateRange || t.transactionDateRange, active:Boolean(filterStartDate || filterEndDate), valueText:dateRangeText(filterStartDate, filterEndDate),
+            key:"dates", wide:true, label:t.investmentDateRange || t.transactionDateRange, active:Boolean(filterStartDate || filterEndDate), valueText:dateRangeText(filterStartDate, filterEndDate),
             onRemove:() => { setFilterStartDate(""); setFilterEndDate(""); },
-            control:<DateRangeFilter startDate={filterStartDate} endDate={filterEndDate} onChange={(start, end) => { setFilterStartDate(start); setFilterEndDate(end); }}
-              onClear={() => { setFilterStartDate(""); setFilterEndDate(""); }} isRTL={isRTL} label={t.allLabel} clearLabel={t.clearDateRange} fullWidth/>,
+            control:<DateRangeFilter startDate={filterStartDate} endDate={filterEndDate} onChange={(start, end) => { setFilterStartDate(start); setFilterEndDate(end); }}/>,
           },
         ]}
         extra={(
@@ -7134,8 +7164,8 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
                                 <span style={{ fontWeight:500,color:T.textPrimary }}>{inv.name}</span>
                               </div>
                             </td>
-                            <td style={{ padding:"12px 14px",color:T.textSecondary,textAlign:isRTL?"right":"left" }}>{inv.startDate || inv.purchaseDate || "—"}</td>
-                            <td style={{ padding:"12px 14px",color:T.textSecondary,textAlign:isRTL?"right":"left" }}>{inv.endDate || "—"}</td>
+                            <td style={{ padding:"12px 14px",color:T.textSecondary,textAlign:isRTL?"right":"left",whiteSpace:"nowrap" }}>{formatDateDisplay(inv.startDate || inv.purchaseDate) || "—"}</td>
+                            <td style={{ padding:"12px 14px",color:T.textSecondary,textAlign:isRTL?"right":"left",whiteSpace:"nowrap" }}>{formatDateDisplay(inv.endDate) || "—"}</td>
                             <td style={{ padding:"12px 14px",color:T.textSecondary,textAlign:isRTL?"right":"left" }}>{inv.investmentMethod || "—"}</td>
                             <td style={{ padding:"12px 14px",color:T.textSecondary,textAlign:isRTL?"right":"left" }}>{fmtMoney(purchasePrice,{currency:portfolioCurrency(db, inv.portfolioId), decimals:priceDecimals(purchasePrice)})}</td>
                             <td style={{ padding:"12px 14px",textAlign:isRTL?"right":"left" }}>
@@ -7248,9 +7278,9 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
                   <ReadOnlyField label={t.purchasePrice} value={maskText(form.purchasePrice)} previous={changedPrevious.purchasePrice} />
                   <ReadOnlyField label={t.currentPrice} value={maskText(form.inheritPrice ? portfolioCurrentPrice(db, form.portfolioId) : form.currentPrice)} previous={changedPrevious.currentPrice} />
                   <ReadOnlyField label={t.balance} value={maskText(((Number(form.quantity)||0) * (Number(form.purchasePrice)||0)).toFixed(2))} previous={changedPrevious.balance} />
-                  <ReadOnlyField label={t.purchaseDate} value={form.purchaseDate} />
-                  <ReadOnlyField label={t.startDate} value={form.startDate} />
-                  <ReadOnlyField label={t.endDate} value={form.endDate} />
+                  <ReadOnlyField label={t.purchaseDate} value={formatDateDisplay(form.purchaseDate)} />
+                  <ReadOnlyField label={t.startDate} value={formatDateDisplay(form.startDate)} />
+                  <ReadOnlyField label={t.endDate} value={formatDateDisplay(form.endDate)} />
                   <ReadOnlyField label={t.investmentMethod} value={form.investmentMethod} />
                   <ReadOnlyField label={t.investmentType} value={form.investmentType} />
                   <ReadOnlyField label={t.risk} value={form.risk} />
@@ -7332,9 +7362,9 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
               </FormField>
               )}
               <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
-                <FormField label={t.purchaseDate} required><Input type="date" value={form.purchaseDate} onChange={e=>{f("purchaseDate")(e.target.value);setInvalidFields(prev=>({...prev,purchaseDate:false}));}} invalid={invalidFields.purchaseDate} isRTL={isRTL}/></FormField>
-                <FormField label={t.startDate} required><Input type="date" value={form.startDate} onChange={e=>{f("startDate")(e.target.value);setInvalidFields(prev=>({...prev,startDate:false}));}} invalid={invalidFields.startDate} isRTL={isRTL}/></FormField>
-                <FormField label={t.endDate}><Input type="date" value={form.endDate} onChange={e=>{f("endDate")(e.target.value);setInvalidFields(prev=>({...prev,endDate:false}));}} invalid={invalidFields.endDate} isRTL={isRTL}/></FormField>
+                <FormField label={t.purchaseDate} required><DateField label={t.purchaseDate} value={form.purchaseDate} onChange={(v)=>{f("purchaseDate")(v);setInvalidFields(prev=>({...prev,purchaseDate:false}));}} invalid={invalidFields.purchaseDate}/></FormField>
+                <FormField label={t.startDate} required><DateField label={t.startDate} value={form.startDate} onChange={(v)=>{f("startDate")(v);setInvalidFields(prev=>({...prev,startDate:false}));}} invalid={invalidFields.startDate}/></FormField>
+                <FormField label={t.endDate}><DateField label={t.endDate} value={form.endDate} onChange={(v)=>{f("endDate")(v);setInvalidFields(prev=>({...prev,endDate:false}));}} invalid={invalidFields.endDate} clearable/></FormField>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-4 gap-2">
                 <FormField label={t.risk} required><Select value={form.risk} onChange={e=>{f("risk")(e.target.value);setInvalidFields(prev=>({...prev,risk:false}));}} invalid={invalidFields.risk} options={db?.settings?.riskLevels||[]} placeholder={t.selectRisk} isRTL={isRTL}/></FormField>
@@ -7443,7 +7473,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
                     const rowDraft = historyDraft[entry.id] || {
                       purchasePrice: entry.purchasePrice ?? "",
                       currentPrice: entry.currentPrice ?? "",
-                      timestamp: ts ? new Date(ts).toISOString().slice(0, 16) : "",
+                      timestamp: localDateTime(ts), // CR-32: the row's own time, not UTC, so saving does not move it
                     };
                     return (
                       <tr key={entry.id} style={{ background:idx % 2 ? T.bgCard : "transparent" }}>
@@ -7463,7 +7493,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
                         </td>
                         <td style={{ padding:"8px 10px", borderTop:`1px solid ${T.border}` }}>
                           {isEditing ? (
-                            <Input type="datetime-local" value={rowDraft.timestamp} onChange={(e)=>setHistoryDraft((prev)=>({ ...prev, [entry.id]: { ...rowDraft, timestamp:e.target.value } }))} isRTL={isRTL} />
+                            <div style={{ minWidth:"320px" }}><DateField withTime group="history" label={t.date} value={rowDraft.timestamp} onChange={(v)=>setHistoryDraft((prev)=>({ ...prev, [entry.id]: { ...rowDraft, ...prev[entry.id], timestamp:v } }))}/></div>
                           ) : (
                             <span style={{ color:T.textSecondary, whiteSpace:"nowrap" }}>{ts ? <span dir="ltr">{formatDateTimeDisplay(ts)}</span> : "—"}</span>
                           )}
@@ -7486,6 +7516,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
                                 type="button"
                                 data-icon-tooltip={t.save}
                                 onClick={() => {
+                                  if (focusBadDate("history")) return;
                                   patchItem("priceHistory", entry.id, {
                                     purchasePrice: rowDraft.purchasePrice ?? "",
                                     currentPrice: rowDraft.currentPrice ?? "",
@@ -7627,7 +7658,7 @@ function PlanningUnitDashboard({ onOpenPlan } = {}) {
     <button key={r.inv.id} type="button" className="dash-row" onClick={() => onOpenPlan?.(r.inv.id)}
       aria-label={`${r.inv.name} · ${levelLabel} ${price(level)} · ${t.puNow} ${price(r.current)}`}
       style={{ display:"grid", gridTemplateColumns:"minmax(0, 1fr) auto", gap:"4px 10px", width:"100%", padding:"10px 6px", border:"none", borderTop:`1px solid ${T.border}`, background:"transparent", color:"inherit", textAlign:"start", cursor:"pointer", fontFamily:"inherit", borderRadius:"6px" }}>
-      <span dir="auto" style={{ fontWeight:600, minWidth:0, overflowWrap:"anywhere", textAlign:"start" }}>{r.inv.name}</span>
+      <span dir="auto" style={{ fontWeight:600, minWidth:0, overflowWrap:"anywhere", textAlign:isRTL ? "right" : "left" }}>{r.inv.name}</span>
       <span className="n" style={{ fontWeight:700 }}>{fmtPct(Math.abs(distance))}</span>
       <span style={{ fontSize:"12px", color:T.textSecondary }}>{levelLabel} <span className="n">{price(level)}</span> · {t.puNow} <span className="n">{price(r.current)}</span></span>
       <span style={{ fontSize:"12px", color:T.textSecondary }}>{t.puDistance}</span>
@@ -7663,7 +7694,7 @@ function PlanningUnitDashboard({ onOpenPlan } = {}) {
         {kpis.map((k) => (
           <div key={k.key} style={{ background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"16px", padding:"16px", minWidth:0 }}>
             <div style={{ fontSize:"13px", color:T.textSecondary }}>{k.label}</div>
-            <div className="n" style={{ fontSize:"24px", fontWeight:700, color:k.color, textAlign:"start" }}>{k.value}</div>
+            <div className="n" style={{ fontSize:"24px", fontWeight:700, color:k.color, textAlign:isRTL ? "right" : "left" }}>{k.value}</div>
             {k.bar !== undefined && <div style={{ height:"6px", borderRadius:"999px", background:"var(--track)", overflow:"hidden", margin:"6px 0" }}><div style={{ height:"100%", width:`${Math.max(0, Math.min(100, k.bar))}%`, background:"var(--bar)" }}/></div>}
             <div style={{ fontSize:"12px", color:T.textSecondary }}>{k.note}</div>
             {k.extra && (
@@ -7703,16 +7734,16 @@ function PlanningUnitDashboard({ onOpenPlan } = {}) {
               <tbody>
                 {dcaRows.map(({ r, levels, prices, amount }) => (
                   <tr key={r.inv.id} className="dash-row" onClick={() => onOpenPlan?.(r.inv.id)} style={{ cursor:"pointer" }}>
-                    <td style={td}><button type="button" onClick={(e) => { e.stopPropagation(); onOpenPlan?.(r.inv.id); }} style={{ border:"none", background:"none", padding:0, color:T.textPrimary, fontWeight:600, cursor:"pointer", fontFamily:"inherit", textAlign:"start" }} dir="auto">{r.inv.name}</button></td>
+                    <td style={td}><button type="button" onClick={(e) => { e.stopPropagation(); onOpenPlan?.(r.inv.id); }} style={{ border:"none", background:"none", padding:0, color:T.textPrimary, fontWeight:600, cursor:"pointer", fontFamily:"inherit", textAlign:isRTL ? "right" : "left" }} dir="auto">{r.inv.name}</button></td>
                     <td style={td}>{levels}</td>
-                    <td style={td} className="n">{prices}</td>
-                    <td style={td} className="n">{price(r.current)}</td>
-                    <td style={{ ...td, textAlign:"end", fontWeight:600 }} className="n">{num2(amount)}</td>
+                    <td style={{ ...td, textAlign:isRTL ? "right" : "left" }} className="n">{prices}</td>
+                    <td style={{ ...td, textAlign:isRTL ? "right" : "left" }} className="n">{price(r.current)}</td>
+                    <td style={{ ...td, textAlign:isRTL ? "left" : "right", fontWeight:600 }} className="n">{num2(amount)}</td>
                   </tr>
                 ))}
                 <tr style={{ background:T.surface2, fontWeight:700 }}>
                   <td style={td} colSpan={4}>{t.totalLabel}</td>
-                  <td style={{ ...td, textAlign:"end" }} className="n">{num2(totals.liquidity)}</td>
+                  <td style={{ ...td, textAlign:isRTL ? "left" : "right" }} className="n">{num2(totals.liquidity)}</td>
                 </tr>
               </tbody>
             </table>
@@ -7774,7 +7805,7 @@ const TP_TX = {
     // ruler
     now:"السعر الحالي", nowMeaning:"آخر سعر للأصل، وتُحسب منه كل المسافات.", cost:"تكلفتك", costPct:"التكلفة", costMeaning:"متوسط السعر الذي اشتريت به، وتُحسب منه النسب.", costPctMeaning:"تكلفة كل أصل، وكل النسب محسوبة منها.",
     entryShort:"الدخول", stopShort:"وقف", supShort:"الدعم", resShort:"المقاومة", dcaN:"الشراء المتدرج {n}", dcaShortN:"شراء {n}", tpN:"هدف البيع {n}", tpShortN:"هدف {n}", entryPrice:"سعر الدخول",
-    distPct:"من تكلفة كل أصل", distNoCur:"لا يوجد سعر حالي", distAt:"عند السعر الحالي تمامًا", distBelow:"أقل من السعر الحالي بـ", distAbove:"أعلى من السعر الحالي بـ",
+    sep:"، ", distPct:"من تكلفة كل أصل", distNoCur:"لا يوجد سعر حالي", distAt:"عند السعر الحالي تمامًا", distBelow:"أقل من السعر الحالي بـ", distAbove:"أعلى من السعر الحالي بـ",
     exDcaPct:"يزيد المركز {n}%", exDcaAmt:"بمبلغ {n}", exTpSell:"تبيع {n}% من الكمية",
     sumPct:"كل علامة نسبة من تكلفة كل أصل: وقف الخسارة والدعم أقل منها، والمقاومة والأهداف أعلى منها.",
     sumNoCur:"لا يوجد سعر حالي لهذا الأصل، لذلك لا تظهر المسافات. يمكنك كتابته في الخطة.",
@@ -7811,7 +7842,7 @@ const TP_TX = {
     deleteOk:"Delete plan", cancel:"Cancel", deleted:"The {name} plan was deleted.", deletedPf:"The {name} plan and its planned assets were deleted.", dismiss:"Dismiss",
     now:"Current price", nowMeaning:"The asset's latest price. Every distance is measured from it.", cost:"Your cost", costPct:"Cost", costMeaning:"The average price you paid. The percentages are measured from it.", costPctMeaning:"Each asset's cost. Every percentage is measured from it.",
     entryShort:"Entry", stopShort:"Stop", supShort:"Support", resShort:"Resistance", dcaN:"DCA {n}", dcaShortN:"Buy {n}", tpN:"Target {n}", tpShortN:"Target {n}", entryPrice:"Entry price",
-    distPct:"from each asset's cost", distNoCur:"No current price", distAt:"Exactly at the current price", distBelow:"Below the current price by", distAbove:"Above the current price by",
+    sep:", ", distPct:"from each asset's cost", distNoCur:"No current price", distAt:"Exactly at the current price", distBelow:"Below the current price by", distAbove:"Above the current price by",
     exDcaPct:"adds {n}% to the position", exDcaAmt:"for {n}", exTpSell:"sell {n}% of the quantity",
     sumPct:"Each mark is a percentage of each asset's cost: the stop and support are below it, the resistance and targets above it.",
     sumNoCur:"This asset has no current price, so distances are not shown. You can enter one in the plan.",
@@ -7857,6 +7888,7 @@ const tpTerms = (isRTL) => {
 };
 // A tooltip text: the first line (bold in the app tooltip) and the rest; numbers stay left to right.
 const tpIso = (v) => `\u2066${v}\u2069`;
+const tpName = (v) => `\u2068${v || "—"}\u2069`; // a name in its own direction inside a line
 const termTooltip = (term, X) => `${term.name}${term.en ? ` (${tpIso(term.en)})` : ""}\n${term.meaning}\n${X.example}: ${term.ex}`;
 
 // The "؟" next to a term: the app tooltip on hover and on keyboard focus.
@@ -7998,20 +8030,21 @@ function buildPlanRuler(o, width, X, mt, money) {
   });
   const deepest = (side) => { const l = ["3", "2", "1"].find((n) => lanes[side + n].length); return l ? Number(l) : 0; };
   const nA = deepest("a"), nB = deepest("b");
-  const LH = 18, track = nA * LH + 16, h = track + 12 + nB * LH + 2;
-  const labelTop = (ln) => (ln[0] === "a" ? track - 12 - Number(ln[1]) * LH : track + 12 + (Number(ln[1]) - 1) * LH);
+  const LH = 18, track = nA * LH + 24, h = track + 12 + nB * LH + 2;
+  const labelTop = (ln) => (ln[0] === "a" ? track - 20 - Number(ln[1]) * LH : track + 12 + (Number(ln[1]) - 1) * LH);
   const zones = [], marks = [], labels = [], leaders = [];
   placed.forEach((it) => {
     const x = Xp(it.x), d = it.kind === "zone" ? dist(it.near) : dist(it.x);
     const head = `${it.name} ${tpIso(it.value)}${it.extra ? ` · ${it.extra}` : ""}`;
     const tip = `${head}\n${d.t}${d.n ? ` ${tpIso(d.n)}` : ""}\n${it.meaning}`;
-    const aria = `${it.name} ${it.value}${it.extra ? `، ${it.extra}` : ""}، ${d.t} ${d.n}. ${it.meaning}`;
+    const aria = `${it.name} ${it.value}${it.extra ? `${X.sep}${it.extra}` : ""}${X.sep}${d.t}${d.n ? ` ${d.n}` : ""}. ${it.meaning}`;
     if (it.kind === "zone") zones.push({ left:Xp(it.a), width:Xp(it.b) - Xp(it.a), top:track - 8, bg:it.bg, bd:it.color, tip, aria });
     else marks.push({ left:x, top:it.kind === "now" ? track - 13 : track - 12, kind:it.kind, color:it.color, tip, aria });
     const lt = labelTop(it.ln);
     labels.push({ left:it.lx, top:lt, txt:it.nm, val:it.val, color:it.color, bold:it.kind === "now" ? 700 : 600 });
     const y1 = it.ln[0] === "a" ? lt + 15 : track + 8, y2 = it.ln[0] === "a" ? track - (it.kind === "now" ? 13 : 8) : lt;
-    if (y2 - y1 > 2) leaders.push({ left:x, top:y1, h:y2 - y1 });
+    // The current price right above its ▼ needs no line: the 8px between them stays empty.
+    if (y2 - y1 > 2 && !(it.kind === "now" && it.ln === "a1")) leaders.push({ left:x, top:y1, h:y2 - y1 });
   });
 
   // The one-line summary above the ruler.
@@ -8206,10 +8239,10 @@ const tpCount = (isRTL, n, ar, en) => {
   if (n === 2) return ar[2];
   return `${s} ${n >= 3 && n <= 10 ? ar[3] : ar[0]}`;
 };
+// Arabic counted noun: 3–10 plural, 11–99 singular accusative ("18 شهرًا"), else singular
+// ("100 سهم"). A fraction follows its whole part ("269.35 سهمًا").
 const tpArNoun = (n, one, many) => {
-  const whole = Math.abs(n - Math.round(n)) < 1e-9;
-  const m = Math.round(Math.abs(n)) % 100;
-  if (!whole) return one;
+  const m = Math.floor(Math.abs(n) + 1e-9) % 100;
   if (m >= 3 && m <= 10) return many;
   if (m >= 11) return /[ةاىء]$/.test(one) ? one : `${one}ًا`;
   return one;
@@ -8335,7 +8368,7 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
       <div style={{ display:"flex", alignItems:"center", gap:"6px", fontSize:"12px", color:T.textSecondary }}>
         <span aria-hidden="true" style={{ width:"8px", height:"8px", borderRadius:"2px", background:g.c, flex:"none" }}/>{g.t}{g.term && <TermHint term={g.term}/>}
       </div>
-      <div className="n" style={{ fontSize:"13px", fontWeight:700, textAlign:"start", whiteSpace:"normal" }}>{g.v}</div>
+      <div className="n" style={{ fontSize:"13px", fontWeight:700, textAlign:isRTL ? "right" : "left", whiteSpace:"normal" }}>{g.v}</div>
     </div>
   );
   const priceDetail = (r) => {
@@ -8379,9 +8412,17 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
           <span>{X.rr} <span className="n">R:R</span> <TermHint term={terms.rr}/> <span className="n" style={{ fontWeight:700, color:rr != null && rr < R_R_WARN ? T.warning : T.textPrimary }}>{rr == null || rr <= 0 ? "—" : tpFmt(rr, 1)}</span></span>
           {rr != null && rr > 0 && rr < R_R_WARN && <span style={{ color:T.warning }}>{X.rrWarn}</span>}
         </div>
-        {tpFilled(r.plan?.notes) && <div dir="auto" style={{ fontSize:"12px", color:T.textSecondary, whiteSpace:"pre-wrap" }}>{r.plan.notes}</div>}
+        {tpFilled(r.plan?.notes) && <div dir="auto" style={{ fontSize:"12px", color:T.textSecondary, whiteSpace:"pre-wrap", textAlign:isRTL ? "right" : "left" }}>{r.plan.notes}</div>}
       </div>
     );
+  };
+  // CR-32 (QA B7): on a phone the start and maturity boxes share one line only when both
+  // dates fit; a long date (never cut, never on two lines) puts each box on its own line.
+  const goalDatesRow = isPhone ? { gridColumn:"1 / -1", display:"flex", flexWrap:"wrap", minWidth:0 } : { display:"contents" };
+  const goalDateBox = isPhone ? { flex:"1 1 0", minWidth:"min-content" } : { minWidth:0 };
+  const goalBoxes = (list, gap, box) => {
+    const at = list.findIndex((s) => s.date);
+    return <>{list.slice(0, at).map(box)}<div style={{ ...goalDatesRow, gap:`${gap}px` }}>{list.slice(at, at + 2).map(box)}</div>{list.slice(at + 2).map(box)}</>;
   };
   const goalDetail = (r) => {
     const P = r.plan || {};
@@ -8393,8 +8434,8 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
     const stats = [
       ...((r.scope === "pf" || r.scope === "planPf") && !(amount > 0) ? [] : [{ t:G.amount, v:money(amount) }]),
       { t:G.rate, v:rate == null ? "—" : `${tpFmt(rate)}%` },
-      { t:G.from, v:P.startDate || "—" },
-      { t:G.maturity, v:P.endDate || "—", term:terms.maturity },
+      { date:true, t:G.from, v:formatDateDisplay(P.startDate) || "—" },
+      { date:true, t:G.maturity, v:formatDateDisplay(P.endDate) || "—", term:terms.maturity },
       { t:G.payout, v:`${G.freq[P.frequency] || "—"}${pays != null ? ` · ${per ? tpPays(isRTL, pays) : G.onePayment}` : ""}` },
       { t:G.atMat, v:`${G.mat[P.atMaturity] || "—"}${moveTo ? ` · ${moveTo}` : ""}` },
       ...((r.scope === "pf" || r.scope === "planPf") && !(amount > 0) ? [] : [{ t:G.profit, v:money(profit) }]),
@@ -8403,10 +8444,10 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
       <div style={{ display:"flex", flexDirection:"column", gap:"8px" }}>
         <div style={{ fontSize:"12px", color:T.textSecondary }}>{fillMessage(X.goalNote, { w:tpWord(isRTL, r.type).one })}</div>
         <dl style={{ margin:0, display:"grid", gridTemplateColumns:`repeat(${isPhone ? 2 : 4}, minmax(0, 1fr))`, gap:"8px" }}>
-          {stats.map((s) => (
-            <div key={s.t} style={{ border:`1px solid ${T.border}`, borderRadius:"10px", padding:"8px 10px", background:T.bgCard, minWidth:0 }}>
+          {goalBoxes(stats, 8, (s) => (
+            <div key={s.t} style={{ border:`1px solid ${T.border}`, borderRadius:"10px", padding:"8px 10px", background:T.bgCard, minWidth:0, ...(s.date ? goalDateBox : {}) }}>
               <dt style={{ fontSize:"12px", color:T.textSecondary, display:"flex", alignItems:"center", gap:"4px" }}>{s.t}{s.term && <TermHint term={s.term}/>}</dt>
-              <dd className="n" style={{ margin:"2px 0 0", fontSize:"13px", fontWeight:700, textAlign:"start", whiteSpace:"normal" }}>{s.v}</dd>
+              <dd className="n" style={{ margin:"2px 0 0", fontSize:"13px", fontWeight:700, textAlign:isRTL ? "right" : "left", whiteSpace:"normal" }}>{s.v}</dd>
             </div>
           ))}
         </dl>
@@ -8454,7 +8495,7 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
             return (
               <div key={inv.id} style={{ border:`1px solid ${T.border}`, borderRadius:"12px", padding:"12px", background:T.bgCard, minWidth:0 }}>
                 <div style={{ display:"flex", justifyContent:"space-between", alignItems:"baseline", gap:"8px" }}>
-                  <span dir="auto" style={{ fontWeight:700, minWidth:0, overflowWrap:"anywhere" }}>{inv.name || "—"} {inv.symbol && <span className="n" style={{ fontSize:"12px", color:T.textSecondary, fontWeight:500 }}>{inv.symbol}</span>}</span>
+                  <span dir="auto" style={{ fontWeight:700, minWidth:0, overflowWrap:"anywhere", textAlign:isRTL ? "right" : "left" }}>{inv.name || "—"} {inv.symbol && <span className="n" style={{ fontSize:"12px", color:T.textSecondary, fontWeight:500 }}>{inv.symbol}</span>}</span>
                   <span style={{ fontSize:"12px", color:T.textSecondary, whiteSpace:"nowrap" }}>{X.colCost} <span className="n">{priceTxt(c)}</span></span>
                 </div>
                 {own ? (
@@ -8559,14 +8600,15 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
     const notesCard = tpFilled(P.notes) && (
       <div style={{ ...cardSt, padding:"10px 14px" }}>
         <div style={{ fontSize:"12px", fontWeight:700, color:T.textSecondary }}>{X.vNotes}</div>
-        <p dir="auto" style={{ margin:"2px 0 0", fontSize:"13px", lineHeight:1.7, whiteSpace:"pre-wrap" }}>{P.notes}</p>
+        <p dir="auto" style={{ margin:"2px 0 0", fontSize:"13px", lineHeight:1.7, whiteSpace:"pre-wrap", textAlign:isRTL ? "right" : "left" }}>{P.notes}</p>
       </div>
     );
     const typeChip = chip(goal ? X.vGoalType : X.vPriceType);
     const head = (extra) => (
       <div style={{ display:"flex", flexWrap:"wrap", gap:"6px", alignItems:"center", fontSize:"12px", color:T.textSecondary }}>
         {typeChip}{statusChip(r)}{extra && chip(extra)}
-        {!pfLike && <span dir="auto">{r.sym ? <><span className="n">{r.sym}</span> · </> : null}{r.pfName}
+        {/* CR-32 item 8: the line follows the page; only the names have their own direction. */}
+        {!pfLike && <span dir={isRTL ? "rtl" : "ltr"}>{r.sym ? <><bdi>{r.sym}</bdi> · </> : null}<bdi>{r.pfName}</bdi>
           {r.scope === "asset" && r.Q > 0 && <> · {fillMessage(S.hold, { q:tpIso(maskText(tpFmt(r.Q, r.Q % 1 ? 2 : 0))), many:tpUnitWord(isRTL, r.type, r.Q), c:tpIso(priceTxt(r.ref)) })}</>}
           {r.scope === "asset" && r.price > 0 && <> · {S.scCur} <span className="n">{priceTxt(r.price)}</span></>}</span>}
       </div>
@@ -8595,8 +8637,8 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
       const facts = [
         ...(pctOnly ? [] : [{ k:G.amount, v:money(amount), note:r.scope === "pf" && amount > 0 && Math.abs(amount - visible(db?.investments || []).filter((inv) => inv.portfolioId === r.item?.id && isActiveInvestment(inv) && !isCashInvestment(inv)).reduce((s, inv) => s + (costBasis(inv) || 0), 0)) < 0.005 ? S.pfAmtCost : "" }]),
         { k:G.rate, v:rateTxt, note:rateNote },
-        { k:S.gStart, v:tpDateTxt(isRTL, P.startDate) },
-        { k:S.gEnd, v:tpDateTxt(isRTL, P.endDate), term:terms.maturity },
+        { date:true, k:S.gStart, v:tpDateTxt(P.startDate) },
+        { date:true, k:S.gEnd, v:tpDateTxt(P.endDate), term:terms.maturity },
         { k:G.payout, v:S.freq[P.frequency] || "—", note:sched ? tpPays(isRTL, sched.cnt) : "" },
         { k:G.atMat, v:G.mat[P.atMaturity] || "—", note:moveTo || "" },
       ];
@@ -8605,10 +8647,10 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
           {head(r.planned ? S.gNotStarted : sched ? fillMessage(S.gGotAria, { n:got, t:sched.cnt }) : null)}
           <GoalPath sched={sched} profit={profit} isRTL={isRTL} money={money} planned={!!r.planned}/>
           <div style={{ display:"grid", gridTemplateColumns:`repeat(${isPhone ? 2 : 3}, minmax(0, 1fr))`, gap:"10px" }}>
-            {facts.map((f) => (
-              <div key={f.k} style={{ ...cardSt, padding:"10px 12px", minWidth:0 }}>
+            {goalBoxes(facts, 10, (f) => (
+              <div key={f.k} style={{ ...cardSt, padding:"10px 12px", minWidth:0, ...(f.date ? goalDateBox : {}) }}>
                 <div style={{ fontSize:"12px", color:T.textSecondary, display:"flex", alignItems:"center", gap:"4px" }}>{f.k}{f.term && <TermHint term={f.term}/>}</div>
-                <div className={tpIsWords(f.v) ? undefined : "n"} dir={tpIsWords(f.v) ? (isRTL ? "rtl" : "ltr") : undefined} style={{ fontSize:"15px", fontWeight:700, marginTop:"2px", textAlign:"start", whiteSpace:"normal" }}>{f.v}</div>
+                <div className={tpIsWords(f.v) ? undefined : "n"} dir={tpIsWords(f.v) ? (isRTL ? "rtl" : "ltr") : undefined} style={{ fontSize:"15px", fontWeight:700, marginTop:"2px", textAlign:isRTL ? "right" : "left", whiteSpace:"normal" }}>{f.v}</div>
                 {f.note && <div style={{ fontSize:"11px", color:T.textInk2, marginTop:"2px" }}>{f.note}</div>}
               </div>
             ))}
@@ -8618,7 +8660,7 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
           {metric(pctOnly ? XF.gReturnPct : G.profit, null, pctOnly ? (rate != null && sched ? `${tpFmt(rate * sched.yrs)}%` : "—") : (profit == null ? "—" : money(profit)), T.positive,
             profit != null ? fillMessage(S.gProfitNote, { a:tpIso(money(amount)), r:tpIso(tpFmt(rate)), m:tpIso(tpFmt(sched.months, sched.months % 1 ? 1 : 0)), mw:S.monthW(sched.months) }) : null)}
           {metric(XF.gPays, null, sched ? tpPays(isRTL, sched.cnt) : "—", null, profit != null ? fillMessage(S.gPerPay, { a:tpIso(money(profit / sched.cnt)) }) : null)}
-          {!isPhone && metric(S.gEnd, terms.maturity, tpDateTxt(isRTL, P.endDate), null, sched ? tpAfterStart(S, sched.months) : "")}
+          {!isPhone && metric(S.gEnd, terms.maturity, tpDateTxt(P.endDate), null, sched ? tpAfterStart(S, sched.months) : "")}
         </>
       );
     }
@@ -8753,7 +8795,7 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
     );
     const scopeParts = r.scope === "planAsset"
       ? [S.scNotBought, r.entryLo != null ? `${S.scEntry} ${tpIso(r.entryHi != null && r.entryHi !== r.entryLo ? `${priceTxt(r.entryLo)} – ${priceTxt(r.entryHi)}` : priceTxt(r.entryLo))}` : "",
-        r.base != null ? `${S.scAmt} ${tpIso(money(r.base))}` : "", r.Q ? fillMessage(S.scQty, { n:`${tpIso(maskText(tpFmt(r.Q, 2)))} ${tpWord(isRTL, r.type).many}` }) : "",
+        r.base != null ? `${S.scAmt} ${tpIso(money(r.base))}` : "", r.Q ? fillMessage(S.scQty, { n:`${tpIso(maskText(tpFmt(r.Q, 2)))} ${tpUnitWord(isRTL, r.type, r.Q)}` }) : "",
         r.price > 0 ? `${S.scCur} ${tpIso(priceTxt(r.price))}` : ""]
       : r.scope === "planPf"
         ? [r.type || "", `${S.scCcy} ${r.currency}`, `${S.scAssets}: ${(r.passets || []).length ? (r.passets || []).map((a) => a.symbol || a.name).join(isRTL ? "، " : ", ") : S.scNoAssets}`]
@@ -8840,7 +8882,7 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
               <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", gap:"8px" }}>
                 <div style={{ minWidth:0 }}>
                   <div style={{ display:"flex", alignItems:"center", gap:"6px", flexWrap:"wrap" }}>
-                    <span dir="auto" style={{ fontWeight:700, fontSize:"15px", color:r.planned ? T.textInk2 : T.textPrimary }}>{rowName(r)}</span>
+                    <span dir="auto" style={{ textAlign:isRTL ? "right" : "left", fontWeight:700, fontSize:"15px", color:r.planned ? T.textInk2 : T.textPrimary }}>{rowName(r)}</span>
                     {r.sym && <span className="n" style={{ fontSize:"12px", color:T.textSecondary }}>{r.sym}</span>}{tags(r)}
                   </div>
                   <div style={{ fontSize:"12px", color:T.textSecondary }}><bdi>{r.pfName}</bdi> · <bdi>{r.method}</bdi>{sub(r) && <> · <bdi>{sub(r)}</bdi></>}</div>
@@ -8849,7 +8891,7 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
               </div>
               <dl style={{ margin:0, display:"grid", gridTemplateColumns:"repeat(3, minmax(0, 1fr))", gap:"6px", fontSize:"12px" }}>
                 <div><dt style={{ color:T.textSecondary }}>{X.colValue}</dt><dd style={{ margin:0, fontWeight:700 }}>{valueCell(r)}</dd></div>
-                <div><dt style={{ color:T.textSecondary }}>{X.colRoi}</dt><dd className="n" style={{ margin:0, fontWeight:700, color:roiColor(r.roi), textAlign:"start" }}>{signedPct(r.roi)}</dd></div>
+                <div><dt style={{ color:T.textSecondary }}>{X.colRoi}</dt><dd className="n" style={{ margin:0, fontWeight:700, color:roiColor(r.roi), textAlign:isRTL ? "right" : "left" }}>{signedPct(r.roi)}</dd></div>
                 <div><dt style={{ color:T.textSecondary }}>{X.colPrice}</dt><dd style={{ margin:0, fontWeight:700 }}>{priceCell(r)}</dd></div>
               </dl>
               <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center" }}>
@@ -8864,7 +8906,9 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
       })}
     </div>
   ) : (
-    <div style={{ marginTop:"12px", background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"16px", overflowX:"auto" }}>
+    // position:relative keeps the two hidden header words inside this box; without it they
+    // stuck out of it and the whole page moved sideways on a tablet (QA B8).
+    <div style={{ position:"relative", marginTop:"12px", background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"16px", overflowX:"auto" }}>
       <table style={{ width:"100%", minWidth:"900px", borderCollapse:"collapse" }}>
         <thead><tr style={{ background:T.surface2 }}>
           <th scope="col" style={{ ...th, width:"44px" }}><span className="sr-only" style={{ position:"absolute", width:"1px", height:"1px", overflow:"hidden", clip:"rect(0 0 0 0)" }}>{X.details}</span></th>
@@ -8880,12 +8924,12 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
                   <td style={{ ...td, padding:"6px 4px", borderInlineStart:plannedEdge(r) }}>{toggleBtn(r, open)}</td>
                   <td style={{ ...td, whiteSpace:"normal", minWidth:"180px" }}>
                     <div style={{ display:"flex", alignItems:"center", gap:"8px", flexWrap:"wrap" }}>
-                      <span dir="auto" style={{ fontWeight:700, color:r.planned ? T.textInk2 : T.textPrimary }}>{rowName(r)}</span>
+                      <span dir="auto" style={{ textAlign:isRTL ? "right" : "left", fontWeight:700, color:r.planned ? T.textInk2 : T.textPrimary }}>{rowName(r)}</span>
                       {r.sym && <span className="n" style={{ fontSize:"12px", color:T.textSecondary }}>{r.sym}</span>}{tags(r)}
                     </div>
                     {sub(r) && <div style={{ fontSize:"12px", color:T.textSecondary }}>{sub(r)}</div>}
                   </td>
-                  <td style={td} dir="auto">{r.pfName}</td>
+                  <td style={{ ...td, textAlign:isRTL ? "right" : "left" }} dir="auto">{r.pfName}</td>
                   <td style={{ ...td, color:T.textInk2 }}>{r.method}</td>
                   <td style={td}><span className="n">{money(r.cost)}</span></td>
                   <td style={td}>{valueCell(r)}</td>
@@ -8997,7 +9041,7 @@ const TP_FORM_TX = {
       planAsset:["أصل مخطط", "أصل لم تشتره بعد، في محفظة موجودة."], planPf:["محفظة مخططة", "محفظة ستنشئها لاحقًا، ومعها أصولها المخططة إن أردت."] },
     exists:"موجود", planned:"مخطط", scopeGroup:"نوع الخطة",
     portfolio:"المحفظة", asset:"الأصل", pickPf:"اختر محفظة", pickAsset:"اختر أصلًا", nameOf:"اسم {the}", symOf:"رمز {the}", curPrice:"السعر الحالي (اختياري)", curPriceHint:"أدخله بنفسك لتظهر المسافات على المسطرة.",
-    ppName:"اسم المحفظة", ppType:"النوع", ppCountry:"الدولة", ppAssets:"الأصول المخططة (اختياري)", ppAdd:"+ أضف أصلًا مخططًا", name:"الاسم", symbol:"الرمز", removeX:"احذف {name}",
+    ppName:"اسم المحفظة", ppType:"النوع", ppCountry:"السوق المالية", ppAssets:"الأصول المخططة (اختياري)", ppAdd:"+ أضف أصلًا مخططًا", name:"الاسم", symbol:"الرمز", removeX:"احذف {name}",
     hasPlan:"لهذا الاختيار خطة، وستعدّلها.", symExists:"هذا الرمز موجود عندك في هذه المحفظة: {name}. لا يمكن تخطيطه كأصل جديد.", planExisting:"أنشئ خطة للأصل الموجود", errPickPf:"اختر محفظة.", errPickAsset:"اختر أصلًا.", errName:"اكتب الاسم.", noPortfolios:"لا توجد محافظ بعد. يمكنك تخطيط محفظة جديدة.", noAssets:"لا توجد أصول نشطة بعد.",
     next:"التالي", back:"رجوع", cancel:"إلغاء", save:"احفظ الخطة",
     scopeName:{ pf:"خطة محفظة", asset:"خطة أصل", planAsset:"خطة أصل مخطط", planPf:"خطة محفظة مخططة" },
@@ -9037,7 +9081,7 @@ const TP_FORM_TX = {
       planAsset:["Planned asset", "An asset you have not bought yet, in an existing portfolio."], planPf:["Planned portfolio", "A portfolio you will create later, with its planned assets if you like."] },
     exists:"Existing", planned:"Planned", scopeGroup:"Plan type",
     portfolio:"Portfolio", asset:"Asset", pickPf:"Choose a portfolio", pickAsset:"Choose an asset", nameOf:"Name of {the}", symOf:"Symbol of {the}", curPrice:"Current price (optional)", curPriceHint:"Enter it yourself so the ruler shows distances.",
-    ppName:"Portfolio name", ppType:"Type", ppCountry:"Country", ppAssets:"Planned assets (optional)", ppAdd:"+ Add a planned {one}", name:"Name", symbol:"Symbol", removeX:"Remove {name}",
+    ppName:"Portfolio name", ppType:"Type", ppCountry:"Financial Market", ppAssets:"Planned assets (optional)", ppAdd:"+ Add a planned {one}", name:"Name", symbol:"Symbol", removeX:"Remove {name}",
     hasPlan:"This already has a plan, and you will edit it.", symExists:"This symbol is already in this portfolio: {name}. It can't be planned as a new asset.", planExisting:"Make a plan for the existing asset", errPickPf:"Choose a portfolio.", errPickAsset:"Choose an asset.", errName:"Enter the name.", noPortfolios:"No portfolios yet. You can plan a new portfolio.", noAssets:"No active assets yet.",
     next:"Next", back:"Back", cancel:"Cancel", save:"Save plan",
     scopeName:{ pf:"Portfolio plan", asset:"Asset plan", planAsset:"Planned asset plan", planPf:"Planned portfolio plan" },
@@ -9242,16 +9286,10 @@ const TP_STEP_TX = {
     freq:{ monthly:"Monthly", quarterly:"Every 3 months", semiannual:"Every 6 months", annual:"Yearly", atMaturity:"At maturity" },
   },
 };
-const TP_MONTHS = {
-  ar:["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"],
-  en:["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],
-};
-// A date as "1 يناير 2027" / "January 1, 2027".
-const tpDateTxt = (isRTL, d) => {
+// A plan's date (text or Date) in the chosen format, "—" when there is none.
+const tpDateTxt = (d) => {
   const x = d instanceof Date ? d : new Date(d || "");
-  if (!Number.isFinite(x.getTime())) return "—";
-  const m = TP_MONTHS[isRTL ? "ar" : "en"][x.getUTCMonth()];
-  return isRTL ? `${x.getUTCDate()} ${m} ${x.getUTCFullYear()}` : `${m} ${x.getUTCDate()}, ${x.getUTCFullYear()}`;
+  return Number.isFinite(x.getTime()) ? formatDate(x.toISOString()) : "—";
 };
 const tpIsWords = (v) => typeof v === "string" && /[\u0600-\u06FFA-Za-z]/.test(v);
 // "4 years after the start" under a goal plan's maturity (the design)
@@ -9302,7 +9340,7 @@ function GoalPath({ sched, profit, isRTL, money, planned }) {
     <div style={{ border:`1px solid ${T.border}`, borderRadius:"14px", background:T.bgCard, padding:"14px 16px 12px" }}>
       <div style={{ display:"flex", justifyContent:"space-between", alignItems:"baseline", gap:"8px", flexWrap:"wrap" }}>
         <div style={{ fontSize:"13px", fontWeight:700 }}>{S.gPath}</div>
-        {nextD && <div style={{ fontSize:"12px", color:T.textInk2 }}>{fillMessage(S.gNext, { d:tpDateTxt(isRTL, nextD), a:per == null ? "—" : tpIso(money(per)) })}</div>}
+        {nextD && <div style={{ fontSize:"12px", color:T.textInk2 }}>{fillMessage(S.gNext, { d:tpDateTxt(nextD), a:per == null ? "—" : tpIso(money(per)) })}</div>}
       </div>
       {ok ? (
         <>
@@ -9311,7 +9349,7 @@ function GoalPath({ sched, profit, isRTL, money, planned }) {
             {!planned && <div style={{ position:"absolute", insetInlineStart:0, top:"22px", height:"6px", borderRadius:"6px", width:pos(now), background:T.positive }}/>}
             {sched.dates.map((d, i) => {
               const isGot = gotOn(d);
-              return <span key={i} role="img" aria-label={fillMessage(S.gPayAria, { n:i + 1, d:tpDateTxt(isRTL, d), s:planned ? S.gExpected : isGot ? S.gGot : S.gNotYet })}
+              return <span key={i} role="img" aria-label={fillMessage(S.gPayAria, { n:i + 1, d:tpDateTxt(d), s:planned ? S.gExpected : isGot ? S.gGot : S.gNotYet })}
                 style={{ position:"absolute", insetInlineStart:pos(d), top:"25px", width:"14px", height:"14px", borderRadius:"50%", boxSizing:"border-box", transform:`${shift} translateY(-50%)`,
                   background:isGot ? T.positive : T.bgCard, border:`2.5px solid ${isGot ? T.positive : T.borderStrong}` }}/>;
             })}
@@ -9322,9 +9360,9 @@ function GoalPath({ sched, profit, isRTL, money, planned }) {
               </>
             )}
           </div>
-          <div style={{ display:"flex", justifyContent:"space-between", fontSize:"11px", color:T.textSecondary }}>
-            <span>{S.gStart} <b style={{ color:T.textInk2, fontWeight:600 }}>{tpDateTxt(isRTL, sched.a)}</b></span>
-            <span>{S.gEnd} <b style={{ color:T.textInk2, fontWeight:600 }}>{tpDateTxt(isRTL, sched.b)}</b></span>
+          <div style={{ display:"flex", justifyContent:"space-between", flexWrap:"wrap", gap:"2px 14px", fontSize:"11px", color:T.textSecondary }}>
+            <span>{S.gStart} <b style={{ color:T.textInk2, fontWeight:600 }}>{tpDateTxt(sched.a)}</b></span>
+            <span>{S.gEnd} <b style={{ color:T.textInk2, fontWeight:600 }}>{tpDateTxt(sched.b)}</b></span>
           </div>
           <div style={{ display:"flex", gap:"14px", marginTop:"6px", fontSize:"11px", color:T.textSecondary }}>
             {!planned && <span style={{ display:"inline-flex", alignItems:"center", gap:"4px" }}><span style={{ width:"12px", height:"12px", borderRadius:"50%", background:T.positive }}/>{S.gGot}</span>}
@@ -9417,7 +9455,6 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
     return { form, entry:form === "price", plannedAsset:true, type:pf?.type, cur:pf?.currency || "USD", pf, plan, pa, targetName:s1.paName || "—", ex:[] };
   }, [s1, db]); // eslint-disable-line react-hooks/exhaustive-deps
   const isPct = k.form === "pct", isPrice = k.form === "price", isTarget = k.form === "target";
-  const W = tpWord(isRTL, k.type);
   const key = [s1.scope, s1.pfId, s1.assetId, s1.paPf, s1.ppType, k.form].join("|");
   const exA = k.ex?.length ? k.ex : (s1.scope === "planPf" && isPct ? [{ name:S.exAsset, cost:100, qty:0 }] : []);
   const c0 = exA[0]?.cost || null; // the example asset's cost: a money level of a portfolio plan as a % on the ruler
@@ -9531,7 +9568,7 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
       const su = tpList.reduce((a, d) => a + (d.units || 0), 0);
       const pctSum = tpList.filter((d) => d.u === "pct").reduce((a, d) => a + (d.a || 0), 0);
       if (pctSum > 100 + 1e-9) addErr("tpAll", fillMessage(X.eTpPct, { n:fmt(pctSum, 0) }));
-      else if (Q != null && su > Q + 1e-9) addErr("tpAll", fillMessage(X.eTpUnits, { n:fq(su), many:W.many, have:k.entry ? X.havePlanned : X.haveOwn, q:fq(Q) }));
+      else if (Q != null && su > Q + 1e-9) addErr("tpAll", fillMessage(X.eTpUnits, { n:fq(su), many:tpUnitWord(isRTL, k.type, su), have:k.entry ? X.havePlanned : X.haveOwn, q:fq(Q) }));
     }
     const dcaSum = dcaList.reduce((a, d) => a + (d.amt || 0), 0);
     if (k.entry && base != null && dcaSum > base + 0.005) addErr("dcaAll", fillMessage(X.eDcaAll, { a:money(dcaSum), b:money(base) }));
@@ -9722,7 +9759,7 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
     };
     const units = isPct ? ["pct", "amt"] : (kind === "dca" ? ["amt", "cnt", "pct"] : ["pct", "cnt"]);
     const uLabel = { amt:X.unit.amt, cnt:X.unit.cnt, pct:X.unit.pct };
-    const sizeSfx = d.u === "pct" ? "%" : d.u === "cnt" ? W.many : k.cur;
+    const sizeSfx = d.u === "pct" ? "%" : d.u === "cnt" ? tpUnitWord(isRTL, k.type, d.a ?? 5) : k.cur;
     // what the price means, and what the size means
     let pHelp = S.typeNum;
     if (isPct) {
@@ -9734,10 +9771,10 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
     if (d.a != null) {
       if (isPct) sHelp = fillMessage(kind === "dca" ? (d.u === "amt" ? S.pfDcaAmt : S.pfDcaPct) : (d.u === "amt" ? S.pfTpAmt : S.pfTpPct), { a:tpIso(d.u === "amt" ? `${money(d.a)} ${k.cur}` : fq(d.a)) });
       else if (d.p != null) {
-        if (kind === "dca") sHelp = d.u === "amt" ? fillMessage(X.helpDcaAmt, { u:fq(d.units), many:W.many })
+        if (kind === "dca") sHelp = d.u === "amt" ? fillMessage(X.helpDcaAmt, { u:fq(d.units), many:tpUnitWord(isRTL, k.type, d.units) })
           : d.u === "cnt" ? fillMessage(X.helpDcaCnt, { amt:money(d.amt) })
-          : (k.entry ? fillMessage(X.helpDcaOfPlanned, { amt:money(d.amt), u:fq(d.units), many:W.many }) : fillMessage(X.helpDcaOfQty, { u:fq(d.units), many:W.many, amt:money(d.amt) }));
-        else sHelp = d.u === "pct" ? fillMessage(X.helpTpPctQ, { u:fq(d.units), many:W.many, amt:money(d.amt) }) : fillMessage(X.helpTpCnt, { p:fq(d.pctQ), amt:money(d.amt) });
+          : (k.entry ? fillMessage(X.helpDcaOfPlanned, { amt:money(d.amt), u:fq(d.units), many:tpUnitWord(isRTL, k.type, d.units) }) : fillMessage(X.helpDcaOfQty, { u:fq(d.units), many:tpUnitWord(isRTL, k.type, d.units), amt:money(d.amt) }));
+        else sHelp = d.u === "pct" ? fillMessage(X.helpTpPctQ, { u:fq(d.units), many:tpUnitWord(isRTL, k.type, d.units), amt:money(d.amt) }) : fillMessage(X.helpTpCnt, { p:fq(d.pctQ), amt:money(d.amt) });
       } else sHelp = "";
     }
     const err = shownErrs.includes(`${kind}${i}`) && errs[`${kind}${i}`];
@@ -9819,12 +9856,12 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
 
   // ── saving ──
   const scopeName = X.scopeName[s1.scope];
-  const targetText = s1.scope === "pf" ? `${k.targetName} · ${X.allAssets}`
-    : s1.scope === "planPf" ? `${s1.ppName || "—"} · ${s1.ppType || "—"} · ${k.cur}`
-    : s1.scope === "asset" ? `${k.asset?.name || "—"}${k.asset?.symbol ? ` ${k.asset.symbol}` : ""} · ${k.pf?.name || "—"}`
+  const targetText = s1.scope === "pf" ? `${tpName(k.targetName)} · ${X.allAssets}`
+    : s1.scope === "planPf" ? `${tpName(s1.ppName)} · ${tpName(s1.ppType)} · ${tpName(k.cur)}`
+    : s1.scope === "asset" ? `${tpName(k.asset?.name)}${k.asset?.symbol ? ` ${tpName(k.asset.symbol)}` : ""} · ${tpName(k.pf?.name)}`
       + (Number(k.asset?.quantity) > 0 ? ` · ${fillMessage(S.hold, { q:tpIso(mt(fmt(Number(k.asset.quantity), Number(k.asset.quantity) % 1 ? 2 : 0))), many:tpUnitWord(isRTL, k.type, Number(k.asset.quantity)), c:tpIso(fmt(Number(k.asset.purchasePrice) || 0)) })}` : "")
       + (effectiveCurrentPrice(db, k.asset) > 0 ? ` · ${S.scCur} ${tpIso(fmt(effectiveCurrentPrice(db, k.asset)))}` : "")
-    : `${s1.paName || "—"}${s1.paSym ? ` ${s1.paSym}` : ""} · ${k.pf?.name || "—"}`;
+    : `${tpName(s1.paName)}${s1.paSym ? ` ${tpName(s1.paSym)}` : ""} · ${tpName(k.pf?.name)}`;
   // a zone typed high → low is saved low → high
   const ordered = () => {
     const out = { ...vals, m:{ ...(vals.m || {}) }, pt:{ ...(vals.pt || {}) } };
@@ -9847,6 +9884,7 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
     return null;
   };
   const save = () => {
+    if (focusBadDate()) return; // CR-32
     if (errCount) { setTried(true); const bad = isTarget ? null : firstBadStep(); if (bad) setStep(bad); return; }
     const plan = tpFormToPlan(ordered(), k.form, { keepPct:s1.scope === "asset" });
     let rowId = "";
@@ -9923,7 +9961,7 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
           {field1(X.portfolio, <select aria-label={X.portfolio} value={s1.paPf} onChange={(e) => set1({ paPf:e.target.value })} style={selectStyle(Boolean(s1Err.paPf))}>
             <option value="">{X.pickPf}</option>{portfolios.map((p) => <option key={p.id} value={p.id}>{p.name}{p.type ? ` · ${p.type}` : ""}</option>)}
           </select>, s1Err.paPf)}
-          {field1(fillMessage(X.nameOf, { the:paW.the }), <input dir="auto" aria-label={fillMessage(X.nameOf, { the:paW.the })} value={s1.paName} onChange={(e) => set1({ paName:e.target.value })} style={inputStyle(Boolean(s1Err.paName))}/>, s1Err.paName)}
+          {field1(fillMessage(X.nameOf, { the:paW.the }), <input dir="auto" aria-label={fillMessage(X.nameOf, { the:paW.the })} value={s1.paName} onChange={(e) => set1({ paName:e.target.value })} style={{ ...inputStyle(Boolean(s1Err.paName)), textAlign:isRTL ? "right" : "left" }}/>, s1Err.paName)}
           {field1(fillMessage(X.symOf, { the:paW.the }), <>
             <input dir="ltr" aria-label={fillMessage(X.symOf, { the:paW.the })} value={s1.paSym} onChange={(e) => set1({ paSym:e.target.value })} style={inputStyle(Boolean(s1Err.paSym))}/>
             {s1Err.ownedId && <div><Btn size="sm" variant="secondary" onClick={() => set1({ scope:"asset", assetId:s1Err.ownedId })}>{X.planExisting}</Btn></div>}
@@ -9946,7 +9984,7 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
       {s1.scope === "planPf" && (
         <div style={{ display:"flex", flexDirection:"column", gap:"12px" }}>
           <div style={{ display:"flex", flexWrap:"wrap", gap:"12px" }}>
-            {field1(X.ppName, <input dir="auto" aria-label={X.ppName} value={s1.ppName} onChange={(e) => set1({ ppName:e.target.value })} style={inputStyle(Boolean(s1Err.ppName))}/>, s1Err.ppName)}
+            {field1(X.ppName, <input dir="auto" aria-label={X.ppName} value={s1.ppName} onChange={(e) => set1({ ppName:e.target.value })} style={{ ...inputStyle(Boolean(s1Err.ppName)), textAlign:isRTL ? "right" : "left" }}/>, s1Err.ppName)}
             {field1(X.ppType, <select aria-label={X.ppType} value={s1.ppType} onChange={(e) => set1({ ppType:e.target.value })} style={selectStyle(false)}>{types.map((ty) => <option key={ty} value={ty}>{ty}</option>)}</select>)}
             {field1(X.ppCountry, <select aria-label={X.ppCountry} value={s1.ppCountry} onChange={(e) => set1({ ppCountry:e.target.value })} style={selectStyle(false)}>{countries.map((c) => <option key={c} value={c}>{c} · {countryCurrency(c)}</option>)}</select>)}
           </div>
@@ -9955,7 +9993,7 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
             <div style={{ display:"flex", flexDirection:"column", gap:"8px" }}>
               {s1.ppAssets.map((a, i) => (
                 <div key={a.id || `n${i}`} style={{ display:"flex", gap:"8px", alignItems:"center" }}>
-                  <input dir="auto" aria-label={`${X.name} ${i + 1}`} placeholder={X.name} value={a.n} onChange={(e) => { const x = s1.ppAssets.slice(); x[i] = { ...x[i], n:e.target.value }; set1({ ppAssets:x }); }} style={{ ...inputStyle(false), flex:"2 1 0" }}/>
+                  <input dir="auto" aria-label={`${X.name} ${i + 1}`} placeholder={X.name} value={a.n} onChange={(e) => { const x = s1.ppAssets.slice(); x[i] = { ...x[i], n:e.target.value }; set1({ ppAssets:x }); }} style={{ ...inputStyle(false), flex:"2 1 0", textAlign:isRTL ? "right" : "left" }}/>
                   <input dir="ltr" aria-label={`${X.symbol} ${i + 1}`} placeholder={X.symbol} value={a.s} onChange={(e) => { const x = s1.ppAssets.slice(); x[i] = { ...x[i], s:e.target.value }; set1({ ppAssets:x }); }} style={{ ...inputStyle(false), flex:"1 1 0" }}/>
                   <button type="button" onClick={() => set1({ ppAssets:s1.ppAssets.filter((_, j) => j !== i) })} aria-label={fillMessage(X.removeX, { name:a.n || `${ppW.one} ${i + 1}` })}
                     style={{ width:"40px", height:"40px", flex:"none", border:"none", borderRadius:"8px", background:"transparent", color:T.negative, cursor:"pointer", display:"inline-flex", alignItems:"center", justifyContent:"center" }}><Trash2 size={15}/></button>
@@ -9993,7 +10031,7 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
     <div style={{ border:`1px solid ${T.border}`, borderRadius:"14px", padding:"10px 12px" }}>
       <label htmlFor="tp-notes" style={{ fontSize:"12px", fontWeight:700, color:T.textSecondary }}>{S.notes}</label>
       <textarea id="tp-notes" dir="auto" value={vals.notes || ""} onChange={(e) => setVals({ notes:e.target.value })} rows={2}
-        style={{ ...inputStyle(false), display:"block", height:"auto", marginTop:"4px", padding:"8px 10px", resize:"vertical", lineHeight:1.6, fontSize:"13px" }}/>
+        style={{ ...inputStyle(false), display:"block", height:"auto", marginTop:"4px", padding:"8px 10px", resize:"vertical", lineHeight:1.6, fontSize:"13px", textAlign:isRTL ? "right" : "left" }}/>
     </div>
   );
 
@@ -10112,7 +10150,7 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
       {metric(X.gProfit, null, gProfit == null ? "—" : money(gProfit), T.positive,
         gProfit != null ? <span dir={isRTL ? "rtl" : "ltr"} style={{ unicodeBidi:"isolate", whiteSpace:"normal", display:"block" }}>{fillMessage(S.gProfitNote, { a:tpIso(money(gAmt)), r:tpIso(fmt(gRate)), m:tpIso(fq(sched.months)), mw:S.monthW(sched.months) })}</span> : null)}
       {metric(X.gPays, null, sched ? tpPays(isRTL, sched.cnt) : "—", null, gProfit != null && sched ? fillMessage(S.gPerPay, { a:tpIso(money(gProfit / sched.cnt)) }) : null)}
-      {!isPhone && metric(X.gMatTitle, TM.maturity, sched ? tpDateTxt(isRTL, sched.b) : "—", null, sched ? tpAfterStart(S, sched.months) : "")}
+      {!isPhone && metric(X.gMatTitle, TM.maturity, sched ? tpDateTxt(sched.b) : "—", null, sched ? tpAfterStart(S, sched.months) : "")}
     </dl>
   ) : (
     <dl aria-label={S.sumAria} style={{ margin:0, display:"flex", gap:isPhone ? "10px" : "24px", flex:"1 1 auto", minWidth:0 }}>
@@ -10140,7 +10178,7 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
       <div style={{ display:"flex", flexDirection:"column", gap:"4px", minWidth:0 }}>
         <label htmlFor={`tpf-${fkey}`} style={{ fontSize:"12px", fontWeight:700, color:T.textInk2 }}>{label}</label>
         {type === "number" ? numField({ id:`tpf-${fkey}`, value:vals[fkey] ?? "", onChange:(e) => setVals({ [fkey]:e.target.value }), suffix, bad:Boolean(err), label, errId:`tpe-${fkey}`, grow:"0 0 auto" })
-          : <input id={`tpf-${fkey}`} type={type} value={vals[fkey] ?? ""} onChange={(e) => setVals({ [fkey]:e.target.value })} aria-invalid={Boolean(err) || undefined} style={inputStyle(Boolean(err))}/>}
+          : <DateField id={`tpf-${fkey}`} label={label} value={vals[fkey] ?? ""} onChange={(v) => setVals({ [fkey]:v })} invalid={Boolean(err)} describedBy={err ? `tpe-${fkey}` : undefined}/>}
         {errLine(`tpe-${fkey}`, err)}
       </div>
     );
@@ -10195,7 +10233,7 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
 
   const headLine = step >= 2 && (
     <p style={{ margin:0, fontSize:"12px", color:T.textSecondary, lineHeight:1.6 }}>
-      <strong style={{ color:T.textInk2 }}>{scopeName}</strong> · <span dir="auto">{targetText}</span> · {isTarget ? X.goalPlan : X.pricePlan}
+      <strong style={{ color:T.textInk2 }}>{scopeName}</strong> · <span>{targetText}</span> · {isTarget ? X.goalPlan : X.pricePlan}
     </p>
   );
   return (
@@ -10341,7 +10379,7 @@ function InvestmentDetailExpanded({ inv, txs, db }) {
                     <div style={{ display:"flex",alignItems:"center",gap:"6px",minWidth:0 }}>
                       <span style={{ fontSize:"0.64rem",fontWeight:700,color:LEDGER_COLORS[row.kind],padding:"1px 7px",borderRadius:"100px",background:`${tint(LEDGER_COLORS[row.kind], 9)}`,whiteSpace:"nowrap" }}>{ledgerLabels[row.kind]}</span>
                       {row.record?.category && row.source === "tx" && <span style={{ fontWeight:500,color:T.textPrimary,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap" }}>{row.record.category}</span>}
-                      <span style={{ color:T.textMuted,fontSize:"0.66rem",whiteSpace:"nowrap" }} dir="ltr">{row.date}</span>
+                      <span style={{ color:T.textMuted,fontSize:"0.66rem",whiteSpace:"nowrap" }} dir="ltr">{formatDateDisplay(row.date)}</span>
                     </div>
                     <span style={{ fontWeight:600,color:LEDGER_COLORS[row.kind], whiteSpace:"nowrap", textDecoration:row.cancelled?"line-through":"none" }}>
                       {fmtMoney(row.amount,{currency})}
@@ -10490,6 +10528,7 @@ function TradeModal({ kind, trade = null, presetPortfolioId = "", presetInvestme
 
   const handleSave = () => {
     setError("");
+    if (focusBadDate()) return; // CR-32
     if (!form.portfolioId || !investmentId || !form.date) { setError(t.requiredFieldsError); return; }
     if (!(quantity > 0) || !(price > 0) || !(amount > 0)) { setError(t.positiveNumberRequired); return; }
     if (isCashKind) {
@@ -10585,7 +10624,7 @@ function TradeModal({ kind, trade = null, presetPortfolioId = "", presetInvestme
           : infoBox(t.holdingQuantity, (investmentId ? before.quantity : 0).toLocaleString("en-US", { maximumFractionDigits: 6 }))}
         {!isCashKind && infoBox(t.avgPurchasePrice || "Average purchase price", fmtMoney(investmentId ? before.avgPrice : 0, { currency }))}
       </div>
-      <FormField label={t.date} required><Input type="date" value={form.date} onChange={(e) => set("date")(e.target.value)} isRTL={isRTL}/></FormField>
+      <FormField label={t.date} required><DateField label={t.date} value={form.date} onChange={(v) => set("date")(v)}/></FormField>
       {isCashKind ? (
         <FormField label={t.amount} required><Input type="number" value={form.amount} onChange={(e) => set("amount")(e.target.value)} isRTL={isRTL} placeholder="0.00" style={{ maxWidth:"220px" }}/></FormField>
       ) : (
@@ -10658,22 +10697,25 @@ function TradeModal({ kind, trade = null, presetPortfolioId = "", presetInvestme
 
 // A stored date shown as YYYY-MM-DD (a date-time is cut to its date; anything else as is).
 // Top level so both the Transactions table and the Buy & Sell tab can use it.
-// CR-25 (QA): a stored date-time shown the same in both languages, YYYY-MM-DD HH:mm
-// (local time). A plain date stays a date; anything unreadable is shown as it is.
+// CR-25 (QA), CR-32: a stored date-time as the date in the chosen format, then HH:mm (local
+// time). A plain date stays a date; anything unreadable is shown as it is.
+// A stored moment as "YYYY-MM-DDTHH:mm" on the user's clock, for a date and time field.
+const localDateTime = (value) => {
+  const date = new Date(value || NaN);
+  if (Number.isNaN(date.getTime())) return "";
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+};
 const formatDateTimeDisplay = (value) => {
   if (!value) return "";
   const raw = String(value);
-  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
-  const date = new Date(raw);
-  if (Number.isNaN(date.getTime())) return raw;
-  const pad = (n) => String(n).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return formatDate(raw);
+  const local = localDateTime(raw);
+  return local ? formatDateWithTime(local.slice(0, 10), local.slice(11)) : raw;
 };
-const formatDateDisplay = (value) => {
-  if (!value) return "";
-  const raw = String(value);
-  return /^\d{4}-\d{2}-\d{2}/.test(raw) ? raw.slice(0, 10) : raw;
-};
+const formatDateDisplay = (value) => formatDate(value);
+// CR-32: a login is stored in UTC. A text without its zone would be read as local time.
+const loginMoment = (value) => (/T\d{2}:\d{2}[\d:.]*$/.test(String(value)) ? `${value}Z` : value);
 
 // The Buy & Sell rows the tab shows, newest first, after its filters. The Excel export
 // uses the same function, so sheet 2 matches the tab (CR-13, BA decision).
@@ -10828,12 +10870,10 @@ function TradesPanel({ onEditTrade, filters = EMPTY_TRADE_FILTERS, onFiltersChan
               font={font} minWidth="0" variant="lightFilter" isRTL={isRTL}/>,
           },
           {
-            key:"dates", label:t.transactionDateRange, active:Boolean(filterStartDate || filterEndDate), valueText:dateRangeText(filterStartDate, filterEndDate),
+            key:"dates", wide:true, label:t.transactionDateRange, active:Boolean(filterStartDate || filterEndDate), valueText:dateRangeText(filterStartDate, filterEndDate),
             onRemove:() => onFiltersChange?.({ ...filters, startDate:"", endDate:"" }),
             control:<DateRangeFilter startDate={filterStartDate} endDate={filterEndDate}
-              onChange={(start, end) => onFiltersChange?.({ ...filters, startDate: start, endDate: end })}
-              onClear={() => onFiltersChange?.({ ...filters, startDate: "", endDate: "" })}
-              isRTL={isRTL} label={t.allLabel} clearLabel={t.clearDateRange} fullWidth/>,
+              onChange={(start, end) => onFiltersChange?.({ ...filters, startDate: start, endDate: end })}/>,
           },
         ]}
         onClearPanel={() => onFiltersChange?.({ ...filters, portfolioId:"", investmentId:"", startDate:"", endDate:"" })}
@@ -10896,7 +10936,7 @@ function TradesPanel({ onEditTrade, filters = EMPTY_TRADE_FILTERS, onFiltersChan
                     const realized = num(x.realized);
                     return (
                       <tr key={x.id} style={{ borderBottom:`1px solid ${T.border}` }}>
-                        <td style={cell}>{formatDateDisplay(x.date) || x.date || "—"}</td>
+                        <td style={cell}>{formatDateDisplay(x.date) || "—"}</td>
                         <td style={cell}>{portfolios.find((p) => p.id === x.portfolioId)?.name || "—"}</td>
                         <td style={{ ...cell, color:T.textPrimary, fontWeight:500 }}>{inv?.name || "—"}</td>
                         <td style={cell}>
@@ -10911,7 +10951,7 @@ function TradesPanel({ onEditTrade, filters = EMPTY_TRADE_FILTERS, onFiltersChan
                         </td>
                         <td style={cell}>
                           {/* CR-26 (BA): a trade is "Executed"; the tooltip has its execution date only. */}
-                          <span tabIndex={0} data-app-tooltip={x.date ? fillTemplate(t.txExecutedOn, { d: formatDateDisplay(x.date) || x.date }) : undefined}
+                          <span tabIndex={0} data-app-tooltip={x.date ? fillTemplate(t.txExecutedOn, { d: formatDateDisplay(x.date) }) : undefined}
                             style={{ display:"inline-flex", alignItems:"center", minHeight:"24px", padding:"2px 10px", borderRadius:"6px", fontSize:"12px", fontWeight:600, whiteSpace:"nowrap", color:T.textInk2, background:T.bgApp, cursor:"default" }}>{t.txExecuted}</span>
                         </td>
                         <td style={{ padding:"11px 10px" }}>
@@ -11043,6 +11083,7 @@ function TransactionFormModal({ request, onClose, onReturn, onSaved, fallbackInv
   };
 
   const handleSave = () => {
+    if (focusBadDate()) return; // CR-32
     const savingStatus = String(form.status || "").toLowerCase();
     // CR-12: the amount must be greater than zero (income or expense comes from the type).
     const amountNotPositive = String(form.amount ?? "").trim() !== "" && !(parseFloat(form.amount) > 0);
@@ -11084,7 +11125,7 @@ function TransactionFormModal({ request, onClose, onReturn, onSaved, fallbackInv
     }
     if (collectedBeforeDeposit) {
       // The Collected form has no Deposited At field, so the message names the deposit date.
-      setFormError(String(t.collectedBeforeDeposited || "").split("{date}").join(depositedDay));
+      setFormError(String(t.collectedBeforeDeposited || "").split("{date}").join(formatDateDisplay(depositedDay)));
       return;
     }
     setFormError("");
@@ -11166,14 +11207,12 @@ function TransactionFormModal({ request, onClose, onReturn, onSaved, fallbackInv
         {modalMode === "view" ? (
           <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))", gap:"10px" }}>
             <ReadOnlyField label={t.transactionType} value={form.type === "expense" ? t.expense : form.type === "income" ? t.income : form.type} />
-            <ReadOnlyField label={t.status} value={transactionStatusLabel(form.status, t)} />
+            <ReadOnlyField label={t.status} value={form.status ? <StatusChip st={transactionStoredStatus(form, t)}/> : ""} />
             <ReadOnlyField
               label={t.smartStatusLabel}
               value={(() => {
-                const popupSmartStatus = transactionSmartStatus(editItem || form);
-                return popupSmartStatus
-                  ? <Chip color={smartStatusColor(popupSmartStatus)}>{smartStatusText(popupSmartStatus, t)}</Chip>
-                  : "—";
+                const smartCell = transactionSmartCell(editItem || form, t, true);
+                return smartCell ? <StatusChip st={smartCell}/> : "—";
               })()}
             />
             <ReadOnlyField label={t.amount} value={fmtMoney(Number(form.amount || 0), { currency:portfolioCurrency(db, form.portfolioId) })} />
@@ -11214,14 +11253,15 @@ function TransactionFormModal({ request, onClose, onReturn, onSaved, fallbackInv
           <FormField label={t.transactionType}><Select value={form.type} onChange={e=>f("type")(e.target.value)} options={typeOpts} isRTL={isRTL}/></FormField>
           <FormField label={t.amount} required><Input type="number" value={form.amount} onChange={e=>{f("amount")(e.target.value);setInvalidFields(prev=>({...prev,amount:false}));}} invalid={invalidFields.amount} isRTL={isRTL} placeholder="0.00" style={{ maxWidth:"220px" }}/></FormField>
         </div>
-        <div style={{ display:"grid",gridTemplateColumns:"1fr 1fr",gap:"12px" }}>
-          <FormField label={t.date} required><Input type="date" value={form.date} onChange={e=>{f("date")(e.target.value);setInvalidFields(prev=>({...prev,date:false}));}} invalid={invalidFields.date} isRTL={isRTL}/></FormField>
+        {/* CR-32: on a phone the date gets its own line, so a long month name is not cut. */}
+        <div style={{ display:"grid",gridTemplateColumns:"repeat(auto-fit, minmax(min(100%, 200px), 1fr))",columnGap:"12px" }}>
+          <FormField label={t.date} required><DateField label={t.date} value={form.date} onChange={(v)=>{f("date")(v);setInvalidFields(prev=>({...prev,date:false}));}} invalid={invalidFields.date}/></FormField>
           <FormField label={t.status}><Select value={form.status} onChange={e=>handleStatusChange(e.target.value)} options={statusOpts} isRTL={isRTL}/></FormField>
         </div>
         <div style={{ display:"grid",gridTemplateColumns:"1fr",gap:"12px" }}>
-          {showDueDate && <FormField label={t.dueDate} required={requireDueDate}><Input type="date" value={form.dueDate} onChange={e=>{f("dueDate")(e.target.value);setInvalidFields(prev=>({...prev,dueDate:false}));}} invalid={invalidFields.dueDate} isRTL={isRTL}/></FormField>}
-          {showDepositedAt && <FormField label={t.depositedDate} required><Input type="date" value={form.depositedAt} onChange={e=>{f("depositedAt")(e.target.value);setInvalidFields(prev=>({...prev,depositedAt:false}));}} invalid={invalidFields.depositedAt} isRTL={isRTL}/></FormField>}
-          {showCollectedAt && <FormField label={t.collectedDate} required><Input type="date" value={form.collectedAt} onChange={e=>{f("collectedAt")(e.target.value);setInvalidFields(prev=>({...prev,collectedAt:false}));}} invalid={invalidFields.collectedAt} isRTL={isRTL}/></FormField>}
+          {showDueDate && <FormField label={t.dueDate} required={requireDueDate}><DateField label={t.dueDate} value={form.dueDate} onChange={(v)=>{f("dueDate")(v);setInvalidFields(prev=>({...prev,dueDate:false}));}} invalid={invalidFields.dueDate} clearable={!requireDueDate}/></FormField>}
+          {showDepositedAt && <FormField label={t.depositedDate} required><DateField label={t.depositedDate} value={form.depositedAt} onChange={(v)=>{f("depositedAt")(v);setInvalidFields(prev=>({...prev,depositedAt:false}));}} invalid={invalidFields.depositedAt}/></FormField>}
+          {showCollectedAt && <FormField label={t.collectedDate} required><DateField label={t.collectedDate} value={form.collectedAt} onChange={(v)=>{f("collectedAt")(v);setInvalidFields(prev=>({...prev,collectedAt:false}));}} invalid={invalidFields.collectedAt}/></FormField>}
         </div>
         <FormField label={t.notes}><Input value={form.notes} onChange={e=>f("notes")(e.target.value)} isRTL={isRTL} placeholder={`(${t.optional})`}/></FormField>
           </MoneyMaskContext.Provider>
@@ -11315,7 +11355,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
   const investmentsForFilter = filterPortfolio
     ? allInvestments.filter((inv) => inv.portfolioId === filterPortfolio)
     : allInvestments;
-  const smartStatusOptions = smartStatusOptionsFor(t);
+  const smartStatusOptions = smartStatusOptionsFor(t).map((o) => ({ ...o, chip:{ label:o.label, kind:o.value } }));
   const smartStatusLabel = (status) => smartStatusText(status, t);
   const getTransactionsSmartStatus = transactionSmartStatus;
   const allTx = db?.transactions||[];
@@ -11529,8 +11569,10 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
     ...transactionStatusGroups(db?.settings?.transactionStatuses, t).map((group) => ({
       value: group.custom ? `${CUSTOM_STATUS_FILTER}${group.label}` : group.key,
       label: group.label,
+      color: STATUS_LOOKS[group.key]?.text || STATUS_LOOKS[group.key]?.color,
+      icon: STATUS_LOOKS[group.key]?.icon,
     })),
-    { value:ARCHIVED_FILTER, label:t.archivedFilter },
+    { value:ARCHIVED_FILTER, label:t.archivedFilter, color:T.textMuted },
   ];
   useEffect(() => {
     if (!modalPrefill) return;
@@ -11781,10 +11823,9 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
               searchPlaceholder={t.smartStatusSearchPlaceholder} font={font} minWidth="0" variant="lightFilter" isRTL={isRTL} markWhenSet/>,
           },
           {
-            key:"dates", label:t.transactionDateRange, active:Boolean(filterStartDate || filterEndDate), valueText:dateRangeText(filterStartDate, filterEndDate),
+            key:"dates", wide:true, label:t.transactionDateRange, active:Boolean(filterStartDate || filterEndDate), valueText:dateRangeText(filterStartDate, filterEndDate),
             onRemove:() => { setFilterStartDate(""); setFilterEndDate(""); },
-            control:<DateRangeFilter startDate={filterStartDate} endDate={filterEndDate} onChange={(start, end) => { setFilterStartDate(start); setFilterEndDate(end); }}
-              onClear={() => { setFilterStartDate(""); setFilterEndDate(""); }} isRTL={isRTL} label={t.allLabel} clearLabel={t.clearDateRange} fullWidth/>,
+            control:<DateRangeFilter startDate={filterStartDate} endDate={filterEndDate} onChange={(start, end) => { setFilterStartDate(start); setFilterEndDate(end); }}/>,
           },
         ]}
         onClearPanel={() => { setFilterPortfolio(""); setFilterInvestment(""); setFilterInvestmentMethod(""); setFilterSmartStatus(""); setFilterStartDate(""); setFilterEndDate(""); setFilterDateField(""); setCurrentPage(1); }}
@@ -11807,8 +11848,8 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
                   <div key={txRowId} style={{ padding:"12px 14px", borderBottom:i < paginatedTransactions.length - 1 ? `1px solid ${T.border}` : "none", display:"flex", flexDirection:"column", gap:"6px" }}>
                     <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", gap:"8px" }}>
                       <div style={{ minWidth:0 }}>
-                        <div dir="auto" style={{ fontWeight:600, color:T.textPrimary, overflowWrap:"anywhere", textAlign:"start" }}>{inv?.name || tx.category || "—"}</div>
-                        <div style={{ fontSize:"12px", color:T.textSecondary }}>{tx.category || "—"} · <span className="n">{tx.date || "—"}</span></div>
+                        <div dir="auto" style={{ fontWeight:600, color:T.textPrimary, overflowWrap:"anywhere", textAlign:isRTL ? "right" : "left" }}>{inv?.name || tx.category || "—"}</div>
+                        <div style={{ fontSize:"12px", color:T.textSecondary }}>{tx.category || "—"} · <span className="n">{formatDateDisplay(tx.date) || "—"}</span></div>
                       </div>
                       <div style={{ fontWeight:700, color:tx.type==="income"?T.positive:T.negative, whiteSpace:"nowrap" }}>
                         {fmtMoney(tx.amount,{currency:portfolioCurrency(db, tx.portfolioId), sign:tx.type==="income"?"+":"-"})}
@@ -11816,12 +11857,12 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
                     </div>
                     <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", gap:"8px", flexWrap:"wrap" }}>
                       <span style={{ display:"inline-flex", alignItems:"center", gap:"6px", flexWrap:"wrap" }}>
-                        {smartCell && <span style={statusChipCss(smartCell)}>{smartCell.label}</span>}
-                        <span style={statusChipCss(st)}>{st.label}</span>
+                        {smartCell && <StatusChip st={smartCell}/>}
+                        <StatusChip st={st}/>
                       </span>
                       <div style={{ display:"flex", alignItems:"center", gap:"6px", position:"relative" }}>
                         <Btn size="sm" variant="secondary" onClick={() => openView(tx)}>{t.txDetails}</Btn>
-                        <button type="button" aria-label={t.settings} onClick={(e)=>setOpenMenu(openMenu?.id===txRowId ? null : { id: txRowId, anchorEl: e.currentTarget })}
+                        <button type="button" aria-label={t.moreActions} onClick={(e)=>setOpenMenu(openMenu?.id===txRowId ? null : { id: txRowId, anchorEl: e.currentTarget })}
                           style={{ width:"32px", height:"32px", border:`1px solid ${T.borderStrong}`, borderRadius:"8px", background:T.bgCard, color:T.textSecondary, display:"flex", alignItems:"center", justifyContent:"center", cursor:"pointer" }}><MoreVertical size={14}/></button>
                         {openMenu?.id===txRowId && <TxActionMenu tx={tx} anchorEl={openMenu?.anchorEl} onClose={()=>setOpenMenu(null)} onMarkScheduled={markTransactionScheduled} onView={openView}/>}
                       </div>
@@ -11832,7 +11873,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
               })}
             </div>
           ) : (
-            <div className="overflow-x-auto">
+            <EndColumnScroll isRTL={isRTL}>
             <table style={{ width:"100%",minWidth:"1040px",borderCollapse:"collapse",fontSize:"0.85rem" }}>
               <thead>
                 <tr style={{ background:T.bgApp }}>
@@ -11848,8 +11889,8 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
                     { label:t.depositedDate, sortKey:"depositedAt" },
                     { label:t.collectedDate, sortKey:"collectedAt" },
                     { label:"" },
-                  ].map((h,i)=>(
-                    <th key={i} style={{ padding:"10px 14px",textAlign:isRTL?"right":"left",fontSize:"0.7rem",fontWeight:600,color:T.textMuted,borderBottom:`1px solid ${T.border}`,whiteSpace:"nowrap" }}>
+                  ].map((h,i,heads)=>(
+                    <th key={i} style={{ ...(i === heads.length - 1 ? stuckEnd : {}),padding:"10px 8px",paddingInlineStart:i ? "8px" : "12px",textAlign:isRTL?"right":"left",fontSize:"0.7rem",fontWeight:600,color:T.textMuted,borderBottom:`1px solid ${T.border}`,whiteSpace:"nowrap" }}>
                       {h.sortKey ? (
                         <button type="button" onClick={() => toggleSort(h.sortKey)} aria-sort={sortConfig.key === h.sortKey ? (sortConfig.direction === "asc" ? "ascending" : "descending") : undefined}
                           onMouseEnter={(e) => { e.currentTarget.style.color = T.textPrimary; e.currentTarget.style.textDecoration = "underline"; }}
@@ -11869,41 +11910,43 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
                   const inv = visible(db?.investments||[]).find(inv=>inv.id===tx.investmentId);
                   const txSmartStatus = getTransactionsSmartStatus(tx);
                   return (
-                    <tr key={txRowId} style={{ borderBottom:i<paginatedTransactions.length-1?`1px solid ${T.border}`:"none",transition:"background 0.12s" }}
+                    <tr key={txRowId} style={{ borderBottom:i<paginatedTransactions.length-1?`1px solid ${T.border}`:"none",background:T.bgCard,transition:"background 0.12s" }}
                       onMouseEnter={e=>e.currentTarget.style.background=T.bgApp}
-                      onMouseLeave={e=>e.currentTarget.style.background="transparent"}
+                      onMouseLeave={e=>e.currentTarget.style.background=T.bgCard}
                     >
-                      <td style={{ padding:"11px 14px",color:T.textSecondary,textAlign:isRTL?"right":"left" }}>{tx.date||"—"}</td>
-                      <td style={{ padding:"11px 14px",fontWeight:500,color:T.textPrimary,textAlign:isRTL?"right":"left" }}>{tx.category||"—"}</td>
-                      <td style={{ padding:"11px 14px",color:T.textSecondary,textAlign:isRTL?"right":"left" }}>{ptf?.name||"—"}</td>
-                      <td style={{ padding:"11px 14px",color:T.textSecondary,textAlign:isRTL?"right":"left" }}>{inv?.name||"—"}</td>
-                      <td style={{ padding:"11px 14px",fontWeight:600,color:tx.type==="income"?T.positive:T.negative,textAlign:isRTL?"right":"left" }}>
+                      {/* CR-32: narrow gaps and dates on one line, so the row and its buttons fit a 1440 screen. */}
+                      <td style={{ padding:"11px 8px",paddingInlineStart:"12px",fontSize:"0.78rem",color:T.textSecondary,textAlign:isRTL?"right":"left",whiteSpace:"nowrap" }}>{formatDateDisplay(tx.date) || "—"}</td>
+                      <td style={{ padding:"11px 8px",fontWeight:500,color:T.textPrimary,textAlign:isRTL?"right":"left" }}>{tx.category||"—"}</td>
+                      <td style={{ padding:"11px 8px",color:T.textSecondary,textAlign:isRTL?"right":"left" }}><div style={{ width:"max-content",maxWidth:"150px" }}>{ptf?.name||"—"}</div></td>
+                      <td style={{ padding:"11px 8px",color:T.textSecondary,textAlign:isRTL?"right":"left" }}><div style={{ width:"max-content",maxWidth:"150px" }}>{inv?.name||"—"}</div></td>
+                      <td style={{ padding:"11px 8px",fontWeight:600,color:tx.type==="income"?T.positive:T.negative,textAlign:isRTL?"right":"left" }}>
                         {fmtMoney(tx.amount,{currency:portfolioCurrency(db, tx.portfolioId), sign:tx.type==="income"?"+":"-"})}
                       </td>
-                      <td style={{ padding:"11px 14px",textAlign:isRTL?"right":"left" }}><Chip color={tx.type==="income"?T.positive:T.negative}>{tx.type==="income"?t.income:t.expense}</Chip></td>
-                      <td style={{ padding:"11px 14px",textAlign:isRTL?"right":"left" }}>
+                      <td style={{ padding:"11px 8px",textAlign:isRTL?"right":"left" }}><Chip color={tx.type==="income"?T.positive:T.negative}>{tx.type==="income"?t.income:t.expense}</Chip></td>
+                      <td style={{ padding:"11px 8px",textAlign:isRTL?"right":"left" }}>
                         {(() => {
                           const st = transactionStoredStatus(tx, t);
                           // BA: a cancelled row's tooltip says "Cancelled" only, with no date.
                           const dateTip = isCancelledTransaction(tx) ? t.txCancelledNote : transactionDateSteps(tx, t).map((s) => s.text).join("\n");
                           return (
-                            <span tabIndex={0} data-app-tooltip={dateTip || undefined} aria-label={dateTip ? `${st.label}. ${dateTip.replace(/\n/g, ". ")}` : undefined} style={{ cursor:"default", ...statusChipCss(st) }}>{st.label}</span>
+                            <StatusChip st={st} tabIndex={0} data-app-tooltip={dateTip || undefined} aria-label={dateTip ? `${st.label}. ${dateTip.replace(/\n/g, ". ")}` : undefined} style={{ cursor:"default" }}/>
                           );
                         })()}
                       </td>
-                      <td style={{ padding:"11px 14px",textAlign:isRTL?"right":"left" }}>
+                      <td style={{ padding:"11px 8px",textAlign:isRTL?"right":"left" }}>
                         {(() => {
                           const smartCell = transactionSmartCell(tx, t);
-                          return smartCell ? <span style={statusChipCss(smartCell)}>{smartCell.label}</span> : <span style={{ color:T.textMuted }}>—</span>;
+                          return smartCell ? <StatusChip st={smartCell}/> : <span style={{ color:T.textMuted }}>—</span>;
                         })()}
                       </td>
-                      <td style={{ padding:"11px 14px",color:T.textSecondary,textAlign:isRTL?"right":"left" }}>{formatDateDisplay(tx.depositedAt || tx.deposited_at) || "—"}</td>
-                      <td style={{ padding:"11px 14px",color:T.textSecondary,textAlign:isRTL?"right":"left" }}>{formatDateDisplay(tx.collectedAt || tx.collected_at) || "—"}</td>
-                      <td style={{ padding:"11px 10px",position:"relative" }} onClick={e=>e.stopPropagation()}>
+                      <td style={{ padding:"11px 8px",fontSize:"0.78rem",color:T.textSecondary,textAlign:isRTL?"right":"left",whiteSpace:"nowrap" }}>{formatDateDisplay(tx.depositedAt || tx.deposited_at) || "—"}</td>
+                      <td style={{ padding:"11px 8px",fontSize:"0.78rem",color:T.textSecondary,textAlign:isRTL?"right":"left",whiteSpace:"nowrap" }}>{formatDateDisplay(tx.collectedAt || tx.collected_at) || "—"}</td>
+                      <td style={{ ...stuckEnd,padding:"11px 6px",...(openMenu?.id===txRowId ? { zIndex:20 } : {}) }} onClick={e=>e.stopPropagation()}>
                         <div style={{ display:"flex",gap:"3px",justifyContent:"flex-end" }}>
                           <button data-icon-tooltip={t.viewDetails} onClick={()=>openView(tx)} style={{ background:"none",border:"none",cursor:"pointer",color:T.textMuted,padding:"4px",borderRadius:"5px",display:"flex" }} onMouseEnter={e=>e.currentTarget.style.color=T.info} onMouseLeave={e=>e.currentTarget.style.color=T.textMuted}><Eye size={13}/></button>
                           <button
-                            data-icon-tooltip={t.settings}
+                            aria-label={t.moreActions}
+                            data-icon-tooltip={t.moreActions} aria-haspopup="menu" aria-expanded={openMenu?.id===txRowId}
                             onClick={(e)=>setOpenMenu(openMenu?.id===txRowId ? null : { id: txRowId, anchorEl: e.currentTarget })}
                             style={{ background:"none",border:"none",cursor:"pointer",color:T.textMuted,padding:"4px",borderRadius:"5px",display:"flex",position:"relative" }}
                             onMouseEnter={e=>{e.currentTarget.style.background=T.bgApp; e.currentTarget.style.color=T.warning;}} onMouseLeave={e=>{e.currentTarget.style.background="none"; e.currentTarget.style.color=T.textMuted;}}>
@@ -11917,7 +11960,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
                 })}
               </tbody>
             </table>
-            </div>
+            </EndColumnScroll>
           )
         }
         <div style={{ display:"flex",justifyContent:"space-between",alignItems:"center",gap:"12px",flexWrap:"wrap",padding:"14px 16px",borderTop:`1px solid ${T.border}` }}>
@@ -11981,6 +12024,29 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
   );
 }
 
+// CR-32: a wide table that scrolls sideways keeps its last column (the row buttons) in view.
+// The cells of that column take `stuckEnd`; its edge line shows only while something is
+// hidden behind it.
+const stuckEnd = { position:"sticky", insetInlineEnd:0, zIndex:1, backgroundColor:"inherit", backgroundImage:"var(--stuck-edge, none)" };
+function EndColumnScroll({ isRTL, children }) {
+  const ref = useRef(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return undefined;
+    const check = () => {
+      const hidden = el.scrollWidth - el.clientWidth - Math.abs(el.scrollLeft) > 1;
+      el.style.setProperty("--stuck-edge", hidden ? `linear-gradient(to ${isRTL ? "left" : "right"}, var(--line-strong) 1px, rgba(15,23,42,.12) 1px, transparent 9px)` : "none");
+    };
+    check();
+    el.addEventListener("scroll", check, { passive:true });
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(check);
+    observer?.observe(el);
+    if (el.firstElementChild) observer?.observe(el.firstElementChild);
+    return () => { el.removeEventListener("scroll", check); observer?.disconnect(); };
+  }, [isRTL]);
+  return <div ref={ref} className="overflow-x-auto">{children}</div>;
+}
+
 function TxActionMenu({ tx, onClose, anchorEl, onMarkScheduled, onView }) {
   const { patchItem, archiveItem, unarchiveItem, hardDeleteItem, t, db, isRTL } = useApp();
   const ref = useRef(null);
@@ -12014,9 +12080,10 @@ function TxActionMenu({ tx, onClose, anchorEl, onMarkScheduled, onView }) {
   }, [anchorEl]);
 
   useEffect(() => {
-    const h = e => { if(ref.current&&!ref.current.contains(e.target)) onClose(); };
+    // The menu's own button closes it by its click; closing here too made that click open it again.
+    const h = e => { if(ref.current&&!ref.current.contains(e.target)&&!anchorEl?.contains(e.target)) onClose(); };
     document.addEventListener("mousedown",h); return ()=>document.removeEventListener("mousedown",h);
-  }, [onClose]);
+  }, [onClose, anchorEl]);
   const statuses = db?.settings?.transactionStatuses || CORE_TX_STATUSES;
   const normalizedStatus = String(tx?.status || "").trim().toLowerCase();
   const transactionActions = getTransactionActionAvailability(tx);
@@ -12152,6 +12219,14 @@ const REORDERABLE_SETTINGS = new Set(["portfolioTypes", "investmentTargets", "ri
 const fillMessage = (template, values) =>
   Object.entries(values).reduce((text, [name, val]) => text.split(`{${name}}`).join(String(val)), String(template || ""));
 
+// CR-32: the icon beside each group name in the Settings menu (the design's own drawings).
+const SETTINGS_GROUP_ICONS = {
+  lists: <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"><path d="M6 4h7M6 8h7M6 12h7"/><circle cx="3" cy="4" r=".9" fill="currentColor" stroke="none"/><circle cx="3" cy="8" r=".9" fill="currentColor" stroke="none"/><circle cx="3" cy="12" r=".9" fill="currentColor" stroke="none"/></svg>,
+  core: <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" strokeLinecap="round"><path d="M8 2l6 3-6 3-6-3 6-3z"/><path d="M2 8l6 3 6-3"/><path d="M2 11l6 3 6-3"/></svg>,
+  display: <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round"><rect x="2" y="3" width="12" height="8.5" rx="1.6"/><path d="M6 14h4M8 11.5V14"/></svg>,
+  data: <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><ellipse cx="8" cy="4" rx="5" ry="2"/><path d="M3 4v8c0 1.1 2.2 2 5 2s5-.9 5-2V4M3 8c0 1.1 2.2 2 5 2s5-.9 5-2"/></svg>,
+};
+
 function SettingsTab() {
   const {
     db, rawDb, updateDb, t, isRTL, font, backupFiles, lastBackupAt, backupBusy, triggerBackup, restoreBackup, fetchBackups,
@@ -12190,14 +12265,16 @@ function SettingsTab() {
     countries:{ label:t.countries, desc:t.sdCountries },
     currencies:{ label:t.currencies, desc:t.sdCurrencies },
     backup:{ label:t.backupTitle, desc:t.sdBackup },
+    dates:{ label:t.dcTitle, icon:<Calendar size={18} color={T.textSecondary} aria-hidden="true"/> }, // CR-32
   };
   const navGroups = [
-    { label:t.sgLists, items:listSections.map((s) => ({ key:s.key, label:s.label, count:(db?.settings?.[s.key] || []).length })) },
-    { label:t.sgCountries, items:[
+    { key:"lists", label:t.sgLists, items:listSections.map((s) => ({ key:s.key, label:s.label, count:(db?.settings?.[s.key] || []).length })) },
+    { key:"core", label:t.sgCore, items:[
       { key:"countries", label:t.countries, count:(db?.settings?.countries || []).length },
       { key:"currencies", label:t.currencies, count:(db?.settings?.currencies || []).length },
     ] },
-    { label:t.sgData, items:[{ key:"backup", label:t.backupTitle, count:backupFiles.length }] },
+    { key:"display", label:t.sgDisplay, items:[{ key:"dates", wide:true, label:t.dcTitle }] },
+    { key:"data", label:t.sgData, items:[{ key:"backup", label:t.backupTitle, count:backupFiles.length }] },
   ];
   const usedText = (count) => fillMessage(t.sUsedIn, { c: countPhrase(t.countRecords, count) });
 
@@ -12457,9 +12534,9 @@ function SettingsTab() {
     <div style={{ marginTop:"12px" }}>
       <div style={{ display:"flex", gap:"8px" }}>
         <input value={newItems[key]||""} onChange={(e) => { setNewItems((p) => ({ ...p, [key]:e.target.value })); setAddErrors((p) => ({ ...p, [key]:"" })); }}
-          onKeyDown={(e) => e.key === "Enter" && addItem(key)} placeholder={fillMessage(t.addItemPlaceholder, { label })} dir="auto"
+          onKeyDown={(e) => e.key === "Enter" && addItem(key)} placeholder={key === "countries" ? t.sMarketExample : fillMessage(t.addItemPlaceholder, { label })} dir="auto"
           aria-invalid={Boolean(addErrors[key])} aria-describedby={addErrors[key] ? `add-err-${key}` : undefined}
-          style={{ ...inputStyle, flex:1, borderColor:addErrors[key] ? T.negative : T.borderStrong }}/>
+          style={{ ...inputStyle, flex:1, textAlign:isRTL ? "right" : "left", borderColor:addErrors[key] ? T.negative : T.borderStrong }}/>
         <Btn onClick={() => addItem(key)} icon={<Plus size={14}/>}>{t.sAdd}</Btn>
       </div>
       {addErrors[key] && <div id={`add-err-${key}`} role="alert" style={{ marginTop:"6px", fontSize:"12px", color:T.negative }}>{addErrors[key]}</div>}
@@ -12487,10 +12564,12 @@ function SettingsTab() {
                 {isEditing ? (
                   <input value={editingItems[editKey]} onChange={(e) => setEditingItems((prev) => ({ ...prev, [editKey]:e.target.value }))}
                     onKeyDown={(e) => { if (e.key === "Enter") saveEditItem(key, i); if (e.key === "Escape") cancelEditItem(editKey); }} dir="auto" aria-label={`${t.edit} ${item}`}
-                    style={{ ...inputStyle, width:"100%" }} autoFocus/>
+                    style={{ ...inputStyle, width:"100%", textAlign:isRTL ? "right" : "left" }} autoFocus/>
                 ) : (
                   <>
-                    <div dir="auto" style={{ fontSize:"14px", fontWeight:600, color:T.textPrimary, overflowWrap:"anywhere", textAlign:"start" }}>{item}</div>
+                    {/* CR-32: the name reads in its own direction but starts on the page's side, like the
+                        line under it, so the side comes from the page's language, not from the name. */}
+                    <div dir="auto" style={{ fontSize:"14px", fontWeight:600, color:T.textPrimary, overflowWrap:"anywhere", textAlign:isRTL ? "right" : "left" }}>{item}</div>
                     <div style={{ fontSize:"12px", color:T.textSecondary }}>{note}</div>
                   </>
                 )}
@@ -12525,11 +12604,11 @@ function SettingsTab() {
             <div style={{ flex:"1 1 160px", minWidth:0 }}>
               {isEditing ? (
                 <input value={editingItems[editKey]} onChange={(e) => setEditingItems((prev) => ({ ...prev, [editKey]:e.target.value }))}
-                  onKeyDown={(e) => { if (e.key === "Enter") renameCountry(i); if (e.key === "Escape") cancelEditItem(editKey); }} dir="auto" style={{ ...inputStyle, width:"100%" }} autoFocus/>
+                  onKeyDown={(e) => { if (e.key === "Enter") renameCountry(i); if (e.key === "Escape") cancelEditItem(editKey); }} dir="auto" style={{ ...inputStyle, width:"100%", textAlign:isRTL ? "right" : "left" }} autoFocus/>
               ) : (
                 <>
                   <div style={{ display:"flex", alignItems:"center", gap:"6px", flexWrap:"wrap" }}>
-                    <span dir="auto" style={{ fontSize:"14px", fontWeight:600, color:T.textPrimary }}>{country}</span>
+                    <span dir="auto" style={{ fontSize:"14px", fontWeight:600, color:T.textPrimary, overflowWrap:"anywhere", textAlign:isRTL ? "right" : "left" }}>{country}</span>
                     {isDefault && <span style={{ fontSize:"11px", fontWeight:700, padding:"1px 8px", borderRadius:"999px", background:T.positiveBg, color:T.positive }}>{t.defaultBadge}</span>}
                   </div>
                   <div style={{ fontSize:"12px", color:T.textSecondary }}>{usedBy > 0 ? usedText(usedBy) : t.sNotUsed}</div>
@@ -12595,7 +12674,7 @@ function SettingsTab() {
       <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", gap:"10px", flexWrap:"wrap", padding:"12px", borderRadius:"12px", background:T.surface2, marginBottom:"8px" }}>
         <div>
           <div style={{ fontSize:"12px", color:T.textSecondary }}>{t.backupInfo}</div>
-          <div className="n" style={{ fontSize:"15px", fontWeight:700, color:T.textPrimary, textAlign:"start" }}>{shownDate}</div>
+          <div className="n" style={{ fontSize:"15px", fontWeight:700, color:T.textPrimary, textAlign:isRTL ? "right" : "left" }}>{shownDate}</div>
         </div>
         <Btn onClick={handleManualBackup} disabled={backupBusy || previewState.active} icon={<RefreshCw size={14}/>}>{t.backupNow}</Btn>
       </div>
@@ -12603,8 +12682,8 @@ function SettingsTab() {
       {backupFiles.map((backup) => (
         <div key={backup.id} style={rowStyle}>
           <div style={{ flex:"1 1 180px", minWidth:0 }}>
-            <div style={{ fontSize:"13px", fontWeight:600, color:T.textPrimary, overflowWrap:"anywhere" }} dir="ltr">{backup.name}</div>
-            <div className="n" style={{ fontSize:"12px", color:T.textSecondary, textAlign:"start" }}>{formatDateTimeDisplay(backup.createdTime)}</div>
+            <div style={{ fontSize:"13px", fontWeight:600, color:T.textPrimary, overflowWrap:"anywhere", textAlign:isRTL ? "right" : "left" }} dir="ltr">{backup.name}</div>
+            <div className="n" style={{ fontSize:"12px", color:T.textSecondary, textAlign:isRTL ? "right" : "left" }}>{formatDateTimeDisplay(backup.createdTime)}</div>
           </div>
           <div style={{ display:"flex", gap:"6px" }}>
             <Btn size="sm" variant="secondary" onClick={() => enterBackupPreview(backup)} icon={<Eye size={13}/>}>{t.backupPreview}</Btn>
@@ -12619,30 +12698,90 @@ function SettingsTab() {
     </>
   );
 
+  // CR-32: the calendar type and the date format. A choice applies at once to every date in
+  // the app; it only changes how dates are shown and read, never what is saved.
+  const renderDates = () => {
+    const prefs = getDatePrefs();
+    const saveDates = (patch) => updateDb((prev) => ({ ...prev, settings:{ ...prev.settings, ...patch } }));
+    const row = (first) => ({ display:"grid", gridTemplateColumns:isMobileView ? "minmax(0, 1fr)" : "180px minmax(0, 1fr)", gap:isMobileView ? "8px" : "16px", padding:"14px 0", borderTop:first ? "none" : `1px solid ${T.border}` });
+    const head = (id, title, hint) => (
+      <div>
+        <div id={id} style={{ fontSize:"14px", fontWeight:700, color:T.textPrimary }}>{title}</div>
+        <div style={{ fontSize:"12px", color:T.textSecondary }}>{hint}</div>
+      </div>
+    );
+    return (
+      <div style={{ maxWidth:"720px" }}>
+        <div style={row(true)}>
+          {head("dc-type", t.dcType, t.dcTypeHint)}
+          <div><SegControl label={t.dcType} size={36} options={["gregorian", "hijri"].map((key) => ({ key, label:t.dcTypes[key] }))} value={prefs.calendar} onChange={(calendarType) => saveDates({ calendarType })}/></div>
+        </div>
+        <div style={row(false)}>
+          {head("dc-format", t.dcFormat, t.dcFormatHint)}
+          <div>
+            <div role="radiogroup" aria-labelledby="dc-format" style={{ display:"grid", gap:"8px" }}>
+              {dateFormatsFor(prefs.lang).map((format) => {
+                const on = prefs.format === format;
+                return (
+                  <label key={format} style={{ display:"flex", alignItems:"center", gap:"10px", padding:"10px 12px", borderRadius:"10px", border:`1px solid ${on ? T.positive : T.border}`, background:on ? T.positiveBg : T.bgCard, cursor:"pointer" }}>
+                    <input type="radio" name="dc-format" checked={on} onChange={() => saveDates({ dateFormat:format })}
+                      style={{ appearance:"none", WebkitAppearance:"none", flex:"none", width:"16px", height:"16px", margin:0, borderRadius:"50%", border:`1.5px solid ${on ? T.positive : T.borderStrong}`, background:on ? `radial-gradient(circle, ${T.positive} 0 4px, transparent 4.5px)` : "transparent", cursor:"pointer" }}/>
+                    <span style={{ flex:1, minWidth:0, fontSize:"13.5px", fontWeight:600, color:T.textPrimary }}>
+                      {t.dcFormats[format]}{" "}
+                      {format === DEFAULT_DATE_FORMAT && <span style={{ marginInlineStart:"6px", fontSize:"11px", fontWeight:700, color:T.positive }}>{t.dcDefault}</span>}
+                    </span>
+                    <span style={{ fontSize:"13.5px", fontWeight:700, color:T.textPrimary, textAlign:"end" }}>{formatDate(todayIso(), { ...prefs, format })}</span>
+                  </label>
+                );
+              })}
+            </div>
+            <div style={{ marginTop:"12px", padding:"10px 12px", borderRadius:"10px", background:T.surface2, display:"grid", gap:"3px", fontSize:"13px", color:T.textInk2 }}>
+              <strong>{t.dcPreview}</strong>
+              <span>{t.dcPreviewDue}: {formatDate("2026-06-12")}</span>
+              <span>{t.dcPreviewEdited}: {formatDateWithTime(todayIso(), "15:41")}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
   const listMeta = listSections.find((s) => s.key === activeSection);
   const current = listMeta || (otherSections[activeSection] ? { key:activeSection, ...otherSections[activeSection] } : null);
   const panelBody = !current ? null
     : listMeta ? renderList(listMeta.key, listMeta.label)
     : activeSection === "countries" ? renderCountries()
     : activeSection === "currencies" ? renderCurrencies()
+    : activeSection === "dates" ? renderDates()
     : renderBackup();
 
   const navCard = (
     <nav aria-label={t.sSections} style={{ background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"16px", padding:"10px", alignSelf:"start" }}>
-      {navGroups.map((group) => (
-        <div key={group.label} style={{ marginBottom:"8px" }}>
-          <div style={{ fontSize:"11px", fontWeight:700, color:T.textSecondary, padding:"6px 8px", textTransform:"uppercase", letterSpacing:"0.04em" }}>{group.label}</div>
+      {navGroups.map((group, groupIdx) => (
+        <section key={group.key} aria-labelledby={`set-group-${group.key}`} style={groupIdx ? { marginTop:"12px", paddingTop:"12px", borderTop:`1px solid ${T.border}` } : undefined}>
+          {/* CR-32: a group's name is a heading with an icon, not a row to press. */}
+          <h3 id={`set-group-${group.key}`} style={{ margin:"0 0 4px", display:"flex", alignItems:"center", gap:"9px", padding:"2px 4px", fontSize:isMobileView ? "16.5px" : "15px", fontWeight:800, color:T.textPrimary, cursor:"default" }}>
+            <span aria-hidden="true" style={{ flex:"none", width:"26px", height:"26px", borderRadius:"8px", background:T.positiveBg, color:T.positive, display:"grid", placeItems:"center" }}>{SETTINGS_GROUP_ICONS[group.key]}</span>
+            {group.label}
+          </h3>
+          <ul aria-labelledby={`set-group-${group.key}`} style={{ listStyle:"none", margin:0, marginInlineStart:"16px", padding:0, paddingInlineStart:"8px", borderInlineStart:`2px solid ${T.border}` }}>
           {group.items.map((item) => {
             const on = activeSection === item.key;
             return (
-              <button key={item.key} type="button" aria-current={on ? "page" : undefined} onClick={() => { setActiveSection(item.key); setEditingCurrency(null); setCurrencyError(""); }}
-                style={{ display:"flex", alignItems:"center", justifyContent:"space-between", gap:"8px", width:"100%", minHeight:"38px", padding:"0 10px", border:"none", borderRadius:"8px", background:on ? T.positiveBg : "transparent", color:on ? T.positive : T.textPrimary, fontSize:"13px", fontWeight:on ? 700 : 500, cursor:"pointer", textAlign:"start", fontFamily:"inherit" }}>
-                <span style={{ minWidth:0 }}>{item.label}</span>
-                <span className="n" style={{ fontSize:"12px", color:on ? T.positive : T.textSecondary }}>{item.count}</span>
-              </button>
+              <li key={item.key}>
+                <button type="button" aria-current={on ? "page" : undefined} onClick={() => { setActiveSection(item.key); setEditingCurrency(null); setCurrencyError(""); }}
+                  style={{ display:"flex", alignItems:"center", justifyContent:"space-between", gap:"8px", width:"100%", minHeight:isMobileView ? "46px" : "38px", padding:"0 10px", border:"none", borderRadius:"9px", background:on ? T.positiveBg : "transparent", color:on ? T.positive : T.textInk2, fontSize:isMobileView ? "15px" : "13.5px", fontWeight:on ? 600 : 500, cursor:"pointer", textAlign:"start", fontFamily:"inherit" }}>
+                  <span style={{ minWidth:0 }}>{item.label}</span>
+                  <span style={{ flex:"none", display:"flex", alignItems:"center", gap:"6px" }}>
+                    {item.count != null && <span className="n" style={{ fontSize:"12px", fontWeight:600, color:on ? T.positive : T.textSecondary }}>{item.count}</span>}
+                    {isMobileView && (isRTL ? <ChevronLeft size={14} color={T.textMuted} aria-hidden="true"/> : <ChevronRight size={14} color={T.textMuted} aria-hidden="true"/>)}
+                  </span>
+                </button>
+              </li>
             );
           })}
-        </div>
+          </ul>
+        </section>
       ))}
     </nav>
   );
@@ -12654,8 +12793,8 @@ function SettingsTab() {
           {isRTL ? <ChevronRight size={15}/> : <ChevronLeft size={15}/>}{t.settingsTitle}
         </button>
       )}
-      <h2 style={{ margin:0, fontSize:"18px", fontWeight:700, color:T.textPrimary }}>{current.label}</h2>
-      <div style={{ fontSize:"13px", color:T.textSecondary, marginBottom:"10px" }}>{current.desc}</div>
+      <h2 style={{ margin:0, fontSize:"18px", fontWeight:700, color:T.textPrimary, display:"flex", alignItems:"center", gap:"8px" }}>{current.icon}{current.label}</h2>
+      {current.desc && <div style={{ fontSize:"13px", color:T.textSecondary, marginBottom:"10px" }}>{current.desc}</div>}
       {panelBody}
     </section>
   );
@@ -12687,7 +12826,7 @@ function SettingsTab() {
       {restoreCandidate && (
         <Modal title={t.sRestoreTitle} onClose={() => setRestoreCandidate(null)} maxWidth="440px" closeOnEsc>
           <p style={{ margin:"0 0 6px", fontSize:"14px", color:T.textInk2 }}>{t.backupRestoreConfirm}</p>
-          <p className="n" style={{ margin:"0 0 16px", fontSize:"12px", color:T.textSecondary, textAlign:"start" }}>{restoreCandidate.name} · {formatDateTimeDisplay(restoreCandidate.createdTime)}</p>
+          <p className="n" style={{ margin:"0 0 16px", fontSize:"12px", color:T.textSecondary, textAlign:isRTL ? "right" : "left" }}>{restoreCandidate.name} · {formatDateTimeDisplay(restoreCandidate.createdTime)}</p>
           <div style={{ display:"flex",justifyContent:"flex-end",gap:"8px" }}>
             <Btn variant="secondary" onClick={() => setRestoreCandidate(null)}>{t.cancel}</Btn>
             <Btn onClick={confirmRestore}>{t.restoreBackupAction}</Btn>
@@ -12697,7 +12836,7 @@ function SettingsTab() {
 
       {toast && (
         <div role="status" style={{ position:"fixed", bottom:"20px", insetInlineStart:"50%", transform:isRTL ? "translateX(50%)" : "translateX(-50%)", zIndex:400, maxWidth:"min(520px, calc(100vw - 32px))", display:"flex", alignItems:"center", gap:"12px", padding:"10px 14px", borderRadius:"10px", background:T.textPrimary, color:T.bgCard, boxShadow:"0 12px 32px rgba(15,23,42,.25)", fontSize:"13px", fontWeight:600 }}>
-          <span dir="auto" style={{ flex:1, minWidth:0 }}>{toast}</span>
+          <span dir="auto" style={{ flex:1, minWidth:0, textAlign:isRTL ? "right" : "left" }}>{toast}</span>
           <button type="button" onClick={() => setToast("")} aria-label={t.closeNotice} style={{ background:"none", border:"none", color:"inherit", cursor:"pointer", display:"flex", padding:"2px" }}><X size={14}/></button>
         </div>
       )}
@@ -12756,7 +12895,7 @@ function SearchableSingleSelect({ options, value, onChange, placeholder, searchP
   return (
     <div ref={ref} style={{ position:"relative", minWidth }}>
       <button type="button" onClick={()=>setOpen((v)=>!v)} style={{ width:"100%", display:"flex", alignItems:"center", justifyContent:"space-between", gap:"8px", padding:"9px 10px", border:markWhenSet && value ? `1px solid ${T.positive}` : palette.buttonBorder, borderRadius:"8px", background:palette.buttonBg, color:palette.buttonColor, fontFamily:font, fontSize:big ? "16px" : "0.8rem", cursor:"pointer", minHeight:big ? "40px" : "38px" }}>
-        <span style={{ whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis", textAlign:isRTL?"right":"left", flex:1 }}>{selected?.label || placeholder}</span>
+        <span style={{ whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis", textAlign:isRTL?"right":"left", flex:1 }}>{selected?.chip ? <StatusChip st={selected.chip} style={{ minHeight:"20px", padding:"0 8px" }}/> : (selected?.label || placeholder)}</span>
         <ChevronDown size={14} style={{ transform:open?"rotate(180deg)":"rotate(0deg)", transition:"transform 0.2s" }} />
       </button>
       {open && (
@@ -12779,7 +12918,7 @@ function SearchableSingleSelect({ options, value, onChange, placeholder, searchP
                   onMouseEnter={(e)=>{e.currentTarget.style.background=palette.optionHoverBg;}}
                   onMouseLeave={(e)=>{e.currentTarget.style.background="transparent";}}
                 >
-                  {optionLabel}
+                  {opt.chip ? <StatusChip st={opt.chip}/> : optionLabel}
                 </button>
               );
             })}
@@ -13160,7 +13299,9 @@ function StatisticsTab() {
   };
   const riskProfitBars = barRows(riskColumns.map((_, i) => ({ name:riskHeaderLabels[i], dot:riskChartColor(i), value:riskProfitTotals[i] || 0 })));
   const scheduledGroupKey = statusGroupKey("scheduled");
-  const statusBars = barRows(statusGroups.map((group, i) => ({ name:group.label, value:statusTotals[i] || 0, striped:group.key === scheduledGroupKey })));
+  // CR-32: each status in its own colour (Scheduled stays striped, as expected money).
+  const STATUS_BAR_COLORS = { scheduled:"var(--st-sched)", deposited:"color-mix(in srgb, var(--pos) 45%, var(--surface))", collected:"var(--pos)" };
+  const statusBars = barRows(statusGroups.map((group, i) => ({ name:group.label, value:statusTotals[i] || 0, striped:group.key === scheduledGroupKey, color:STATUS_BAR_COLORS[group.key] })));
   const capitalValues = riskValues(capitalByRisk);
   const capitalTotal = sumNumbers(capitalValues);
   const capitalBars = barRows(riskColumns.map((_, i) => ({ name:riskHeaderLabels[i], dot:riskChartColor(i), value:capitalValues[i] || 0 })));
@@ -13174,25 +13315,31 @@ function StatisticsTab() {
   const fundingTotal = fundingRows.reduce((sum, row) => sum + row.total, 0);
   const fundingBars = barRows(fundingRows.map((row) => ({ name:row.source, value:row.total, breakdown:row.breakdown })));
 
-  const barCols = isMobileView ? "minmax(0, 1fr) minmax(40px, 1fr) 58px 84px" : "minmax(0, 1.1fr) minmax(60px, 1.6fr) 60px 96px";
+  // CR-32: the name column is never narrower than its longest word, so a word ("Medium",
+  // "Scheduled") does not break in the middle; the bar gives up its width first. The rows share
+  // the list's columns (subgrid), so the bars still line up. A very long word ends in "…".
+  const barList = (columns) => ({ marginTop:"10px", display:"grid", columnGap:"10px", gridTemplateColumns:columns });
+  const barRowGrid = { display:"grid", gridColumn:"1 / -1", gridTemplateColumns:"subgrid", alignItems:"center" };
+  const barCols = "minmax(min-content, 1.1fr) minmax(24px, 1.6fr) max-content max-content";
+  const barNameCss = { minWidth:0, maxWidth:isMobileView ? "130px" : "260px", overflow:"hidden", textOverflow:"ellipsis", textAlign:isRTL ? "right" : "left" };
   const emptyChart = <div style={{ padding:"28px 0", textAlign:"center", color:T.textSecondary, fontSize:"13px" }}>{t.noAllocation}</div>;
   const nameCell = (name, dot) => (
-    <span style={{ display:"flex", alignItems:"center", gap:"6px", fontWeight:600, minWidth:0 }}>
+    <span style={{ display:"flex", alignItems:"center", gap:"6px", fontWeight:600 }}>
       {dot && <span style={{ width:"8px", height:"8px", borderRadius:"999px", background:dot, flex:"none" }}/>}
-      <span dir="auto" style={{ minWidth:0, overflowWrap:"anywhere", textAlign:"start" }}>{name}</span>
+      <span dir="auto" style={barNameCss}>{name}</span>
     </span>
   );
-  const barTrack = (w, striped) => (
+  const barTrack = (w, striped, color) => (
     <span style={{ height:"10px", borderRadius:"4px", background:"var(--track)", overflow:"hidden", display:"flex" }}>
-      <span className={striped ? "st-exp" : undefined} style={{ display:"block", height:"100%", width:w, borderRadius:"4px", background:"var(--bar)" }}/>
+      <span className={striped ? "st-exp" : undefined} style={{ display:"block", height:"100%", width:w, borderRadius:"4px", ...(color ? { "--bar":color } : {}), background:"var(--bar)" }}/>
     </span>
   );
   const renderBars = (rows) => (rows.length ? (
-    <div style={{ marginTop:"10px" }}>
+    <div style={barList(barCols)}>
       {rows.map((b) => (
-        <div key={b.name} data-app-tooltip={`${b.name} · ${plain(b.value)} ${curText} · ${fmtPct(b.pct)}`} style={{ display:"grid", gridTemplateColumns:barCols, gap:"10px", alignItems:"center", padding:"8px 4px", borderTop:`1px solid ${T.border}`, fontSize:"13px" }}>
+        <div key={b.name} data-app-tooltip={`${b.name} · ${plain(b.value)} ${curText} · ${fmtPct(b.pct)}`} style={{ ...barRowGrid, padding:"8px 4px", borderTop:`1px solid ${T.border}`, fontSize:"13px" }}>
           {nameCell(b.name, b.dot)}
-          {barTrack(b.w, b.striped)}
+          {barTrack(b.w, b.striped, b.color)}
           <span className="n" style={{ fontWeight:700, textAlign:"end" }}>{fmtPct(b.pct)}</span>
           <span className="n" style={{ fontSize:"12px", color:T.textSecondary, textAlign:"end" }}>{plain(b.value)}</span>
         </div>
@@ -13238,8 +13385,9 @@ function StatisticsTab() {
         <span style={{ display:"inline-flex", alignItems:"center", gap:"6px" }}><span className="st-exp" style={{ width:"12px", height:"12px", borderRadius:"3px" }}/>{t.stExpected}</span>
       </div>
       <div style={{ position:"relative", height:`${CHART_H}px`, marginTop:"10px", paddingInlineStart:"52px" }}>
+        {/* CR-32 item 7: the row has no height, so its line sits exactly on the value. */}
         {[0, 1, 2, 3, 4].map((g) => (
-          <div key={g} style={{ position:"absolute", insetInline:0, bottom:`${((g * monthStep) / monthTop) * CHART_H}px`, display:"flex", alignItems:"center", gap:"6px", pointerEvents:"none" }}>
+          <div key={g} style={{ position:"absolute", insetInline:0, height:0, bottom:`${((g * monthStep) / monthTop) * CHART_H}px`, display:"flex", alignItems:"center", gap:"6px", pointerEvents:"none" }}>
             <span className="n" style={{ width:"46px", fontSize:"11px", color:T.textSecondary, textAlign:"end" }}>{amountsHidden ? MONEY_MASK : (g * monthStep).toLocaleString("en-US")}</span>
             <span style={{ flex:1, borderTop:`1px solid ${T.border}` }}/>
           </div>
@@ -13252,9 +13400,9 @@ function StatisticsTab() {
               <div key={full} className="st-mc" tabIndex={0} aria-label={`${full}: ${t.stRealized} ${plain(r)} · ${t.stExpected} ${plain(e)}`}
                 data-app-tooltip={`${full}\n${t.stRealized}: \u2066${plain(r)}\u2069\n${t.stExpected}: \u2066${plain(e)}\u2069\n${t.totalLabel}: \u2066${plain(r + e)}\u2069`}
                 style={{ flex:1, height:"100%", display:"flex", flexDirection:"column", justifyContent:"flex-end", alignItems:"center", minWidth:0 }}>
-                <div style={{ width:"min(100%, 36px)", display:"flex", flexDirection:"column", gap:r && e ? "2px" : 0 }}>
+                <div style={{ width:"min(100%, 36px)", display:"flex", flexDirection:"column" }}>
                   <div className={e ? "st-exp" : undefined} style={{ height:`${(e / monthTop) * CHART_H}px`, borderRadius:"4px 4px 0 0" }}/>
-                  <div style={{ height:`${(r / monthTop) * CHART_H}px`, background:"var(--bar)", borderRadius:e ? 0 : "4px 4px 0 0" }}/>
+                  <div style={{ height:`${(r / monthTop) * CHART_H}px`, background:"var(--bar)", borderRadius:e ? 0 : "4px 4px 0 0", boxSizing:"border-box", borderTop:e && (r / monthTop) * CHART_H > 4 ? "2px solid var(--surface)" : undefined }}/>
                 </div>
               </div>
             );
@@ -13268,12 +13416,12 @@ function StatisticsTab() {
   );
 
   const priceChart = (
-    <div style={{ marginTop:"10px" }}>
+    <div style={barList("minmax(min-content, 1fr) minmax(40px, 2fr) max-content")}>
       {riskColumns.map((column, i) => {
         const v = priceChartValues[i] || 0;
         if (column === UNSPECIFIED_RISK && !v) return null;
         return (
-          <div key={column} data-app-tooltip={`${riskHeaderLabels[i]} · ${signedNum(v)} ${curText}`} style={{ display:"grid", gridTemplateColumns:isMobileView ? "minmax(0, 1fr) minmax(80px, 1.6fr) 88px" : "minmax(0, 1fr) minmax(120px, 2fr) 96px", gap:"10px", alignItems:"center", padding:"8px 4px", borderTop:`1px solid ${T.border}`, fontSize:"13px" }}>
+          <div key={column} data-app-tooltip={`${riskHeaderLabels[i]} · ${signedNum(v)} ${curText}`} style={{ ...barRowGrid, padding:"8px 4px", borderTop:`1px solid ${T.border}`, fontSize:"13px" }}>
             {nameCell(riskHeaderLabels[i], riskChartColor(i))}
             <span style={{ direction:"ltr", display:"flex", height:"10px" }}>
               <span style={{ flex:1, display:"flex", justifyContent:"flex-end", borderRight:`1px solid ${T.borderStrong}` }}><span style={{ width:v < 0 ? `${(-v / priceMax) * 100}%` : "0%", background:"var(--bar-neg)", borderRadius:"4px 0 0 4px" }}/></span>
@@ -13283,22 +13431,22 @@ function StatisticsTab() {
           </div>
         );
       })}
-      <div style={{ display:"flex", justifyContent:"space-between", direction:"ltr", fontSize:"11px", color:T.textSecondary, marginTop:"6px", padding:"0 4px" }}><span>{t.stLoss}</span><span>{t.stGain}</span></div>
+      <div style={{ gridColumn:"1 / -1", display:"flex", justifyContent:"space-between", direction:"ltr", fontSize:"11px", color:T.textSecondary, marginTop:"6px", padding:"0 4px" }}><span>{t.stLoss}</span><span>{t.stGain}</span></div>
     </div>
   );
 
   // BA (part ثانيًا item 4): a funding source opens its investments in place.
   const fundingChart = (fundingBars.length ? (
-    <div style={{ marginTop:"10px" }}>
+    <div style={barList(barCols)}>
       {(fundingCut ? fundingBars.slice(0, STATS_FUNDING_TOP) : fundingBars).map((f) => {
         const open = openStatsFunding === f.name;
         return (
-          <div key={f.name} style={{ borderTop:`1px solid ${T.border}` }}>
+          <div key={f.name} style={{ ...barRowGrid, borderTop:`1px solid ${T.border}` }}>
             <button type="button" className="dash-row" onClick={() => setOpenStatsFunding(open ? "" : f.name)} aria-expanded={open}
               data-app-tooltip={`${f.name} · ${plain(f.value)} ${curText} · ${fmtPct(f.pct)}`}
-              style={{ display:"grid", gridTemplateColumns:barCols, gap:"10px", alignItems:"center", width:"100%", padding:"7px 4px", border:"none", background:"transparent", color:"inherit", textAlign:"start", cursor:"pointer", borderRadius:"6px", fontSize:"13px", fontFamily:"inherit" }}>
-              <span style={{ fontWeight:600, minWidth:0, display:"flex", gap:"4px", alignItems:"baseline" }}>
-                <span dir="auto" style={{ minWidth:0, overflowWrap:"anywhere", textAlign:"start" }}>{f.name}</span>
+              style={{ ...barRowGrid, width:"100%", padding:"7px 4px", border:"none", background:"transparent", color:"inherit", textAlign:"start", cursor:"pointer", borderRadius:"6px", fontSize:"13px", fontFamily:"inherit" }}>
+              <span style={{ fontWeight:600, display:"flex", gap:"4px", alignItems:"baseline" }}>
+                <span dir="auto" style={barNameCss}>{f.name}</span>
                 <span aria-hidden="true" style={{ color:T.textSecondary, fontWeight:400 }}>{open ? "▴" : "▾"}</span>
               </span>
               {barTrack(f.w)}
@@ -13306,10 +13454,10 @@ function StatisticsTab() {
               <span className="n" style={{ fontSize:"12px", color:T.textSecondary, textAlign:"end" }}>{plain(f.value)}</span>
             </button>
             {open && (
-              <div style={{ margin:"0 4px 8px", padding:"6px 10px", borderRadius:"8px", background:T.surface2, display:"flex", flexDirection:"column", gap:"4px" }}>
+              <div style={{ gridColumn:"1 / -1", minWidth:0, margin:"0 4px 8px", padding:"6px 10px", borderRadius:"8px", background:T.surface2, display:"flex", flexDirection:"column", gap:"4px" }}>
                 {(f.breakdown || []).map((item, idx) => (
                   <div key={`${item.investment}-${idx}`} style={{ display:"flex", justifyContent:"space-between", gap:"8px", fontSize:"12px", color:T.textInk2 }}>
-                    <span dir="auto" style={{ minWidth:0, overflowWrap:"anywhere" }}>{item.investment}</span>
+                    <span dir="auto" style={{ minWidth:0, overflowWrap:"anywhere", textAlign:isRTL ? "right" : "left" }}>{item.investment}</span>
                     <span className="n">{plain(item.amount)}</span>
                   </div>
                 ))}
@@ -13806,12 +13954,12 @@ function UserManagementTab() {
         <div style={{ display:"flex", alignItems:"center", gap:"10px", minWidth:0 }}>
           <span aria-hidden="true" style={{ width:"32px", height:"32px", borderRadius:"999px", background:tint(avatarTone(entry.email), 18), color:avatarTone(entry.email), display:"flex", alignItems:"center", justifyContent:"center", fontSize:"13px", fontWeight:700, flex:"none" }}>{name.trim().charAt(0).toUpperCase()}</span>
           <span style={{ minWidth:0 }}>
-            <span dir="auto" style={{ display:"block", fontWeight:600, color:T.textPrimary, overflowWrap:"anywhere" }}>{name} {isMe && <span style={{ fontSize:"12px", fontWeight:600, color:T.textSecondary }}>{t.uYou}</span>}</span>
-            <span className="n" style={{ display:"block", fontSize:"12px", color:T.textSecondary, textAlign:"start", whiteSpace:"normal", overflowWrap:"anywhere" }}>{entry.email}</span>
+            <span dir="auto" style={{ display:"block", fontWeight:600, color:T.textPrimary, overflowWrap:"anywhere", textAlign:isRTL ? "right" : "left" }}>{name} {isMe && <span style={{ fontSize:"12px", fontWeight:600, color:T.textSecondary }}>{t.uYou}</span>}</span>
+            <span className="n" style={{ display:"block", fontSize:"12px", color:T.textSecondary, textAlign:isRTL ? "right" : "left", whiteSpace:"normal", overflowWrap:"anywhere" }}>{entry.email}</span>
           </span>
         </div>
       ),
-      last:<span className="n" style={{ color:T.textInk2 }}>{entry.lastLogin ? String(entry.lastLogin).replace("T", " ").slice(0, 16) : t.uNever}</span>,
+      last:<span className="n" style={{ color:T.textInk2 }}>{entry.lastLogin ? formatDateTimeDisplay(loginMoment(entry.lastLogin)) : t.uNever}</span>,
       role:canRowRole ? (
         <select value={normalizeRole(entry.role)} onChange={(e) => handleRoleChange(entry, e.target.value)} disabled={isUpdating}
           aria-label={fillMessage(t.uRoleOf, { name })} style={selectStyle}>
@@ -14221,7 +14369,7 @@ function MainApp() {
 // CR-25: a one-line name cut with "…" at its own end (dir="auto", so an English name in
 // the Arabic UI is cut at its end too). The full name shows in the app tooltip only while
 // the name is cut.
-function TruncatedName({ text, style }) {
+function TruncatedName({ text, style, isRTL }) {
   const ref = useRef(null);
   const [cut, setCut] = useState(false);
   useEffect(() => {
@@ -14236,7 +14384,7 @@ function TruncatedName({ text, style }) {
   }, [text]);
   return (
     <span ref={ref} dir="auto" data-app-tooltip={cut ? text : undefined}
-      style={{ display:"block", minWidth:0, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap", ...style }}>
+      style={{ display:"block", minWidth:0, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap", textAlign:isRTL ? "right" : "left", ...style }}>
       {text}
     </span>
   );
@@ -14257,6 +14405,10 @@ function GlobalTooltipHost() {
     let pointer = { x:0, y:0 };
     let anchor = null; // set for a keyboard focus: the box sits under the element
     let frame = 0;
+    // CR-32: a button that opens a menu loses its tooltip once the menu is open, so it never
+    // covers the menu. It comes back only after the mouse has left the button.
+    let muted = null;
+    const menuIsOpen = (el) => el.matches('[aria-haspopup="menu"][aria-expanded="true"]');
 
     const resolveTooltipText = (el) => (el ? (el.getAttribute("data-app-tooltip") || el.getAttribute("data-icon-tooltip") || "") : "");
     const findTarget = (node) => node?.closest?.("[data-app-tooltip], [data-icon-tooltip]");
@@ -14284,6 +14436,8 @@ function GlobalTooltipHost() {
       box.style.display = "none";
     };
     const showFor = (target) => {
+      if (menuIsOpen(target)) muted = target;
+      if (muted === target) { hide(); return; }
       const text = resolveTooltipText(target);
       if (!text) { hide(); return; }
       current = target;
@@ -14305,6 +14459,7 @@ function GlobalTooltipHost() {
     const over = (event) => {
       const target = findTarget(event.target);
       pointer = { x:event.clientX, y:event.clientY }; anchor = null;
+      if (target !== muted) muted = null;
       if (!target) { if (current) hide(); return; }
       if (target !== current || box.style.display === "none") showFor(target);
     };

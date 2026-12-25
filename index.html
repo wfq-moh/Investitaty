@@ -14,7 +14,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <!-- Inter (English), Cairo (Arabic), JetBrains Mono (numbers in code-style spots). -->
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Cairo:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Cairo:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
     <style>
       /* The app sets the body font from the language (Cairo in Arabic). Everything inherits it;
          a "*" rule here would block the inheritance and show Arabic in the system font. */
@@ -28,6 +28,9 @@
         --pos:#047857; --neg:#b91c1c; --info:#1d4ed8; --warn:#b45309;
         --pos-bg:#ecfdf5; --neg-bg:#fef2f2; --info-bg:#eff6ff; --warn-bg:#fffbeb;
         --bar:#059669; --track:#e2e8f0; --focus:#047857; --teal:#0f766e; --teal-bg:#f0fdfa; --bar-neg:#dc2626; --menu-shadow:0 12px 32px rgba(15,23,42,.18), 0 2px 6px rgba(15,23,42,.10);
+        /* CR-32: transaction status colours (Deposited / Collected use --pos, "due soon" uses --warn). */
+        --st-sched:#1d4ed8; --st-sched-bd:#93c5fd; --st-coll:#ffffff; --st-cx:#334155; --st-cx-bg:#f1f5f9; --st-cx-bd:transparent;
+        --st-pay:#15803d; --st-pay-bg:#f0fdf4; --st-over:#b91c1c; --st-over-bg:#fef2f2; --st-def:#ffffff; --st-def-bg:#7f1d1d;
         color-scheme: light;
       }
       html.th-dark {
@@ -36,6 +39,8 @@
         --pos:#34d399; --neg:#fb7185; --info:#7cb4ff; --warn:#fbbf24;
         --pos-bg:rgba(16,185,129,.16); --neg-bg:rgba(244,63,94,.16); --info-bg:rgba(59,130,246,.18); --warn-bg:rgba(245,158,11,.16);
         --bar:#34d399; --track:#26324a; --focus:#34d399; --teal:#2dd4bf; --teal-bg:rgba(20,184,166,.16); --bar-neg:#fb7185; --menu-shadow:0 12px 32px rgba(15,23,42,.16);
+        --st-sched:#93c5fd; --st-sched-bd:#3b82f6; --st-coll:#052e1c; --st-cx:#9aa8bd; --st-cx-bg:transparent; --st-cx-bd:#3a4863;
+        --st-pay:#86efac; --st-pay-bg:rgba(34,197,94,.16); --st-over:#fca5a5; --st-over-bg:rgba(239,68,68,.18); --st-def:#450a0a; --st-def-bg:#f87171;
         color-scheme: dark;
       }
       /* Keyboard focus on every button, link and field. */
@@ -46,6 +51,8 @@
       .n { direction:ltr; unicode-bidi:isolate; font-variant-numeric:tabular-nums; white-space:nowrap; }
       table { font-variant-numeric: tabular-nums; }
       /* CR-26 Statistics: striped "expected" bars (the month tooltip is the app tooltip, CR-31). */
+      /* CR-32: a row of filter buttons scrolls sideways without a bar over the buttons. */
+      .chip-row{scrollbar-width:none} .chip-row::-webkit-scrollbar{display:none}
       .st-exp{background:repeating-linear-gradient(135deg,var(--bar) 0 3px,transparent 3px 6px)!important;box-shadow:inset 0 0 0 1px var(--bar)}
       .st-mc:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
       .dash-row:hover { background: var(--surface-2) !important; }

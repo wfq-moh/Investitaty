@@ -11870,7 +11870,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
               })}
             </div>
           ) : (
-            <div className="overflow-x-auto">
+            <EndColumnScroll isRTL={isRTL}>
             <table style={{ width:"100%",minWidth:"1040px",borderCollapse:"collapse",fontSize:"0.85rem" }}>
               <thead>
                 <tr style={{ background:T.bgApp }}>
@@ -11886,8 +11886,8 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
                     { label:t.depositedDate, sortKey:"depositedAt" },
                     { label:t.collectedDate, sortKey:"collectedAt" },
                     { label:"" },
-                  ].map((h,i)=>(
-                    <th key={i} style={{ padding:"10px 8px",paddingInlineStart:i ? "8px" : "12px",textAlign:isRTL?"right":"left",fontSize:"0.7rem",fontWeight:600,color:T.textMuted,borderBottom:`1px solid ${T.border}`,whiteSpace:"nowrap" }}>
+                  ].map((h,i,heads)=>(
+                    <th key={i} style={{ ...(i === heads.length - 1 ? stuckEnd : {}),padding:"10px 8px",paddingInlineStart:i ? "8px" : "12px",textAlign:isRTL?"right":"left",fontSize:"0.7rem",fontWeight:600,color:T.textMuted,borderBottom:`1px solid ${T.border}`,whiteSpace:"nowrap" }}>
                       {h.sortKey ? (
                         <button type="button" onClick={() => toggleSort(h.sortKey)} aria-sort={sortConfig.key === h.sortKey ? (sortConfig.direction === "asc" ? "ascending" : "descending") : undefined}
                           onMouseEnter={(e) => { e.currentTarget.style.color = T.textPrimary; e.currentTarget.style.textDecoration = "underline"; }}
@@ -11907,9 +11907,9 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
                   const inv = visible(db?.investments||[]).find(inv=>inv.id===tx.investmentId);
                   const txSmartStatus = getTransactionsSmartStatus(tx);
                   return (
-                    <tr key={txRowId} style={{ borderBottom:i<paginatedTransactions.length-1?`1px solid ${T.border}`:"none",transition:"background 0.12s" }}
+                    <tr key={txRowId} style={{ borderBottom:i<paginatedTransactions.length-1?`1px solid ${T.border}`:"none",background:T.bgCard,transition:"background 0.12s" }}
                       onMouseEnter={e=>e.currentTarget.style.background=T.bgApp}
-                      onMouseLeave={e=>e.currentTarget.style.background="transparent"}
+                      onMouseLeave={e=>e.currentTarget.style.background=T.bgCard}
                     >
                       {/* CR-32: narrow gaps and dates on one line, so the row and its buttons fit a 1440 screen. */}
                       <td style={{ padding:"11px 8px",paddingInlineStart:"12px",fontSize:"0.78rem",color:T.textSecondary,textAlign:isRTL?"right":"left",whiteSpace:"nowrap" }}>{formatDateDisplay(tx.date) || "—"}</td>
@@ -11938,7 +11938,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
                       </td>
                       <td style={{ padding:"11px 8px",fontSize:"0.78rem",color:T.textSecondary,textAlign:isRTL?"right":"left",whiteSpace:"nowrap" }}>{formatDateDisplay(tx.depositedAt || tx.deposited_at) || "—"}</td>
                       <td style={{ padding:"11px 8px",fontSize:"0.78rem",color:T.textSecondary,textAlign:isRTL?"right":"left",whiteSpace:"nowrap" }}>{formatDateDisplay(tx.collectedAt || tx.collected_at) || "—"}</td>
-                      <td style={{ padding:"11px 6px",position:"relative" }} onClick={e=>e.stopPropagation()}>
+                      <td style={{ ...stuckEnd,padding:"11px 6px",...(openMenu?.id===txRowId ? { zIndex:20 } : {}) }} onClick={e=>e.stopPropagation()}>
                         <div style={{ display:"flex",gap:"3px",justifyContent:"flex-end" }}>
                           <button data-icon-tooltip={t.viewDetails} onClick={()=>openView(tx)} style={{ background:"none",border:"none",cursor:"pointer",color:T.textMuted,padding:"4px",borderRadius:"5px",display:"flex" }} onMouseEnter={e=>e.currentTarget.style.color=T.info} onMouseLeave={e=>e.currentTarget.style.color=T.textMuted}><Eye size={13}/></button>
                           <button
@@ -11956,7 +11956,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
                 })}
               </tbody>
             </table>
-            </div>
+            </EndColumnScroll>
           )
         }
         <div style={{ display:"flex",justifyContent:"space-between",alignItems:"center",gap:"12px",flexWrap:"wrap",padding:"14px 16px",borderTop:`1px solid ${T.border}` }}>
@@ -12018,6 +12018,29 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
       )}
     </div>
   );
+}
+
+// CR-32: a wide table that scrolls sideways keeps its last column (the row buttons) in view.
+// The cells of that column take `stuckEnd`; its edge line shows only while something is
+// hidden behind it.
+const stuckEnd = { position:"sticky", insetInlineEnd:0, zIndex:1, backgroundColor:"inherit", backgroundImage:"var(--stuck-edge, none)" };
+function EndColumnScroll({ isRTL, children }) {
+  const ref = useRef(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return undefined;
+    const check = () => {
+      const hidden = el.scrollWidth - el.clientWidth - Math.abs(el.scrollLeft) > 1;
+      el.style.setProperty("--stuck-edge", hidden ? `linear-gradient(to ${isRTL ? "left" : "right"}, var(--line-strong) 1px, rgba(15,23,42,.12) 1px, transparent 9px)` : "none");
+    };
+    check();
+    el.addEventListener("scroll", check, { passive:true });
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(check);
+    observer?.observe(el);
+    if (el.firstElementChild) observer?.observe(el.firstElementChild);
+    return () => { el.removeEventListener("scroll", check); observer?.disconnect(); };
+  }, [isRTL]);
+  return <div ref={ref} className="overflow-x-auto">{children}</div>;
 }
 
 function TxActionMenu({ tx, onClose, anchorEl, onMarkScheduled, onView }) {

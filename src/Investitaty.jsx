@@ -7486,7 +7486,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
                         </td>
                         <td style={{ padding:"8px 10px", borderTop:`1px solid ${T.border}` }}>
                           {isEditing ? (
-                            <div style={{ minWidth:"270px" }}><DateField withTime group="history" label={t.date} value={rowDraft.timestamp} onChange={(v)=>setHistoryDraft((prev)=>({ ...prev, [entry.id]: { ...rowDraft, ...prev[entry.id], timestamp:v } }))}/></div>
+                            <div style={{ minWidth:"290px" }}><DateField withTime group="history" label={t.date} value={rowDraft.timestamp} onChange={(v)=>setHistoryDraft((prev)=>({ ...prev, [entry.id]: { ...rowDraft, ...prev[entry.id], timestamp:v } }))}/></div>
                           ) : (
                             <span style={{ color:T.textSecondary, whiteSpace:"nowrap" }}>{ts ? <span dir="ltr">{formatDateTimeDisplay(ts)}</span> : "—"}</span>
                           )}

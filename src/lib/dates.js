@@ -156,7 +156,7 @@ export function formatDateWithTime(value, time, prefs = current) {
 const latinDigits = (s) => s
   .replace(/[\u0660-\u0669]/g, (c) => String(c.charCodeAt(0) - 0x0660))
   .replace(/[\u06F0-\u06F9]/g, (c) => String(c.charCodeAt(0) - 0x06F0));
-const nameKey = (s) => s.toLowerCase().replace(/[أإآ]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه").replace(/[^a-z\u0621-\u064A]/g, "");
+const nameKey = (s) => s.toLowerCase().replace(/[أإآ]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه").replace(/[^a-z\u0621-\u064A]/g, "").replace(/^ذي/, "ذو"); // "ذي الحجة" is accepted too
 const findMonth = (calendar, name) => {
   const key = nameKey(name);
   if (!key) return 0;
@@ -168,6 +168,11 @@ const findMonth = (calendar, name) => {
   return 0;
 };
 
+// The days a date can be typed or picked in. It catches a date typed in the other calendar:
+// 26/12/1447 read as Gregorian, or 12/06/2026 read as Hijri. Stored dates are not touched.
+export const FIRST_DAY = "1900-01-01";
+export const LAST_DAY = "2100-12-31";
+
 // What the user typed, read in the chosen calendar and format → Gregorian ISO, or null.
 // A four-digit first number is always the year. A month name (full or short, either
 // language) works in every format, and the name formats also take numbers, day first.
@@ -175,8 +180,7 @@ export function parseTypedDate(text, prefs = current) {
   const p = normalizeDatePrefs(prefs);
   const s = latinDigits(String(text ?? "")).replace(/[\u200E\u200F\u2066-\u2069]/g, "").trim();
   if (!s) return null;
-  let parts = null;
-  const read = (calendar) => {
+  const read = () => {
     const num = /^(\d{1,4})\s*[\/\-.\s]\s*(\d{1,2})\s*[\/\-.\s]\s*(\d{1,4})$/.exec(s);
     if (num) {
       const [a, b, c] = [num[1], num[2], num[3]];
@@ -186,17 +190,13 @@ export function parseTypedDate(text, prefs = current) {
     }
     const dayName = /^(\d{1,2})[\s\-\/.]*(\D+?)[\s\-\/.,،]*(\d{4})$/.exec(s); // 12 June 2026
     const nameDay = /^(\D+?)\s*(\d{1,2})[\s,،]+(\d{4})$/.exec(s); // June 12, 2026
-    if (dayName) return { d:+dayName[1], m:findMonth(calendar, dayName[2]), y:+dayName[3] };
-    if (nameDay) return { d:+nameDay[2], m:findMonth(calendar, nameDay[1]), y:+nameDay[3] };
+    if (dayName) return { d:+dayName[1], m:findMonth(p.calendar, dayName[2]), y:+dayName[3] };
+    if (nameDay) return { d:+nameDay[2], m:findMonth(p.calendar, nameDay[1]), y:+nameDay[3] };
     return null;
   };
-  parts = read(p.calendar);
+  const parts = read();
   const iso = parts && partsToIso(p.calendar, parts);
-  if (iso || p.calendar !== "hijri") return iso || null;
-  // A date outside the Hijri table is shown in Gregorian, so it is read in Gregorian too.
-  parts = read("gregorian");
-  const outside = parts && parts.y > HIJRI_LAST_YEAR ? partsToIso("gregorian", parts) : null;
-  return outside && !isoToHijri(outside) ? outside : null;
+  return iso && iso >= FIRST_DAY && iso <= LAST_DAY ? iso : null;
 }
 
 // ── A date with a time ("YYYY-MM-DDTHH:mm"), for the price history ─────────────────
@@ -225,7 +225,7 @@ export function datePlaceholder(withTime = false, prefs = current) {
 }
 
 // ── The calendar's pages ──────────────────────────────────────────────────────────
-export const CALENDAR_YEARS = { gregorian:[1900, 2199], hijri:[HIJRI_FIRST_YEAR, HIJRI_LAST_YEAR] };
+export const CALENDAR_YEARS = { gregorian:[1900, 2100], hijri:[isoToHijri(FIRST_DAY).y, isoToHijri(LAST_DAY).y] };
 // { y, m, d } of a stored day in a calendar, null when that calendar does not reach it.
 export const isoToParts = (calendar, value) => (calendar === "hijri" ? isoToHijri(value) : parseIsoDate(value));
 export function addDaysIso(value, days) {

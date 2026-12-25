@@ -5,7 +5,7 @@ import React, { useEffect, useId, useLayoutEffect, useRef, useState } from "reac
 import { createPortal } from "react-dom";
 import {
   getDatePrefs, dateText, dateTimeText, parseTypedDate, parseTypedDateTime, dateExample, datePlaceholder,
-  monthName, monthLength, monthPage, partsToIso, isoToParts, addDaysIso, addMonthsIso, weekdayOf, CALENDAR_YEARS,
+  monthName, monthLength, monthPage, partsToIso, isoToParts, addDaysIso, addMonthsIso, weekdayOf, CALENDAR_YEARS, FIRST_DAY, LAST_DAY,
 } from "./lib/dates";
 import { todayIso } from "./lib/transactionStatus";
 import "./DateField.css";
@@ -106,7 +106,7 @@ export default function DateField({ value = "", onChange, label, id, withTime = 
   const shown = value ? (withTime ? dateTimeText(value, prefs) : dateText(value, prefs)) || String(value) : "";
   const text = draft ?? shown;
   const today = todayIso();
-  const blocked = (iso) => Boolean((min && iso < min) || (max && iso > max));
+  const blocked = (iso) => iso < FIRST_DAY || iso > LAST_DAY || Boolean((min && iso < min) || (max && iso > max));
   // A day the Hijri table does not reach opens in the Gregorian calendar, as it is shown.
   const calendar = isoToParts(prefs.calendar, cursor || day || today) ? prefs.calendar : "gregorian";
   const page = isoToParts(calendar, cursor || day || today) || isoToParts("gregorian", today);

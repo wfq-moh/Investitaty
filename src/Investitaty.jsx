@@ -407,7 +407,6 @@ const TRANSLATIONS = {
     smartStatusOverdue: "Overdue",
     dayCount: (n) => `${n} ${n === 1 ? "day" : "days"}`,
     dayShort: (n) => `${n}d`,
-    flowTip: "{s} · {d}",
     smartStatusSearchPlaceholder: "Filter by due status",
     smartStatusAll: "All Due Statuses",
     transactionDateRange: "Transaction Date Range",
@@ -1195,9 +1194,8 @@ const TRANSLATIONS = {
     smartStatusEarly: "سداد مبكر",
     smartStatusOnTime: "في الموعد",
     smartStatusOverdue: "متأخرة",
-    dayCount: (n, afterWord) => (n === 1 ? (afterWord ? "يومًا واحدًا" : "يوم واحد") : n === 2 ? (afterWord ? "يومين" : "يومان") : `${n} ${tpArNoun(n, "يوم", "أيام")}`),
+    dayCount: (n) => (n === 1 ? "يوم واحد" : n === 2 ? "يومان" : `${n} ${tpArNoun(n, "يوم", "أيام")}`),
     dayShort: (n) => (n === 1 ? "يوم واحد" : n === 2 ? "يومان" : `${n} ${tpArNoun(n, "يوم", "أيام")}`),
-    flowTip: "{s} {d}",
     smartStatusSearchPlaceholder: "تصفية حسب حالة الاستحقاق",
     smartStatusAll: "كل حالات الاستحقاق",
     transactionDateRange: "نطاق تاريخ المعاملة",
@@ -5127,7 +5125,7 @@ const cashFlowTip = (tx, t) => {
   if (!due) return undefined;
   const line = fillTemplate(t.txDueOn, { d:formatDateDisplay(due) });
   const days = transactionRemainingDays(tx);
-  return days < 0 ? `${line}\n${fillTemplate(t.flowTip, { s:cashFlowChip(tx, t).label, d:t.dayCount(-days, true) })}` : line;
+  return days < 0 ? `${line}\n${cashFlowChip(tx, t).label} · ${t.dayCount(-days)}` : line;
 };
 // CR-26 item 6.4 (Prince approved; BA final list): the dates behind a status, only from the
 // stored due / deposited / collected dates; an empty one is left out. Steps follow the fixed
@@ -7883,6 +7881,7 @@ const tpTerms = (isRTL) => {
 };
 // A tooltip text: the first line (bold in the app tooltip) and the rest; numbers stay left to right.
 const tpIso = (v) => `\u2066${v}\u2069`;
+const tpName = (v) => `\u2068${v || "—"}\u2069`; // a name in its own direction inside a line
 const termTooltip = (term, X) => `${term.name}${term.en ? ` (${tpIso(term.en)})` : ""}\n${term.meaning}\n${X.example}: ${term.ex}`;
 
 // The "؟" next to a term: the app tooltip on hover and on keyboard focus.
@@ -8593,7 +8592,8 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
     const head = (extra) => (
       <div style={{ display:"flex", flexWrap:"wrap", gap:"6px", alignItems:"center", fontSize:"12px", color:T.textSecondary }}>
         {typeChip}{statusChip(r)}{extra && chip(extra)}
-        {!pfLike && <span dir="auto">{r.sym ? <><span className="n">{r.sym}</span> · </> : null}{r.pfName}
+        {/* CR-32 item 8: the line follows the page; only the names have their own direction. */}
+        {!pfLike && <span dir={isRTL ? "rtl" : "ltr"}>{r.sym ? <><bdi>{r.sym}</bdi> · </> : null}<bdi>{r.pfName}</bdi>
           {r.scope === "asset" && r.Q > 0 && <> · {fillMessage(S.hold, { q:tpIso(maskText(tpFmt(r.Q, r.Q % 1 ? 2 : 0))), many:tpUnitWord(isRTL, r.type, r.Q), c:tpIso(priceTxt(r.ref)) })}</>}
           {r.scope === "asset" && r.price > 0 && <> · {S.scCur} <span className="n">{priceTxt(r.price)}</span></>}</span>}
       </div>
@@ -9839,12 +9839,12 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
 
   // ── saving ──
   const scopeName = X.scopeName[s1.scope];
-  const targetText = s1.scope === "pf" ? `${k.targetName} · ${X.allAssets}`
-    : s1.scope === "planPf" ? `${s1.ppName || "—"} · ${s1.ppType || "—"} · ${k.cur}`
-    : s1.scope === "asset" ? `${k.asset?.name || "—"}${k.asset?.symbol ? ` ${k.asset.symbol}` : ""} · ${k.pf?.name || "—"}`
+  const targetText = s1.scope === "pf" ? `${tpName(k.targetName)} · ${X.allAssets}`
+    : s1.scope === "planPf" ? `${tpName(s1.ppName)} · ${tpName(s1.ppType)} · ${tpName(k.cur)}`
+    : s1.scope === "asset" ? `${tpName(k.asset?.name)}${k.asset?.symbol ? ` ${tpName(k.asset.symbol)}` : ""} · ${tpName(k.pf?.name)}`
       + (Number(k.asset?.quantity) > 0 ? ` · ${fillMessage(S.hold, { q:tpIso(mt(fmt(Number(k.asset.quantity), Number(k.asset.quantity) % 1 ? 2 : 0))), many:tpUnitWord(isRTL, k.type, Number(k.asset.quantity)), c:tpIso(fmt(Number(k.asset.purchasePrice) || 0)) })}` : "")
       + (effectiveCurrentPrice(db, k.asset) > 0 ? ` · ${S.scCur} ${tpIso(fmt(effectiveCurrentPrice(db, k.asset)))}` : "")
-    : `${s1.paName || "—"}${s1.paSym ? ` ${s1.paSym}` : ""} · ${k.pf?.name || "—"}`;
+    : `${tpName(s1.paName)}${s1.paSym ? ` ${tpName(s1.paSym)}` : ""} · ${tpName(k.pf?.name)}`;
   // a zone typed high → low is saved low → high
   const ordered = () => {
     const out = { ...vals, m:{ ...(vals.m || {}) }, pt:{ ...(vals.pt || {}) } };
@@ -10216,7 +10216,7 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
 
   const headLine = step >= 2 && (
     <p style={{ margin:0, fontSize:"12px", color:T.textSecondary, lineHeight:1.6 }}>
-      <strong style={{ color:T.textInk2 }}>{scopeName}</strong> · <span dir="auto">{targetText}</span> · {isTarget ? X.goalPlan : X.pricePlan}
+      <strong style={{ color:T.textInk2 }}>{scopeName}</strong> · <span>{targetText}</span> · {isTarget ? X.goalPlan : X.pricePlan}
     </p>
   );
   return (
@@ -13318,8 +13318,9 @@ function StatisticsTab() {
         <span style={{ display:"inline-flex", alignItems:"center", gap:"6px" }}><span className="st-exp" style={{ width:"12px", height:"12px", borderRadius:"3px" }}/>{t.stExpected}</span>
       </div>
       <div style={{ position:"relative", height:`${CHART_H}px`, marginTop:"10px", paddingInlineStart:"52px" }}>
+        {/* CR-32 item 7: the row has no height, so its line sits exactly on the value. */}
         {[0, 1, 2, 3, 4].map((g) => (
-          <div key={g} style={{ position:"absolute", insetInline:0, bottom:`${((g * monthStep) / monthTop) * CHART_H}px`, display:"flex", alignItems:"center", gap:"6px", pointerEvents:"none" }}>
+          <div key={g} style={{ position:"absolute", insetInline:0, height:0, bottom:`${((g * monthStep) / monthTop) * CHART_H}px`, display:"flex", alignItems:"center", gap:"6px", pointerEvents:"none" }}>
             <span className="n" style={{ width:"46px", fontSize:"11px", color:T.textSecondary, textAlign:"end" }}>{amountsHidden ? MONEY_MASK : (g * monthStep).toLocaleString("en-US")}</span>
             <span style={{ flex:1, borderTop:`1px solid ${T.border}` }}/>
           </div>
@@ -13332,9 +13333,9 @@ function StatisticsTab() {
               <div key={full} className="st-mc" tabIndex={0} aria-label={`${full}: ${t.stRealized} ${plain(r)} · ${t.stExpected} ${plain(e)}`}
                 data-app-tooltip={`${full}\n${t.stRealized}: \u2066${plain(r)}\u2069\n${t.stExpected}: \u2066${plain(e)}\u2069\n${t.totalLabel}: \u2066${plain(r + e)}\u2069`}
                 style={{ flex:1, height:"100%", display:"flex", flexDirection:"column", justifyContent:"flex-end", alignItems:"center", minWidth:0 }}>
-                <div style={{ width:"min(100%, 36px)", display:"flex", flexDirection:"column", gap:r && e ? "2px" : 0 }}>
+                <div style={{ width:"min(100%, 36px)", display:"flex", flexDirection:"column" }}>
                   <div className={e ? "st-exp" : undefined} style={{ height:`${(e / monthTop) * CHART_H}px`, borderRadius:"4px 4px 0 0" }}/>
-                  <div style={{ height:`${(r / monthTop) * CHART_H}px`, background:"var(--bar)", borderRadius:e ? 0 : "4px 4px 0 0" }}/>
+                  <div style={{ height:`${(r / monthTop) * CHART_H}px`, background:"var(--bar)", borderRadius:e ? 0 : "4px 4px 0 0", boxSizing:"border-box", borderTop:e && (r / monthTop) * CHART_H > 4 ? "2px solid var(--surface)" : undefined }}/>
                 </div>
               </div>
             );

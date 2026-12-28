@@ -11068,7 +11068,7 @@ function TradeForm({ kind, trade = null, presetPortfolioId = "", presetInvestmen
       {needsFunding && (
         <FormField label={isOutflow ? (kind === TRADE_KINDS.SELL ? t.deductFunding : t.withdraw) : t.splitFunding}>
           <div style={{ display:"grid", gap:"8px" }}>
-            {fundingRows.map((row, idx) => { const held = kind === TRADE_KINDS.SELL ? available.find((x) => x.source === row.source) : null; return (
+            {fundingRows.map((row, idx) => { const held = isOutflow ? available.find((x) => x.source === row.source) : null; return (
               <div key={idx} style={{ display:"grid", gridTemplateColumns:phone ? FUNDING_ROW_PHONE : "1fr 140px 32px", gap:`4px ${phone ? 6 : 8}px`, alignItems:"center" }}>
                 <Select closedText={held ? row.source || "—" : ""} style={phone ? FUNDING_SELECT_PHONE : undefined} value={row.source} invalid={invalid.funding === "source" && !String(row.source || "").trim()} onChange={(e) => updateRow(idx, "source", e.target.value)} options={sourceOptions} placeholder={t.selectFundingSource || "—"} isRTL={isRTL}/>
                 <Input type="number" value={row.amount} invalid={invalid.funding === "amount"} onChange={(e) => updateRow(idx, "amount", e.target.value)} isRTL={isRTL} placeholder="0.00"/>

@@ -7123,12 +7123,12 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
               </button>
               {!collapsedPortfolios[p.id] && (
               <div style={{ overflow:"hidden" }}>
-                <div className="overflow-x-auto">
+                <EndColumnScroll isRTL={isRTL}>
                 <table style={{ width:"100%",minWidth:"980px",borderCollapse:"collapse",fontSize:"0.85rem" }}>
                   <thead>
                     <tr style={{ background:T.bgApp }}>
-                      {[t.name,t.startDate,t.endDate,t.investmentMethod,t.unitPurchasePrice,t.currentUnitPrice,t.principal,t.currentValue,t.priceRoi,t.risk,t.status,""].map((h,i)=>(
-                        <th key={i} style={{ padding:"10px 14px",textAlign:isRTL?"right":"left",fontSize:"0.7rem",fontWeight:600,color:T.textMuted,whiteSpace:"nowrap",borderBottom:`1px solid ${T.border}` }}>{h}</th>
+                      {[t.name,t.startDate,t.endDate,t.investmentMethod,t.unitPurchasePrice,t.currentUnitPrice,t.principal,t.currentValue,t.priceRoi,t.risk,t.status,""].map((h,i,heads)=>(
+                        <th key={i} style={{ ...(i === heads.length - 1 ? stuckEnd : {}),padding:"10px 14px",textAlign:isRTL?"right":"left",fontSize:"0.7rem",fontWeight:600,color:T.textMuted,whiteSpace:"nowrap",borderBottom:`1px solid ${T.border}` }}>{h}</th>
                       ))}
                     </tr>
                   </thead>
@@ -7154,9 +7154,9 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
                       return (
                         <React.Fragment key={inv.id}>
                           <tr key={inv.id}
-                            style={{ borderBottom:`1px solid ${T.border}`,cursor:"pointer",transition:"background 0.12s" }}
+                            style={{ borderBottom:`1px solid ${T.border}`,cursor:"pointer",transition:"background 0.12s",background:T.bgCard }}
                             onMouseEnter={e=>e.currentTarget.style.background=T.bgApp}
-                            onMouseLeave={e=>e.currentTarget.style.background="transparent"}
+                            onMouseLeave={e=>e.currentTarget.style.background=T.bgCard}
                           >
                             <td style={{ padding:"12px 14px", textAlign:isRTL?"right":"left" }} onClick={()=>setExpandedRow(isExpanded?null:inv.id)}>
                               <div style={{ display:"flex",alignItems:"center",gap:"7px" }}>
@@ -7185,7 +7185,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
                             <td style={{ padding:"12px 14px" }}>
                               <Chip color={statusColor(inv.status)}>{inv.status}</Chip>
                             </td>
-                            <td style={{ padding:"12px 10px",textAlign:"right" }} onClick={e=>e.stopPropagation()}>
+                            <td style={{ ...stuckEnd,padding:"12px 10px",textAlign:"right" }} onClick={e=>e.stopPropagation()}>
                               <div style={{ display:"flex",gap:"4px",justifyContent:"flex-end" }}>
                                 <button data-icon-tooltip={t.viewDetails} onClick={()=>openView(inv)} style={{ background:"none",border:"none",cursor:"pointer",color:T.textMuted,padding:"4px",borderRadius:"6px",display:"flex" }}
                                   onMouseEnter={e=>{e.currentTarget.style.background=T.bgApp; e.currentTarget.style.color=T.info;}} onMouseLeave={e=>{e.currentTarget.style.background="none"; e.currentTarget.style.color=T.textMuted;}}>
@@ -7213,7 +7213,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
                     })}
                   </tbody>
                 </table>
-                </div>
+                </EndColumnScroll>
               </div>
               )}
             </div>
@@ -8908,19 +8908,19 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
   ) : (
     // position:relative keeps the two hidden header words inside this box; without it they
     // stuck out of it and the whole page moved sideways on a tablet (QA B8).
-    <div style={{ position:"relative", marginTop:"12px", background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"16px", overflowX:"auto" }}>
+    <EndColumnScroll isRTL={isRTL} style={{ position:"relative", marginTop:"12px", background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"16px" }}>
       <table style={{ width:"100%", minWidth:"900px", borderCollapse:"collapse" }}>
         <thead><tr style={{ background:T.surface2 }}>
           <th scope="col" style={{ ...th, width:"44px" }}><span className="sr-only" style={{ position:"absolute", width:"1px", height:"1px", overflow:"hidden", clip:"rect(0 0 0 0)" }}>{X.details}</span></th>
           {[X.colOn, X.colPf, X.colMethod, X.colCost, X.colValue, X.colRoi, X.colPrice, X.colStatus].map((h) => <th key={h} scope="col" style={th}>{h}</th>)}
-          <th scope="col" style={th}><span style={{ position:"absolute", width:"1px", height:"1px", overflow:"hidden", clip:"rect(0 0 0 0)" }}>{X.colActions}</span></th>
+          <th scope="col" style={{ ...th, ...stuckEnd }}><span style={{ position:"absolute", width:"1px", height:"1px", overflow:"hidden", clip:"rect(0 0 0 0)" }}>{X.colActions}</span></th>
         </tr></thead>
         <tbody>
           {shown.map((r) => {
             const open = openId === r.id;
             return (
               <React.Fragment key={r.id}>
-                <tr id={`tp-row-${r.id}`} style={{ borderTop:`1px solid ${T.border}`, background:open ? T.surface2 : "transparent" }}>
+                <tr id={`tp-row-${r.id}`} style={{ borderTop:`1px solid ${T.border}`, background:open ? T.surface2 : T.bgCard }}>
                   <td style={{ ...td, padding:"6px 4px", borderInlineStart:plannedEdge(r) }}>{toggleBtn(r, open)}</td>
                   <td style={{ ...td, whiteSpace:"normal", minWidth:"180px" }}>
                     <div style={{ display:"flex", alignItems:"center", gap:"8px", flexWrap:"wrap" }}>
@@ -8936,7 +8936,7 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
                   <td style={td}><span className="n" style={{ color:roiColor(r.roi), fontWeight:600 }}>{signedPct(r.roi)}</span></td>
                   <td style={td}>{priceCell(r)}</td>
                   <td style={td}>{statusChip(r)}</td>
-                  <td style={{ ...td, padding:"6px 8px" }}>{actions(r)}</td>
+                  <td style={{ ...td, ...stuckEnd, padding:"6px 8px" }}>{actions(r)}</td>
                 </tr>
                 {open && (
                   <tr><td colSpan={10} style={{ padding:"4px 16px 16px", background:T.surface2, borderInlineStart:plannedEdge(r) }}>{detail(r)}</td></tr>
@@ -8946,7 +8946,7 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
           })}
         </tbody>
       </table>
-    </div>
+    </EndColumnScroll>
   );
 
   const headerBtn = { height:"40px", padding:"0 12px", border:`1px solid ${T.borderStrong}`, borderRadius:"10px", background:T.bgCard, color:T.textInk2, fontSize:"13px", fontWeight:600, cursor:"pointer", display:"inline-flex", alignItems:"center", gap:"6px", fontFamily:"inherit" };
@@ -12028,7 +12028,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
 // The cells of that column take `stuckEnd`; its edge line shows only while something is
 // hidden behind it.
 const stuckEnd = { position:"sticky", insetInlineEnd:0, zIndex:1, backgroundColor:"inherit", backgroundImage:"var(--stuck-edge, none)" };
-function EndColumnScroll({ isRTL, children }) {
+function EndColumnScroll({ isRTL, style, children }) {
   const ref = useRef(null);
   useEffect(() => {
     const el = ref.current;
@@ -12044,7 +12044,7 @@ function EndColumnScroll({ isRTL, children }) {
     if (el.firstElementChild) observer?.observe(el.firstElementChild);
     return () => { el.removeEventListener("scroll", check); observer?.disconnect(); };
   }, [isRTL]);
-  return <div ref={ref} className="overflow-x-auto">{children}</div>;
+  return <div ref={ref} className="overflow-x-auto" style={style}>{children}</div>;
 }
 
 function TxActionMenu({ tx, onClose, anchorEl, onMarkScheduled, onView }) {
@@ -12082,7 +12082,9 @@ function TxActionMenu({ tx, onClose, anchorEl, onMarkScheduled, onView }) {
   useEffect(() => {
     // The menu's own button closes it by its click; closing here too made that click open it again.
     const h = e => { if(ref.current&&!ref.current.contains(e.target)&&!anchorEl?.contains(e.target)) onClose(); };
-    document.addEventListener("mousedown",h); return ()=>document.removeEventListener("mousedown",h);
+    const onKey = e => { if (e.key === "Escape") { e.preventDefault(); onClose(); anchorEl?.focus?.(); } }; // CR-33: as in the portfolio menu
+    document.addEventListener("mousedown",h); document.addEventListener("keydown",onKey);
+    return ()=>{ document.removeEventListener("mousedown",h); document.removeEventListener("keydown",onKey); };
   }, [onClose, anchorEl]);
   const statuses = db?.settings?.transactionStatuses || CORE_TX_STATUSES;
   const normalizedStatus = String(tx?.status || "").trim().toLowerCase();

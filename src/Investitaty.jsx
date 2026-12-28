@@ -11404,7 +11404,7 @@ function TradesPanel({ onViewTrade, onEditTrade, filters = EMPTY_TRADE_FILTERS, 
           ? <div style={{ padding:"32px" }}><EmptyState text={t.noTrades}/></div>
           : (
             // The Prince: the buttons stay in view like the other tables; a phone scrolls to them.
-            <EndColumnScroll isRTL={isRTL}>
+            <EndColumnScroll isRTL={isRTL} style={{ borderRadius:"11px 11px 0 0" }}>
               <table style={{ width:"100%", minWidth:"900px", borderCollapse:"collapse", fontSize:"0.85rem" }}>
                 <thead>
                   <tr style={{ background:T.bgApp }}>
@@ -11450,7 +11450,7 @@ function TradesPanel({ onViewTrade, onEditTrade, filters = EMPTY_TRADE_FILTERS, 
                       <tr key={x.id} style={{ borderBottom:`1px solid ${T.border}`, background:T.bgCard }}>
                         <td style={cell}>{formatDateDisplay(x.date) || "—"}</td>
                         <td style={cell}>{portfolios.find((p) => p.id === x.portfolioId)?.name || "—"}</td>
-                        <td style={{ ...cell, color:T.textPrimary, fontWeight:500 }}>{inv?.name || "—"}</td>
+                        <td style={{ ...cell, color:T.textPrimary, fontWeight:500 }}><TwoLineName text={inv?.name || "—"} isRTL={isRTL} style={{ maxWidth:isPhoneTable ? "150px" : "220px", whiteSpace:"normal" }}/></td>
                         <td style={cell}>
                           <Chip color={kindColor(x.kind)}>{kindLabel(x.kind)}</Chip>
                           {x.opening && <span style={{ marginInlineStart:"6px", fontSize:"0.7rem", color:T.textMuted }}>{t.openingTrade}</span>}

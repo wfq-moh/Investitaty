@@ -6562,6 +6562,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
   const maskText = useMaskText();
 
   const { db, updateDb, addItem, archiveItem, unarchiveItem, hardDeleteItem, patchItem, t, isRTL, font } = useApp();
+  const isPhoneTable = useIsMobile(760); // CR-33: a phone has no room for a pinned buttons column
   const [cashAction, setCashAction] = useState(null); // CR-21: { kind, portfolioId, investmentId? }
   // CR-21 (Prince decision): the row's add icon opens a type picker, like "New transaction"
   // on the Transactions page. { inv, top, left, alignRight } — fixed position under the icon.
@@ -7128,7 +7129,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
                   <thead>
                     <tr style={{ background:T.bgApp }}>
                       {[t.name,t.startDate,t.endDate,t.investmentMethod,t.unitPurchasePrice,t.currentUnitPrice,t.principal,t.currentValue,t.priceRoi,t.risk,t.status,""].map((h,i,heads)=>(
-                        <th key={i} style={{ ...(i === heads.length - 1 ? stuckEnd : {}),padding:"10px 14px",textAlign:isRTL?"right":"left",fontSize:"0.7rem",fontWeight:600,color:T.textMuted,whiteSpace:"nowrap",borderBottom:`1px solid ${T.border}` }}>{h}</th>
+                        <th key={i} style={{ ...(i === heads.length - 1 && !isPhoneTable ? stuckEnd : {}),padding:"10px 14px",textAlign:isRTL?"right":"left",fontSize:"0.7rem",fontWeight:600,color:T.textMuted,whiteSpace:"nowrap",borderBottom:`1px solid ${T.border}` }}>{h}</th>
                       ))}
                     </tr>
                   </thead>
@@ -7161,7 +7162,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
                             <td style={{ padding:"12px 14px", textAlign:isRTL?"right":"left" }} onClick={()=>setExpandedRow(isExpanded?null:inv.id)}>
                               <div style={{ display:"flex",alignItems:"center",gap:"7px" }}>
                                 <ChevronRight size={13} color={T.textMuted} style={{ transform:isExpanded?"rotate(90deg)":"none",transition:"transform 0.2s",flexShrink:0 }}/>
-                                <span style={{ fontWeight:500,color:T.textPrimary }}>{inv.name}</span>
+                                <TwoLineName text={inv.name || ""} isRTL={isRTL} style={{ maxWidth:isPhoneTable?"150px":"220px",fontWeight:500,color:T.textPrimary }}/>
                               </div>
                             </td>
                             <td style={{ padding:"12px 14px",color:T.textSecondary,textAlign:isRTL?"right":"left",whiteSpace:"nowrap" }}>{formatDateDisplay(inv.startDate || inv.purchaseDate) || "—"}</td>
@@ -7185,7 +7186,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
                             <td style={{ padding:"12px 14px" }}>
                               <Chip color={statusColor(inv.status)}>{inv.status}</Chip>
                             </td>
-                            <td style={{ ...stuckEnd,padding:"12px 10px",textAlign:"right" }} onClick={e=>e.stopPropagation()}>
+                            <td style={{ ...(isPhoneTable ? {} : stuckEnd),padding:"12px 10px",textAlign:"right" }} onClick={e=>e.stopPropagation()}>
                               <div style={{ display:"flex",gap:"4px",justifyContent:"flex-end" }}>
                                 <button data-icon-tooltip={t.viewDetails} onClick={()=>openView(inv)} style={{ background:"none",border:"none",cursor:"pointer",color:T.textMuted,padding:"4px",borderRadius:"6px",display:"flex" }}
                                   onMouseEnter={e=>{e.currentTarget.style.background=T.bgApp; e.currentTarget.style.color=T.info;}} onMouseLeave={e=>{e.currentTarget.style.background="none"; e.currentTarget.style.color=T.textMuted;}}>
@@ -11032,11 +11033,13 @@ function TransactionFormModal({ request, onClose, onReturn, onSaved, fallbackInv
   const showDepositedAt = normalizedStatus.includes("deposit");
   const showCollectedAt = normalizedStatus.includes("collect");
   const modalTransactionActions = getTransactionActionAvailability(editItem);
-  // CR-33: Esc closes the open "Actions" menu only; the window stays open.
+  // CR-33: Esc closes the open "Actions" menu only; the window stays open and the focus goes
+  // back to the "Actions" button.
+  const actionsBoxRef = useRef(null);
   const actionsMenuShown = modalActionsOpen && modalMode === "view" && !modalTransactionActions.actionsComplete;
   useEffect(() => {
     if (!actionsMenuShown) return undefined;
-    const onKey = (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setModalActionsOpen(false); } };
+    const onKey = (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setModalActionsOpen(false); actionsBoxRef.current?.querySelector("button")?.focus(); } };
     document.addEventListener("keydown", onKey, true);
     return () => document.removeEventListener("keydown", onKey, true);
   }, [actionsMenuShown]);
@@ -11277,7 +11280,7 @@ function TransactionFormModal({ request, onClose, onReturn, onSaved, fallbackInv
         {formError && <div style={{ color:T.negative, fontSize:"0.78rem", marginBottom:"10px" }}>{formError}</div>}
         <div style={{ display:"flex",justifyContent:"flex-end",gap:"10px",marginTop:"8px" }}>
           {modalMode==="view" && (<>
-            <div style={{ position:"relative" }}>
+            <div ref={actionsBoxRef} style={{ position:"relative" }}>
               <Btn disabled={modalTransactionActions.actionsComplete} onClick={() => setModalActionsOpen((open) => !open)}>{t.actions || "Actions"}</Btn>
               {actionsMenuShown && (
                 <div style={{ position:"absolute", right:0, bottom:"calc(100% + 6px)", zIndex:13000, background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"10px", minWidth:"180px", boxShadow:"0 8px 28px rgba(0,0,0,0.15)", overflow:"hidden" }}>
@@ -14396,6 +14399,53 @@ function TruncatedName({ text, style, isRTL }) {
     <span ref={ref} dir="auto" data-app-tooltip={cut ? text : undefined}
       style={{ display:"block", minWidth:0, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap", textAlign:isRTL ? "right" : "left", ...style }}>
       {text}
+    </span>
+  );
+}
+
+// CR-33: a name on two lines at most, then cut with "…" and the full name in the app tooltip.
+// The cut is measured here: the browser's own line clamp hides the "…" of an English name
+// that is aligned to the right.
+const TWO_LINES = 2 * 1.5; // lines x line height, in font sizes
+function TwoLineName({ text, style, isRTL }) {
+  const ref = useRef(null);
+  const [shown, setShown] = useState(text);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return undefined;
+    let live = true;
+    const check = () => {
+      if (!live || !el.clientWidth) return;
+      const limit = parseFloat(getComputedStyle(el).fontSize) * TWO_LINES + 1;
+      const probe = el.cloneNode(false);
+      probe.removeAttribute("data-app-tooltip");
+      Object.assign(probe.style, { position:"absolute", visibility:"hidden", maxHeight:"none" });
+      el.parentElement.appendChild(probe);
+      const fits = (value) => { probe.textContent = value; return probe.offsetHeight <= limit; };
+      let next = text;
+      if (!fits(text)) {
+        const letters = Array.from(String(text));
+        let low = 0, high = letters.length;
+        const short = (n) => `${letters.slice(0, n).join("").trimEnd()}…`;
+        while (low < high) {
+          const middle = Math.ceil((low + high) / 2);
+          if (fits(short(middle))) low = middle; else high = middle - 1;
+        }
+        next = short(low);
+      }
+      probe.remove();
+      setShown(next);
+    };
+    check();
+    document.fonts?.ready?.then(check);
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(check);
+    observer?.observe(el);
+    return () => { live = false; observer?.disconnect(); };
+  }, [text, style?.maxWidth]);
+  return (
+    <span ref={ref} dir="auto" data-app-tooltip={shown !== text ? text : undefined}
+      style={{ display:"block", width:"max-content", maxHeight:`${TWO_LINES}em`, lineHeight:1.5, overflow:"hidden", overflowWrap:"anywhere", textAlign:isRTL ? "right" : "left", ...style }}>
+      {shown}
     </span>
   );
 }

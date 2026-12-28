@@ -915,6 +915,7 @@ const TRANSLATIONS = {
     saleCost: "Cost of the sold quantity",
     deductFunding: "Deduct the cost from",
     fundingAvailable: "available",
+    fundingAvailableLine: "Available",
     fundingMustEqualAmount: "The funding total must equal the amount ({amount}).",
     fundingMustEqualCost: "The deducted total must equal the cost of the sold quantity ({amount}).",
     fundingRowSourceRequired: "Choose a source for every funding row.",
@@ -1714,6 +1715,7 @@ const TRANSLATIONS = {
     saleCost: "تكلفة الكمية المباعة",
     deductFunding: "خصم التكلفة من",
     fundingAvailable: "متاح",
+    fundingAvailableLine: "متاح",
     fundingMustEqualAmount: "يجب أن يساوي مجموع التمويل المبلغ ({amount}).",
     fundingMustEqualCost: "يجب أن يساوي مجموع الخصم تكلفة الكمية المباعة ({amount}).",
     fundingRowSourceRequired: "اختر مصدرًا لكل سطر تمويل.",
@@ -3990,8 +3992,18 @@ function Input({ value, onChange, type="text", placeholder, isRTL, readOnly = fa
   );
 }
 
-function Select({ value, onChange, options, placeholder, isRTL, style, disabled = false, invalid = false }) {
+// closedText: what the closed field shows when the open list says more (CR-33: the source's
+// name alone; the list keeps the available amount beside each name).
+function Select({ value, onChange, options, placeholder, isRTL, style, disabled = false, invalid = false, closedText = "" }) {
   const [focused, setFocused] = useState(false);
+  if (closedText) return (
+    <div style={{ position:"relative", minWidth:0 }}>
+      <Select {...{ value, onChange, options, placeholder, isRTL, disabled, invalid }} style={{ ...style, WebkitTextFillColor:"transparent" }}/>
+      <span aria-hidden="true" style={{ position:"absolute", insetBlock:0, insetInlineStart:"4px", insetInlineEnd:"14px", paddingInline:style?.paddingInline || "12px", display:"flex", alignItems:"center", pointerEvents:"none", fontSize:"0.9rem", color:T.textPrimary }}>
+        <span style={{ overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{closedText}</span>
+      </span>
+    </div>
+  );
   return (
     <select value={value} onChange={onChange} disabled={disabled}
       style={{ ...inputCss(isRTL), borderColor: invalid ? T.negative : (focused?T.emerald:T.border), cursor:disabled?"not-allowed":"pointer", opacity:disabled?0.7:1, ...style }}
@@ -7824,7 +7836,7 @@ function InvestmentsTab({ onViewTransactions, navigationFilter, showPortfolioBac
                   <thead>
                     <tr style={{ background:T.bgApp }}>
                       {[t.name,t.startDate,t.endDate,t.investmentMethod,t.unitPurchasePrice,t.currentUnitPrice,t.principal,t.currentValue,t.priceRoi,t.risk,t.status,""].map((h,i,heads)=>(
-                        <th key={i} style={{ ...(i === heads.length - 1 && !isPhoneTable ? stuckEnd : {}),padding:"10px 14px",textAlign:isRTL?"right":"left",fontSize:"0.7rem",fontWeight:600,color:T.textMuted,whiteSpace:"nowrap",borderBottom:`1px solid ${T.border}` }}>{h}</th>
+                        <th key={i} className={i === heads.length - 1 && !isPhoneTable ? "stuck-end" : undefined} style={{ ...(i === heads.length - 1 && !isPhoneTable ? stuckEnd : {}),padding:"10px 14px",textAlign:isRTL?"right":"left",fontSize:"0.7rem",fontWeight:600,color:T.textMuted,whiteSpace:"nowrap",borderBottom:`1px solid ${T.border}` }}>{h}</th>
                       ))}
                     </tr>
                   </thead>
@@ -7881,7 +7893,7 @@ function InvestmentsTab({ onViewTransactions, navigationFilter, showPortfolioBac
                             <td style={{ padding:"12px 14px" }}>
                               <Chip color={statusColor(inv.status)}>{inv.status}</Chip>
                             </td>
-                            <td style={{ ...(isPhoneTable ? {} : stuckEnd),padding:"12px 10px",textAlign:"right" }} onClick={e=>e.stopPropagation()}>
+                            <td className={isPhoneTable ? undefined : "stuck-end"} style={{ ...(isPhoneTable ? {} : stuckEnd),padding:"12px 10px",textAlign:"right" }} onClick={e=>e.stopPropagation()}>
                               <div style={{ display:"flex",gap:"4px",justifyContent:"flex-end" }}>
                                 <button data-icon-tooltip={t.viewDetails} onClick={()=>openView(inv)} style={{ background:"none",border:"none",cursor:"pointer",color:T.textMuted,padding:"4px",borderRadius:"6px",display:"flex" }}
                                   onMouseEnter={e=>{e.currentTarget.style.background=T.bgApp; e.currentTarget.style.color=T.info;}} onMouseLeave={e=>{e.currentTarget.style.background="none"; e.currentTarget.style.color=T.textMuted;}}>
@@ -9302,7 +9314,7 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
         <thead><tr style={{ background:T.surface2 }}>
           <th scope="col" style={{ ...th, width:"44px" }}><span className="sr-only" style={{ position:"absolute", width:"1px", height:"1px", overflow:"hidden", clip:"rect(0 0 0 0)" }}>{X.details}</span></th>
           {[X.colOn, X.colPf, X.colMethod, X.colCost, X.colValue, X.colRoi, X.colPrice, X.colStatus].map((h) => <th key={h} scope="col" style={th}>{h}</th>)}
-          <th scope="col" style={{ ...th, ...stuckEnd }}><span style={{ position:"absolute", width:"1px", height:"1px", overflow:"hidden", clip:"rect(0 0 0 0)" }}>{X.colActions}</span></th>
+          <th scope="col" className="stuck-end" style={{ ...th, ...stuckEnd }}><span style={{ position:"absolute", width:"1px", height:"1px", overflow:"hidden", clip:"rect(0 0 0 0)" }}>{X.colActions}</span></th>
         </tr></thead>
         <tbody>
           {shown.map((r) => {
@@ -9325,7 +9337,7 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
                   <td style={td}><span className="n" style={{ color:roiColor(r.roi), fontWeight:600 }}>{signedPct(r.roi)}</span></td>
                   <td style={td}>{priceCell(r)}</td>
                   <td style={td}>{statusChip(r)}</td>
-                  <td style={{ ...td, ...stuckEnd, padding:"6px 8px" }}>{actions(r)}</td>
+                  <td className="stuck-end" style={{ ...td, ...stuckEnd, padding:"6px 8px" }}>{actions(r)}</td>
                 </tr>
                 {open && (
                   <tr><td colSpan={10} style={{ padding:"4px 16px 16px", background:T.surface2, borderInlineStart:plannedEdge(r) }}>{detail(r)}</td></tr>
@@ -11056,14 +11068,15 @@ function TradeForm({ kind, trade = null, presetPortfolioId = "", presetInvestmen
       {needsFunding && (
         <FormField label={isOutflow ? (kind === TRADE_KINDS.SELL ? t.deductFunding : t.withdraw) : t.splitFunding}>
           <div style={{ display:"grid", gap:"8px" }}>
-            {fundingRows.map((row, idx) => (
-              <div key={idx} style={{ display:"grid", gridTemplateColumns:phone ? FUNDING_ROW_PHONE : "1fr 140px 32px", gap:phone ? "6px" : "8px", alignItems:"center" }}>
-                <Select style={phone ? FUNDING_SELECT_PHONE : undefined} value={row.source} invalid={invalid.funding === "source" && !String(row.source || "").trim()} onChange={(e) => updateRow(idx, "source", e.target.value)} options={sourceOptions} placeholder={t.selectFundingSource || "—"} isRTL={isRTL}/>
+            {fundingRows.map((row, idx) => { const held = kind === TRADE_KINDS.SELL ? available.find((x) => x.source === row.source) : null; return (
+              <div key={idx} style={{ display:"grid", gridTemplateColumns:phone ? FUNDING_ROW_PHONE : "1fr 140px 32px", gap:`4px ${phone ? 6 : 8}px`, alignItems:"center" }}>
+                <Select closedText={held ? row.source || "—" : ""} style={phone ? FUNDING_SELECT_PHONE : undefined} value={row.source} invalid={invalid.funding === "source" && !String(row.source || "").trim()} onChange={(e) => updateRow(idx, "source", e.target.value)} options={sourceOptions} placeholder={t.selectFundingSource || "—"} isRTL={isRTL}/>
                 <Input type="number" value={row.amount} invalid={invalid.funding === "amount"} onChange={(e) => updateRow(idx, "amount", e.target.value)} isRTL={isRTL} placeholder="0.00"/>
                 <button type="button" onClick={() => { setFundingTouched(true); setForm((prev) => ({ ...prev, funding: prev.funding.filter((_, i) => i !== idx) })); }}
                   style={{ background:"none", border:"none", cursor:"pointer", color:T.textMuted, display:"flex" }}><X size={14}/></button>
+                {held && <div data-available style={{ gridColumn:"1 / -1", fontSize:"12px", color:T.textMuted }}>{t.fundingAvailableLine}: {fmtMoney(num(held.amount), { currency })}</div>}
               </div>
-            ))}
+            ); })}
             <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", gap:"8px" }}>
               <Btn size="sm" variant="secondary" icon={<Plus size={13}/>} onClick={() => { setFundingTouched(true); setForm((prev) => ({ ...prev, funding: [...(prev.funding || []), { source:"", amount:"" }] })); }}>{t.addFundingSource || "+"}</Btn>
               <span style={{ fontSize:"0.78rem", color: Math.abs(fundingSum - fundingTarget) > MONEY_TOLERANCE ? T.negative : T.textMuted }}>
@@ -11259,6 +11272,7 @@ function filterTradesForPanel(db, portfolios, filters = EMPTY_TRADE_FILTERS, dat
 // cash are listed here too, so the history stays complete. Its filters live in
 // TransactionsTab so the export can follow them.
 function TradesPanel({ onViewTrade, onEditTrade, filters = EMPTY_TRADE_FILTERS, onFiltersChange, dateSort = "", onDateSortChange }) {
+  const isPhoneTable = useIsMobile(760);
   const { db, tryUpdateDb, t, isRTL, font, selectedCountry } = useApp();
   const maskText = useMaskText();
   const setFilter = (key) => (value) => onFiltersChange?.({ ...filters, [key]: value });
@@ -11389,12 +11403,13 @@ function TradesPanel({ onViewTrade, onEditTrade, filters = EMPTY_TRADE_FILTERS, 
         {rows.length === 0
           ? <div style={{ padding:"32px" }}><EmptyState text={t.noTrades}/></div>
           : (
-            <div className="overflow-x-auto">
+            // The Prince: the buttons stay in view like the other tables; a phone scrolls to them.
+            <EndColumnScroll isRTL={isRTL}>
               <table style={{ width:"100%", minWidth:"900px", borderCollapse:"collapse", fontSize:"0.85rem" }}>
                 <thead>
                   <tr style={{ background:T.bgApp }}>
-                    {[t.date, t.portfolio, t.investment, t.tradeKind, t.quantity, t.price, t.totalAmount, t.realizedResult, t.status, ""].map((label, i) => (
-                      <th key={i} style={{ padding:"10px 14px", textAlign:isRTL ? "right" : "left", fontSize:"0.7rem", fontWeight:600, color:T.textMuted, borderBottom:`1px solid ${T.border}`, whiteSpace:"nowrap" }}>
+                    {[t.date, t.portfolio, t.investment, t.tradeKind, t.quantity, t.price, t.totalAmount, t.realizedResult, t.status, ""].map((label, i, heads) => (
+                      <th key={i} className={i === heads.length - 1 && !isPhoneTable ? "stuck-end" : undefined} style={{ ...(i === heads.length - 1 && !isPhoneTable ? stuckEnd : {}), padding:"10px 14px", textAlign:isRTL ? "right" : "left", fontSize:"0.7rem", fontWeight:600, color:T.textMuted, borderBottom:`1px solid ${T.border}`, whiteSpace:"nowrap" }}>
                         {i === 0 ? (
                           // CR-22: the Date header sorts (first click newest first, then flips).
                           <button type="button" onClick={toggleDateSort} aria-sort={dateSort ? (dateSort === "asc" ? "ascending" : "descending") : undefined}
@@ -11432,7 +11447,7 @@ function TradesPanel({ onViewTrade, onEditTrade, filters = EMPTY_TRADE_FILTERS, 
                     const inv = investments.find((item) => item.id === x.investmentId);
                     const realized = num(x.realized);
                     return (
-                      <tr key={x.id} style={{ borderBottom:`1px solid ${T.border}` }}>
+                      <tr key={x.id} style={{ borderBottom:`1px solid ${T.border}`, background:T.bgCard }}>
                         <td style={cell}>{formatDateDisplay(x.date) || "—"}</td>
                         <td style={cell}>{portfolios.find((p) => p.id === x.portfolioId)?.name || "—"}</td>
                         <td style={{ ...cell, color:T.textPrimary, fontWeight:500 }}>{inv?.name || "—"}</td>
@@ -11451,7 +11466,7 @@ function TradesPanel({ onViewTrade, onEditTrade, filters = EMPTY_TRADE_FILTERS, 
                           <span tabIndex={0} data-app-tooltip={x.date ? fillTemplate(t.txExecutedOn, { d: formatDateDisplay(x.date) }) : undefined}
                             style={{ display:"inline-flex", alignItems:"center", minHeight:"24px", padding:"2px 10px", borderRadius:"6px", fontSize:"12px", fontWeight:600, whiteSpace:"nowrap", color:T.textInk2, background:T.bgApp, cursor:"default" }}>{t.txExecuted}</span>
                         </td>
-                        <td style={{ padding:"11px 10px" }}>
+                        <td className={isPhoneTable ? undefined : "stuck-end"} style={{ ...(isPhoneTable ? {} : stuckEnd), padding:"11px 10px" }}>
                           <div style={{ display:"flex", gap:"2px", justifyContent:"flex-end" }}>
                             <button type="button" className="dash-row" data-icon-tooltip={t.view} aria-label={t.view} onClick={() => onViewTrade?.(x)} style={rowBtn(T.textInk2)}><Eye size={16}/></button>
                             <button type="button" className="dash-row" data-icon-tooltip={t.editTrade} aria-label={t.editTrade} onClick={() => onEditTrade?.(x)} style={rowBtn(T.textMuted)}><Edit3 size={16}/></button>
@@ -11466,7 +11481,7 @@ function TradesPanel({ onViewTrade, onEditTrade, filters = EMPTY_TRADE_FILTERS, 
                   })}
                 </tbody>
               </table>
-            </div>
+            </EndColumnScroll>
           )}
         {tradeGroups.length > 0 && (
           // CR-23: pages count investment groups, not rows.
@@ -12379,7 +12394,7 @@ function TransactionsTab({ navigationFilter, onSmartBack, showSmartBack }) {
                     { label:t.collectedDate, sortKey:"collectedAt" },
                     { label:"" },
                   ].map((h,i,heads)=>(
-                    <th key={i} style={{ ...(i === heads.length - 1 ? stuckEnd : {}),padding:"10px 8px",paddingInlineStart:i ? "8px" : "12px",textAlign:isRTL?"right":"left",fontSize:"0.7rem",fontWeight:600,color:T.textMuted,borderBottom:`1px solid ${T.border}`,whiteSpace:"nowrap" }}>
+                    <th key={i} className={i === heads.length - 1 ? "stuck-end" : undefined} style={{ ...(i === heads.length - 1 ? stuckEnd : {}),padding:"10px 8px",paddingInlineStart:i ? "8px" : "12px",textAlign:isRTL?"right":"left",fontSize:"0.7rem",fontWeight:600,color:T.textMuted,borderBottom:`1px solid ${T.border}`,whiteSpace:"nowrap" }}>
                       {h.sortKey ? (
                         <button type="button" onClick={() => toggleSort(h.sortKey)} aria-sort={sortConfig.key === h.sortKey ? (sortConfig.direction === "asc" ? "ascending" : "descending") : undefined}
                           onMouseEnter={(e) => { e.currentTarget.style.color = T.textPrimary; e.currentTarget.style.textDecoration = "underline"; }}
@@ -12430,7 +12445,7 @@ function TransactionsTab({ navigationFilter, onSmartBack, showSmartBack }) {
                       </td>
                       <td style={{ padding:"11px 8px",fontSize:"0.78rem",color:T.textSecondary,textAlign:isRTL?"right":"left",whiteSpace:"nowrap" }}>{formatDateDisplay(tx.depositedAt || tx.deposited_at) || "—"}</td>
                       <td style={{ padding:"11px 8px",fontSize:"0.78rem",color:T.textSecondary,textAlign:isRTL?"right":"left",whiteSpace:"nowrap" }}>{formatDateDisplay(tx.collectedAt || tx.collected_at) || "—"}</td>
-                      <td style={{ ...stuckEnd,padding:"11px 6px",...(openMenu?.id===txRowId ? { zIndex:20 } : {}) }} onClick={e=>e.stopPropagation()}>
+                      <td className="stuck-end" style={{ ...stuckEnd,padding:"11px 6px",...(openMenu?.id===txRowId ? { zIndex:20 } : {}) }} onClick={e=>e.stopPropagation()}>
                         <div style={{ display:"flex",gap:"3px",justifyContent:"flex-end" }}>
                           <button data-icon-tooltip={t.viewDetails} onClick={()=>openView(tx)} style={{ background:"none",border:"none",cursor:"pointer",color:T.textMuted,padding:"4px",borderRadius:"5px",display:"flex" }} onMouseEnter={e=>e.currentTarget.style.color=T.info} onMouseLeave={e=>e.currentTarget.style.color=T.textMuted}><Eye size={13}/></button>
                           <button
@@ -12516,7 +12531,8 @@ function EndColumnScroll({ isRTL, style, children }) {
     if (!el) return undefined;
     const check = () => {
       const hidden = el.scrollWidth - el.clientWidth - Math.abs(el.scrollLeft) > 1;
-      el.style.setProperty("--stuck-edge", hidden ? `linear-gradient(to ${isRTL ? "left" : "right"}, var(--line-strong) 1px, var(--stuck-shadow, rgba(15,23,42,.12)) 1px, transparent 9px)` : "none");
+      el.style.setProperty("--stuck-edge", hidden ? `linear-gradient(to ${isRTL ? "left" : "right"}, var(--line-strong) 1px, transparent 1px)` : "none");
+      el.style.setProperty("--stuck-fade", hidden ? `linear-gradient(to ${isRTL ? "right" : "left"}, var(--stuck-shadow), transparent)` : "none");
     };
     check();
     el.addEventListener("scroll", check, { passive:true });

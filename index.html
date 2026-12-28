@@ -19,11 +19,13 @@
       /* The app sets the body font from the language (Cairo in Arabic). Everything inherits it;
          a "*" rule here would block the inheritance and show Arabic in the system font. */
       body { font-family: 'Inter', system-ui, sans-serif; }
+      /* CR-33: the pinned buttons column drops its shadow on the table that scrolls under it. */
+      .stuck-end::before { content:""; position:absolute; top:-1px; bottom:0; inset-inline-end:100%; width:8px; background:var(--stuck-fade, none); pointer-events:none; }
       button, input, select, textarea { font-family: inherit; }
 
       /* CR-26 (Revamp v1): theme colours. The app sets th-light / th-dark on <html>. */
       :root, html.th-light {
-        --bg:#f1f5f9; --surface:#ffffff; --surface-2:#f8fafc; --line:#e2e8f0; --line-strong:#cbd5e1; --stuck-shadow:rgba(15,23,42,.12);
+        --bg:#f1f5f9; --surface:#ffffff; --surface-2:#f8fafc; --line:#e2e8f0; --line-strong:#cbd5e1; --stuck-shadow:rgba(15,23,42,.10);
         --ink:#0f172a; --ink-2:#334155; --muted:#475569;
         --pos:#047857; --neg:#b91c1c; --info:#1d4ed8; --warn:#b45309;
         --pos-bg:#ecfdf5; --neg-bg:#fef2f2; --info-bg:#eff6ff; --warn-bg:#fffbeb;

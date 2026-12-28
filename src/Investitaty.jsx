@@ -3695,11 +3695,12 @@ function Chip({ children, color = T.emerald }) {
   );
 }
 
-function Btn({ children, onClick, variant = "primary", size = "md", icon, disabled = false, style: extra = {} }) {
+function Btn({ children, onClick, variant = "primary", size = "md", icon, disabled = false, style: extra = {}, menuOpen }) {
   const base = {
     display:"inline-flex",alignItems:"center",justifyContent:"center",gap:"6px",
     borderRadius:"8px",fontWeight:500,cursor:disabled?"not-allowed":"pointer",
-    transition:"all 0.15s",border:"none",opacity:disabled?0.5:1,
+    // Colours only: with "all", a button of a window that comes back stays hidden for a moment and can't take the focus.
+    transition:"background-color 0.15s, border-color 0.15s, color 0.15s, opacity 0.15s",border:"none",opacity:disabled?0.5:1,
   };
   const sizes = { sm:{ padding:"5px 12px", fontSize:"0.78rem" }, md:{ padding:"8px 18px", fontSize:"0.85rem" }, lg:{ padding:"11px 24px", fontSize:"0.95rem" } };
   const variants = {
@@ -3710,7 +3711,7 @@ function Btn({ children, onClick, variant = "primary", size = "md", icon, disabl
     sidebar:  { background:"rgba(255,255,255,0.08)", color:"rgba(255,255,255,0.7)", border:"1px solid rgba(255,255,255,0.12)" },
   };
   return (
-    <button disabled={disabled} onClick={onClick}
+    <button disabled={disabled} onClick={onClick} {...(menuOpen === undefined ? {} : { "aria-haspopup":"menu", "aria-expanded":menuOpen })}
       style={{ ...base, ...sizes[size], ...variants[variant], ...extra }}
       onMouseEnter={e => { if(!disabled && variant==="primary") e.currentTarget.style.background=T.primaryHover; if(!disabled && variant==="secondary") e.currentTarget.style.background="var(--line)"; }}
       onMouseLeave={e => { if(!disabled && variant==="primary") e.currentTarget.style.background=T.primary; if(!disabled && variant==="secondary") e.currentTarget.style.background=T.surface2; }}
@@ -4008,6 +4009,34 @@ function Select({ value, onChange, options, placeholder, isRTL, style, disabled 
 const openModalStack = [];
 // CR-33: slot = its place in the stack of windows (see WindowHost). A window under the top
 // one keeps its state but is hidden; the top one shows the edge and the name of the one below.
+// The bottom buttons of a window live here, outside the part that scrolls (see WindowFooter).
+const WindowFooterContext = createContext(null);
+// CR-33: the name of the record beside a window's title. The dash shows only while the name is
+// on the title's own line: at the start of a line it falls outside the clipped box.
+function WindowTitle({ title, name, size = "0.84em" }) {
+  const phone = useIsMobile(PHONE_WINDOW);
+  const side = useContext(AppContext)?.isRTL ? "right" : "left"; // an English name stays on the Arabic title's side
+  if (!name) return <span>{title}</span>;
+  if (phone) {
+    return (
+      <span style={{ display:"flex", flexDirection:"column", alignItems:"flex-start", gap:"2px" }}>
+        <span>{title}</span>
+        <span dir="auto" style={{ fontSize:"13px", fontWeight:500, color:T.textMuted, overflowWrap:"anywhere", textAlign:side }}>{name}</span>
+      </span>
+    );
+  }
+  return (
+    <span style={{ display:"block", overflow:"hidden" }}>
+      <span style={{ display:"flex", flexWrap:"wrap", alignItems:"baseline", marginInlineStart:"-18px" }}>
+        <span style={{ marginInlineStart:"18px" }}>{title}</span>
+        <span style={{ display:"inline-flex", alignItems:"baseline", fontSize:size, fontWeight:500, color:T.textSecondary }}>
+          <span aria-hidden="true" style={{ width:"18px", flex:"none", textAlign:"center" }}>-</span>
+          <span dir="auto" style={{ overflowWrap:"anywhere", textAlign:side }}>{name}</span>
+        </span>
+      </span>
+    </span>
+  );
+}
 function Modal({ title, children, onClose, maxWidth = "520px", badge, zIndex = 300, closeOnEsc = false, slot = null }) {
   useEffect(() => {
     const prev = document.body.style.overflow;
@@ -4047,8 +4076,27 @@ function Modal({ title, children, onClose, maxWidth = "520px", badge, zIndex = 3
   });
   const phoneEdge = useIsMobile(PHONE_WINDOW);
   const edge = slot?.edge || "";
+  const phoneWindow = Boolean(slot) && phoneEdge;
+  const [footerBox, setFooterBox] = useState(null);
+  const inStack = Boolean(slot);
+  const footerSlot = useMemo(() => (inStack ? { box: footerBox } : null), [inStack, footerBox]);
+  const tallest = slot ? "calc(100dvh - 32px)" : "92vh";
+  // The line above the buttons: always on a phone, elsewhere only while the fields scroll.
+  const bodyRef = useRef(null);
+  const [scrolls, setScrolls] = useState(false);
+  useEffect(() => {
+    const body = bodyRef.current;
+    if (!inStack || !body || typeof ResizeObserver === "undefined") return undefined;
+    const check = () => setScrolls(body.scrollHeight > body.clientHeight + 1);
+    const observer = new ResizeObserver(check);
+    const watch = () => { observer.disconnect(); observer.observe(body); [...body.children].forEach((child) => observer.observe(child)); check(); };
+    const changes = new MutationObserver(watch);
+    changes.observe(body, { childList:true });
+    watch();
+    return () => { observer.disconnect(); changes.disconnect(); };
+  }, [inStack]);
   const inEdgeFrame = (panel) => (slot ? (
-    <div style={{ position:"relative", width:"100%", maxWidth, paddingTop:edge ? "20px" : 0, maxHeight:"92vh", display:"flex", flexDirection:"column" }}>
+    <div style={{ position:"relative", width:"100%", maxWidth, paddingTop:edge ? "20px" : 0, maxHeight:tallest, display:"flex", flexDirection:"column" }}>
       {edge && <div aria-hidden="true" data-window-edge="" style={{ position:"absolute", top:0, insetInline:phoneEdge ? "14px" : "28px", height:"40px", background:T.surface2, border:`1px solid ${T.borderStrong}`, borderBottom:0, borderRadius:"16px 16px 0 0", opacity:0.8, padding:"4px 18px 0", fontSize:"11.5px", lineHeight:"15px", fontWeight:600, color:T.textMuted, whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis", pointerEvents:"none" }}>{edge}</div>}
       {panel}
     </div>
@@ -4065,11 +4113,11 @@ function Modal({ title, children, onClose, maxWidth = "520px", badge, zIndex = 3
         background:T.bgCard,border:`1px solid ${T.border}`,borderRadius:"16px",
         width:"100%",maxWidth,boxShadow:"0 24px 80px rgba(0,0,0,0.2)",
         animation:"modalIn 0.22s cubic-bezier(0.34,1.56,0.64,1) both",
-        maxHeight:"92vh",display:"flex",flexDirection:"column",
+        maxHeight:tallest,display:"flex",flexDirection:"column",
         ...(slot ? { position:"relative", outline:"none", minHeight:0 } : {}),
       }}>
-        <div style={{ display:"flex",alignItems:"center",justifyContent:"space-between",padding:"18px 22px",borderBottom:`1px solid ${T.border}`,flexShrink:0 }}>
-          <div style={{ display:"flex",alignItems:"center",gap:"10px" }}>
+        <div style={{ display:"flex",alignItems:"center",justifyContent:"space-between",gap:"10px",padding:phoneWindow ? "14px 16px" : "18px 22px",borderBottom:`1px solid ${T.border}`,flexShrink:0 }}>
+          <div style={{ display:"flex",alignItems:"center",gap:"10px",minWidth:0 }}>
             <h3 id={titleId} style={{ margin:0,fontSize:"1rem",fontWeight:600,color:T.textPrimary }}>{title}</h3>
             {badge}
           </div>
@@ -4078,7 +4126,10 @@ function Modal({ title, children, onClose, maxWidth = "520px", badge, zIndex = 3
             onMouseLeave={e=>e.currentTarget.style.background="none"}
           ><X size={18} /></button>
         </div>
-        <div style={{ padding:"20px 22px",overflowY:"auto",flex:1 }}>{children}</div>
+        <WindowFooterContext.Provider value={footerSlot}>
+          <div ref={bodyRef} style={{ padding:phoneWindow ? "14px 16px" : slot ? "20px 22px 6px" : "20px 22px",overflowY:"auto",flex:1,...(slot ? { minHeight:0 } : {}) }}>{children}</div>
+        </WindowFooterContext.Provider>
+        {slot && <div ref={setFooterBox} data-window-footer="" style={{ flexShrink:0,position:"relative",zIndex:1,padding:phoneWindow ? "0 16px 16px" : "0 22px 20px",borderTop:`1px solid ${phoneWindow || scrolls ? T.border : "transparent"}` }}/>}
       </div>)}
     </div>
   );
@@ -5909,7 +5960,7 @@ function PortfoliosTab({ onViewInvestments, onOpenTradingPlans }) {
   useEffect(() => {
     if (!menuFor) return undefined;
     const onDown = (e) => { if (pfMenuRef.current && !pfMenuRef.current.contains(e.target) && !e.target.closest?.("[aria-haspopup='menu']")) setMenuFor(null); };
-    const onKey = (e) => { if (e.key === "Escape") { e.preventDefault(); setMenuFor(null); } };
+    const onKey = (e) => { if (e.key === "Escape") { e.preventDefault(); openMenuButton()?.focus(); setMenuFor(null); } };
     document.addEventListener("mousedown", onDown);
     document.addEventListener("keydown", onKey, true);
     return () => { document.removeEventListener("mousedown", onDown); document.removeEventListener("keydown", onKey, true); };
@@ -6141,28 +6192,30 @@ function useRecordGone({ id, record, viewing, onGone }) {
 }
 
 const PHONE_WINDOW = 760;
+const FUNDING_ROW_PHONE = "minmax(0, 1fr) 96px 20px"; // the source's name shows whole
+const FUNDING_SELECT_PHONE = { paddingInline:"8px" };
 // The bottom buttons of a window: on a phone each one fills its cell of a two-column grid.
 const windowBtnStyle = (phone, full = false) => (phone ? { width:"100%", height:"44px", padding:"0 10px", ...(full ? { gridColumn:"1 / -1" } : {}) } : {});
 
 // The reason line, the "why is it off" line, and the bottom buttons.
 function WindowFooter({ error, note, children }) {
   const phone = useIsMobile(PHONE_WINDOW);
-  // A long form scrolls: a refused save shows the reason with the buttons under it.
-  const buttonsRef = useRef(null);
-  useEffect(() => { if (error) buttonsRef.current?.scrollIntoView?.({ block:"nearest" }); }, [error]);
+  const slot = useContext(WindowFooterContext);
   const line = { display:"flex", alignItems:"flex-start", gap:"8px", fontSize:"12.5px", lineHeight:1.6, margin:"12px 0 0" };
   const icon = { flexShrink:0, marginTop:"2px" };
-  return (
+  const content = (
     <>
       {error && <div role="alert" style={{ ...line, color:T.negative }}><AlertCircle size={15} style={icon}/><span>{error}</span></div>}
       {note && <div style={{ ...line, color:T.textMuted }}><Info size={15} style={icon}/><span>{note}</span></div>}
-      <div ref={buttonsRef} style={phone
-        ? { display:"grid", gridTemplateColumns:"repeat(2, minmax(0, 1fr))", gap:"8px", marginTop:"14px", scrollMarginBottom:"20px" }
-        : { display:"flex", flexWrap:"wrap", alignItems:"center", justifyContent:"flex-end", gap:"10px", marginTop:"14px", scrollMarginBottom:"20px" }}>
+      <div style={phone
+        ? { display:"grid", gridTemplateColumns:"repeat(2, minmax(0, 1fr))", gap:"8px", marginTop:"12px" }
+        : { display:"flex", flexWrap:"wrap", alignItems:"center", justifyContent:"flex-end", gap:"10px", marginTop:"12px" }}>
         {children}
       </div>
     </>
   );
+  if (!slot) return content;
+  return slot.box ? createPortal(content, slot.box) : null;
 }
 
 // The outline "add" button of a view window. When it is off, the reason is in `reason`
@@ -6176,7 +6229,7 @@ function WindowAddButton({ label, onClick, reason = "", full = false }) {
       onClick={() => { if (!off) onClick(); }} onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}
       style={{ display:"inline-flex", alignItems:"center", justifyContent:"center", gap:"6px", borderRadius:"8px", padding:"8px 18px", fontSize:"0.85rem", fontWeight:500, fontFamily:"inherit",
         border:`1px solid color-mix(in srgb, ${T.positive} 45%, transparent)`, color:T.positive, background:!off && hover ? `color-mix(in srgb, ${T.positive} 8%, transparent)` : "transparent",
-        cursor:off ? "not-allowed" : "pointer", opacity:off ? 0.5 : 1, ...(phone ? windowBtnStyle(phone, full) : { marginInlineEnd:"auto" }) }}>
+        cursor:off ? "not-allowed" : "pointer", opacity:off ? 0.5 : 1, ...(phone ? { ...windowBtnStyle(phone, full), padding:"0 6px", gap:"4px", fontSize:"0.8rem", lineHeight:1.2 } : { marginInlineEnd:"auto" }) }}>
       <Plus size={14} style={{ flexShrink:0 }}/><span>{label}</span>
     </button>
   );
@@ -6184,9 +6237,10 @@ function WindowAddButton({ label, onClick, reason = "", full = false }) {
 
 // A portfolio or investment that is already chosen and can't change here.
 function LockedField({ value }) {
+  const side = useContext(AppContext)?.isRTL ? "right" : "left";
   return (
     <div aria-disabled="true" style={{ display:"flex", alignItems:"center", gap:"8px", padding:"9px 12px", background:T.surface2, border:`1px solid ${T.border}`, borderRadius:"8px", color:T.textInk2, fontSize:"0.9rem", cursor:"not-allowed" }}>
-      <span dir="auto" style={{ flex:1, minWidth:0, overflowWrap:"anywhere", textAlign:"inherit" }}>{value || "—"}</span>
+      <span dir="auto" style={{ flex:1, minWidth:0, overflowWrap:"anywhere", textAlign:side }}>{value || "—"}</span>
       <Lock size={13} color={T.textMuted} style={{ flexShrink:0 }}/>
     </div>
   );
@@ -6238,7 +6292,7 @@ function SaveSplitButton({ kind, onSave }) {
           {label(other)}
         </button>
       )}
-      <button type="button" data-save-main="" onClick={() => run(main)} onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}
+      <button type="button" data-save-main="" onClick={() => run(main)} onPointerEnter={(e) => setHover(e.pointerType === "mouse")} onPointerLeave={() => setHover(false)}
         style={{ ...base, flex:1, padding:phone ? "0 8px" : "0 18px", whiteSpace:"nowrap", background:hover ? T.primaryHover : T.primary, borderStartStartRadius:"8px", borderEndStartRadius:"8px" }}>
         {label(main)}
       </button>
@@ -6289,6 +6343,11 @@ function ReactivatePrompt({ reactivation, onClose }) {
   );
 }
 
+const openMenuButton = () => [...document.querySelectorAll('[aria-haspopup="menu"][aria-expanded="true"]')].pop() || null;
+const windowOpener = () => {
+  const active = document.activeElement;
+  return active && active !== document.body && !active.closest('[role="menu"]') ? active : openMenuButton() || active;
+};
 function WindowHost({ children, onViewTransactions }) {
   const app = useApp();
   const { db, rawDb, t, isRTL, font } = app;
@@ -6313,7 +6372,7 @@ function WindowHost({ children, onViewTransactions }) {
     return {
       pageCheckRef,
       open: (entry) => {
-        const opened = { ...entry, key:newRecordId(), returnFocus:document.activeElement };
+        const opened = { ...entry, key:newRecordId(), returnFocus:windowOpener() };
         setStack((prev) => [...prev, opened]);
       },
       close,
@@ -6353,7 +6412,12 @@ function WindowHost({ children, onViewTransactions }) {
   useEffect(() => {
     const target = focusBackRef.current;
     focusBackRef.current = null;
-    if (target?.isConnected && target !== document.body) target.focus?.({ preventScroll:true });
+    if (!target?.isConnected || target === document.body) return undefined;
+    target.focus?.({ preventScroll:true });
+    if (document.activeElement === target) return undefined;
+    // An element with its own transition is not focusable until the next frame.
+    const frame = requestAnimationFrame(() => target.focus?.({ preventScroll:true }));
+    return () => cancelAnimationFrame(frame);
   }, [stack]);
 
   // A record whose portfolio is in another country than the chosen one (a portfolio just
@@ -6694,21 +6758,21 @@ function CashStatementPanel({ rows, currency, filter, onFilterChange, highlightI
 }
 
 // "Add transaction" with the type picker opening above the button. Esc closes the menu only.
-function AddTransactionMenuButton({ label, options, onChoose }) {
+function AddTransactionMenuButton({ label, options, onChoose, buttonStyle }) {
   const { isRTL } = useApp();
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
   useEffect(() => {
     if (!open) return undefined;
     const onDown = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
-    const onKey = (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setOpen(false); } };
+    const onKey = (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setOpen(false); ref.current?.querySelector("button")?.focus(); } };
     document.addEventListener("mousedown", onDown);
     document.addEventListener("keydown", onKey, true);
     return () => { document.removeEventListener("mousedown", onDown); document.removeEventListener("keydown", onKey, true); };
   }, [open]);
   return (
-    <div ref={ref} style={{ position:"relative", marginInlineEnd:"auto" }}>
-      <Btn icon={<Plus size={15}/>} onClick={() => setOpen((value) => !value)}>{label}</Btn>
+    <div ref={ref} style={{ position:"relative", ...(buttonStyle?.width ? {} : { marginInlineEnd:"auto" }) }}>
+      <Btn menuOpen={open} style={buttonStyle} icon={<Plus size={15}/>} onClick={() => setOpen((value) => !value)}>{label}</Btn>
       {open && (
         <div role="menu" dir={isRTL ? "rtl" : "ltr"} style={{ position:"absolute", bottom:"calc(100% + 6px)", [isRTL ? "right" : "left"]:0, zIndex:13000, background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"10px", minWidth:"170px", boxShadow:"0 8px 28px rgba(0,0,0,0.15)", overflow:"hidden" }}>
           {options.map((option) => (
@@ -7189,10 +7253,7 @@ function InvestmentWindow({ entry, slot }) {
           ? t.addInvestment
           : modalMode==="view"
             ? (
-              <span style={{ display:"inline-flex", alignItems:"baseline", gap:"6px", flexWrap:"wrap" }}>
-                <span>{`${t.view} ${t.investment} -`}</span>
-                <span style={{ fontWeight:500, color:T.textSecondary }}>{viewForm.name || "—"}</span>
-              </span>
+              <WindowTitle title={`${t.view} ${t.investment}`} name={viewForm.name || "—"} size="1em"/>
             )
             : t.editInvestmentTitle
       } maxWidth="860px" onClose={closeModal} closeOnEsc>
@@ -7309,8 +7370,8 @@ function InvestmentWindow({ entry, slot }) {
             <FormField label={t.splitFunding}>
               <div style={{ display:"flex",flexDirection:"column",gap:"8px" }}>
                 {form.funding.map((row, idx)=>(
-                  <div key={idx} style={{ display:"grid",gridTemplateColumns:"1fr 120px 24px",gap:"6px",alignItems:"center" }}>
-                    <Select value={row.source||""} onChange={e=>updateFunding(idx,"source",e.target.value)} options={db?.settings?.fundingSources||[]} placeholder={t.selectSource} isRTL={isRTL}/>
+                  <div key={idx} style={{ display:"grid",gridTemplateColumns:phone ? FUNDING_ROW_PHONE : "1fr 120px 24px",gap:"6px",alignItems:"center" }}>
+                    <Select style={phone ? FUNDING_SELECT_PHONE : undefined} value={row.source||""} onChange={e=>updateFunding(idx,"source",e.target.value)} options={db?.settings?.fundingSources||[]} placeholder={t.selectSource} isRTL={isRTL}/>
                     <Input type="number" value={row.amount||""} onChange={e=>{updateFunding(idx,"amount",e.target.value);setInvalidFields(prev=>({...prev,funding:false,fundingTotal:false}));}} invalid={invalidFields.fundingTotal || invalidFields.funding && (Boolean(row.source) || String(row.amount ?? "").trim() !== "") && !(parseFloat(row.amount) > 0)} isRTL={isRTL} placeholder="0.00"/>
                     {form.funding.length>1 && <button onClick={()=>setForm(prev=>({ ...prev, funding: prev.funding.filter((_,i)=>i!==idx) }))} style={{ border:"none",background:"none",color:T.negative,cursor:"pointer",display:"flex",padding:0 }}><Trash2 size={12}/></button>}
                   </div>
@@ -7340,20 +7401,20 @@ function InvestmentWindow({ entry, slot }) {
         <WindowFooter error={modalMode === "view" ? "" : formError}>
           {modalMode==="view" && (<>
             {/* CR-25: one "Add transaction" with the same type picker as the row icon. */}
-            <AddTransactionMenuButton label={t.addTransaction} options={viewTypeOptions} onChoose={chooseViewType}/>
+            <AddTransactionMenuButton label={t.addTransaction} options={viewTypeOptions} onChoose={chooseViewType} buttonStyle={cell}/>
             {!viewIsCash && (<>
             <button
               type="button"
               onClick={()=>setShowHistoryModal(true)}
-              style={{ background:T.infoBg, border:`1px solid color-mix(in srgb, ${T.info} 35%, transparent)`, color:T.info, padding:"8px 12px", borderRadius:"8px", fontSize:"0.82rem", fontWeight:600, cursor:"pointer", transition:"background 0.15s ease" }}
+              style={{ background:T.infoBg, border:`1px solid color-mix(in srgb, ${T.info} 35%, transparent)`, color:T.info, padding:"8px 12px", borderRadius:"8px", fontSize:"0.82rem", fontWeight:600, cursor:"pointer", transition:"background 0.15s ease", ...cell }}
               onMouseEnter={(e)=>{ e.currentTarget.style.background = tint(T.info, 22); }}
               onMouseLeave={(e)=>{ e.currentTarget.style.background = T.infoBg; }}
             >
               {t.viewPriceHistory || "View Price History"}
             </button>
-            <Btn onClick={startEdit}>{t.editInModal}</Btn>
+            <Btn style={cell} onClick={startEdit}>{t.editInModal}</Btn>
             </>)}
-            <Btn variant="secondary" onClick={slot.close}>{t.returnLabel}</Btn>
+            <Btn style={cell} variant="secondary" onClick={slot.close}>{t.returnLabel}</Btn>
           </>)}
           {modalMode==="edit" && (<>
             <SaveSplitButton kind="investment" onSave={handleSave}/>
@@ -7490,7 +7551,7 @@ function InvestmentsTab({ onViewTransactions, navigationFilter, showPortfolioBac
     if (!rowTypeMenu) return undefined;
     const close = (e) => { if (rowTypeMenuRef.current && !rowTypeMenuRef.current.contains(e.target) && !rowTypeMenu.anchor?.contains(e.target)) setRowTypeMenu(null); }; // its own button closes it by its click
     const closeNow = () => setRowTypeMenu(null);
-    const onKey = (e) => { if (e.key === "Escape") setRowTypeMenu(null); };
+    const onKey = (e) => { if (e.key === "Escape") { setRowTypeMenu(null); rowTypeMenu.anchor?.focus?.(); } };
     document.addEventListener("mousedown", close);
     document.addEventListener("keydown", onKey);
     window.addEventListener("scroll", closeNow, true);
@@ -10976,8 +11037,8 @@ function TradeForm({ kind, trade = null, presetPortfolioId = "", presetInvestmen
         <FormField label={isOutflow ? (kind === TRADE_KINDS.SELL ? t.deductFunding : t.withdraw) : t.splitFunding}>
           <div style={{ display:"grid", gap:"8px" }}>
             {fundingRows.map((row, idx) => (
-              <div key={idx} style={{ display:"grid", gridTemplateColumns:"1fr 140px 32px", gap:"8px", alignItems:"center" }}>
-                <Select value={row.source} invalid={invalid.funding === "source" && !String(row.source || "").trim()} onChange={(e) => updateRow(idx, "source", e.target.value)} options={sourceOptions} placeholder={t.selectFundingSource || "—"} isRTL={isRTL}/>
+              <div key={idx} style={{ display:"grid", gridTemplateColumns:phone ? FUNDING_ROW_PHONE : "1fr 140px 32px", gap:phone ? "6px" : "8px", alignItems:"center" }}>
+                <Select style={phone ? FUNDING_SELECT_PHONE : undefined} value={row.source} invalid={invalid.funding === "source" && !String(row.source || "").trim()} onChange={(e) => updateRow(idx, "source", e.target.value)} options={sourceOptions} placeholder={t.selectFundingSource || "—"} isRTL={isRTL}/>
                 <Input type="number" value={row.amount} invalid={invalid.funding === "amount"} onChange={(e) => updateRow(idx, "amount", e.target.value)} isRTL={isRTL} placeholder="0.00"/>
                 <button type="button" onClick={() => { setFundingTouched(true); setForm((prev) => ({ ...prev, funding: prev.funding.filter((_, i) => i !== idx) })); }}
                   style={{ background:"none", border:"none", cursor:"pointer", color:T.textMuted, display:"flex" }}><X size={14}/></button>
@@ -11052,10 +11113,7 @@ function TradeWindow({ entry, slot }) {
     onClick={() => openAddTransaction(windows, investment, kind, { inARow:true, onSaved:entry.onSaved })}/>;
   return (
     <Modal slot={slot} onClose={requestClose} closeOnEsc title={mode === "create" ? title : (
-      <span style={{ display:"inline-flex", alignItems:"baseline", gap:"8px", flexWrap:"wrap" }}>
-        <span>{title}</span>
-        {investment?.name && <span style={{ fontSize:"0.84em", color:T.textSecondary, fontWeight:500 }}>- {investment.name}</span>}
-      </span>
+      <WindowTitle title={title} name={investment?.name}/>
     )}>
       {mode === "view" ? (
         <>
@@ -11488,6 +11546,12 @@ function TransactionWindow({ entry, slot }) {
     clearErrors(); setModalMode("view");
   };
 
+  // The Prince, 2026-12-28: in a new scheduled transaction the due date follows the date by
+  // itself, until the user changes the due date.
+  const dueTouchedRef = useRef(Boolean(form.dueDate));
+  const withAutoDueDate = (next) => (modalMode !== "create" || dueTouchedRef.current ? next
+    : { ...next, dueDate: String(next.status || "").toLowerCase().includes("schedule") ? next.date : "" });
+
   // CR-03: picking Deposited / Collected fills its date with today if it's empty.
   const handleStatusChange = (nextStatus) => {
     const next = String(nextStatus || "").toLowerCase();
@@ -11495,7 +11559,7 @@ function TransactionWindow({ entry, slot }) {
       const updated = { ...prev, status: nextStatus };
       if (next.includes("deposit") && !prev.depositedAt) updated.depositedAt = todayIso();
       if (next.includes("collect") && !prev.collectedAt) updated.collectedAt = collectedDateAfterDeposit(todayIso(), updated.depositedAt);
-      return updated;
+      return withAutoDueDate(updated);
     });
     setInvalidFields((prev) => ({ ...prev, depositedAt:false, collectedAt:false }));
   };
@@ -11627,10 +11691,7 @@ function TransactionWindow({ entry, slot }) {
   );
   return (
     <Modal slot={slot} onClose={requestClose} closeOnEsc title={modalMode === "create" ? title : (
-      <span style={{ display:"inline-flex", alignItems:"baseline", gap:"8px", flexWrap:"wrap" }}>
-        <span>{title}</span>
-        {investmentName && <span style={{ fontSize:"0.84em", color:T.textSecondary, fontWeight:500 }}>- {investmentName}</span>}
-      </span>
+      <WindowTitle title={title} name={investmentName}/>
     )}>
         {modalMode === "view" ? (
           <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))", gap:"10px" }}>
@@ -11683,11 +11744,11 @@ function TransactionWindow({ entry, slot }) {
         </div>
         {/* CR-32: on a phone the date gets its own line, so a long month name is not cut. */}
         <div style={{ display:"grid",gridTemplateColumns:"repeat(auto-fit, minmax(min(100%, 200px), 1fr))",columnGap:"12px" }}>
-          <FormField label={t.date} required><DateField label={t.date} value={form.date} onChange={(v)=>{f("date")(v);setInvalidFields(prev=>({...prev,date:false}));}} invalid={invalidFields.date}/></FormField>
+          <FormField label={t.date} required><DateField label={t.date} value={form.date} onChange={(v)=>{setForm((prev)=>withAutoDueDate({...prev,date:v}));setInvalidFields(prev=>({...prev,date:false,...(modalMode === "create" && !dueTouchedRef.current ? { dueDate:false } : {})}));}} invalid={invalidFields.date}/></FormField>
           <FormField label={t.status}><Select value={form.status} onChange={e=>handleStatusChange(e.target.value)} options={statusOpts} isRTL={isRTL}/></FormField>
         </div>
         <div style={{ display:"grid",gridTemplateColumns:"1fr",gap:"12px" }}>
-          {showDueDate && <FormField label={t.dueDate} required={requireDueDate}><DateField label={t.dueDate} value={form.dueDate} onChange={(v)=>{f("dueDate")(v);setInvalidFields(prev=>({...prev,dueDate:false}));}} invalid={invalidFields.dueDate} clearable={!requireDueDate}/></FormField>}
+          {showDueDate && <FormField label={t.dueDate} required={requireDueDate}><DateField label={t.dueDate} value={form.dueDate} onChange={(v)=>{dueTouchedRef.current = true;f("dueDate")(v);setInvalidFields(prev=>({...prev,dueDate:false}));}} invalid={invalidFields.dueDate} clearable={!requireDueDate}/></FormField>}
           {showDepositedAt && <FormField label={t.depositedDate} required><DateField label={t.depositedDate} value={form.depositedAt} onChange={(v)=>{f("depositedAt")(v);setInvalidFields(prev=>({...prev,depositedAt:false}));}} invalid={invalidFields.depositedAt}/></FormField>}
           {showCollectedAt && <FormField label={t.collectedDate} required><DateField label={t.collectedDate} value={form.collectedAt} onChange={(v)=>{f("collectedAt")(v);setInvalidFields(prev=>({...prev,collectedAt:false}));}} invalid={invalidFields.collectedAt}/></FormField>}
         </div>
@@ -12136,16 +12197,16 @@ function TransactionsTab({ navigationFilter, onSmartBack, showSmartBack }) {
         <Btn icon={<Download size={15}/>} onClick={handleExportToExcel}>{t.exportToExcel}</Btn>
         {/* CR-21: "New transaction" asks for the type first. */}
         <div style={{ position:"relative" }} ref={newTypeMenuRef}>
-          <Btn icon={<Plus size={15}/>} onClick={() => setNewTypeMenuOpen((open) => !open)}>{t.addTransaction}</Btn>
+          <Btn menuOpen={newTypeMenuOpen} icon={<Plus size={15}/>} onClick={() => setNewTypeMenuOpen((open) => !open)}>{t.addTransaction}</Btn>
           {newTypeMenuOpen && (
-            <div style={{ position:"absolute", top:"calc(100% + 6px)", [isRTL ? "left" : "right"]:0, zIndex:13000, background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"10px", minWidth:"170px", boxShadow:"0 8px 28px rgba(0,0,0,0.15)", overflow:"hidden" }}>
+            <div role="menu" style={{ position:"absolute", top:"calc(100% + 6px)", [isRTL ? "left" : "right"]:0, zIndex:13000, background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"10px", minWidth:"170px", boxShadow:"0 8px 28px rgba(0,0,0,0.15)", overflow:"hidden" }}>
               {[
                 { key:"income", label:t.income, color:T.positive },
                 { key:"expense", label:t.expense, color:T.negative },
                 { key:TRADE_KINDS.BUY, label:t.buy, color:T.info },
                 { key:TRADE_KINDS.SELL, label:t.sell, color:T.warning },
               ].map((option) => (
-                <button key={option.key} type="button" onClick={() => openNewTransaction(option.key)}
+                <button key={option.key} type="button" role="menuitem" onClick={() => openNewTransaction(option.key)}
                   onMouseEnter={(e)=>{e.currentTarget.style.background=T.bgApp;}} onMouseLeave={(e)=>{e.currentTarget.style.background="transparent";}}
                   style={{ display:"block", width:"100%", padding:"9px 14px", background:"transparent", border:"none", color:option.color, fontSize:"0.8rem", fontWeight:600, cursor:"pointer", textAlign:isRTL?"right":"left" }}>
                   {option.label}
@@ -12270,7 +12331,7 @@ function TransactionsTab({ navigationFilter, onSmartBack, showSmartBack }) {
                       </span>
                       <div style={{ display:"flex", alignItems:"center", gap:"6px", position:"relative" }}>
                         <Btn size="sm" variant="secondary" onClick={() => openView(tx)}>{t.txDetails}</Btn>
-                        <button type="button" aria-label={t.moreActions} onClick={(e)=>setOpenMenu(openMenu?.id===txRowId ? null : { id: txRowId, anchorEl: e.currentTarget })}
+                        <button type="button" aria-label={t.moreActions} aria-haspopup="menu" aria-expanded={openMenu?.id===txRowId} onClick={(e)=>setOpenMenu(openMenu?.id===txRowId ? null : { id: txRowId, anchorEl: e.currentTarget })}
                           style={{ width:"32px", height:"32px", border:`1px solid ${T.borderStrong}`, borderRadius:"8px", background:T.bgCard, color:T.textSecondary, display:"flex", alignItems:"center", justifyContent:"center", cursor:"pointer" }}><MoreVertical size={14}/></button>
                         {openMenu?.id===txRowId && <TxActionMenu tx={tx} anchorEl={openMenu?.anchorEl} onClose={()=>setOpenMenu(null)} onMarkScheduled={markTransactionScheduled} onView={openView}/>}
                       </div>
@@ -12525,6 +12586,7 @@ function TxActionMenu({ tx, onClose, anchorEl, onMarkScheduled, onView }) {
   return (
     <div
       ref={ref}
+      role="menu"
       style={{
         position:"fixed",
         left:`${position.left}px`,
@@ -12540,7 +12602,7 @@ function TxActionMenu({ tx, onClose, anchorEl, onMarkScheduled, onView }) {
       data-open-direction={position.openUp ? "up" : "down"}
     >
       {actions.map(a=>(
-        <button key={a.label} onClick={a.action} style={{ display:"flex",alignItems:"center",gap:"8px",width:"100%",padding:"9px 14px",background:"none",border:"none",color:a.color,fontSize:"0.78rem",fontWeight:500,cursor:"pointer",textAlign:isRTL?"right":"left" }}
+        <button key={a.label} type="button" role="menuitem" onClick={a.action} style={{ display:"flex",alignItems:"center",gap:"8px",width:"100%",padding:"9px 14px",background:"none",border:"none",color:a.color,fontSize:"0.78rem",fontWeight:500,cursor:"pointer",textAlign:isRTL?"right":"left" }}
           onMouseEnter={e=>e.currentTarget.style.background=T.bgApp}
           onMouseLeave={e=>e.currentTarget.style.background="none"}
         >{a.icon}{a.label}</button>

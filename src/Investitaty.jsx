@@ -11731,7 +11731,7 @@ function TransactionWindow({ entry, slot }) {
         </FormField>
         <FormField label={t.investment} required>
           {scopeLocked ? <LockedField value={investmentName}/> : <Select value={form.investmentId} onChange={e=>{f("investmentId")(e.target.value);setInvalidFields(prev=>({...prev,investmentId:false}));}} invalid={invalidFields.investmentId}
-            options={[{value:"",label:`(${t.selectInvestment})`},...investmentsForPortfolio.map(i=>({value:i.id,label:i.name}))]}
+            options={[{value:"",label:t.selectInvestment},...investmentsForPortfolio.map(i=>({value:i.id,label:i.name}))]}
             isRTL={isRTL}/>}
         </FormField>
         <FormField label={t.category} required>

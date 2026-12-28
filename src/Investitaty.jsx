@@ -11074,7 +11074,7 @@ function TradeForm({ kind, trade = null, presetPortfolioId = "", presetInvestmen
                 <Input type="number" value={row.amount} invalid={invalid.funding === "amount"} onChange={(e) => updateRow(idx, "amount", e.target.value)} isRTL={isRTL} placeholder="0.00"/>
                 <button type="button" onClick={() => { setFundingTouched(true); setForm((prev) => ({ ...prev, funding: prev.funding.filter((_, i) => i !== idx) })); }}
                   style={{ background:"none", border:"none", cursor:"pointer", color:T.textMuted, display:"flex" }}><X size={14}/></button>
-                {held && <div data-available style={{ gridColumn:"1 / -1", fontSize:"12px", color:T.textMuted }}>{t.fundingAvailableLine}: {fmtMoney(num(held.amount), { currency })}</div>}
+                {held && <div data-available style={{ gridColumn:"1 / -1", fontSize:"12px", fontWeight:500, fontVariantNumeric:"tabular-nums", color:T.textMuted }}>{t.fundingAvailableLine}: {fmtMoney(num(held.amount), { currency })}</div>}
               </div>
             ); })}
             <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", gap:"8px" }}>

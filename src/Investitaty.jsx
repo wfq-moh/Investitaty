@@ -6222,15 +6222,35 @@ function WindowFooter({ error, note, children }) {
 // (also written above the buttons by WindowFooter, for a phone).
 function WindowAddButton({ label, onClick, reason = "", full = false }) {
   const phone = useIsMobile(PHONE_WINDOW);
+  // On two lines the text box stays as wide as the button, which leaves the "+" far from the
+  // words: the box is cut to its longest line.
+  const textRef = useRef(null);
+  useLayoutEffect(() => {
+    const text = textRef.current;
+    if (!text) return undefined;
+    const fit = () => {
+      text.style.width = "";
+      if (!phone) return;
+      const range = document.createRange();
+      range.selectNodeContents(text);
+      const widest = Math.max(0, ...[...range.getClientRects()].map((line) => line.width));
+      if (widest) text.style.width = `${Math.ceil(widest) + 1}px`;
+    };
+    fit();
+    document.fonts?.ready?.then(fit);
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(fit);
+    observer?.observe(text.parentElement);
+    return () => observer?.disconnect();
+  }, [phone, label]);
   const [hover, setHover] = useState(false);
   const off = Boolean(reason);
   return (
     <button type="button" aria-disabled={off || undefined} data-app-tooltip={off ? reason : undefined}
-      onClick={() => { if (!off) onClick(); }} onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}
+      onClick={() => { if (!off) onClick(); }} onPointerEnter={(e) => setHover(e.pointerType === "mouse")} onPointerLeave={() => setHover(false)}
       style={{ display:"inline-flex", alignItems:"center", justifyContent:"center", gap:"6px", borderRadius:"8px", padding:"8px 18px", fontSize:"0.85rem", fontWeight:500, fontFamily:"inherit",
         border:`1px solid color-mix(in srgb, ${T.positive} 45%, transparent)`, color:T.positive, background:!off && hover ? `color-mix(in srgb, ${T.positive} 8%, transparent)` : "transparent",
-        cursor:off ? "not-allowed" : "pointer", opacity:off ? 0.5 : 1, ...(phone ? { ...windowBtnStyle(phone, full), padding:"0 6px", gap:"4px", fontSize:"0.8rem", lineHeight:1.2 } : { marginInlineEnd:"auto" }) }}>
-      <Plus size={14} style={{ flexShrink:0 }}/><span>{label}</span>
+        cursor:off ? "not-allowed" : "pointer", opacity:off ? 0.5 : 1, ...(phone ? { ...windowBtnStyle(phone, full), padding:"0 6px", fontSize:"0.8rem", lineHeight:1.2 } : { marginInlineEnd:"auto" }) }}>
+      <Plus size={14} style={{ flexShrink:0 }}/><span ref={textRef}>{label}</span>
     </button>
   );
 }
@@ -12496,7 +12516,7 @@ function EndColumnScroll({ isRTL, style, children }) {
     if (!el) return undefined;
     const check = () => {
       const hidden = el.scrollWidth - el.clientWidth - Math.abs(el.scrollLeft) > 1;
-      el.style.setProperty("--stuck-edge", hidden ? `linear-gradient(to ${isRTL ? "left" : "right"}, var(--line-strong) 1px, rgba(15,23,42,.12) 1px, transparent 9px)` : "none");
+      el.style.setProperty("--stuck-edge", hidden ? `linear-gradient(to ${isRTL ? "left" : "right"}, var(--line-strong) 1px, var(--stuck-shadow, rgba(15,23,42,.12)) 1px, transparent 9px)` : "none");
     };
     check();
     el.addEventListener("scroll", check, { passive:true });

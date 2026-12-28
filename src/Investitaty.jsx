@@ -7,7 +7,7 @@ import {
   TrendingUp, Wallet, DollarSign, BarChart2, Globe, LogOut,
   Cloud, Shield, Layers, Tag, FolderOpen, ArrowUpRight, PieChart as PieChartIcon,
   ArrowDownRight, Eye, EyeOff, AlertCircle, CheckCircle2, ChevronUp,
-  Menu, Search, Landmark, ListTree, CircleDollarSign, Lock, Unlock, Undo2, RotateCcw, Calendar, Info, Download,
+  Menu, Search, Landmark, ListTree, CircleDollarSign, Lock, Unlock, Undo2, RotateCcw, Calendar, Info, Download, CheckSquare,
 } from "lucide-react";
 import { supabase, hasSupabaseConfig, hasSupabaseClient } from "./lib/supabaseClient";
 import { GOOGLE_CLIENT_ID, GOOGLE_API_KEY, EMERGENCY_OWNER_SHA256 } from "./lib/config";
@@ -386,6 +386,19 @@ const TRANSLATIONS = {
     filterByInvestment: "All Investments",
     view: "View",
     returnLabel: "Back",
+    // CR-33: the save button, the view windows and their messages
+    saveAndClose: "Save & Close",
+    saveOptions: "Save options",
+    addNewTransaction: "Add New Transaction",
+    viewTransactionTitle: "View Transaction",
+    editTransactionTitle: "Edit Transaction",
+    editPortfolioTitle: "Edit Portfolio",
+    editInvestmentTitle: "Edit Investment",
+    viewTradeTitle: { buy:"View Buy", sell:"View Sell", deposit:"View Deposit", withdraw:"View Withdraw" },
+    editTradeTitle: { buy:"Edit Buy", sell:"Edit Sell", deposit:"Edit Deposit", withdraw:"Edit Withdraw" },
+    tradeResult: "Realized result",
+    notSavedPreview: "Not saved. You are previewing a backup.",
+    savedHiddenByFilter: "Saved. The record is hidden by the current filter.",
     smartBackToInvestments: "Return to Investments",
     viewTransactions: "View transactions",
     addPlan: "Add Plan",
@@ -902,6 +915,7 @@ const TRANSLATIONS = {
     saleCost: "Cost of the sold quantity",
     deductFunding: "Deduct the cost from",
     fundingAvailable: "available",
+    fundingAvailableLine: "Available",
     fundingMustEqualAmount: "The funding total must equal the amount ({amount}).",
     fundingMustEqualCost: "The deducted total must equal the cost of the sold quantity ({amount}).",
     fundingRowSourceRequired: "Choose a source for every funding row.",
@@ -1180,6 +1194,18 @@ const TRANSLATIONS = {
     filterByInvestment: "كل الاستثمارات",
     view: "عرض",
     returnLabel: "عودة",
+    saveAndClose: "حفظ وإغلاق",
+    saveOptions: "خيارات الحفظ",
+    addNewTransaction: "إضافة معاملة جديدة",
+    viewTransactionTitle: "عرض المعاملة",
+    editTransactionTitle: "تعديل المعاملة",
+    editPortfolioTitle: "تعديل المحفظة",
+    editInvestmentTitle: "تعديل الاستثمار",
+    viewTradeTitle: { buy:"عرض عملية شراء", sell:"عرض عملية بيع", deposit:"عرض عملية إيداع", withdraw:"عرض عملية سحب" },
+    editTradeTitle: { buy:"تعديل عملية شراء", sell:"تعديل عملية بيع", deposit:"تعديل عملية إيداع", withdraw:"تعديل عملية سحب" },
+    tradeResult: "النتيجة المحققة",
+    notSavedPreview: "لم يتم الحفظ. أنت تعاين نسخة احتياطية.",
+    savedHiddenByFilter: "تم الحفظ. السجل غير ظاهر بسبب الفلتر الحالي.",
     smartBackToInvestments: "العودة إلى الاستثمارات",
     viewTransactions: "عرض المعاملات",
     viewInvestmentsTooltip: "عرض الاستثمارات",
@@ -1689,6 +1715,7 @@ const TRANSLATIONS = {
     saleCost: "تكلفة الكمية المباعة",
     deductFunding: "خصم التكلفة من",
     fundingAvailable: "متاح",
+    fundingAvailableLine: "متاح",
     fundingMustEqualAmount: "يجب أن يساوي مجموع التمويل المبلغ ({amount}).",
     fundingMustEqualCost: "يجب أن يساوي مجموع الخصم تكلفة الكمية المباعة ({amount}).",
     fundingRowSourceRequired: "اختر مصدرًا لكل سطر تمويل.",
@@ -3274,13 +3301,15 @@ function AppProvider({ children }) {
   }, [auth.token, fileId, allowEditDuringPreview, checkTradeRules, alertTradeError, keepFailedSave, markSaveDone]);
 
   // CR-21: check a change first and get the reason back instead of an alert, so a form
-  // can show it and stay open. Returns { ok, message }.
+  // can show it and stay open. Returns { ok, message, code }; preview: true when the user
+  // chose not to edit while a backup is being previewed (CR-33).
   const tryUpdateDb = useCallback((updater) => {
     const prev = rawDbRef.current;
     if (!prev) return { ok: false, message: "" };
     const checked = checkTradeRules(prev, updater(prev));
-    if (checked.error) return { ok: false, message: tradeErrorMessage(checked.error) };
-    return { ok: updateDb(updater) !== false, message: "" };
+    if (checked.error) return { ok: false, message: tradeErrorMessage(checked.error), code: checked.error.code };
+    const ok = updateDb(updater) !== false;
+    return { ok, message: "", preview: !ok };
   }, [checkTradeRules, tradeErrorMessage, updateDb]);
 
   // ─── Archive / restore (CR-11) ──────────────────────────────────────────────
@@ -3380,83 +3409,91 @@ function AppProvider({ children }) {
 
   const softDelete = archiveItem;
 
-  const patchItem = useCallback((collection, id, patch) => {
-    updateDb(prev => {
-      // CR-11: a status the user sets on an investment is their own choice, not the portfolio's.
-      const ownPatch = collection === "investments" && Object.prototype.hasOwnProperty.call(patch || {}, "status")
-        ? { ...patch, statusByParent: false }
-        : patch;
-      const next = {
-        ...prev,
-        [collection]: (prev[collection] || []).map(item => item.id === id ? { ...item, ...ownPatch } : item),
-      };
-      if (collection === "portfolios") {
-        const nextStatus = String(patch?.status || "").toLowerCase();
-        if (["cancelled", "paused", "closed"].includes(nextStatus)) {
-          // CR-11: remember which investments took the portfolio's status, so they can be
-          // offered for re-activation when the portfolio becomes active again.
-          next.investments = (prev.investments || []).map((inv) => {
-            if (inv.portfolioId !== id || isCashInvestment(inv)) return inv;
-            if (String(inv.status || "").toLowerCase() === nextStatus) return inv;
-            return { ...inv, status: patch.status, statusByParent: isActiveInvestment(inv) ? true : Boolean(inv.statusByParent) };
-          });
-        }
-        const existingPortfolio = (prev.portfolios || []).find((item) => item.id === id);
-        const hasCurrentPricePatch = Object.prototype.hasOwnProperty.call(patch || {}, "current_price");
-        if (existingPortfolio && hasCurrentPricePatch) {
-          const prevPriceRaw = existingPortfolio.current_price;
-          const nextPriceRaw = patch.current_price;
-          const priceChanged = !isSamePriceValue(prevPriceRaw, nextPriceRaw);
+  // CR-33: the change itself, apart from the save, so a window can also save it with the
+  // reason back (tryPatchItem / tryAddItem) and stay open when it is refused.
+  const patchChange = useCallback((collection, id, patch) => (prev) => {
+    // CR-11: a status the user sets on an investment is their own choice, not the portfolio's.
+    const ownPatch = collection === "investments" && Object.prototype.hasOwnProperty.call(patch || {}, "status")
+      ? { ...patch, statusByParent: false }
+      : patch;
+    const next = {
+      ...prev,
+      [collection]: (prev[collection] || []).map(item => item.id === id ? { ...item, ...ownPatch } : item),
+    };
+    if (collection === "portfolios") {
+      const nextStatus = String(patch?.status || "").toLowerCase();
+      if (["cancelled", "paused", "closed"].includes(nextStatus)) {
+        // CR-11: remember which investments took the portfolio's status, so they can be
+        // offered for re-activation when the portfolio becomes active again.
+        next.investments = (prev.investments || []).map((inv) => {
+          if (inv.portfolioId !== id || isCashInvestment(inv)) return inv;
+          if (String(inv.status || "").toLowerCase() === nextStatus) return inv;
+          return { ...inv, status: patch.status, statusByParent: isActiveInvestment(inv) ? true : Boolean(inv.statusByParent) };
+        });
+      }
+      const existingPortfolio = (prev.portfolios || []).find((item) => item.id === id);
+      const hasCurrentPricePatch = Object.prototype.hasOwnProperty.call(patch || {}, "current_price");
+      if (existingPortfolio && hasCurrentPricePatch) {
+        const prevPriceRaw = existingPortfolio.current_price;
+        const nextPriceRaw = patch.current_price;
+        const priceChanged = !isSamePriceValue(prevPriceRaw, nextPriceRaw);
 
-          if (priceChanged) {
-            const timestamp = new Date().toISOString();
-            const syncedInvestments = (prev.investments || []).filter((inv) => inv.portfolioId === id && Boolean(inv.inheritPrice));
-            if (syncedInvestments.length) {
-              const syncedEntries = syncedInvestments
-                .filter((inv) => {
-                  const lastEntry = (prev.priceHistory || [])
-                    .filter((entry) => entry.investmentId === inv.id)
-                    .sort((a, b) => new Date(b.timestamp || b.created_at || 0) - new Date(a.timestamp || a.created_at || 0))[0];
-                  if (!lastEntry) return true;
-                  return !isSamePriceValue(lastEntry.currentPrice, nextPriceRaw);
-                })
-                .map((inv, idx) => ({
-                  id: `${Date.now()}_${idx}_${Math.random().toString(36).slice(2)}`,
-                  created_at: timestamp,
-                  investmentId: inv.id,
-                  investmentName: inv.name || "—",
-                  purchasePrice: String(inv.purchasePrice ?? ""),
-                  currentPrice: String(nextPriceRaw ?? ""),
-                  timestamp,
-                }));
-              next.priceHistory = [...(prev.priceHistory || []), ...syncedEntries];
-            }
+        if (priceChanged) {
+          const timestamp = new Date().toISOString();
+          const syncedInvestments = (prev.investments || []).filter((inv) => inv.portfolioId === id && Boolean(inv.inheritPrice));
+          if (syncedInvestments.length) {
+            const syncedEntries = syncedInvestments
+              .filter((inv) => {
+                const lastEntry = (prev.priceHistory || [])
+                  .filter((entry) => entry.investmentId === inv.id)
+                  .sort((a, b) => new Date(b.timestamp || b.created_at || 0) - new Date(a.timestamp || a.created_at || 0))[0];
+                if (!lastEntry) return true;
+                return !isSamePriceValue(lastEntry.currentPrice, nextPriceRaw);
+              })
+              .map((inv, idx) => ({
+                id: `${Date.now()}_${idx}_${Math.random().toString(36).slice(2)}`,
+                created_at: timestamp,
+                investmentId: inv.id,
+                investmentName: inv.name || "—",
+                purchasePrice: String(inv.purchasePrice ?? ""),
+                currentPrice: String(nextPriceRaw ?? ""),
+                timestamp,
+              }));
+            next.priceHistory = [...(prev.priceHistory || []), ...syncedEntries];
           }
         }
       }
-      return next;
-    });
-  }, [updateDb]);
+    }
+    return next;
+  }, []);
+  const patchItem = useCallback((collection, id, patch) => { updateDb(patchChange(collection, id, patch)); }, [updateDb, patchChange]);
+  const tryPatchItem = useCallback((collection, id, patch) => tryUpdateDb(patchChange(collection, id, patch)), [tryUpdateDb, patchChange]);
 
   const setSelectedCountry = useCallback((nextCountry) => {
     setSelectedCountryName(typeof nextCountry === "string" ? nextCountry : (nextCountry?.name || null));
   }, []);
 
+  const newItemFor = useCallback((collection, item) => ({
+    ...item,
+    ...(collection === "portfolios" && !item.country ? { country: selectedCountryName || "" } : {}),
+    id: Date.now() + "_" + Math.random().toString(36).slice(2),
+    created_at: new Date().toISOString(),
+  }), [selectedCountryName]);
+  const addChange = useCallback((collection, newItem) => (prev) => {
+    const next = { ...prev, [collection]: [...(prev[collection] || []), newItem] };
+    // CR-21: every new portfolio gets its cash investment right away.
+    if (collection === "portfolios") next.investments = [...(prev.investments || []), newCashInvestment(newItem)];
+    return next;
+  }, []);
   const addItem = useCallback((collection, item) => {
-    const newItem = {
-      ...item,
-      ...(collection === "portfolios" && !item.country ? { country: selectedCountryName || "" } : {}),
-      id: Date.now() + "_" + Math.random().toString(36).slice(2),
-      created_at: new Date().toISOString(),
-    };
-    updateDb(prev => {
-      const next = { ...prev, [collection]: [...(prev[collection] || []), newItem] };
-      // CR-21: every new portfolio gets its cash investment right away.
-      if (collection === "portfolios") next.investments = [...(prev.investments || []), newCashInvestment(newItem)];
-      return next;
-    });
+    const newItem = newItemFor(collection, item);
+    updateDb(addChange(collection, newItem));
     return newItem;
-  }, [updateDb, selectedCountryName]);
+  }, [updateDb, newItemFor, addChange]);
+  const tryAddItem = useCallback((collection, item) => {
+    const newItem = newItemFor(collection, item);
+    return { ...tryUpdateDb(addChange(collection, newItem)), item: newItem };
+  }, [tryUpdateDb, newItemFor, addChange]);
 
   const updateUserEntry = useCallback(async (email, updater) => {
    // CR-24: user management is off in emergency mode.
@@ -3615,7 +3652,7 @@ function AppProvider({ children }) {
 
   const value = useMemo(() => ({
     ...auth, db, rawDb, fileId, syncing, saveQueued, syncError, dbLoading, loadStage, hasUnsavedChanges,
-    updateDb, tryUpdateDb, softDelete, archiveItem, unarchiveItem, hardDeleteItem, patchItem, addItem,
+    updateDb, tryUpdateDb, softDelete, archiveItem, unarchiveItem, hardDeleteItem, patchItem, addItem, tryPatchItem, tryAddItem,
     selectedCountry, setSelectedCountry,
     lang, setLang, t, isRTL, font, theme, setTheme, hideAmounts, toggleHideAmounts,
     usersConfig, usersConfigReady, currentRole, isBlocked, rolePermissions,
@@ -3628,7 +3665,7 @@ function AppProvider({ children }) {
     emergencyActive, emergencyOffer, enableEmergencyMode, disableEmergencyMode, retryGatekeeper,
   }), [
     auth, db, rawDb, fileId, syncing, saveQueued, syncError, dbLoading, loadStage, hasUnsavedChanges,
-    updateDb, tryUpdateDb, softDelete, archiveItem, unarchiveItem, hardDeleteItem, patchItem, addItem,
+    updateDb, tryUpdateDb, softDelete, archiveItem, unarchiveItem, hardDeleteItem, patchItem, addItem, tryPatchItem, tryAddItem,
     selectedCountry, setSelectedCountry,
     lang, t, isRTL, font, theme, setTheme, hideAmounts, toggleHideAmounts,
     usersConfig, usersConfigReady, currentRole, isBlocked, rolePermissions,
@@ -3660,11 +3697,12 @@ function Chip({ children, color = T.emerald }) {
   );
 }
 
-function Btn({ children, onClick, variant = "primary", size = "md", icon, disabled = false, style: extra = {} }) {
+function Btn({ children, onClick, variant = "primary", size = "md", icon, disabled = false, style: extra = {}, menuOpen }) {
   const base = {
     display:"inline-flex",alignItems:"center",justifyContent:"center",gap:"6px",
     borderRadius:"8px",fontWeight:500,cursor:disabled?"not-allowed":"pointer",
-    transition:"all 0.15s",border:"none",opacity:disabled?0.5:1,
+    // Colours only: with "all", a button of a window that comes back stays hidden for a moment and can't take the focus.
+    transition:"background-color 0.15s, border-color 0.15s, color 0.15s, opacity 0.15s",border:"none",opacity:disabled?0.5:1,
   };
   const sizes = { sm:{ padding:"5px 12px", fontSize:"0.78rem" }, md:{ padding:"8px 18px", fontSize:"0.85rem" }, lg:{ padding:"11px 24px", fontSize:"0.95rem" } };
   const variants = {
@@ -3675,7 +3713,7 @@ function Btn({ children, onClick, variant = "primary", size = "md", icon, disabl
     sidebar:  { background:"rgba(255,255,255,0.08)", color:"rgba(255,255,255,0.7)", border:"1px solid rgba(255,255,255,0.12)" },
   };
   return (
-    <button disabled={disabled} onClick={onClick}
+    <button disabled={disabled} onClick={onClick} {...(menuOpen === undefined ? {} : { "aria-haspopup":"menu", "aria-expanded":menuOpen })}
       style={{ ...base, ...sizes[size], ...variants[variant], ...extra }}
       onMouseEnter={e => { if(!disabled && variant==="primary") e.currentTarget.style.background=T.primaryHover; if(!disabled && variant==="secondary") e.currentTarget.style.background="var(--line)"; }}
       onMouseLeave={e => { if(!disabled && variant==="primary") e.currentTarget.style.background=T.primary; if(!disabled && variant==="secondary") e.currentTarget.style.background=T.surface2; }}
@@ -3954,8 +3992,18 @@ function Input({ value, onChange, type="text", placeholder, isRTL, readOnly = fa
   );
 }
 
-function Select({ value, onChange, options, placeholder, isRTL, style, disabled = false, invalid = false }) {
+// closedText: what the closed field shows when the open list says more (CR-33: the source's
+// name alone; the list keeps the available amount beside each name).
+function Select({ value, onChange, options, placeholder, isRTL, style, disabled = false, invalid = false, closedText = "" }) {
   const [focused, setFocused] = useState(false);
+  if (closedText) return (
+    <div style={{ position:"relative", minWidth:0 }}>
+      <Select {...{ value, onChange, options, placeholder, isRTL, disabled, invalid }} style={{ ...style, WebkitTextFillColor:"transparent" }}/>
+      <span aria-hidden="true" style={{ position:"absolute", insetBlock:0, insetInlineStart:"4px", insetInlineEnd:"14px", paddingInline:style?.paddingInline || "12px", display:"flex", alignItems:"center", pointerEvents:"none", fontSize:"0.9rem", color:T.textPrimary }}>
+        <span style={{ overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{closedText}</span>
+      </span>
+    </div>
+  );
   return (
     <select value={value} onChange={onChange} disabled={disabled}
       style={{ ...inputCss(isRTL), borderColor: invalid ? T.negative : (focused?T.emerald:T.border), cursor:disabled?"not-allowed":"pointer", opacity:disabled?0.7:1, ...style }}
@@ -3971,7 +4019,37 @@ function Select({ value, onChange, options, placeholder, isRTL, style, disabled 
 // zIndex: a modal opened from inside another modal passes a higher value so it shows on top.
 // CR-25: open windows, newest last, so Esc closes only the window on top.
 const openModalStack = [];
-function Modal({ title, children, onClose, maxWidth = "520px", badge, zIndex = 300, closeOnEsc = false }) {
+// CR-33: slot = its place in the stack of windows (see WindowHost). A window under the top
+// one keeps its state but is hidden; the top one shows the edge and the name of the one below.
+// The bottom buttons of a window live here, outside the part that scrolls (see WindowFooter).
+const WindowFooterContext = createContext(null);
+// CR-33: the name of the record beside a window's title. The dash shows only while the name is
+// on the title's own line: at the start of a line it falls outside the clipped box.
+function WindowTitle({ title, name, size = "0.84em" }) {
+  const phone = useIsMobile(PHONE_WINDOW);
+  const side = useContext(AppContext)?.isRTL ? "right" : "left"; // an English name stays on the Arabic title's side
+  if (!name) return <span>{title}</span>;
+  if (phone) {
+    return (
+      <span style={{ display:"flex", flexDirection:"column", alignItems:"flex-start", gap:"2px" }}>
+        <span>{title}</span>
+        <span dir="auto" style={{ fontSize:"13px", fontWeight:500, color:T.textMuted, overflowWrap:"anywhere", textAlign:side }}>{name}</span>
+      </span>
+    );
+  }
+  return (
+    <span style={{ display:"block", overflow:"hidden" }}>
+      <span style={{ display:"flex", flexWrap:"wrap", alignItems:"baseline", marginInlineStart:"-18px" }}>
+        <span style={{ marginInlineStart:"18px" }}>{title}</span>
+        <span style={{ display:"inline-flex", alignItems:"baseline", fontSize:size, fontWeight:500, color:T.textSecondary }}>
+          <span aria-hidden="true" style={{ width:"18px", flex:"none", textAlign:"center" }}>-</span>
+          <span dir="auto" style={{ overflowWrap:"anywhere", textAlign:side }}>{name}</span>
+        </span>
+      </span>
+    </span>
+  );
+}
+function Modal({ title, children, onClose, maxWidth = "520px", badge, zIndex = 300, closeOnEsc = false, slot = null }) {
   useEffect(() => {
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -3981,6 +4059,7 @@ function Modal({ title, children, onClose, maxWidth = "520px", badge, zIndex = 3
   closeRef.current = onClose;
   const modalApp = useContext(AppContext); // CR-31: the close button has a name
   const closeLabel = modalApp?.isRTL ? "إغلاق" : "Close";
+  const titleId = useId();
   useEffect(() => {
     const id = {};
     openModalStack.push(id);
@@ -3997,22 +4076,61 @@ function Modal({ title, children, onClose, maxWidth = "520px", badge, zIndex = 3
       if (idx >= 0) openModalStack.splice(idx, 1);
     };
   }, [closeOnEsc]);
+  // CR-33: the keyboard starts inside the window, not on the page behind it.
+  const panelRef = useRef(null);
+  const slotHidden = slot ? slot.hidden : true;
+  useEffect(() => {
+    if (slotHidden || !panelRef.current) return;
+    panelRef.current.focus({ preventScroll:true });
+  }, [slotHidden]);
+  useEffect(() => {
+    if (!slotHidden && document.activeElement === document.body) panelRef.current?.focus({ preventScroll:true });
+  });
+  const phoneEdge = useIsMobile(PHONE_WINDOW);
+  const edge = slot?.edge || "";
+  const phoneWindow = Boolean(slot) && phoneEdge;
+  const [footerBox, setFooterBox] = useState(null);
+  const inStack = Boolean(slot);
+  const footerSlot = useMemo(() => (inStack ? { box: footerBox } : null), [inStack, footerBox]);
+  const tallest = slot ? "calc(100dvh - 32px)" : "92vh";
+  // The line above the buttons: always on a phone, elsewhere only while the fields scroll.
+  const bodyRef = useRef(null);
+  const [scrolls, setScrolls] = useState(false);
+  useEffect(() => {
+    const body = bodyRef.current;
+    if (!inStack || !body || typeof ResizeObserver === "undefined") return undefined;
+    const check = () => setScrolls(body.scrollHeight > body.clientHeight + 1);
+    const observer = new ResizeObserver(check);
+    const watch = () => { observer.disconnect(); observer.observe(body); [...body.children].forEach((child) => observer.observe(child)); check(); };
+    const changes = new MutationObserver(watch);
+    changes.observe(body, { childList:true });
+    watch();
+    return () => { observer.disconnect(); changes.disconnect(); };
+  }, [inStack]);
+  const inEdgeFrame = (panel) => (slot ? (
+    <div style={{ position:"relative", width:"100%", maxWidth, paddingTop:edge ? "20px" : 0, maxHeight:tallest, display:"flex", flexDirection:"column" }}>
+      {edge && <div aria-hidden="true" data-window-edge="" style={{ position:"absolute", top:0, insetInline:phoneEdge ? "14px" : "28px", height:"40px", background:T.surface2, border:`1px solid ${T.borderStrong}`, borderBottom:0, borderRadius:"16px 16px 0 0", opacity:0.8, padding:"4px 18px 0", fontSize:"11.5px", lineHeight:"15px", fontWeight:600, color:T.textMuted, whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis", pointerEvents:"none" }}>{edge}</div>}
+      {panel}
+    </div>
+  ) : panel);
   return (
-    <div style={{
+    <div aria-hidden={slot?.hidden || undefined} style={{
+      visibility:slot?.hidden ? "hidden" : undefined,
       position:"fixed",inset:0,zIndex,
       background:T.bgOverlay,backdropFilter:"blur(6px)",
       display:"flex",alignItems:"center",justifyContent:"center",padding:"16px",
       overflowY:"auto",
     }} onClick={e=>{ if(e.target===e.currentTarget) onClose(); }}>
-      <div style={{
+      {inEdgeFrame(<div key="panel" ref={panelRef} {...(slot ? { role:"dialog", "aria-modal":true, "aria-labelledby":titleId, tabIndex:-1 } : {})} style={{
         background:T.bgCard,border:`1px solid ${T.border}`,borderRadius:"16px",
         width:"100%",maxWidth,boxShadow:"0 24px 80px rgba(0,0,0,0.2)",
         animation:"modalIn 0.22s cubic-bezier(0.34,1.56,0.64,1) both",
-        maxHeight:"92vh",display:"flex",flexDirection:"column",
+        maxHeight:tallest,display:"flex",flexDirection:"column",
+        ...(slot ? { position:"relative", outline:"none", minHeight:0 } : {}),
       }}>
-        <div style={{ display:"flex",alignItems:"center",justifyContent:"space-between",padding:"18px 22px",borderBottom:`1px solid ${T.border}`,flexShrink:0 }}>
-          <div style={{ display:"flex",alignItems:"center",gap:"10px" }}>
-            <h3 style={{ margin:0,fontSize:"1rem",fontWeight:600,color:T.textPrimary }}>{title}</h3>
+        <div style={{ display:"flex",alignItems:"center",justifyContent:"space-between",gap:"10px",padding:phoneWindow ? "14px 16px" : "18px 22px",borderBottom:`1px solid ${T.border}`,flexShrink:0 }}>
+          <div style={{ display:"flex",alignItems:"center",gap:"10px",minWidth:0 }}>
+            <h3 id={titleId} style={{ margin:0,fontSize:"1rem",fontWeight:600,color:T.textPrimary }}>{title}</h3>
             {badge}
           </div>
           <button type="button" onClick={onClose} aria-label={closeLabel} style={{ background:"none",border:"none",cursor:"pointer",color:T.textMuted,padding:"4px",borderRadius:"6px",display:"flex" }}
@@ -4020,8 +4138,11 @@ function Modal({ title, children, onClose, maxWidth = "520px", badge, zIndex = 3
             onMouseLeave={e=>e.currentTarget.style.background="none"}
           ><X size={18} /></button>
         </div>
-        <div style={{ padding:"20px 22px",overflowY:"auto",flex:1 }}>{children}</div>
-      </div>
+        <WindowFooterContext.Provider value={footerSlot}>
+          <div ref={bodyRef} style={{ padding:phoneWindow ? "14px 16px" : slot ? "20px 22px 6px" : "20px 22px",overflowY:"auto",flex:1,...(slot ? { minHeight:0 } : {}) }}>{children}</div>
+        </WindowFooterContext.Provider>
+        {slot && <div ref={setFooterBox} data-window-footer="" style={{ flexShrink:0,position:"relative",zIndex:1,padding:phoneWindow ? "0 16px 16px" : "0 22px 20px",borderTop:`1px solid ${phoneWindow || scrolls ? T.border : "transparent"}` }}/>}
+      </div>)}
     </div>
   );
 }
@@ -5544,9 +5665,11 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
   const maxAlloc = Math.max(0, ...pieData.map((d) => d.value));
   const fundingSorted = [...fundingDistribution].sort((a, b) => b.value - a.value);
   const maxFunding = Math.max(0, ...fundingSorted.map((d) => d.value));
+  const windows = useWindows();
   const openTransaction = (tx, investmentName) => {
     if (!investmentName) return;
-    onNavigateTransactionsByInvestment?.({ transactionId: tx.id || "", investmentId: tx.investmentId || "", investmentName, portfolioId: tx.portfolioId || "", stamp: Date.now() });
+    // CR-33: opens over the Dashboard, so any close comes back here.
+    windows.open({ type:"tx", request:{ mode:"view", txId: tx.id } });
   };
 
   return (
@@ -5767,7 +5890,7 @@ function EmptyState({ text }) {
 // ═══════════════════════════════════════════════════════════════════════════════
 // PORTFOLIOS TAB
 // ═══════════════════════════════════════════════════════════════════════════════
-function PortfoliosTab({ onQuickAddInvestment, onViewInvestments, onOpenTradingPlans }) {
+function PortfoliosTab({ onViewInvestments, onOpenTradingPlans }) {
   const maskText = useMaskText();
 
   const { db, rawDb, updateDb, addItem, archiveItem, unarchiveItem, hardDeleteItem, patchItem, t, isRTL, font, selectedCountry } = useApp();
@@ -5775,34 +5898,16 @@ function PortfoliosTab({ onQuickAddInvestment, onViewInvestments, onOpenTradingP
   const [menuFor, setMenuFor] = useState(null);
   const [deleteFor, setDeleteFor] = useState(null);
   const [archiveNotice, setArchiveNotice] = useState(null);
-  // CR-11: { portfolioId, status, items:[{ id, name, status, checked }] } after a portfolio becomes active again.
-  const [reactivation, setReactivation] = useState(null);
-  const [planLink, setPlanLink] = useState(null); // CR-31
-  const [showModal, setShowModal] = useState(false);
-  const [editItem, setEditItem] = useState(null);
-  const [modalMode, setModalMode] = useState("create");
   const [filterStatus, setFilterStatus] = useState("");
   const [filterTarget, setFilterTarget] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const [collapsedPortfolios, setCollapsedPortfolios] = useState({});
-  const EMPTY = useMemo(() => ({ name:"", country:selectedCountry?.name || "", type:"", target:"",current_price:"",risk:"",currency:"USD",status:"Active",color:T.chart[0],notes:"" }), [selectedCountry]);
-  const [form, setForm] = useState(EMPTY);
-  const [formError, setFormError] = useState("");
-  const [invalidFields, setInvalidFields] = useState({});
-  const f = k => v => setForm(p=>({...p,[k]:v}));
-
   useEffect(() => () => {
-    setShowModal(false);
-    setEditItem(null);
-    setModalMode("create");
     setFilterStatus("");
     setSearchOpen(false);
     setSearchTerm("");
     setCollapsedPortfolios({});
-    setForm(EMPTY);
-    setFormError("");
-    setInvalidFields({});
   }, []);
 
   const allPortfolios = db?.portfolios||[];
@@ -5847,48 +5952,10 @@ function PortfoliosTab({ onQuickAddInvestment, onViewInvestments, onOpenTradingP
     return !p.is_hidden && p.status === filterStatus;
   });
 
-  const handleSave = () => {
-    const nextInvalid = {
-      name: !form.name.trim(),
-      type: !form.type,
-      risk: !form.risk,
-      status: !form.status,
-      target: !form.target,
-      currency: !form.currency,
-      country: !form.country,
-    };
-    setInvalidFields(nextInvalid);
-    if (Object.values(nextInvalid).some(Boolean)) {
-      setFormError(t.requiredFieldsError);
-      return;
-    }
-    setFormError("");
-     if (editItem) {
-      const updatedPortfolio = { ...editItem, ...form };
-      const storedPortfolio = (db?.portfolios || []).find((item) => item.id === editItem.id) || editItem;
-      patchItem("portfolios",editItem.id,form);
-      setEditItem(updatedPortfolio);
-      setInvalidFields({});
-      setModalMode("view");
-      // CR-11: the portfolio is active again: offer to re-activate its inactive investments.
-      // Those that were closed with the portfolio are ticked; those closed on their own are not.
-      if (!isActiveInvestment(storedPortfolio) && isActiveInvestment(form)) {
-        const items = (db?.investments || [])
-          .filter((inv) => inv.portfolioId === editItem.id && !isCashInvestment(inv) && !inv.is_hidden && !isActiveInvestment(inv))
-          .map((inv) => ({ id: inv.id, name: inv.name || "—", status: inv.status || "—", checked: Boolean(inv.statusByParent) }));
-        if (items.length) setReactivation({ portfolioId: editItem.id, status: form.status, items });
-      }
-      return;
-    }
-    const createdPortfolio = addItem("portfolios",form);
-    // CR-31: a planned portfolio with the same name can be linked to the new one.
-    const plannedMatch = createdPortfolio?.id ? findPlannedPortfolioMatch(visible(db?.plannedPortfolios || []), createdPortfolio) : null;
-    if (plannedMatch) setPlanLink({ kind:"portfolio", planned:plannedMatch, targetId:createdPortfolio.id });
-    setInvalidFields({});
-    setForm(EMPTY); setShowModal(false); setEditItem(null); setModalMode("create");
-  };
-
-  const openView = (p) => { setForm({name:p.name,country:p.country || "",type:p.type,target:p.target||"",current_price:p.current_price??"",risk:p.risk,currency:p.currency,status:p.status||"Active",color:p.color||T.chart[0],notes:p.notes||""}); setEditItem(p); setModalMode("view"); setFormError(""); setInvalidFields({}); setShowModal(true); };
+  const windows = useWindows();
+  const openView = (p) => windows.open({ type:"portfolio", mode:"view", id:p.id, portfolioId:p.id });
+  // CR-33: a portfolio saved here but left out by the filters
+  useNewRecordCheck((kind, id) => (kind === "portfolios" ? portfolios.some((p) => p.id === id) : undefined));
 
   // CR-26: filter counts use the same rules as the list, so a count matches what its chip shows.
   const portfolioMatchesBase = (p) => (!searchTerm.trim() || String(p.name || "").toLowerCase().includes(searchTerm.trim().toLowerCase())) && (!filterTarget || p.target === filterTarget);
@@ -5905,7 +5972,7 @@ function PortfoliosTab({ onQuickAddInvestment, onViewInvestments, onOpenTradingP
   useEffect(() => {
     if (!menuFor) return undefined;
     const onDown = (e) => { if (pfMenuRef.current && !pfMenuRef.current.contains(e.target) && !e.target.closest?.("[aria-haspopup='menu']")) setMenuFor(null); };
-    const onKey = (e) => { if (e.key === "Escape") { e.preventDefault(); setMenuFor(null); } };
+    const onKey = (e) => { if (e.key === "Escape") { e.preventDefault(); openMenuButton()?.focus(); setMenuFor(null); } };
     document.addEventListener("mousedown", onDown);
     document.addEventListener("keydown", onKey, true);
     return () => { document.removeEventListener("mousedown", onDown); document.removeEventListener("keydown", onKey, true); };
@@ -5943,43 +6010,8 @@ function PortfoliosTab({ onQuickAddInvestment, onViewInvestments, onOpenTradingP
     return () => clearTimeout(timer);
   }, [archiveNotice]);
 
-  const applyReactivation = () => {
-    if (!reactivation) return;
-    const chosen = new Set(reactivation.items.filter((item) => item.checked).map((item) => item.id));
-    if (chosen.size) {
-      updateDb((prev) => ({
-        ...prev,
-        investments: (prev.investments || []).map((inv) => (chosen.has(inv.id) ? { ...inv, status: reactivation.status, statusByParent: false } : inv)),
-      }));
-    }
-    setReactivation(null);
-  };
-
   return (
     <div dir={isRTL?"rtl":"ltr"} style={{ fontFamily:font }}>
-      {planLink && <PlanLinkPrompt link={planLink} onClose={() => setPlanLink(null)}/>}
-      {reactivation && (
-        // CR-11: can open from the View Portfolio modal (Edit → Active → Save), so it goes on top.
-        <Modal title={t.reactivateInvestmentsTitle} onClose={() => setReactivation(null)} zIndex={400}>
-          <div style={{ fontSize:"0.82rem", color:T.textSecondary, marginBottom:"12px" }}>{t.reactivateInvestmentsIntro}</div>
-          <div style={{ display:"grid", gap:"6px", maxHeight:"320px", overflowY:"auto", marginBottom:"14px" }}>
-            {reactivation.items.map((item) => (
-              <label key={item.id} style={{ display:"flex", alignItems:"center", gap:"10px", padding:"8px 10px", border:`1px solid ${T.border}`, borderRadius:"8px", cursor:"pointer", fontSize:"0.84rem" }}>
-                <input type="checkbox" checked={item.checked} onChange={(e) => {
-                  const checked = e.target.checked;
-                  setReactivation((prev) => ({ ...prev, items: prev.items.map((row) => (row.id === item.id ? { ...row, checked } : row)) }));
-                }}/>
-                <span style={{ flex:1, color:T.textPrimary, fontWeight:500 }}>{item.name}</span>
-                <Chip color={statusColor(item.status)}>{item.status}</Chip>
-              </label>
-            ))}
-          </div>
-          <div style={{ display:"flex", justifyContent:"flex-end", gap:"10px" }}>
-            <Btn variant="secondary" onClick={() => setReactivation(null)}>{t.skip}</Btn>
-            <Btn onClick={applyReactivation}>{t.activateSelected}</Btn>
-          </div>
-        </Modal>
-      )}
       <div style={{ display:"flex", flexWrap:"wrap", justifyContent:"space-between", alignItems:"flex-end", gap:"12px" }}>
         <div>
           <h1 style={{ margin:0, fontSize:"24px", fontWeight:700, color:T.textPrimary }}>{t.portfolios}</h1>
@@ -5989,7 +6021,7 @@ function PortfoliosTab({ onQuickAddInvestment, onViewInvestments, onOpenTradingP
         <div style={{ display:"flex", flexWrap:"wrap", gap:"8px" }}>
           <button type="button" onClick={()=>setCollapsedPortfolios(Object.fromEntries(portfolios.map((p)=>[p.id,false])))} style={pfOutlineBtn}>{t.expandAll}</button>
           <button type="button" onClick={()=>setCollapsedPortfolios(Object.fromEntries(portfolios.map((p)=>[p.id,true])))} style={pfOutlineBtn}>{t.collapseAll}</button>
-          <button type="button" onClick={()=>{setForm(EMPTY);setEditItem(null);setModalMode("create");setFormError("");setInvalidFields({});setShowModal(true);}} style={{ height:"36px", padding:"0 16px", border:"none", borderRadius:"10px", background:T.primary, color:"#fff", fontSize:"13px", fontWeight:700, cursor:"pointer", display:"inline-flex", alignItems:"center", gap:"6px", fontFamily:"inherit" }}><Plus size={15}/>{t.addPortfolio}</button>
+          <button type="button" onClick={() => windows.open({ type:"portfolio", mode:"create" })} style={{ height:"36px", padding:"0 16px", border:"none", borderRadius:"10px", background:T.primary, color:"#fff", fontSize:"13px", fontWeight:700, cursor:"pointer", display:"inline-flex", alignItems:"center", gap:"6px", fontFamily:"inherit" }}><Plus size={15}/>{t.addPortfolio}</button>
         </div>
       </div>
 
@@ -6052,14 +6084,14 @@ function PortfoliosTab({ onQuickAddInvestment, onViewInvestments, onOpenTradingP
                   {/* CR-25: a long name is cut before the icons, with the full name in a tooltip. */}
                   <TruncatedName text={p.name} isRTL={isRTL} style={{ fontSize:"16px", fontWeight:700, color:T.textPrimary }}/>
                 </button>
-                <button type="button" onClick={()=>onQuickAddInvestment?.(p.id)} aria-label={t.addInvestmentAction} data-icon-tooltip={t.addInvestmentAction} style={pfIconBtn}><Plus size={16}/></button>
+                <button type="button" onClick={() => windows.open({ type:"investment", mode:"create", portfolioId:p.id, prefill:{ portfolioId:p.id } })} aria-label={t.addInvestmentAction} data-icon-tooltip={t.addInvestmentAction} style={pfIconBtn}><Plus size={16}/></button>
                 <button type="button" onClick={() => setMenuFor(menuOpen ? null : p.id)} aria-label={t.moreActions} aria-haspopup="menu" aria-expanded={menuOpen} data-icon-tooltip={t.moreActions} style={pfIconBtn}><MoreVertical size={16} style={{ transform:"rotate(90deg)" }}/></button>
               </div>
               {menuOpen && (
                 <div role="menu" ref={pfMenuRef} style={{ position:"absolute", top:"54px", insetInlineEnd:"16px", zIndex:30, width:"210px", background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"12px", boxShadow:"0 12px 32px rgba(15,23,42,.18)", padding:"6px" }}>
                   {[
                     { label:t.viewDetails, run:() => openView(p) },
-                    { label:t.editInModal, run:() => { openView(p); setModalMode("edit"); } },
+                    { label:t.editInModal, run:() => windows.open({ type:"portfolio", mode:"edit", id:p.id, portfolioId:p.id }) },
                     { label:t.portfolioTradingPlan, run:() => onOpenTradingPlans?.(p) },
                     { label:p.is_hidden ? t.unarchive : t.archivePortfolio, run:() => (p.is_hidden ? unarchiveItem("portfolios", p.id) : archivePortfolio(p)) },
                     { label:t.deleteItem, run:() => setDeleteFor(p), danger:true },
@@ -6136,67 +6168,325 @@ function PortfoliosTab({ onQuickAddInvestment, onViewInvestments, onOpenTradingP
         </div>
       )}
 
-      {showModal && (
-        <Modal title={modalMode==="create"?t.addPortfolio:`${t.view} ${t.portfolio}`} onClose={()=>{setShowModal(false);setEditItem(null);setModalMode("create");setFormError("");setInvalidFields({});}}>
-          {modalMode === "view" ? (
-            <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))", gap:"10px" }}>
-              <ReadOnlyField label={t.name} value={form.name} />
-              <ReadOnlyField label={t.country} value={form.country} />
-              <ReadOnlyField label={t.type} value={form.type} />
-              <ReadOnlyField label={t.investmentTargets} value={form.target} />
-              <ReadOnlyField label={t.currentPrice} value={form.current_price === "" || form.current_price == null ? form.current_price : maskText(String(form.current_price))} />
-              <ReadOnlyField label={t.risk} value={form.risk} />
-              <ReadOnlyField label={t.currency} value={form.currency} />
-              <ReadOnlyField label={t.status} value={form.status} />
-              <ReadOnlyField label={t.color} value={form.color} />
-              <ReadOnlyField label={t.notes} value={form.notes} />
-            </div>
-          ) : (
-            <>
-              <div style={{ display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:"12px" }}>
-                <FormField label={t.name} required><Input value={form.name} onChange={e=>{f("name")(e.target.value);setInvalidFields(prev=>({...prev,name:false}));}} invalid={invalidFields.name} isRTL={isRTL} placeholder={t.name}/></FormField>
-                <FormField label={t.country} required><Select value={form.country} onChange={e=>{f("country")(e.target.value);setInvalidFields(prev=>({...prev,country:false}));}} invalid={invalidFields.country} options={db?.settings?.countries||[]} placeholder={t.country} isRTL={isRTL}/></FormField>
-              </div>
-              <div style={{ display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:"12px" }}>
-                <FormField label={t.type} required><Select value={form.type} onChange={e=>{f("type")(e.target.value);setInvalidFields(prev=>({...prev,type:false}));}} invalid={invalidFields.type} options={db?.settings?.portfolioTypes||[]} placeholder={t.selectType} isRTL={isRTL}/></FormField>
-                <FormField label={t.investmentTargets} required><Select value={form.target} onChange={e=>{f("target")(e.target.value);setInvalidFields(prev=>({...prev,target:false}));}} invalid={invalidFields.target} options={db?.settings?.investmentTargets||[]} placeholder={t.investmentTargets} isRTL={isRTL}/></FormField>
-              </div>
-              <div style={{ display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:"12px" }}>
-                <FormField label={t.currentPrice}><Input type="number" value={form.current_price} onChange={e=>f("current_price")(e.target.value)} isRTL={isRTL} placeholder="0.00"/></FormField>
-                <FormField label={t.currency} required><Select value={form.currency} onChange={e=>{f("currency")(e.target.value);setInvalidFields(prev=>({...prev,currency:false}));}} invalid={invalidFields.currency} options={db?.settings?.currencies||[]} placeholder={t.selectCurrency} isRTL={isRTL}/></FormField>
-              </div>
-              <div style={{ display:"grid",gridTemplateColumns:"1fr 1fr",gap:"12px" }}>
-                <FormField label={t.risk} required><Select value={form.risk} onChange={e=>{f("risk")(e.target.value);setInvalidFields(prev=>({...prev,risk:false}));}} invalid={invalidFields.risk} options={db?.settings?.riskLevels||[]} placeholder={t.selectRisk} isRTL={isRTL}/></FormField>
-                <FormField label={t.status} required><Select value={form.status} onChange={e=>{f("status")(e.target.value);setInvalidFields(prev=>({...prev,status:false}));}} invalid={invalidFields.status} options={statusOpts} isRTL={isRTL}/></FormField>
-              </div>
-              <div style={{ display:"grid",gridTemplateColumns:"1fr 1fr",gap:"12px" }}>
-                <FormField label={t.color}><Input type="color" value={form.color} onChange={e=>f("color")(e.target.value)} isRTL={isRTL}/></FormField>
-                <div />
-              </div>
-              <FormField label={t.notes}><Input value={form.notes} onChange={e=>f("notes")(e.target.value)} isRTL={isRTL} placeholder={`(${t.optional})`}/></FormField>
-              {formError && <div style={{ color:T.negative, fontSize:"0.78rem", marginBottom:"10px" }}>{formError}</div>}
-            </>
-          )}
-          <div style={{ display:"flex",justifyContent:"flex-end",gap:"10px",marginTop:"8px" }}>
-            {modalMode==="view" && (<>
-              <Btn onClick={()=>setModalMode("edit")}>{t.editInModal}</Btn>
-              <Btn variant="secondary" onClick={()=>{setShowModal(false);setEditItem(null);setModalMode("create");setFormError("");setInvalidFields({});}}>{t.returnLabel}</Btn>
-            </>)}
-            {modalMode==="edit" && (<>
-              <Btn onClick={handleSave}>{t.save}</Btn>
-              <Btn variant="secondary" onClick={()=>{ setForm({name:editItem.name,country:editItem.country || "",type:editItem.type,target:editItem.target||"",current_price:editItem.current_price??"",risk:editItem.risk,currency:editItem.currency,status:editItem.status||"Active",color:editItem.color||T.chart[0],notes:editItem.notes||""}); setFormError(""); setInvalidFields({}); setModalMode("view"); }}>{t.cancel}</Btn>
-            </>)}
-            {modalMode==="create" && (<>
-              <Btn variant="secondary" onClick={()=>{setShowModal(false);setEditItem(null);setModalMode("create");setFormError("");setInvalidFields({});}}>{t.cancel}</Btn>
-              <Btn onClick={handleSave}>{t.save}</Btn>
-            </>)}
-          </div>
-        </Modal>
-      )}
     </div>
   );
 }
 
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// CR-33: THE WINDOWS — one place for the portfolio, investment and transaction windows
+// ═══════════════════════════════════════════════════════════════════════════════
+// Every add / view / edit window of a record opens here, over the page that is showing. The
+// page stays mounted under it, so closing goes back to the same tab, filters and scroll.
+// The open windows are a stack: closing one goes back one step. The top one is shown, the
+// one under it shows its top edge only, and older ones are hidden.
+const WindowsContext = createContext(null);
+const useWindows = () => useContext(WindowsContext);
+
+// A page says whether a new record passes its current filters: true, false, or undefined
+// when the page does not list that kind.
+function useNewRecordCheck(isListed) {
+  const windows = useWindows();
+  useEffect(() => { windows.pageCheckRef.current = isListed; });
+  useEffect(() => () => { windows.pageCheckRef.current = null; }, [windows]);
+}
+
+// A record deleted, or archived while its view is open, closes its window: one step back.
+function useRecordGone({ id, record, viewing, onGone }) {
+  const openedRef = useRef(null);
+  if (openedRef.current?.id !== id) openedRef.current = { id, hidden: Boolean(record?.is_hidden) };
+  const gone = Boolean(id) && (!record || (viewing && Boolean(record.is_hidden) && !openedRef.current.hidden));
+  useEffect(() => {
+    if (gone) onGone();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gone]);
+  return gone;
+}
+
+const PHONE_WINDOW = 760;
+const FUNDING_ROW_PHONE = "minmax(0, 1fr) 96px 20px"; // the source's name shows whole
+const FUNDING_SELECT_PHONE = { paddingInline:"8px" };
+// The bottom buttons of a window: on a phone each one fills its cell of a two-column grid.
+const windowBtnStyle = (phone, full = false) => (phone ? { width:"100%", height:"44px", padding:"0 10px", ...(full ? { gridColumn:"1 / -1" } : {}) } : {});
+
+// The reason line, the "why is it off" line, and the bottom buttons.
+function WindowFooter({ error, note, children }) {
+  const phone = useIsMobile(PHONE_WINDOW);
+  const slot = useContext(WindowFooterContext);
+  const line = { display:"flex", alignItems:"flex-start", gap:"8px", fontSize:"12.5px", lineHeight:1.6, margin:"12px 0 0" };
+  const icon = { flexShrink:0, marginTop:"2px" };
+  const content = (
+    <>
+      {error && <div role="alert" style={{ ...line, color:T.negative }}><AlertCircle size={15} style={icon}/><span>{error}</span></div>}
+      {note && <div style={{ ...line, color:T.textMuted }}><Info size={15} style={icon}/><span>{note}</span></div>}
+      <div style={phone
+        ? { display:"grid", gridTemplateColumns:"repeat(2, minmax(0, 1fr))", gap:"8px", marginTop:"12px" }
+        : { display:"flex", flexWrap:"wrap", alignItems:"center", justifyContent:"flex-end", gap:"10px", marginTop:"12px" }}>
+        {children}
+      </div>
+    </>
+  );
+  if (!slot) return content;
+  return slot.box ? createPortal(content, slot.box) : null;
+}
+
+// The outline "add" button of a view window. When it is off, the reason is in `reason`
+// (also written above the buttons by WindowFooter, for a phone).
+function WindowAddButton({ label, onClick, reason = "", full = false }) {
+  const phone = useIsMobile(PHONE_WINDOW);
+  // On two lines the text box stays as wide as the button, which leaves the "+" far from the
+  // words: the box is cut to its longest line.
+  const textRef = useRef(null);
+  useLayoutEffect(() => {
+    const text = textRef.current;
+    if (!text) return undefined;
+    const fit = () => {
+      text.style.width = "";
+      if (!phone) return;
+      const range = document.createRange();
+      range.selectNodeContents(text);
+      const widest = Math.max(0, ...[...range.getClientRects()].map((line) => line.width));
+      if (widest) text.style.width = `${Math.ceil(widest) + 1}px`;
+    };
+    fit();
+    document.fonts?.ready?.then(fit);
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(fit);
+    observer?.observe(text.parentElement);
+    return () => observer?.disconnect();
+  }, [phone, label]);
+  const [hover, setHover] = useState(false);
+  const off = Boolean(reason);
+  return (
+    <button type="button" aria-disabled={off || undefined} data-app-tooltip={off ? reason : undefined}
+      onClick={() => { if (!off) onClick(); }} onPointerEnter={(e) => setHover(e.pointerType === "mouse")} onPointerLeave={() => setHover(false)}
+      style={{ display:"inline-flex", alignItems:"center", justifyContent:"center", gap:"6px", borderRadius:"8px", padding:"8px 18px", fontSize:"0.85rem", fontWeight:500, fontFamily:"inherit",
+        border:`1px solid color-mix(in srgb, ${T.positive} 45%, transparent)`, color:T.positive, background:!off && hover ? `color-mix(in srgb, ${T.positive} 8%, transparent)` : "transparent",
+        cursor:off ? "not-allowed" : "pointer", opacity:off ? 0.5 : 1, ...(phone ? { ...windowBtnStyle(phone, full), padding:"0 6px", fontSize:"0.8rem", lineHeight:1.2 } : { marginInlineEnd:"auto" }) }}>
+      <Plus size={14} style={{ flexShrink:0 }}/><span ref={textRef}>{label}</span>
+    </button>
+  );
+}
+
+// A portfolio or investment that is already chosen and can't change here.
+function LockedField({ value }) {
+  const side = useContext(AppContext)?.isRTL ? "right" : "left";
+  return (
+    <div aria-disabled="true" style={{ display:"flex", alignItems:"center", gap:"8px", padding:"9px 12px", background:T.surface2, border:`1px solid ${T.border}`, borderRadius:"8px", color:T.textInk2, fontSize:"0.9rem", cursor:"not-allowed" }}>
+      <span dir="auto" style={{ flex:1, minWidth:0, overflowWrap:"anywhere", textAlign:side }}>{value || "—"}</span>
+      <Lock size={13} color={T.textMuted} style={{ flexShrink:0 }}/>
+    </div>
+  );
+}
+
+// "Save" (saves and shows the record) and "Save & Close" in one button. The arrow brings up
+// one button with the other choice; picking it runs at once and makes it the main one next
+// time. The choice is kept per kind of window in the user's settings.
+// onSave(choice) returns true when the record was saved.
+function SaveSplitButton({ kind, onSave }) {
+  const { db, updateDb, t } = useApp();
+  const phone = useIsMobile(PHONE_WINDOW);
+  const [open, setOpen] = useState(false);
+  const [hover, setHover] = useState(false);
+  const boxRef = useRef(null);
+  const arrowRef = useRef(null);
+  const otherRef = useRef(null);
+  const focusOtherRef = useRef(false);
+  const main = db?.settings?.saveChoice?.[kind] === "close" ? "close" : "save";
+  const other = main === "close" ? "save" : "close";
+  const label = (choice) => (choice === "close" ? t.saveAndClose : t.save);
+  const dark = document.documentElement.classList.contains("th-dark");
+  const height = phone ? "44px" : "38px";
+
+  useEffect(() => {
+    if (!open) return undefined;
+    if (focusOtherRef.current) otherRef.current?.focus();
+    focusOtherRef.current = false;
+    const onDown = (e) => { if (!boxRef.current?.contains(e.target)) setOpen(false); };
+    const onKey = (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setOpen(false); arrowRef.current?.focus(); } };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey, true);
+    return () => { document.removeEventListener("mousedown", onDown); document.removeEventListener("keydown", onKey, true); };
+  }, [open]);
+
+  const run = (choice) => {
+    setOpen(false);
+    if (!onSave(choice) || choice === main) return;
+    updateDb((prev) => ({ ...prev, settings: { ...prev.settings, saveChoice: { ...prev.settings?.saveChoice, [kind]: choice } } }));
+  };
+  const base = { height, border:"none", color:"#fff", fontSize:"0.85rem", fontWeight:500, fontFamily:"inherit", cursor:"pointer", display:"inline-flex", alignItems:"center", justifyContent:"center" };
+  return (
+    <div ref={boxRef} style={{ position:"relative", display:"inline-flex", borderRadius:"8px", boxShadow:"0 1px 3px rgba(4,120,87,.3)", ...(phone ? { width:"100%" } : {}) }}>
+      {open && (
+        <button ref={otherRef} type="button" onClick={() => run(other)}
+          style={{ position:"absolute", bottom:"calc(100% + 8px)", insetInlineStart:0, width:"100%", height, zIndex:20, borderRadius:"8px", fontSize:"14px", fontWeight:500, fontFamily:"inherit", whiteSpace:"nowrap", padding:"0 6px", cursor:"pointer",
+            color:T.positive, border:`1px solid color-mix(in srgb, ${T.positive} 55%, transparent)`, background:dark ? T.surface2 : T.bgCard,
+            boxShadow:dark ? "0 0 0 4px #131c2e, 0 8px 22px rgba(0,0,0,.6), 0 1px 4px rgba(0,0,0,.5)" : "0 0 0 4px #fff, 0 6px 18px rgba(15,23,42,.22), 0 1px 4px rgba(15,23,42,.14)" }}>
+          {label(other)}
+        </button>
+      )}
+      <button type="button" data-save-main="" onClick={() => run(main)} onPointerEnter={(e) => setHover(e.pointerType === "mouse")} onPointerLeave={() => setHover(false)}
+        style={{ ...base, flex:1, padding:phone ? "0 8px" : "0 18px", whiteSpace:"nowrap", background:hover ? T.primaryHover : T.primary, borderStartStartRadius:"8px", borderEndStartRadius:"8px" }}>
+        {label(main)}
+      </button>
+      <button ref={arrowRef} type="button" aria-label={t.saveOptions} aria-expanded={open}
+        onClick={(e) => { focusOtherRef.current = e.detail === 0; setOpen((value) => !value); }}
+        onKeyDown={(e) => { if (e.key === "ArrowDown") { e.preventDefault(); if (open) otherRef.current?.focus(); else { focusOtherRef.current = true; setOpen(true); } } }}
+        style={{ ...base, width:phone ? "44px" : "36px", flex:"none", padding:0, background:open ? T.primaryHover : T.primary, borderInlineStart:"1px solid rgba(255,255,255,.35)", borderStartEndRadius:"8px", borderEndEndRadius:"8px" }}>
+        <ChevronDown size={14}/>
+      </button>
+    </div>
+  );
+}
+
+// CR-11: a portfolio is active again: offer to re-activate its inactive investments.
+function ReactivatePrompt({ reactivation, onClose }) {
+  const { updateDb, t } = useApp();
+  const [items, setItems] = useState(reactivation.items);
+  const apply = () => {
+    const chosen = new Set(items.filter((item) => item.checked).map((item) => item.id));
+    if (chosen.size) {
+      updateDb((prev) => ({
+        ...prev,
+        investments: (prev.investments || []).map((inv) => (chosen.has(inv.id) ? { ...inv, status: reactivation.status, statusByParent: false } : inv)),
+      }));
+    }
+    onClose();
+  };
+  return (
+    <Modal title={t.reactivateInvestmentsTitle} onClose={onClose} zIndex={400} closeOnEsc>
+      <div style={{ fontSize:"0.82rem", color:T.textSecondary, marginBottom:"12px" }}>{t.reactivateInvestmentsIntro}</div>
+      <div style={{ display:"grid", gap:"6px", maxHeight:"320px", overflowY:"auto", marginBottom:"14px" }}>
+        {items.map((item) => (
+          <label key={item.id} style={{ display:"flex", alignItems:"center", gap:"10px", padding:"8px 10px", border:`1px solid ${T.border}`, borderRadius:"8px", cursor:"pointer", fontSize:"0.84rem" }}>
+            <input type="checkbox" checked={item.checked} onChange={(e) => {
+              const checked = e.target.checked;
+              setItems((prev) => prev.map((row) => (row.id === item.id ? { ...row, checked } : row)));
+            }}/>
+            <span style={{ flex:1, color:T.textPrimary, fontWeight:500 }}>{item.name}</span>
+            <Chip color={statusColor(item.status)}>{item.status}</Chip>
+          </label>
+        ))}
+      </div>
+      <div style={{ display:"flex", justifyContent:"flex-end", gap:"10px" }}>
+        <Btn variant="secondary" onClick={onClose}>{t.skip}</Btn>
+        <Btn onClick={apply}>{t.activateSelected}</Btn>
+      </div>
+    </Modal>
+  );
+}
+
+const openMenuButton = () => [...document.querySelectorAll('[aria-haspopup="menu"][aria-expanded="true"]')].pop() || null;
+const windowOpener = () => {
+  const active = document.activeElement;
+  return active && active !== document.body && !active.closest('[role="menu"]') ? active : openMenuButton() || active;
+};
+function WindowHost({ children, onViewTransactions }) {
+  const app = useApp();
+  const { db, rawDb, t, isRTL, font } = app;
+  const [stack, setStack] = useState([]);
+  const [labels, setLabels] = useState({});
+  const [prompt, setPrompt] = useState(null); // { type:"planLink", link } | { type:"reactivate", reactivation }
+  const [toast, setToast] = useState(null);
+  const stackRef = useRef(stack);
+  stackRef.current = stack;
+  const pageCheckRef = useRef(null);
+  const newRecordsRef = useRef([]);
+  const focusBackRef = useRef(null);
+  const viewTransactionsRef = useRef(null);
+  viewTransactionsRef.current = onViewTransactions;
+
+  const windows = useMemo(() => {
+    const close = (key) => {
+      const entry = stackRef.current.find((item) => item.key === key);
+      if (entry) focusBackRef.current = entry.returnFocus;
+      setStack((prev) => prev.filter((item) => item.key !== key));
+    };
+    return {
+      pageCheckRef,
+      open: (entry) => {
+        const opened = { ...entry, key:newRecordId(), returnFocus:windowOpener() };
+        setStack((prev) => [...prev, opened]);
+      },
+      close,
+      update: (key, patch) => setStack((prev) => prev.map((item) => (item.key === key ? { ...item, ...patch } : item))),
+      setLabel: (key, label) => setLabels((prev) => (prev[key] === label ? prev : { ...prev, [key]:label })),
+      // Transactions added one after the other: the new one takes the place of the window it
+      // was added from, so closing goes back once to where the first one was opened.
+      replaceOpener: (key) => setStack((prev) => {
+        const at = prev.findIndex((item) => item.key === key);
+        if (at < 1) return prev;
+        const opener = prev[at - 1];
+        return prev.filter((item) => item !== opener).map((item) => (item.key === key ? { ...item, returnFocus:opener.returnFocus } : item));
+      }),
+      noteNew: (kind, id) => { newRecordsRef.current.push({ kind, id }); },
+      ask: setPrompt,
+      // "Open in the Transactions page": leaves the windows and goes to the page.
+      viewTransactions: viewTransactionsRef.current ? (inv) => { newRecordsRef.current = []; focusBackRef.current = null; setStack([]); viewTransactionsRef.current?.(inv); } : null,
+    };
+  }, []);
+
+  // Back on the page: say so when a record saved here is hidden by the page's filters.
+  useEffect(() => {
+    if (stack.length || !newRecordsRef.current.length) return;
+    const saved = newRecordsRef.current;
+    newRecordsRef.current = [];
+    const source = rawDb || db;
+    const exists = ({ kind, id }) => (source?.[kind] || []).some((item) => item.id === id);
+    if (saved.some((record) => exists(record) && pageCheckRef.current?.(record.kind, record.id) === false)) setToast({ stamp:Date.now() });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stack.length]);
+  useEffect(() => {
+    if (!toast) return undefined;
+    const timer = setTimeout(() => setToast(null), 10000);
+    return () => clearTimeout(timer);
+  }, [toast]);
+  // The keyboard goes back to the button that opened the closed window.
+  useEffect(() => {
+    const target = focusBackRef.current;
+    focusBackRef.current = null;
+    if (!target?.isConnected || target === document.body) return undefined;
+    target.focus?.({ preventScroll:true });
+    if (document.activeElement === target) return undefined;
+    // An element with its own transition is not focusable until the next frame.
+    const frame = requestAnimationFrame(() => target.focus?.({ preventScroll:true }));
+    return () => cancelAnimationFrame(frame);
+  }, [stack]);
+
+  // A record whose portfolio is in another country than the chosen one (a portfolio just
+  // added there) is still shown by its window: that window reads all the data.
+  const appAllCountries = useMemo(() => ({ ...app, db: rawDb || db }), [app, rawDb, db]);
+  const inCountry = useMemo(() => new Set((db?.portfolios || []).map((p) => p.id)), [db?.portfolios]);
+  const top = stack.length - 1;
+  return (
+    <WindowsContext.Provider value={windows}>
+      {children}
+      <div dir={isRTL ? "rtl" : "ltr"} style={{ fontFamily:font }}>
+        {stack.map((entry, index) => {
+          const Window = { portfolio:PortfolioWindow, investment:InvestmentWindow, tx:TransactionWindow, trade:TradeWindow }[entry.type];
+          const slot = {
+            key:entry.key, hidden:index < top, edge:index === top && index > 0 ? labels[stack[index - 1].key] || "" : "",
+            close:() => windows.close(entry.key), setLabel:(label) => windows.setLabel(entry.key, label),
+            setPortfolio:(portfolioId) => windows.update(entry.key, { portfolioId }), replaceOpener:() => windows.replaceOpener(entry.key),
+          };
+          return (
+            <AppContext.Provider key={entry.key} value={entry.portfolioId && !inCountry.has(entry.portfolioId) ? appAllCountries : app}>
+              <Window entry={entry} slot={slot}/>
+            </AppContext.Provider>
+          );
+        })}
+        {prompt?.type === "planLink" && <PlanLinkPrompt link={prompt.link} onClose={() => setPrompt(null)}/>}
+        {prompt?.type === "reactivate" && <ReactivatePrompt reactivation={prompt.reactivation} onClose={() => setPrompt(null)}/>}
+        {toast && (
+          <div role="status" style={{ position:"fixed", bottom:"24px", insetInlineStart:"50%", transform:isRTL ? "translateX(50%)" : "translateX(-50%)", zIndex:500, display:"flex", alignItems:"center", gap:"10px", padding:"10px 14px", borderRadius:"12px", background:"#0f172a", color:"#f1f5f9", boxShadow:"0 12px 32px rgba(0,0,0,.3)", fontSize:"13px", width:"max-content", maxWidth:"calc(100vw - 32px)" }}>
+            <CheckCircle2 size={18} color="#34d399" style={{ flexShrink:0 }}/>
+            <span style={{ minWidth:0 }}>{t.savedHiddenByFilter}</span>
+            <button type="button" onClick={() => setToast(null)} aria-label={t.closeNotice} style={{ border:"none", background:"transparent", color:"#94a3b8", cursor:"pointer", display:"flex", padding:0 }}><X size={15}/></button>
+          </div>
+        )}
+      </div>
+    </WindowsContext.Provider>
+  );
+}
 
 // CR-25: `previous` (text) marks a value a save just changed: the field glows and shows it.
 function ReadOnlyField({ label, value, children, previous }) {
@@ -6500,21 +6790,21 @@ function CashStatementPanel({ rows, currency, filter, onFilterChange, highlightI
 }
 
 // "Add transaction" with the type picker opening above the button. Esc closes the menu only.
-function AddTransactionMenuButton({ label, options, onChoose }) {
+function AddTransactionMenuButton({ label, options, onChoose, buttonStyle }) {
   const { isRTL } = useApp();
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
   useEffect(() => {
     if (!open) return undefined;
     const onDown = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
-    const onKey = (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setOpen(false); } };
+    const onKey = (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setOpen(false); ref.current?.querySelector("button")?.focus(); } };
     document.addEventListener("mousedown", onDown);
     document.addEventListener("keydown", onKey, true);
     return () => { document.removeEventListener("mousedown", onDown); document.removeEventListener("keydown", onKey, true); };
   }, [open]);
   return (
-    <div ref={ref} style={{ position:"relative", marginInlineEnd:"auto" }}>
-      <Btn icon={<Plus size={15}/>} onClick={() => setOpen((value) => !value)}>{label}</Btn>
+    <div ref={ref} style={{ position:"relative", ...(buttonStyle?.width ? {} : { marginInlineEnd:"auto" }) }}>
+      <Btn menuOpen={open} style={buttonStyle} icon={<Plus size={15}/>} onClick={() => setOpen((value) => !value)}>{label}</Btn>
       {open && (
         <div role="menu" dir={isRTL ? "rtl" : "ltr"} style={{ position:"absolute", bottom:"calc(100% + 6px)", [isRTL ? "right" : "left"]:0, zIndex:13000, background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"10px", minWidth:"170px", boxShadow:"0 8px 28px rgba(0,0,0,0.15)", overflow:"hidden" }}>
           {options.map((option) => (
@@ -6558,141 +6848,258 @@ function SplitFundingTags({ funding = [], currency = "USD" }) {
 // ═══════════════════════════════════════════════════════════════════════════════
 // INVESTMENTS TAB
 // ═══════════════════════════════════════════════════════════════════════════════
-function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefill, navigationFilter, onModalPrefillConsumed, showPortfolioBack = false, onPortfolioBack }) {
-  const maskText = useMaskText();
+// ─── CR-33: the portfolio window (add, view, edit) ───────────────────────────
+const portfolioToForm = (p) => ({ name:p.name,country:p.country || "",type:p.type,target:p.target||"",current_price:p.current_price??"",risk:p.risk,currency:p.currency,status:p.status||"Active",color:p.color||T.chart[0],notes:p.notes||"" });
 
-  const { db, updateDb, addItem, archiveItem, unarchiveItem, hardDeleteItem, patchItem, t, isRTL, font } = useApp();
-  const [cashAction, setCashAction] = useState(null); // CR-21: { kind, portfolioId, investmentId? }
-  // CR-21 (Prince decision): the row's add icon opens a type picker, like "New transaction"
-  // on the Transactions page. { inv, top, left, alignRight } — fixed position under the icon.
-  const [rowTypeMenu, setRowTypeMenu] = useState(null);
-  const rowTypeMenuRef = useRef(null);
-  useEffect(() => {
-    if (!rowTypeMenu) return undefined;
-    const close = (e) => { if (rowTypeMenuRef.current && !rowTypeMenuRef.current.contains(e.target) && !rowTypeMenu.anchor?.contains(e.target)) setRowTypeMenu(null); }; // its own button closes it by its click
-    const closeNow = () => setRowTypeMenu(null);
-    const onKey = (e) => { if (e.key === "Escape") setRowTypeMenu(null); };
-    document.addEventListener("mousedown", close);
-    document.addEventListener("keydown", onKey);
-    window.addEventListener("scroll", closeNow, true);
-    window.addEventListener("resize", closeNow);
-    return () => {
-      document.removeEventListener("mousedown", close);
-      document.removeEventListener("keydown", onKey);
-      window.removeEventListener("scroll", closeNow, true);
-      window.removeEventListener("resize", closeNow);
+// entry: { mode: "create" | "view" | "edit", id }
+function PortfolioWindow({ entry, slot }) {
+  const { db, tryPatchItem, tryAddItem, t, isRTL, selectedCountry } = useApp();
+  const windows = useWindows();
+  const maskText = useMaskText();
+  const phone = useIsMobile(PHONE_WINDOW);
+  const [itemId, setItemId] = useState(entry.id || "");
+  const [modalMode, setModalMode] = useState(entry.mode);
+  const [editFromView, setEditFromView] = useState(false);
+  const record = itemId ? (db?.portfolios || []).find((p) => p.id === itemId) || null : null;
+  const [form, setForm] = useState(() => (record ? portfolioToForm(record)
+    : { name:"", country:selectedCountry?.name || "", type:"", target:"",current_price:"",risk:"",currency:"USD",status:"Active",color:T.chart[0],notes:"" }));
+  const [baseline, setBaseline] = useState(() => JSON.stringify(form));
+  const [formError, setFormError] = useState("");
+  const [invalidFields, setInvalidFields] = useState({});
+  const f = k => v => setForm(p=>({...p,[k]:v}));
+  const statusOpts = ((db?.settings?.investmentStatuses&&db.settings.investmentStatuses.length)?db.settings.investmentStatuses:["Active","Paused","Closed"]).map((v)=>({ value:v, label:v }));
+  const gone = useRecordGone({ id:itemId, record, viewing:modalMode === "view", onGone:slot.close });
+
+  const label = modalMode === "create" ? t.addPortfolio : `${modalMode === "edit" ? t.editPortfolioTitle : `${t.view} ${t.portfolio}`} · ${record?.name || ""}`;
+  useEffect(() => { slot.setLabel(label); });
+
+  const keepTyped = () => modalMode !== "view" && JSON.stringify(form) !== baseline && !window.confirm(t.discardChangesConfirm);
+  const requestClose = () => { if (!keepTyped()) slot.close(); };
+  const startEdit = () => {
+    const next = portfolioToForm(record);
+    setForm(next); setBaseline(JSON.stringify(next));
+    setFormError(""); setInvalidFields({}); setEditFromView(true); setModalMode("edit");
+  };
+  const cancelEdit = () => {
+    if (keepTyped()) return;
+    if (!editFromView) { slot.close(); return; }
+    setFormError(""); setInvalidFields({}); setModalMode("view");
+  };
+
+  // Returns true when the portfolio was saved.
+  const handleSave = (choice) => {
+    const nextInvalid = {
+      name: !form.name.trim(),
+      type: !form.type,
+      risk: !form.risk,
+      status: !form.status,
+      target: !form.target,
+      currency: !form.currency,
+      country: !form.country,
     };
-  }, [rowTypeMenu]);
-  const openRowTypeMenu = (event, inv) => {
-    const anchor = event.currentTarget;
-    const rect = anchor.getBoundingClientRect();
-    setRowTypeMenu((current) => current?.inv?.id === inv.id ? null : {
-      inv, anchor, top: rect.bottom + 6, left: isRTL ? rect.left : rect.right,
-    });
-  };
-  const rowTypeOptions = (inv) => (isCashInvestment(inv)
-    ? [
-        { key:TRADE_KINDS.DEPOSIT, label:t.deposit, color:T.positive },
-        { key:TRADE_KINDS.WITHDRAW, label:t.withdraw, color:T.warning },
-      ]
-    : [
-        { key:"income", label:t.income, color:T.positive },
-        { key:"expense", label:t.expense, color:T.negative },
-        { key:TRADE_KINDS.BUY, label:t.buy, color:T.info },
-        // Nothing to sell while the quantity is zero.
-        { key:TRADE_KINDS.SELL, label:t.sell, color:T.warning, disabled: !(num(inv.quantity) > 0), hint: t.sellNeedsQuantity },
-      ]);
-  // CR-25: Income / Expense from a row opens its form here (no move to the Transactions page).
-  const [rowTxForm, setRowTxForm] = useState(null);
-  const chooseRowType = (inv, kind) => {
-    setRowTypeMenu(null);
-    if (kind === "income" || kind === "expense") {
-      setRowTxForm({ key: Date.now() + Math.random(), mode:"create", prefill:{ type:kind, portfolioId:inv.portfolioId, investmentId:inv.id }, lockScope:true });
-      return;
+    setInvalidFields(nextInvalid);
+    if (Object.values(nextInvalid).some(Boolean)) {
+      setFormError(t.requiredFieldsError);
+      return false;
     }
-    // Buy / Sell / Deposit / Withdraw open the trade form here, with the portfolio and
-    // investment already chosen.
-    setCashAction({ kind, portfolioId: inv.portfolioId, investmentId: isCashInvestment(inv) ? undefined : inv.id });
+    const result = record ? tryPatchItem("portfolios", record.id, form) : tryAddItem("portfolios", form);
+    if (!result.ok) { setFormError(result.message || t.notSavedPreview); return false; }
+    setFormError("");
+    if (record) {
+      // CR-11: the portfolio is active again: offer to re-activate its inactive investments.
+      // Those that were closed with the portfolio are ticked; those closed on their own are not.
+      if (!isActiveInvestment(record) && isActiveInvestment(form)) {
+        const items = (db?.investments || [])
+          .filter((inv) => inv.portfolioId === record.id && !isCashInvestment(inv) && !inv.is_hidden && !isActiveInvestment(inv))
+          .map((inv) => ({ id: inv.id, name: inv.name || "—", status: inv.status || "—", checked: Boolean(inv.statusByParent) }));
+        if (items.length) windows.ask({ type:"reactivate", reactivation:{ portfolioId: record.id, status: form.status, items } });
+      }
+    } else {
+      // CR-31: a planned portfolio with the same name can be linked to the new one.
+      const plannedMatch = findPlannedPortfolioMatch(visible(db?.plannedPortfolios || []), result.item);
+      if (plannedMatch) windows.ask({ type:"planLink", link:{ kind:"portfolio", planned:plannedMatch, targetId:result.item.id } });
+      windows.noteNew("portfolios", result.item.id);
+    }
+    if (choice === "close") { slot.close(); return true; }
+    if (!record) { slot.setPortfolio(result.item.id); setItemId(result.item.id); }
+    setModalMode("view");
+    return true;
   };
-  const [planLink, setPlanLink] = useState(null); // CR-31
-  const [showModal, setShowModal] = useState(false);
-  const [editItem, setEditItem] = useState(null);
-  const [expandedRow, setExpandedRow] = useState(null);
-  const [collapsedPortfolios, setCollapsedPortfolios] = useState({});
+  const addInvestment = () => windows.open({ type:"investment", mode:"create", portfolioId:record.id, prefill:{ portfolioId:record.id }, lockPortfolio:true });
+
+  if (gone) return null;
+  const shown = modalMode === "view" ? portfolioToForm(record) : form;
+  const cell = windowBtnStyle(phone);
+  return (
+    <Modal slot={slot} title={modalMode==="create"?t.addPortfolio:modalMode==="edit"?t.editPortfolioTitle:`${t.view} ${t.portfolio}`} onClose={requestClose} closeOnEsc>
+      {modalMode === "view" ? (
+        <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))", gap:"10px" }}>
+          <ReadOnlyField label={t.name} value={shown.name} />
+          <ReadOnlyField label={t.country} value={shown.country} />
+          <ReadOnlyField label={t.type} value={shown.type} />
+          <ReadOnlyField label={t.investmentTargets} value={shown.target} />
+          <ReadOnlyField label={t.currentPrice} value={shown.current_price === "" || shown.current_price == null ? shown.current_price : maskText(String(shown.current_price))} />
+          <ReadOnlyField label={t.risk} value={shown.risk} />
+          <ReadOnlyField label={t.currency} value={shown.currency} />
+          <ReadOnlyField label={t.status} value={shown.status} />
+          <ReadOnlyField label={t.color} value={shown.color} />
+          <ReadOnlyField label={t.notes} value={shown.notes} />
+        </div>
+      ) : (
+        <>
+          <div style={{ display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:"12px" }}>
+            <FormField label={t.name} required><Input value={form.name} onChange={e=>{f("name")(e.target.value);setInvalidFields(prev=>({...prev,name:false}));}} invalid={invalidFields.name} isRTL={isRTL} placeholder={t.name}/></FormField>
+            <FormField label={t.country} required><Select value={form.country} onChange={e=>{f("country")(e.target.value);setInvalidFields(prev=>({...prev,country:false}));}} invalid={invalidFields.country} options={db?.settings?.countries||[]} placeholder={t.country} isRTL={isRTL}/></FormField>
+          </div>
+          <div style={{ display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:"12px" }}>
+            <FormField label={t.type} required><Select value={form.type} onChange={e=>{f("type")(e.target.value);setInvalidFields(prev=>({...prev,type:false}));}} invalid={invalidFields.type} options={db?.settings?.portfolioTypes||[]} placeholder={t.selectType} isRTL={isRTL}/></FormField>
+            <FormField label={t.investmentTargets} required><Select value={form.target} onChange={e=>{f("target")(e.target.value);setInvalidFields(prev=>({...prev,target:false}));}} invalid={invalidFields.target} options={db?.settings?.investmentTargets||[]} placeholder={t.investmentTargets} isRTL={isRTL}/></FormField>
+          </div>
+          <div style={{ display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:"12px" }}>
+            <FormField label={t.currentPrice}><Input type="number" value={form.current_price} onChange={e=>f("current_price")(e.target.value)} isRTL={isRTL} placeholder="0.00"/></FormField>
+            <FormField label={t.currency} required><Select value={form.currency} onChange={e=>{f("currency")(e.target.value);setInvalidFields(prev=>({...prev,currency:false}));}} invalid={invalidFields.currency} options={db?.settings?.currencies||[]} placeholder={t.selectCurrency} isRTL={isRTL}/></FormField>
+          </div>
+          <div style={{ display:"grid",gridTemplateColumns:"1fr 1fr",gap:"12px" }}>
+            <FormField label={t.risk} required><Select value={form.risk} onChange={e=>{f("risk")(e.target.value);setInvalidFields(prev=>({...prev,risk:false}));}} invalid={invalidFields.risk} options={db?.settings?.riskLevels||[]} placeholder={t.selectRisk} isRTL={isRTL}/></FormField>
+            <FormField label={t.status} required><Select value={form.status} onChange={e=>{f("status")(e.target.value);setInvalidFields(prev=>({...prev,status:false}));}} invalid={invalidFields.status} options={statusOpts} isRTL={isRTL}/></FormField>
+          </div>
+          <div style={{ display:"grid",gridTemplateColumns:"1fr 1fr",gap:"12px" }}>
+            <FormField label={t.color}><Input type="color" value={form.color} onChange={e=>f("color")(e.target.value)} isRTL={isRTL}/></FormField>
+            <div />
+          </div>
+          <FormField label={t.notes}><Input value={form.notes} onChange={e=>f("notes")(e.target.value)} isRTL={isRTL} placeholder={`(${t.optional})`}/></FormField>
+        </>
+      )}
+      <WindowFooter error={modalMode === "view" ? "" : formError}>
+        {modalMode==="view" && (() => {
+          const add = <WindowAddButton key="add" full label={t.addInvestment} onClick={addInvestment}/>;
+          return (<>
+            {!phone && add}
+            <Btn style={cell} onClick={startEdit}>{t.editInModal}</Btn>
+            <Btn style={cell} variant="secondary" onClick={slot.close}>{t.returnLabel}</Btn>
+            {phone && add}
+          </>);
+        })()}
+        {modalMode==="edit" && (<>
+          <SaveSplitButton kind="portfolio" onSave={handleSave}/>
+          <Btn style={cell} variant="secondary" onClick={cancelEdit}>{t.cancel}</Btn>
+        </>)}
+        {modalMode==="create" && (<>
+          <Btn style={cell} variant="secondary" onClick={requestClose}>{t.cancel}</Btn>
+          <SaveSplitButton kind="portfolio" onSave={handleSave}/>
+        </>)}
+      </WindowFooter>
+    </Modal>
+  );
+}
+
+// ─── CR-33: the investment window (add, view, edit) ──────────────────────────
+// The transaction types that can be added to an investment, with the reason when one is off.
+// inWindow: the investment window and the transaction windows also check the cash account.
+const transactionTypeOptions = (inv, t, db, inWindow = false) => {
+  if (!inv) return [];
+  if (!isCashInvestment(inv)) return [
+    { key:"income", label:t.income, color:T.positive },
+    { key:"expense", label:t.expense, color:T.negative },
+    { key:TRADE_KINDS.BUY, label:t.buy, color:T.info },
+    // Nothing to sell while the quantity is zero.
+    { key:TRADE_KINDS.SELL, label:t.sell, color:T.warning, disabled: !(num(inv.quantity) > 0), hint: t.sellNeedsQuantity },
+  ];
+  const portfolio = (db?.portfolios || []).find((item) => item.id === inv.portfolioId);
+  const archived = Boolean(portfolio?.is_hidden);
+  return [
+    { key:TRADE_KINDS.DEPOSIT, label:t.deposit, color:T.positive, ...(inWindow ? { disabled: archived || !isPortfolioActiveForCash(portfolio), hint: archived ? t.portfolioArchivedNoCash : t.depositNotActive } : {}) },
+    { key:TRADE_KINDS.WITHDRAW, label:t.withdraw, color:T.warning, ...(inWindow ? { disabled: archived || !(num(inv.quantity) > MONEY_TOLERANCE), hint: archived ? t.portfolioArchivedNoCash : t.withdrawNeedsBalance } : {}) },
+  ];
+};
+
+// Opens the add window of a transaction type for an investment, with the portfolio and the
+// investment chosen and locked.
+const openAddTransaction = (windows, inv, kind, extra = {}) => {
+  if (kind === "income" || kind === "expense") {
+    windows.open({ type:"tx", portfolioId:inv.portfolioId, request:{ mode:"create", prefill:{ type:kind, portfolioId:inv.portfolioId, investmentId:inv.id }, lockScope:true }, ...extra });
+    return;
+  }
+  windows.open({ type:"trade", mode:"create", kind, portfolioId:inv.portfolioId, presetPortfolioId:inv.portfolioId, presetInvestmentId:isCashInvestment(inv) ? "" : inv.id, lockScope:true, ...extra });
+};
+
+const EMPTY_INVESTMENT = { portfolioId:"",name:"",quantity:"",purchasePrice:"",currentPrice:"",inheritPrice:false,purchaseDate:"",startDate:"",endDate:"",investmentMethod:"",investmentType:"",risk:"",funding:[{source:"",amount:""}],status:"Active",notes:"" };
+
+// entry: { mode: "create" | "view", id, prefill, lockPortfolio }
+function InvestmentWindow({ entry, slot }) {
+  const { db, tryUpdateDb, tryPatchItem, addItem, patchItem, hardDeleteItem, t, isRTL } = useApp();
+  const windows = useWindows();
+  const maskText = useMaskText();
+  const phone = useIsMobile(PHONE_WINDOW);
+  const [itemId, setItemId] = useState(entry.id || "");
+  const [modalMode, setModalMode] = useState(entry.mode);
+  const portfolios = useMemo(() => visible(db?.portfolios||[]), [db?.portfolios]);
+  const investments = db?.investments||[];
+  const priceHistory = db?.priceHistory || [];
+  // CR-25: the window reads the investment live and has two tabs.
+  const viewInv = itemId ? investments.find((inv) => inv.id === itemId) || null : null;
+  const editItem = viewInv;
+  const [form, setForm] = useState(() => ({ ...EMPTY_INVESTMENT, ...(entry.prefill || {}) }));
+  const [baseline, setBaseline] = useState(() => JSON.stringify(form));
+  const [formError, setFormError] = useState("");
+  const [invalidFields, setInvalidFields] = useState({});
+  const f = k => v => setForm(p=>({...p,[k]:v}));
   const [showHistoryModal, setShowHistoryModal] = useState(false);
   const [historyEditingRowId, setHistoryEditingRowId] = useState(null);
   const [historyDraft, setHistoryDraft] = useState({});
   const [historyNotice, setHistoryNotice] = useState("");
-  const [modalMode, setModalMode] = useState("create");
-
-  const EMPTY = useMemo(() => ({ portfolioId:"",name:"",quantity:"",purchasePrice:"",currentPrice:"",inheritPrice:false,purchaseDate:"",startDate:"",endDate:"",investmentMethod:"",investmentType:"",risk:"",funding:[{source:"",amount:""}],status:"Active",notes:"" }), []);
-  const [form, setForm] = useState(EMPTY);
-  const f = k => v => setForm(p=>({...p,[k]:v}));
-
-  const portfolios = useMemo(() => visible(db?.portfolios||[]), [db?.portfolios]);
-  const investments = db?.investments||[];
-  const priceHistory = db?.priceHistory || [];
-
-  // ─── CR-25: the investment window reads the investment live and has two tabs ───
   const [viewTab, setViewTab] = useState("details");
   const [viewFilter, setViewFilter] = useState("all");
-  const [layer2, setLayer2] = useState(null); // the second window: { type:"tx", request } | { type:"trade", ... }
   const [saveNotice, setSaveNotice] = useState(null); // { before, ids } after a save from this window
   const [saveNoteClosed, setSaveNoteClosed] = useState(false); // ✕ hides the note only
-  const viewInv = editItem ? (investments.find((inv) => inv.id === editItem.id) || editItem) : null;
+
+  const statusOpts = ((db?.settings?.investmentStatuses&&db.settings.investmentStatuses.length)?db.settings.investmentStatuses:["Active","Paused","Closed"]).map((v)=>({ value:v, label:v }));
+  const methodOpts = (db?.settings?.investmentMethods || []).map((v)=>({ value:v, label:v }));
+  const investmentTypeOpts = (db?.settings?.portfolioTypes || []).map((v)=>({ value:v, label:v }));
+
   const viewIsCash = isCashInvestment(viewInv);
   const viewCurrency = portfolioCurrency(db, viewInv?.portfolioId);
-  const viewOpen = showModal && modalMode === "view" && Boolean(viewInv);
+  const viewOpen = modalMode === "view" && Boolean(viewInv);
   const ledgerRows = useMemo(() => (viewOpen && !viewIsCash ? buildInvestmentLedger(db, viewInv) : []), [viewOpen, viewIsCash, db, viewInv]);
   const cashStatement = useMemo(() => (viewOpen && viewIsCash ? buildCashStatement(db, viewInv) : []), [viewOpen, viewIsCash, db, viewInv]);
-  const viewInvKey = viewOpen ? JSON.stringify(viewInv) : "";
-  useEffect(() => {
-    if (viewInvKey) setForm(investmentToForm(viewInv));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [viewInvKey]);
-  const resetViewState = () => { setViewTab("details"); setViewFilter("all"); setLayer2(null); setSaveNotice(null); setSaveNoteClosed(false); };
-  const openLayer2 = (entry) => setLayer2({ key: Date.now() + Math.random(), ...entry });
-  const viewTypeOptions = (() => {
-    if (!viewInv) return [];
-    if (!viewIsCash) return rowTypeOptions(viewInv);
-    const portfolio = (db?.portfolios || []).find((item) => item.id === viewInv.portfolioId);
-    const archived = Boolean(portfolio?.is_hidden);
-    return [
-      { key:TRADE_KINDS.DEPOSIT, label:t.deposit, color:T.positive, disabled: archived || !isPortfolioActiveForCash(portfolio), hint: archived ? t.portfolioArchivedNoCash : t.depositNotActive },
-      { key:TRADE_KINDS.WITHDRAW, label:t.withdraw, color:T.warning, disabled: archived || !(num(viewInv.quantity) > MONEY_TOLERANCE), hint: archived ? t.portfolioArchivedNoCash : t.withdrawNeedsBalance },
-    ];
-  })();
-  const layerTxRequest = (extra) => ({ lockScope:true, closeAfterSave:true, guardUnsaved:true, ...extra });
-  const chooseViewType = (kind) => {
-    if (!viewInv) return;
-    if (kind === "income" || kind === "expense") {
-      openLayer2({ type:"tx", request: layerTxRequest({ mode:"create", prefill:{ type:kind, portfolioId:viewInv.portfolioId, investmentId:viewInv.id } }) });
-      return;
-    }
-    openLayer2({ type:"trade", kind, trade:null, portfolioId:viewInv.portfolioId, investmentId: viewIsCash ? undefined : viewInv.id });
+  const gone = useRecordGone({ id:itemId, record:viewInv, viewing:modalMode === "view", onGone:slot.close });
+
+  const label = modalMode === "create" ? t.addInvestment : `${modalMode === "edit" ? t.editInvestmentTitle : `${t.view} ${t.investment}`} · ${viewInv?.name || ""}`;
+  useEffect(() => { slot.setLabel(label); });
+
+  // After a save in a window over this one: note what changed in Details, light up the new
+  // rows, and show "All" if the quick filter would hide them. "before" is the data before
+  // the save. Several saves before coming back here (transactions added one after the other)
+  // make one note, from the first one.
+  const coveredSaveRef = useRef(false);
+  useEffect(() => { if (!slot.hidden) coveredSaveRef.current = false; }, [slot.hidden]);
+  const onRowSaved = (info) => {
+    const kind = info.type || info.kind;
+    const ids = kind === TRADE_KINDS.SELL ? [info.id, `gain_${info.id}`] : [info.id];
+    const more = coveredSaveRef.current;
+    coveredSaveRef.current = true;
+    const before = investmentDetailsSnapshot(db, viewInv);
+    setSaveNoteClosed(false);
+    setSaveNotice((prev) => (more && prev ? { before:prev.before, ids:[...prev.ids, ...ids] } : { before, ids }));
+    setViewFilter((prev) => (prev === "all" || (!more && prev === kind) ? prev : "all"));
   };
-  // A row opens its own form as the second window, with the usual edit rules (the automatic
+  const onRowSavedRef = useRef(onRowSaved);
+  onRowSavedRef.current = onRowSaved;
+  const rowSaved = useCallback((info) => onRowSavedRef.current(info), []);
+
+  const viewTypeOptions = transactionTypeOptions(viewInv, t, db, true);
+  const chooseViewType = (kind) => openAddTransaction(windows, viewInv, kind, { onSaved:rowSaved });
+  // A row opens its own form over this window, with the usual edit rules (the automatic
   // sale profit opens read-only).
   const openLedgerRow = (row) => {
     if (row.source === "tx") {
-      openLayer2({ type:"tx", request: layerTxRequest({ mode: row.auto ? "view" : "edit", txId: row.id }) });
+      windows.open({ type:"tx", portfolioId:viewInv.portfolioId, request:{ mode: row.auto ? "view" : "edit", txId: row.id, lockScope:true }, onSaved:rowSaved });
       return;
     }
-    openLayer2({ type:"trade", kind: row.record.kind, trade: row.record });
+    windows.open({ type:"trade", mode:"edit", kind: row.record.kind, tradeId: row.record.id, portfolioId:viewInv.portfolioId, onSaved:rowSaved });
   };
-  // After a save: note what changed in Details, light up the new rows, and show "All" if
-  // the quick filter would hide them. "before" is read now, from the data before the save.
-  const onLayer2Saved = (info) => {
-    const kind = info.type || info.kind;
-    setSaveNoteClosed(false);
-    setSaveNotice({ before: investmentDetailsSnapshot(db, viewInv), ids: kind === TRADE_KINDS.SELL ? [info.id, `gain_${info.id}`] : [info.id] });
-    setViewFilter((prev) => (prev === "all" || prev === kind ? prev : "all"));
-  };
-  const openTransactionsPage = () => {
-    const inv = viewInv;
-    closeModal();
-    onViewTransactions?.(inv);
-  };
+  const onViewTransactions = windows.viewTransactions;
+  const openTransactionsPage = () => onViewTransactions(viewInv);
   const viewSnapshot = viewOpen ? investmentDetailsSnapshot(db, viewInv) : {};
   const changedKeys = saveNotice ? Object.keys(saveNotice.before).filter((key) => saveNotice.before[key] !== viewSnapshot[key]) : [];
   // CR-30 part 2: quantity, prices, balance and funding amounts in the change notes are masked too.
@@ -6703,8 +7110,56 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
     .map((key) => fillMessage(t.changeFromTo, { field: detailLabels[key], from: snapText(key, saveNotice.before[key]), to: snapText(key, viewSnapshot[key]) }))
     .join(isRTL ? "، " : "; ") || t.savedNoDetailChange;
 
-  const createPriceHistoryEntry = useCallback((investment, nextPurchasePrice, nextCurrentPrice) => {
-    if (!investment) return;
+  const totalInvestmentValue = (Number(form.quantity)||0) * (Number(form.purchasePrice)||0);
+  const splitFundingTotal = (form.funding||[]).reduce((sum, row) => sum + (parseFloat(row.amount)||0), 0);
+  // CR-21: after creation, quantity / purchase price / split funding / portfolio are read-only.
+  const financialsLocked = modalMode === "edit";
+  const updateFunding = (idx, key, value) => {
+    setForm(prev => ({
+      ...prev,
+      funding: prev.funding.map((row, i) => i===idx ? { ...row, [key]: value } : row),
+    }));
+  };
+
+  // ── What the form fills in by itself ──
+  const defaultTypeOf = (portfolioId) => {
+    const selectedPortfolio = portfolios.find((p) => p.id === portfolioId);
+    return selectedPortfolio?.investmentType || selectedPortfolio?.type || "";
+  };
+  useEffect(() => {
+    if (modalMode === "view" || !form.inheritPrice) return;
+    const walletPrice = parseFloat(portfolios.find((p)=>p.id===form.portfolioId)?.current_price) || 0;
+    setForm((prev) => ({ ...prev, currentPrice: String(walletPrice) }));
+  }, [modalMode, form.inheritPrice, form.portfolioId, portfolios]);
+  useEffect(() => {
+    if (modalMode === "view") return;
+    const portfolioDefaultType = defaultTypeOf(form.portfolioId);
+    if (!portfolioDefaultType || String(form.investmentType || "").trim()) return;
+    setForm((prev) => ({ ...prev, investmentType: portfolioDefaultType }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [modalMode, form.portfolioId, form.investmentType, portfolios]);
+
+  // Only what the user typed counts as unsaved, not what the form filled in.
+  const typedChanges = () => {
+    if (modalMode === "view") return false;
+    const now = { ...form }, was = JSON.parse(baseline);
+    if (now.inheritPrice && was.inheritPrice) now.currentPrice = was.currentPrice;
+    if (!was.investmentType && now.investmentType === defaultTypeOf(now.portfolioId)) now.investmentType = was.investmentType;
+    return JSON.stringify(now) !== JSON.stringify(was);
+  };
+  const keepTyped = () => typedChanges() && !window.confirm(t.discardChangesConfirm);
+  const closeModal = () => { if (!keepTyped()) slot.close(); };
+  const startEdit = () => {
+    const next = investmentToForm(viewInv);
+    setForm(next); setBaseline(JSON.stringify(next));
+    setFormError(""); setInvalidFields({}); setModalMode("edit");
+  };
+  const cancelEdit = () => {
+    if (keepTyped()) return;
+    setFormError(""); setInvalidFields({}); setModalMode("view");
+  };
+
+  const createPriceHistoryEntry = (investment, nextPurchasePrice, nextCurrentPrice) => {
     addItem("priceHistory", {
       investmentId: investment.id,
       investmentName: investment.name || "—",
@@ -6712,11 +7167,11 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
       currentPrice: String(nextCurrentPrice ?? investment.currentPrice ?? ""),
       timestamp: new Date().toISOString(),
     });
-  }, [addItem]);
+  };
 
-
-  const handleSave = () => {
-    if (focusBadDate()) return; // CR-32
+  // Returns true when the investment was saved.
+  const handleSave = (choice) => {
+    if (focusBadDate()) return false; // CR-32
     const nextInvalid = {
       portfolioId: !form.portfolioId,
       name: !form.name.trim(),
@@ -6733,7 +7188,7 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
     if (Object.values(nextInvalid).some(Boolean)) {
       setInvalidFields(nextInvalid);
       setFormError(t.requiredFieldsError);
-      return;
+      return false;
     }
     // CR-12: checked on save, only on the fields this form can change (locked fields
     // are fixed with a buy / sell transaction).
@@ -6749,12 +7204,13 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
     if (ruleErrors.length) {
       setInvalidFields(Object.fromEntries(ruleErrors.map((rule) => [rule.field, true])));
       setFormError(ruleErrors.map((rule) => rule.message).join(" "));
-      return;
+      return false;
     }
     setInvalidFields({});
     if (!editItem && Math.abs(splitFundingTotal - totalInvestmentValue) > 0.01) {
+      setInvalidFields({ fundingTotal:true });
       setFormError(t.splitFundingMismatchError);
-      return;
+      return false;
     }
     setFormError("");
     const payload = { ...form, funding:(form.funding||[]).filter(r=>r.source||r.amount), source:undefined };
@@ -6762,42 +7218,34 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
       // CR-21: quantity, purchase price and split funding come from the buy / sell
       // transactions; they are not saved from this form.
       const { quantity, purchasePrice, funding, ...editable } = payload;
-      const storedInvestment = investments.find((inv) => inv.id === editItem.id) || editItem;
-      const currentChanged = !isSamePriceValue(storedInvestment?.currentPrice, editable.currentPrice);
-      const updatedInvestment = { ...storedInvestment, ...editable };
-      patchItem("investments",editItem.id,editable);
-      if (currentChanged) createPriceHistoryEntry(storedInvestment, storedInvestment.purchasePrice, editable.currentPrice);
-      setEditItem(updatedInvestment);
-      setInvalidFields({});
-      setModalMode("view");
-      return;
+      const currentChanged = !isSamePriceValue(editItem.currentPrice, editable.currentPrice);
+      const result = tryPatchItem("investments", editItem.id, editable);
+      if (!result.ok) { setFormError(result.message || t.notSavedPreview); return false; }
+      if (currentChanged) createPriceHistoryEntry(editItem, editItem.purchasePrice, editable.currentPrice);
+      if (choice === "close") slot.close(); else setModalMode("view");
+      return true;
     }
     // CR-21: the new investment and its first buy are saved together.
     const createdInvestment = { ...payload, id:newRecordId(), created_at:new Date().toISOString() };
     const firstBuy = { ...openingTradeFor(createdInvestment), id:newRecordId(), opening:false };
-    updateDb((prev) => ({
+    const result = tryUpdateDb((prev) => ({
       ...prev,
       investments:[...(prev.investments || []), createdInvestment],
       trades:[...(prev.trades || []), firstBuy],
     }));
+    if (!result.ok) { setFormError(result.message || t.notSavedPreview); return false; }
     const initialCurrentPrice = payload.inheritPrice
       ? String(portfolioCurrentPrice(db, payload.portfolioId))
       : payload.currentPrice;
     createPriceHistoryEntry(createdInvestment, payload.purchasePrice, initialCurrentPrice);
     // CR-31: a planned asset in the same portfolio with the same symbol or name can be linked to the new one.
     const plannedMatch = isCashInvestment(createdInvestment) ? null : findPlannedAssetMatch(visible(db?.plannedAssets || []), createdInvestment);
-    if (plannedMatch) setPlanLink({ kind:"asset", planned:plannedMatch, targetId:createdInvestment.id });
-    setInvalidFields({});
-    setForm(EMPTY); closeModal();
-  };
-
-  const openView = (inv) => {
-    setForm(investmentToForm(inv));
-    resetViewState();
-    setEditItem(inv); setModalMode("view"); setShowModal(true);
-    setHistoryEditingRowId(null);
-    setHistoryDraft({});
-    setHistoryNotice("");
+    if (plannedMatch) windows.ask({ type:"planLink", link:{ kind:"asset", planned:plannedMatch, targetId:createdInvestment.id } });
+    windows.noteNew("investments", createdInvestment.id);
+    if (choice === "close") { slot.close(); return true; }
+    slot.setPortfolio(createdInvestment.portfolioId);
+    setItemId(createdInvestment.id); setModalMode("view");
+    return true;
   };
 
   const selectedInvestmentHistory = useMemo(() => {
@@ -6827,613 +7275,189 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
     });
   };
 
-  const updateFunding = (idx, key, value) => {
-    setForm(prev => ({
-      ...prev,
-      funding: prev.funding.map((row, i) => i===idx ? { ...row, [key]: value } : row),
-    }));
-  };
-
-  useEffect(() => {
-    if (!modalPrefill) return;
-    setForm({ ...EMPTY, ...modalPrefill, funding:[{source:"",amount:""}] });
-    setEditItem(null);
-    setModalMode("create");
-    setFormError("");
-    setInvalidFields({});
-    setShowModal(true);
-    onModalPrefillConsumed?.();
-  }, [modalPrefill, onModalPrefillConsumed]);
-
-  const statusOpts = ((db?.settings?.investmentStatuses&&db.settings.investmentStatuses.length)?db.settings.investmentStatuses:["Active","Paused","Closed"]).map((v)=>({ value:v, label:v }));
-  const methodOpts = (db?.settings?.investmentMethods || []).map((v)=>({ value:v, label:v }));
-  const investmentTypeOpts = (db?.settings?.portfolioTypes || []).map((v)=>({ value:v, label:v }));
-  const [filterStartDate, setFilterStartDate] = useState("");
-  const [filterEndDate, setFilterEndDate] = useState("");
-  const [filterDateField, setFilterDateField] = useState("start");
-  // CR-28: the page opens on "Active" (its default; Clear filters comes back to it).
-  const [filterStatus, setFilterStatus] = useState(DEFAULT_INVESTMENT_STATUS);
-  const [filterPortfolio, setFilterPortfolio] = useState("");
-  const [filterInvestmentMethod, setFilterInvestmentMethod] = useState("");
-  const [searchOpen, setSearchOpen] = useState(false);
-  const [searchTerm, setSearchTerm] = useState("");
-  const [formError, setFormError] = useState("");
-  const [invalidFields, setInvalidFields] = useState({});
-
-  useEffect(() => {
-    if (!form.inheritPrice) return;
-    const walletPrice = parseFloat(portfolios.find((p)=>p.id===form.portfolioId)?.current_price) || 0;
-    setForm((prev) => ({ ...prev, currentPrice: String(walletPrice) }));
-  }, [form.inheritPrice, form.portfolioId, portfolios]);
-
-  useEffect(() => {
-    const selectedPortfolio = portfolios.find((p) => p.id === form.portfolioId);
-    const portfolioDefaultType = selectedPortfolio?.investmentType || selectedPortfolio?.type || "";
-    if (!portfolioDefaultType || String(form.investmentType || "").trim()) return;
-    setForm((prev) => ({ ...prev, investmentType: portfolioDefaultType }));
-  }, [form.portfolioId, form.investmentType, portfolios]);
-
-  useEffect(() => () => {
-    setShowModal(false);
-    setEditItem(null);
-    setExpandedRow(null);
-    setCollapsedPortfolios({});
-    setShowHistoryModal(false);
-    setHistoryEditingRowId(null);
-    setHistoryDraft({});
-    setHistoryNotice("");
-    setModalMode("create");
-    setFilterStartDate("");
-    setFilterEndDate("");
-    setFilterDateField("start");
-    setFilterStatus(DEFAULT_INVESTMENT_STATUS);
-    setFilterPortfolio("");
-    setFilterInvestmentMethod("");
-    setSearchOpen(false);
-    setSearchTerm("");
-    setForm(EMPTY);
-    setFormError("");
-    setInvalidFields({});
-    localStorage.removeItem("investments_filters_v1");
-  }, [EMPTY]);
-
-  const closeModal = useCallback(() => {
-    resetViewState();
-    setShowModal(false);
-    setShowHistoryModal(false);
-    setEditItem(null);
-    setModalMode("create");
-    setHistoryEditingRowId(null);
-    setHistoryDraft({});
-    setHistoryNotice("");
-    setForm(EMPTY);
-    setFormError("");
-    setInvalidFields({});
-    onModalPrefillConsumed?.();
-  }, [EMPTY, onModalPrefillConsumed]);
-
-  const totalInvestmentValue = (Number(form.quantity)||0) * (Number(form.purchasePrice)||0);
-  const splitFundingTotal = (form.funding||[]).reduce((sum, row) => sum + (parseFloat(row.amount)||0), 0);
-  // CR-21: after creation, quantity / purchase price / split funding / portfolio are read-only.
-  const financialsLocked = modalMode === "edit" && Boolean(editItem);
-  // CR-21: the open investment shows the numbers its trades give (they change after a
-  // deposit, withdrawal, buy or sell).
-  useEffect(() => {
-    if (!editItem?.id || modalMode === "create") return;
-    const live = investments.find((inv) => inv.id === editItem.id);
-    if (!live) return;
-    setForm((prev) => {
-      const nextFunding = live.funding && live.funding.length ? live.funding : prev.funding;
-      if (String(prev.quantity) === String(live.quantity || "") && String(prev.purchasePrice) === String(live.purchasePrice || "")
-        && JSON.stringify(prev.funding) === JSON.stringify(nextFunding)) return prev;
-      return { ...prev, quantity: live.quantity || "", purchasePrice: live.purchasePrice || "", funding: nextFunding };
-    });
-  }, [editItem?.id, modalMode, investments]);
-
-  useEffect(() => {
-    const saved = JSON.parse(localStorage.getItem("investments_filters_v1") || "null");
-    if (!saved) return;
-    setFilterStartDate(saved.filterStartDate || "");
-    setFilterEndDate(saved.filterEndDate || "");
-    setFilterDateField(saved.filterDateField || "start");
-    setFilterStatus(saved.filterStatus ?? DEFAULT_INVESTMENT_STATUS);
-    setFilterPortfolio(saved.filterPortfolio || "");
-    setFilterInvestmentMethod(saved.filterInvestmentMethod || "");
-    setSearchTerm(saved.searchTerm || "");
-    setSearchOpen(Boolean(saved.searchTerm));
-  }, []);
-
-  useEffect(() => {
-    localStorage.setItem("investments_filters_v1", JSON.stringify({ filterStartDate, filterEndDate, filterDateField, filterStatus, filterPortfolio, filterInvestmentMethod, searchTerm }));
-  }, [filterStartDate, filterEndDate, filterDateField, filterStatus, filterPortfolio, filterInvestmentMethod, searchTerm]);
-
-
-  useEffect(() => {
-    const saved = JSON.parse(localStorage.getItem(INVESTMENTS_COLLAPSE_STORAGE_KEY) || "{}");
-    if (!saved || typeof saved !== "object") return;
-    setCollapsedPortfolios(saved);
-  }, []);
-
-  useEffect(() => {
-    setCollapsedPortfolios((prev) => {
-      const next = { ...prev };
-      let changed = false;
-      (portfolios || []).forEach((portfolio) => {
-        if (!Object.prototype.hasOwnProperty.call(next, portfolio.id)) {
-          next[portfolio.id] = false;
-          changed = true;
-        }
-      });
-      Object.keys(next).forEach((id) => {
-        if (!(portfolios || []).some((portfolio) => portfolio.id === id)) {
-          delete next[id];
-          changed = true;
-        }
-      });
-      return changed ? next : prev;
-    });
-  }, [portfolios]);
-
-  useEffect(() => {
-    localStorage.setItem(INVESTMENTS_COLLAPSE_STORAGE_KEY, JSON.stringify(collapsedPortfolios));
-  }, [collapsedPortfolios]);
-
-  useEffect(() => {
-    if (!navigationFilter?.portfolioId) return;
-    setFilterPortfolio((prev) => prev === navigationFilter.portfolioId ? prev : navigationFilter.portfolioId);
-    if (navigationFilter?.status) setFilterStatus((prev) => prev === navigationFilter.status ? prev : navigationFilter.status);
-  }, [navigationFilter]);
-  // CR-27 part 3: any filter away from its default, and clearing them all (the saved
-  // filters too). Sorting and the open / closed portfolios stay.
-  const investmentsPhone = useIsMobile(760);
-  const investmentFiltersOn = Boolean(filterStartDate || filterEndDate || filterDateField !== "start" || filterStatus !== DEFAULT_INVESTMENT_STATUS
-    || filterPortfolio || filterInvestmentMethod || searchTerm.trim());
-  const clearInvestmentFilters = () => {
-    setFilterStartDate(""); setFilterEndDate(""); setFilterDateField("start"); setFilterStatus(DEFAULT_INVESTMENT_STATUS);
-    setFilterPortfolio(""); setFilterInvestmentMethod(""); setSearchTerm(""); setSearchOpen(false);
-    localStorage.removeItem("investments_filters_v1");
-  };
-  // CR-28: every filter but the status is the same for all status buttons, so each
-  // button's count is exactly the rows it shows (cash rows not counted).
-  const matchesInvestmentFilters = (inv, status) => {
-    const startRaw = inv.startDate || inv.purchaseDate || "";
-    const endRaw = inv.endDate || "";
-    const normalizedTitle = (inv.name || "").toLowerCase();
-    const targetRaw = filterDateField === "end" ? endRaw : startRaw;
-    const targetDate = toDateOnly(targetRaw);
-    const fromDate = toDateOnly(filterStartDate);
-    const toDate = toDateOnly(filterEndDate);
-    const fromMatch = !fromDate || (targetDate && targetDate >= fromDate);
-    const toMatch = !toDate || (targetDate && targetDate <= toDate); // CR-27: both days included
-    const statusMatch = status === ARCHIVED_FILTER ? Boolean(inv.is_hidden) : (!inv.is_hidden && (!status || inv.status === status));
-    const portfolioMatch = !filterPortfolio || inv.portfolioId === filterPortfolio;
-    const methodMatch = !filterInvestmentMethod || (inv.investmentMethod || "") === filterInvestmentMethod;
-    const searchMatch = !searchTerm.trim() || normalizedTitle.includes(searchTerm.toLowerCase().trim());
-    return fromMatch && toMatch && statusMatch && portfolioMatch && methodMatch && searchMatch;
-  };
-  const filteredInvestments = investments.filter((inv) => matchesInvestmentFilters(inv, filterStatus));
-  const investmentStatusCount = (status) => investments.filter((inv) => !isCashInvestment(inv) && matchesInvestmentFilters(inv, status)).length;
-
+  if (gone) return null;
+  const viewForm = viewInv ? investmentToForm(viewInv) : form;
+  const cell = windowBtnStyle(phone);
   return (
-    <div dir={isRTL?"rtl":"ltr"} style={{ fontFamily:font }}>
-      {planLink && <PlanLinkPrompt link={planLink} onClose={() => setPlanLink(null)}/>}
-      <div style={{ display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:"24px",gap:"12px",flexWrap:"wrap" }}>
-        <div>
-          <h2 style={{ margin:0,fontSize:"1.4rem",fontWeight:700,color:T.textPrimary }}>{t.investments}</h2>
-          <div style={{ fontSize:"0.8rem",color:T.textMuted,marginTop:"2px" }}>{countPhrase(t.countInvestments, filteredInvestments.filter((inv)=>!isCashInvestment(inv)).length)}</div>
-          {showPortfolioBack && (
-            <button
-              type="button"
-              onClick={onPortfolioBack}
-              style={{ marginTop:"8px", background:"none", border:`1px solid ${T.border}`, borderRadius:"8px", cursor:"pointer", padding:"6px 10px", display:"inline-flex", alignItems:"center", gap:"6px", color:T.textSecondary, fontSize:"0.78rem", fontWeight:600 }}
-            >
-              <Undo2 size={14} /> رجوع
-            </button>
-          )}
-        </div>
-        <div style={{ display:"flex", alignItems:"center", gap:"8px", flexWrap:"wrap" }}>
-          <Btn size="sm" variant="secondary" onClick={()=>setCollapsedPortfolios(Object.fromEntries(portfolios.map((p)=>[p.id,false])))}>{t.expandAll}</Btn>
-          <Btn size="sm" variant="secondary" onClick={()=>setCollapsedPortfolios(Object.fromEntries(portfolios.map((p)=>[p.id,true])))}>{t.collapseAll}</Btn>
-          <Btn icon={<Plus size={15}/>} onClick={()=>{
-            const nextForm = filterPortfolio ? { ...EMPTY, portfolioId:filterPortfolio } : { ...EMPTY };
-            setForm(nextForm);
-            setEditItem(null);
-            setModalMode("create");
-            setShowModal(true);
-            onModalPrefillConsumed?.();
-          }}>{t.addInvestment}</Btn>
-        </div>
-      </div>
-
-
-      {/* CR-28: status buttons with counts. CR-29 part 3: the other filters sit in "More filters". */}
-      <MoreFiltersBar
-        chips={(
-          <div role="group" aria-label={t.status} className="chip-row" style={{ display:"flex", gap:"6px", alignItems:"center", overflowX:"auto", maxWidth:"100%" }}>
-            {[{ value:"", label:t.allLabel }, ...statusOpts, { value:ARCHIVED_FILTER, label:t.archivedFilter }].map((opt) => {
-              const on = filterStatus === opt.value;
-              return (
-                <button key={opt.value || "all"} type="button" onClick={() => setFilterStatus(opt.value)} aria-pressed={on}
-                  style={{ height:"28px", padding:"0 11px", borderRadius:"999px", border:`1px solid ${on ? T.textPrimary : T.borderStrong}`, background:on ? T.textPrimary : T.bgCard, color:on ? T.bgCard : T.textPrimary, fontSize:"12px", fontWeight:600, cursor:"pointer", whiteSpace:"nowrap", flex:"none", fontFamily:"inherit" }}>
-                  {opt.label} <span className="n">{investmentStatusCount(opt.value)}</span>
+    <>
+      <Modal slot={slot} title={
+        modalMode==="create"
+          ? t.addInvestment
+          : modalMode==="view"
+            ? (
+              <WindowTitle title={`${t.view} ${t.investment}`} name={viewForm.name || "—"} size="1em"/>
+            )
+            : t.editInvestmentTitle
+      } maxWidth="860px" onClose={closeModal} closeOnEsc>
+        {modalMode === "view" ? (
+          <>
+            <div role="tablist" style={{ display:"flex", gap:"6px", marginBottom:"12px", borderBottom:`1px solid ${T.border}` }}>
+              {[{ key:"details", label:t.detailsTab }, { key:"transactions", label: viewIsCash ? t.statementTab : t.transactions, count: viewIsCash ? cashStatement.length : ledgerRows.length }].map((tab) => (
+                <button key={tab.key} type="button" role="tab" aria-selected={viewTab === tab.key} onClick={() => setViewTab(tab.key)}
+                  style={{ display:"inline-flex", alignItems:"center", gap:"6px", background:"none", border:"none", borderBottom:`2px solid ${viewTab === tab.key ? T.emerald : "transparent"}`, color:viewTab === tab.key ? T.textPrimary : T.textMuted, fontWeight:600, fontSize:"0.85rem", padding:"8px 12px", cursor:"pointer" }}>
+                  {tab.label}
+                  {tab.count !== undefined && <span style={{ fontSize:"0.7rem", padding:"1px 7px", borderRadius:"100px", background:T.bgApp, border:`1px solid ${T.border}`, color:T.textSecondary }}>{tab.count}</span>}
                 </button>
-              );
-            })}
-          </div>
-        )}
-        search={<IconSearchBox value={searchTerm} onChange={setSearchTerm} label={t.searchByInvestment}/>}
-        fields={[
-          {
-            key:"portfolio", label:t.portfolio, active:Boolean(filterPortfolio), valueText:portfolios.find((p) => p.id === filterPortfolio)?.name || filterPortfolio, onRemove:() => setFilterPortfolio(""),
-            control:<SearchableSingleSelect options={portfolios.map((p)=>({ value:p.id, label:p.name }))} value={filterPortfolio} onChange={setFilterPortfolio} placeholder={t.allLabel} searchPlaceholder={t.allPortfolios} font={font} minWidth="0" variant="lightFilter" isRTL={isRTL}/>,
-          },
-          {
-            key:"method", label:t.investmentMethod, active:Boolean(filterInvestmentMethod), valueText:filterInvestmentMethod, onRemove:() => setFilterInvestmentMethod(""),
-            control:<select value={filterInvestmentMethod} onChange={(e)=>setFilterInvestmentMethod(e.target.value)} aria-label={t.investmentMethod} style={panelSelectCss(isRTL, investmentsPhone)}>
-              <option value="">{t.allLabel}</option>
-              {methodOpts.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-            </select>,
-          },
-          {
-            key:"dates", wide:true, label:t.investmentDateRange || t.transactionDateRange, active:Boolean(filterStartDate || filterEndDate), valueText:dateRangeText(filterStartDate, filterEndDate),
-            onRemove:() => { setFilterStartDate(""); setFilterEndDate(""); },
-            control:<DateRangeFilter startDate={filterStartDate} endDate={filterEndDate} onChange={(start, end) => { setFilterStartDate(start); setFilterEndDate(end); }}/>,
-          },
-        ]}
-        extra={(
-          // "Date type" (start by default): not counted, not a chip; the panel's Clear resets it.
-          <div role="radiogroup" aria-label={t.dateType} style={{ display:"flex", alignItems:"center", flexWrap:"wrap", gap:"14px", marginTop:"10px" }}>
-            <span style={{ fontSize:"12px", fontWeight:600, color:T.textSecondary }}>{t.dateType}</span>
-            {[{ value:"start", label:t.startDate }, { value:"end", label:t.endDate }].map((o) => (
-              <label key={o.value} style={{ display:"inline-flex", alignItems:"center", gap:"6px", fontSize:"13px", color:T.textPrimary, cursor:"pointer" }}>
-                <input type="radio" name="investments-date-field" value={o.value} checked={filterDateField === o.value} onChange={()=>setFilterDateField(o.value)}/>
-                {o.label}
-              </label>
-            ))}
-          </div>
-        )}
-        onClearPanel={() => { setFilterPortfolio(""); setFilterInvestmentMethod(""); setFilterStartDate(""); setFilterEndDate(""); setFilterDateField("start"); }}
-        showClear={investmentFiltersOn}
-        onClearAll={clearInvestmentFilters}
-      />
-
-      {/* Grouped by portfolio */}
-      {portfolios.length === 0
-        ? <EmptyState text={t.noPortfolioData}/>
-        : portfolios.map((p, portfolioIndex) => {
-          const portfolioKey = p.id || `portfolio-${portfolioIndex}`;
-          const invs = filteredInvestments.filter(i=>i.portfolioId===p.id);
-          if (invs.length === 0) return null;
-          return (
-            // CR-20: each portfolio is one framed block; the whole header row is clickable.
-            <div key={portfolioKey} style={{ marginBottom:"12px", border:`1px solid ${T.border}`, borderRadius:"12px", overflow:"hidden", background:T.bgCard }}>
-              <button
-                type="button"
-                onClick={() => setCollapsedPortfolios(prev => ({ ...prev, [p.id]: !prev[p.id] }))}
-                data-app-tooltip={p.name}
-                aria-expanded={!collapsedPortfolios[p.id]}
-                onMouseEnter={e=>{ e.currentTarget.style.background = T.border; }}
-                onMouseLeave={e=>{ e.currentTarget.style.background = T.bgApp; }}
-                style={{ display:"flex",alignItems:"center",gap:"8px",width:"100%",padding:"12px 14px",background:T.bgApp,border:"none",borderBottom:collapsedPortfolios[p.id] ? "none" : `1px solid ${T.border}`,cursor:"pointer",transition:"background 0.15s",textAlign:isRTL?"right":"left" }}
-              >
-                <ChevronRight size={14} color={T.textMuted} style={{ transform:collapsedPortfolios[p.id]?"none":"rotate(90deg)",transition:"transform 0.2s" }} />
-                <FolderOpen size={14} color={T.textMuted}/>
-                <span style={{ fontSize:"0.75rem",fontWeight:600,color:T.textSecondary,textTransform:"uppercase",letterSpacing:"0.08em" }}>{p.name}</span>
-                <span style={{ fontSize:"0.7rem",color:T.textMuted }}>· {countPhrase(t.countInvestments, invs.filter((inv)=>!isCashInvestment(inv)).length)}</span>
-              </button>
-              {!collapsedPortfolios[p.id] && (
-              <div style={{ overflow:"hidden" }}>
-                <div className="overflow-x-auto">
-                <table style={{ width:"100%",minWidth:"980px",borderCollapse:"collapse",fontSize:"0.85rem" }}>
-                  <thead>
-                    <tr style={{ background:T.bgApp }}>
-                      {[t.name,t.startDate,t.endDate,t.investmentMethod,t.unitPurchasePrice,t.currentUnitPrice,t.principal,t.currentValue,t.priceRoi,t.risk,t.status,""].map((h,i)=>(
-                        <th key={i} style={{ padding:"10px 14px",textAlign:isRTL?"right":"left",fontSize:"0.7rem",fontWeight:600,color:T.textMuted,whiteSpace:"nowrap",borderBottom:`1px solid ${T.border}` }}>{h}</th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {invs.map(inv=>{
-                      const roiVal = roi(inv, db);
-                      const cvVal  = curVal(inv, db);
-                      const cbVal  = costBasis(inv);
-                      const purchasePrice = parseFloat(inv.purchasePrice) || 0;
-                      const currentUnitPrice = effectiveCurrentPrice(db, inv);
-                      const priceComparisonColor = currentUnitPrice > purchasePrice
-                        ? T.positive
-                        : currentUnitPrice < purchasePrice
-                          ? T.negative
-                          : T.textSecondary;
-                      const priceComparisonArrow = currentUnitPrice > purchasePrice
-                        ? "↑"
-                        : currentUnitPrice < purchasePrice
-                          ? "↓"
-                          : "";
-                      const isExpanded = expandedRow === inv.id;
-                      const txs = tx_of_investment(db, inv.id);
-                      return (
-                        <React.Fragment key={inv.id}>
-                          <tr key={inv.id}
-                            style={{ borderBottom:`1px solid ${T.border}`,cursor:"pointer",transition:"background 0.12s" }}
-                            onMouseEnter={e=>e.currentTarget.style.background=T.bgApp}
-                            onMouseLeave={e=>e.currentTarget.style.background="transparent"}
-                          >
-                            <td style={{ padding:"12px 14px", textAlign:isRTL?"right":"left" }} onClick={()=>setExpandedRow(isExpanded?null:inv.id)}>
-                              <div style={{ display:"flex",alignItems:"center",gap:"7px" }}>
-                                <ChevronRight size={13} color={T.textMuted} style={{ transform:isExpanded?"rotate(90deg)":"none",transition:"transform 0.2s",flexShrink:0 }}/>
-                                <span style={{ fontWeight:500,color:T.textPrimary }}>{inv.name}</span>
-                              </div>
-                            </td>
-                            <td style={{ padding:"12px 14px",color:T.textSecondary,textAlign:isRTL?"right":"left",whiteSpace:"nowrap" }}>{formatDateDisplay(inv.startDate || inv.purchaseDate) || "—"}</td>
-                            <td style={{ padding:"12px 14px",color:T.textSecondary,textAlign:isRTL?"right":"left",whiteSpace:"nowrap" }}>{formatDateDisplay(inv.endDate) || "—"}</td>
-                            <td style={{ padding:"12px 14px",color:T.textSecondary,textAlign:isRTL?"right":"left" }}>{inv.investmentMethod || "—"}</td>
-                            <td style={{ padding:"12px 14px",color:T.textSecondary,textAlign:isRTL?"right":"left" }}>{fmtMoney(purchasePrice,{currency:portfolioCurrency(db, inv.portfolioId), decimals:priceDecimals(purchasePrice)})}</td>
-                            <td style={{ padding:"12px 14px",textAlign:isRTL?"right":"left" }}>
-                              <span style={{ color:priceComparisonColor }}>
-                                {fmtMoney(currentUnitPrice,{currency:portfolioCurrency(db, inv.portfolioId), decimals:priceDecimals(currentUnitPrice)})}
-                                {priceComparisonArrow ? ` ${priceComparisonArrow}` : ""}
-                              </span>
-                            </td>
-                            <td style={{ padding:"12px 14px",color:T.textSecondary,textAlign:isRTL?"right":"left" }}>{fmtMoney(cbVal,{currency:portfolioCurrency(db, inv.portfolioId)})}</td>
-                            <td style={{ padding:"12px 14px",fontWeight:600,color:T.textPrimary,textAlign:isRTL?"right":"left" }}>{fmtMoney(cvVal,{currency:portfolioCurrency(db, inv.portfolioId)})}</td>
-                            <td style={{ padding:"12px 14px",textAlign:isRTL?"right":"left" }}>
-                              <span style={{ fontWeight:600,color:roiVal>=0?T.positive:T.negative }}>{fmtPct(roiVal, { signed:true })}</span>
-                            </td>
-                            <td style={{ padding:"12px 14px" }}>
-                              <Chip color={riskColor(inv.risk)}>{inv.risk || "—"}</Chip>
-                            </td>
-                            <td style={{ padding:"12px 14px" }}>
-                              <Chip color={statusColor(inv.status)}>{inv.status}</Chip>
-                            </td>
-                            <td style={{ padding:"12px 10px",textAlign:"right" }} onClick={e=>e.stopPropagation()}>
-                              <div style={{ display:"flex",gap:"4px",justifyContent:"flex-end" }}>
-                                <button data-icon-tooltip={t.viewDetails} onClick={()=>openView(inv)} style={{ background:"none",border:"none",cursor:"pointer",color:T.textMuted,padding:"4px",borderRadius:"6px",display:"flex" }}
-                                  onMouseEnter={e=>{e.currentTarget.style.background=T.bgApp; e.currentTarget.style.color=T.info;}} onMouseLeave={e=>{e.currentTarget.style.background="none"; e.currentTarget.style.color=T.textMuted;}}>
-                                  <Eye size={13}/>
-                                </button>
-                                <button data-icon-tooltip={t.addTransactionAction} onClick={(e)=>openRowTypeMenu(e, inv)} aria-haspopup="menu" aria-expanded={rowTypeMenu?.inv?.id === inv.id} style={{ background:"none",border:"none",cursor:"pointer",color:T.emerald,padding:"4px",borderRadius:"6px",display:"flex" }} onMouseEnter={e=>e.currentTarget.style.color=T.positive} onMouseLeave={e=>e.currentTarget.style.color=T.emerald}><Plus size={13}/></button>
-                                <button data-icon-tooltip={t.viewTransactions} onClick={()=>onViewTransactions?.(inv)} style={{ background:"none",border:"none",cursor:"pointer",color:T.textMuted,padding:"4px",borderRadius:"6px",display:"flex" }} onMouseEnter={e=>e.currentTarget.style.color=T.warning} onMouseLeave={e=>e.currentTarget.style.color=T.textMuted}><ListTree size={13}/></button>
-                                {!isCashInvestment(inv) && <button data-icon-tooltip={inv.is_hidden ? t.unarchive : t.archiveInvestment} onClick={()=>inv.is_hidden?unarchiveItem("investments",inv.id):archiveItem("investments",inv.id)} style={{ background:"none",border:"none",cursor:"pointer",color:T.textMuted,padding:"4px",borderRadius:"6px",display:"flex" }} onMouseEnter={e=>e.currentTarget.style.color=T.warning} onMouseLeave={e=>e.currentTarget.style.color=T.textMuted}>{inv.is_hidden?<Eye size={13}/>:<EyeOff size={13}/>}</button>}
-                                {!isCashInvestment(inv) && <button data-icon-tooltip={t.deleteItem} onClick={()=>{ if(window.confirm(deleteConfirmMessage(db, t, "investments", inv))) hardDeleteItem("investments",inv.id); }} style={{ background:"none",border:"none",cursor:"pointer",color:T.textMuted,padding:"4px",borderRadius:"6px",display:"flex" }}
-                                  onMouseEnter={e=>e.currentTarget.style.color=T.negative} onMouseLeave={e=>e.currentTarget.style.color=T.textMuted}>
-                                  <Trash2 size={13}/>
-                                </button>}
-                              </div>
-                            </td>
-                          </tr>
-                          {isExpanded && (
-                            <tr key={inv.id+"_exp"}>
-                              <td colSpan={12} style={{ padding:"0",background:"transparent" }}>
-                                <InvestmentDetailExpanded inv={inv} txs={txs} db={db}/>
-                              </td>
-                            </tr>
-                          )}
-                        </React.Fragment>
-                      );
-                    })}
-                  </tbody>
-                </table>
-                </div>
-              </div>
-              )}
+              ))}
             </div>
-          );
-        })
-      }
-
-      {showModal && (
-        <Modal title={
-          modalMode==="create"
-            ? t.addInvestment
-            : modalMode==="view"
-              ? (
-                <span style={{ display:"inline-flex", alignItems:"baseline", gap:"6px", flexWrap:"wrap" }}>
-                  <span>{`${t.view} ${t.investment} -`}</span>
-                  <span style={{ fontWeight:500, color:T.textSecondary }}>{form.name || "—"}</span>
-                </span>
-              )
-              : `${t.view} ${t.investment}`
-        } maxWidth="860px" onClose={closeModal} closeOnEsc={modalMode === "view"}>
-          {modalMode === "view" ? (
-            <>
-              <div role="tablist" style={{ display:"flex", gap:"6px", marginBottom:"12px", borderBottom:`1px solid ${T.border}` }}>
-                {[{ key:"details", label:t.detailsTab }, { key:"transactions", label: viewIsCash ? t.statementTab : t.transactions, count: viewIsCash ? cashStatement.length : ledgerRows.length }].map((tab) => (
-                  <button key={tab.key} type="button" role="tab" aria-selected={viewTab === tab.key} onClick={() => setViewTab(tab.key)}
-                    style={{ display:"inline-flex", alignItems:"center", gap:"6px", background:"none", border:"none", borderBottom:`2px solid ${viewTab === tab.key ? T.emerald : "transparent"}`, color:viewTab === tab.key ? T.textPrimary : T.textMuted, fontWeight:600, fontSize:"0.85rem", padding:"8px 12px", cursor:"pointer" }}>
-                    {tab.label}
-                    {tab.count !== undefined && <span style={{ fontSize:"0.7rem", padding:"1px 7px", borderRadius:"100px", background:T.bgApp, border:`1px solid ${T.border}`, color:T.textSecondary }}>{tab.count}</span>}
-                  </button>
-                ))}
+            {saveNotice && !saveNoteClosed && (
+              <div role="status" style={{ display:"flex", alignItems:"flex-start", gap:"8px", marginBottom:"12px", padding:"9px 12px", borderRadius:"10px", border:`1px solid ${T.emerald}55`, background:`${T.emerald}12`, color:T.textPrimary, fontSize:"0.8rem" }}>
+                <CheckCircle2 size={15} color={T.emerald} style={{ flexShrink:0, marginTop:"1px" }}/>
+                <span style={{ flex:1 }}>{saveNoticeText}</span>
+                <button type="button" onClick={() => setSaveNoteClosed(true)} aria-label={t.close} style={{ background:"none", border:"none", cursor:"pointer", color:T.textMuted, display:"flex", padding:0 }}><X size={14}/></button>
               </div>
-              {saveNotice && !saveNoteClosed && (
-                <div role="status" style={{ display:"flex", alignItems:"flex-start", gap:"8px", marginBottom:"12px", padding:"9px 12px", borderRadius:"10px", border:`1px solid ${T.emerald}55`, background:`${T.emerald}12`, color:T.textPrimary, fontSize:"0.8rem" }}>
-                  <CheckCircle2 size={15} color={T.emerald} style={{ flexShrink:0, marginTop:"1px" }}/>
-                  <span style={{ flex:1 }}>{saveNoticeText}</span>
-                  <button type="button" onClick={() => setSaveNoteClosed(true)} aria-label={t.close} style={{ background:"none", border:"none", cursor:"pointer", color:T.textMuted, display:"flex", padding:0 }}><X size={14}/></button>
-                </div>
-              )}
-              {viewTab === "transactions" ? (
-                viewIsCash
-                  ? <CashStatementPanel rows={cashStatement} currency={viewCurrency} filter={viewFilter} onFilterChange={setViewFilter} highlightIds={saveNotice?.ids} onOpenRow={openLedgerRow} onOpenPage={onViewTransactions ? openTransactionsPage : null}/>
-                  : <InvestmentLedgerPanel rows={ledgerRows} currency={viewCurrency} filter={viewFilter} onFilterChange={setViewFilter} highlightIds={saveNotice?.ids} onOpenRow={openLedgerRow} onOpenPage={onViewTransactions ? openTransactionsPage : null}/>
-              ) : viewIsCash ? (
-                <div style={{ display:"grid", gap:"10px" }}>
-                  <CashBalanceSummary rows={cashStatement} balance={num(viewInv?.quantity)} currency={viewCurrency} previous={changedPrevious.balance}/>
-                  <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))", gap:"10px" }}>
-                    <ReadOnlyField label={t.portfolio} value={portfolios.find((p)=>p.id===form.portfolioId)?.name} />
-                    <ReadOnlyField label={t.status}>
-                      <span>{form.status || "—"}</span> <span style={{ fontSize:"0.74rem", color:T.textMuted }}>({t.cashStatusFollows})</span>
-                    </ReadOnlyField>
-                    <ReadOnlyField label={t.splitFunding} previous={changedPrevious.funding}>
-                      <SplitFundingTags funding={form.funding || []} currency={viewCurrency} />
-                    </ReadOnlyField>
-                    <ReadOnlyField label={t.createdAt} value={formatDateTimeDisplay(editItem?.created_at)} />
-                  </div>
-                  <div style={{ fontSize:"0.78rem", color:T.textMuted }}>{t.cashLockedNote}</div>
-                </div>
-              ) : (
+            )}
+            {viewTab === "transactions" ? (
+              viewIsCash
+                ? <CashStatementPanel rows={cashStatement} currency={viewCurrency} filter={viewFilter} onFilterChange={setViewFilter} highlightIds={saveNotice?.ids} onOpenRow={openLedgerRow} onOpenPage={onViewTransactions ? openTransactionsPage : null}/>
+                : <InvestmentLedgerPanel rows={ledgerRows} currency={viewCurrency} filter={viewFilter} onFilterChange={setViewFilter} highlightIds={saveNotice?.ids} onOpenRow={openLedgerRow} onOpenPage={onViewTransactions ? openTransactionsPage : null}/>
+            ) : viewIsCash ? (
+              <div style={{ display:"grid", gap:"10px" }}>
+                <CashBalanceSummary rows={cashStatement} balance={num(viewInv?.quantity)} currency={viewCurrency} previous={changedPrevious.balance}/>
                 <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))", gap:"10px" }}>
-                  <ReadOnlyField label={t.portfolio} value={portfolios.find((p)=>p.id===form.portfolioId)?.name} />
-                  <ReadOnlyField label={t.quantity} value={maskText(form.quantity)} previous={changedPrevious.quantity} />
-                  <ReadOnlyField label={t.purchasePrice} value={maskText(form.purchasePrice)} previous={changedPrevious.purchasePrice} />
-                  <ReadOnlyField label={t.currentPrice} value={maskText(form.inheritPrice ? portfolioCurrentPrice(db, form.portfolioId) : form.currentPrice)} previous={changedPrevious.currentPrice} />
-                  <ReadOnlyField label={t.balance} value={maskText(((Number(form.quantity)||0) * (Number(form.purchasePrice)||0)).toFixed(2))} previous={changedPrevious.balance} />
-                  <ReadOnlyField label={t.purchaseDate} value={formatDateDisplay(form.purchaseDate)} />
-                  <ReadOnlyField label={t.startDate} value={formatDateDisplay(form.startDate)} />
-                  <ReadOnlyField label={t.endDate} value={formatDateDisplay(form.endDate)} />
-                  <ReadOnlyField label={t.investmentMethod} value={form.investmentMethod} />
-                  <ReadOnlyField label={t.investmentType} value={form.investmentType} />
-                  <ReadOnlyField label={t.risk} value={form.risk} />
-                  <ReadOnlyField label={t.status} value={form.status} previous={changedPrevious.status} />
-                  <ReadOnlyField label={t.splitFunding} previous={changedPrevious.funding}>
-                    <SplitFundingTags funding={form.funding || []} currency={portfolioCurrency(db, form.portfolioId)} />
+                  <ReadOnlyField label={t.portfolio} value={portfolios.find((p)=>p.id===viewForm.portfolioId)?.name} />
+                  <ReadOnlyField label={t.status}>
+                    <span>{viewForm.status || "—"}</span> <span style={{ fontSize:"0.74rem", color:T.textMuted }}>({t.cashStatusFollows})</span>
                   </ReadOnlyField>
-                  <ReadOnlyField label={t.notes} value={form.notes} />
+                  <ReadOnlyField label={t.splitFunding} previous={changedPrevious.funding}>
+                    <SplitFundingTags funding={viewForm.funding || []} currency={viewCurrency} />
+                  </ReadOnlyField>
                   <ReadOnlyField label={t.createdAt} value={formatDateTimeDisplay(editItem?.created_at)} />
                 </div>
-              )}
-            </>
-          ) : (
-            <MoneyMaskContext.Provider value={false}>
-            <div style={{ padding:"4px 2px" }}>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-                <FormField label={t.name} required><Input value={form.name} onChange={e=>{f("name")(e.target.value);setInvalidFields(prev=>({...prev,name:false}));}} invalid={invalidFields.name} isRTL={isRTL}/></FormField>
-                <FormField label={t.portfolio} required>
-                  <Select value={form.portfolioId} disabled={financialsLocked} onChange={e=>{f("portfolioId")(e.target.value);setInvalidFields(prev=>({...prev,portfolioId:false}));}} invalid={invalidFields.portfolioId}
-                    options={portfolios.map(p=>({value:p.id,label:p.name}))} placeholder={t.selectPortfolio} isRTL={isRTL}/>
-                </FormField>
+                <div style={{ fontSize:"0.78rem", color:T.textMuted }}>{t.cashLockedNote}</div>
               </div>
-              {financialsLocked && (
-                <div style={{ display:"flex", alignItems:"center", gap:"6px", marginBottom:"10px", fontSize:"0.76rem", color:T.textMuted }}>
-                  <Lock size={12}/> {t.lockedByTrades}
-                </div>
-              )}
-              <div style={{ display:"flex", gap:"12px", alignItems:"flex-end", flexWrap:"wrap" }}>
-                <div style={{ flex:"0 1 104px", minWidth:"92px" }}>
-                  <FormField label={t.quantity} required><Input type="number" value={form.quantity} readOnly={financialsLocked} onChange={e=>{f("quantity")(e.target.value);setInvalidFields(prev=>({...prev,quantity:false}));}} invalid={invalidFields.quantity} isRTL={isRTL} placeholder="0" style={{ maxWidth:"104px", ...(financialsLocked ? { color:T.textSecondary } : {}) }}/></FormField>
-                </div>
-                <div style={{ flex:"0 1 164px", minWidth:"136px" }}>
-                  <FormField label={t.purchasePrice} required><Input type="number" value={form.purchasePrice} readOnly={financialsLocked} onChange={e=>{f("purchasePrice")(e.target.value);setInvalidFields(prev=>({...prev,purchasePrice:false}));}} invalid={invalidFields.purchasePrice} isRTL={isRTL} placeholder="0.00" style={{ maxWidth:"164px", ...(financialsLocked ? { color:T.textSecondary } : {}) }}/></FormField>
-                </div>
-                <div style={{ flex:"0 1 176px", minWidth:"150px" }}>
-                  <FormField label={t.totalValue}><Input value={totalInvestmentValue.toFixed(2)} isRTL={isRTL} readOnly style={{ maxWidth:"176px", color:T.textSecondary }}/></FormField>
-                </div>
-                <div style={{ flex:"0 1 320px", minWidth:"252px" }}>
-                  <FormField label={t.currentPrice}>
-                    <div style={{ display:"flex", alignItems:"center", gap:"10px" }}>
-                      <Input type="number" value={form.currentPrice} onChange={e=>{f("currentPrice")(e.target.value);setInvalidFields(prev=>({...prev,currentPrice:false}));}} invalid={invalidFields.currentPrice} isRTL={isRTL} placeholder="0.00" disabled={Boolean(form.inheritPrice)} style={{ maxWidth:"186px" }}/>
-                      <label style={{ display:"inline-flex", alignItems:"center", gap:"6px", minHeight:"36px", whiteSpace:"nowrap", fontSize:"0.72rem", fontWeight:700, color:T.textMuted }}>
-                        <input
-                          type="checkbox"
-                          checked={Boolean(form.inheritPrice)}
-                          onChange={(e)=>{
-                            const checked = e.target.checked;
-                            const walletPrice = parseFloat(portfolios.find((p)=>p.id===form.portfolioId)?.current_price) || 0;
-                            setForm((prev)=>({ ...prev, inheritPrice: checked, currentPrice: checked ? String(walletPrice) : prev.currentPrice }));
-                          }}
-                          style={{ accentColor:T.info, width:"14px",height:"14px",cursor:"pointer" }}
-                        />
-                        <span>{t.inheritPrice || "Sync with Wallet"}</span>
-                      </label>
-                    </div>
-                  </FormField>
-                </div>
+            ) : (
+              <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))", gap:"10px" }}>
+                <ReadOnlyField label={t.portfolio} value={portfolios.find((p)=>p.id===viewForm.portfolioId)?.name} />
+                <ReadOnlyField label={t.quantity} value={maskText(viewForm.quantity)} previous={changedPrevious.quantity} />
+                <ReadOnlyField label={t.purchasePrice} value={maskText(viewForm.purchasePrice)} previous={changedPrevious.purchasePrice} />
+                <ReadOnlyField label={t.currentPrice} value={maskText(viewForm.inheritPrice ? portfolioCurrentPrice(db, viewForm.portfolioId) : viewForm.currentPrice)} previous={changedPrevious.currentPrice} />
+                <ReadOnlyField label={t.balance} value={maskText(((Number(viewForm.quantity)||0) * (Number(viewForm.purchasePrice)||0)).toFixed(2))} previous={changedPrevious.balance} />
+                <ReadOnlyField label={t.purchaseDate} value={formatDateDisplay(viewForm.purchaseDate)} />
+                <ReadOnlyField label={t.startDate} value={formatDateDisplay(viewForm.startDate)} />
+                <ReadOnlyField label={t.endDate} value={formatDateDisplay(viewForm.endDate)} />
+                <ReadOnlyField label={t.investmentMethod} value={viewForm.investmentMethod} />
+                <ReadOnlyField label={t.investmentType} value={viewForm.investmentType} />
+                <ReadOnlyField label={t.risk} value={viewForm.risk} />
+                <ReadOnlyField label={t.status} value={viewForm.status} previous={changedPrevious.status} />
+                <ReadOnlyField label={t.splitFunding} previous={changedPrevious.funding}>
+                  <SplitFundingTags funding={viewForm.funding || []} currency={portfolioCurrency(db, viewForm.portfolioId)} />
+                </ReadOnlyField>
+                <ReadOnlyField label={t.notes} value={viewForm.notes} />
+                <ReadOnlyField label={t.createdAt} value={formatDateTimeDisplay(editItem?.created_at)} />
               </div>
-              {financialsLocked ? (
-                <FormField label={t.splitFunding}>
-                  <SplitFundingTags funding={form.funding || []} currency={portfolioCurrency(db, form.portfolioId)} />
-                </FormField>
-              ) : (
-              <FormField label={t.splitFunding}>
-                <div style={{ display:"flex",flexDirection:"column",gap:"8px" }}>
-                  {form.funding.map((row, idx)=>(
-                    <div key={idx} style={{ display:"grid",gridTemplateColumns:"1fr 120px 24px",gap:"6px",alignItems:"center" }}>
-                      <Select value={row.source||""} onChange={e=>updateFunding(idx,"source",e.target.value)} options={db?.settings?.fundingSources||[]} placeholder={t.selectSource} isRTL={isRTL}/>
-                      <Input type="number" value={row.amount||""} onChange={e=>{updateFunding(idx,"amount",e.target.value);setInvalidFields(prev=>({...prev,funding:false}));}} invalid={invalidFields.funding && (Boolean(row.source) || String(row.amount ?? "").trim() !== "") && !(parseFloat(row.amount) > 0)} isRTL={isRTL} placeholder="0.00"/>
-                      {form.funding.length>1 && <button onClick={()=>setForm(prev=>({ ...prev, funding: prev.funding.filter((_,i)=>i!==idx) }))} style={{ border:"none",background:"none",color:T.negative,cursor:"pointer",display:"flex",padding:0 }}><Trash2 size={12}/></button>}
-                    </div>
-                  ))}
-                  <Btn size="sm" variant="secondary" onClick={()=>setForm(prev=>({ ...prev, funding:[...prev.funding,{source:"",amount:""}] }))}>{t.addSplit}</Btn>
-                  <div style={{ padding:"8px", background:T.surface2, borderRadius:"8px", color:T.textSecondary, fontSize:"0.8rem", fontWeight:600 }}>
-                    {t.totalSplitAmount}: {splitFundingTotal.toFixed(2)}
-                  </div>
-                  {formError === t.splitFundingMismatchError && <div style={{ color:T.negative, fontSize:"0.78rem" }}>{formError}</div>}
-                </div>
+            )}
+          </>
+        ) : (
+          <MoneyMaskContext.Provider value={false}>
+          <div style={{ padding:"4px 2px" }}>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+              <FormField label={t.name} required><Input value={form.name} onChange={e=>{f("name")(e.target.value);setInvalidFields(prev=>({...prev,name:false}));}} invalid={invalidFields.name} isRTL={isRTL}/></FormField>
+              <FormField label={t.portfolio} required>
+                {entry.lockPortfolio && modalMode === "create" ? <LockedField value={(db?.portfolios || []).find((p) => p.id === form.portfolioId)?.name}/> : <Select value={form.portfolioId} disabled={financialsLocked} onChange={e=>{f("portfolioId")(e.target.value);setInvalidFields(prev=>({...prev,portfolioId:false}));}} invalid={invalidFields.portfolioId}
+                  options={portfolios.map(p=>({value:p.id,label:p.name}))} placeholder={t.selectPortfolio} isRTL={isRTL}/>}
               </FormField>
-              )}
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
-                <FormField label={t.purchaseDate} required><DateField label={t.purchaseDate} value={form.purchaseDate} onChange={(v)=>{f("purchaseDate")(v);setInvalidFields(prev=>({...prev,purchaseDate:false}));}} invalid={invalidFields.purchaseDate}/></FormField>
-                <FormField label={t.startDate} required><DateField label={t.startDate} value={form.startDate} onChange={(v)=>{f("startDate")(v);setInvalidFields(prev=>({...prev,startDate:false}));}} invalid={invalidFields.startDate}/></FormField>
-                <FormField label={t.endDate}><DateField label={t.endDate} value={form.endDate} onChange={(v)=>{f("endDate")(v);setInvalidFields(prev=>({...prev,endDate:false}));}} invalid={invalidFields.endDate} clearable/></FormField>
-              </div>
-              <div className="grid grid-cols-1 md:grid-cols-4 gap-2">
-                <FormField label={t.risk} required><Select value={form.risk} onChange={e=>{f("risk")(e.target.value);setInvalidFields(prev=>({...prev,risk:false}));}} invalid={invalidFields.risk} options={db?.settings?.riskLevels||[]} placeholder={t.selectRisk} isRTL={isRTL}/></FormField>
-                <FormField label={t.status} required><Select value={form.status} onChange={e=>{f("status")(e.target.value);setInvalidFields(prev=>({...prev,status:false}));}} invalid={invalidFields.status} options={statusOpts} isRTL={isRTL}/></FormField>
-                <FormField label={t.investmentMethod} required><Select value={form.investmentMethod} onChange={e=>{f("investmentMethod")(e.target.value);setInvalidFields(prev=>({...prev,investmentMethod:false}));}} invalid={invalidFields.investmentMethod} options={methodOpts} placeholder={t.selectMethod} isRTL={isRTL}/></FormField>
-                <FormField label={t.investmentType} required><Select value={form.investmentType} onChange={e=>{f("investmentType")(e.target.value);setInvalidFields(prev=>({...prev,investmentType:false}));}} invalid={invalidFields.investmentType} options={investmentTypeOpts} placeholder={t.investmentType} isRTL={isRTL}/></FormField>
-              </div>
-             <FormField label={t.notes}><Input value={form.notes} onChange={e=>f("notes")(e.target.value)} isRTL={isRTL} placeholder={`(${t.optional})`}/></FormField>
-            {formError && formError !== t.splitFundingMismatchError && <div style={{ color:T.negative, fontSize:"0.78rem", marginTop:"-6px", marginBottom:"10px" }}>{formError}</div>}
             </div>
-            </MoneyMaskContext.Provider>
-          )}
-          <div style={{ display:"flex",justifyContent:"flex-end",gap:"10px",marginTop:"8px" }}>
-            {modalMode==="view" && (<>
-              {/* CR-25: one "Add transaction" with the same type picker as the row icon. */}
-              <AddTransactionMenuButton label={t.addTransaction} options={viewTypeOptions} onChoose={chooseViewType}/>
-              {!viewIsCash && (<>
-              <button
-                type="button"
-                onClick={()=>setShowHistoryModal(true)}
-                style={{ background:T.infoBg, border:`1px solid color-mix(in srgb, ${T.info} 35%, transparent)`, color:T.info, padding:"8px 12px", borderRadius:"8px", fontSize:"0.82rem", fontWeight:600, cursor:"pointer", transition:"background 0.15s ease" }}
-                onMouseEnter={(e)=>{ e.currentTarget.style.background = tint(T.info, 22); }}
-                onMouseLeave={(e)=>{ e.currentTarget.style.background = T.infoBg; }}
-              >
-                {t.viewPriceHistory || "View Price History"}
-              </button>
-              <Btn onClick={()=>setModalMode("edit")}>{t.editInModal}</Btn>
-              </>)}
-              <Btn variant="secondary" onClick={closeModal}>{t.returnLabel}</Btn>
-            </>)}
-            {modalMode==="edit" && (<>
-              <Btn onClick={handleSave}>{t.save}</Btn>
-              <Btn variant="secondary" onClick={()=>{ setForm({ portfolioId:editItem.portfolioId,name:editItem.name,quantity:editItem.quantity||"",purchasePrice:editItem.purchasePrice||"",currentPrice:editItem.currentPrice||"",inheritPrice:Boolean(editItem.inheritPrice),purchaseDate:editItem.purchaseDate||"",startDate:editItem.startDate||"",endDate:editItem.endDate||"",investmentMethod:editItem.investmentMethod||"",investmentType:editItem.investmentType||"",risk:editItem.risk||"",funding:(editItem.funding&&editItem.funding.length?editItem.funding:[{source:editItem.source||"",amount:""}]),status:editItem.status||"Active",notes:editItem.notes||"" }); setFormError(""); setInvalidFields({}); setModalMode("view"); }}>{t.cancel}</Btn>
-            </>)}
-            {modalMode==="create" && (<>
-              <Btn variant="secondary" onClick={closeModal}>{t.cancel}</Btn>
-              <Btn onClick={handleSave}>{t.save}</Btn>
-            </>)}
+            {financialsLocked && (
+              <div style={{ display:"flex", alignItems:"center", gap:"6px", marginBottom:"10px", fontSize:"0.76rem", color:T.textMuted }}>
+                <Lock size={12}/> {t.lockedByTrades}
+              </div>
+            )}
+            <div style={{ display:"flex", gap:"12px", alignItems:"flex-end", flexWrap:"wrap" }}>
+              <div style={{ flex:"0 1 104px", minWidth:"92px" }}>
+                <FormField label={t.quantity} required><Input type="number" value={form.quantity} readOnly={financialsLocked} onChange={e=>{f("quantity")(e.target.value);setInvalidFields(prev=>({...prev,quantity:false}));}} invalid={invalidFields.quantity} isRTL={isRTL} placeholder="0" style={{ maxWidth:"104px", ...(financialsLocked ? { color:T.textSecondary } : {}) }}/></FormField>
+              </div>
+              <div style={{ flex:"0 1 164px", minWidth:"136px" }}>
+                <FormField label={t.purchasePrice} required><Input type="number" value={form.purchasePrice} readOnly={financialsLocked} onChange={e=>{f("purchasePrice")(e.target.value);setInvalidFields(prev=>({...prev,purchasePrice:false}));}} invalid={invalidFields.purchasePrice} isRTL={isRTL} placeholder="0.00" style={{ maxWidth:"164px", ...(financialsLocked ? { color:T.textSecondary } : {}) }}/></FormField>
+              </div>
+              <div style={{ flex:"0 1 176px", minWidth:"150px" }}>
+                <FormField label={t.totalValue}><Input value={totalInvestmentValue.toFixed(2)} isRTL={isRTL} readOnly style={{ maxWidth:"176px", color:T.textSecondary }}/></FormField>
+              </div>
+              <div style={{ flex:"0 1 320px", minWidth:"252px" }}>
+                <FormField label={t.currentPrice}>
+                  <div style={{ display:"flex", alignItems:"center", gap:"10px" }}>
+                    <Input type="number" value={form.currentPrice} onChange={e=>{f("currentPrice")(e.target.value);setInvalidFields(prev=>({...prev,currentPrice:false}));}} invalid={invalidFields.currentPrice} isRTL={isRTL} placeholder="0.00" disabled={Boolean(form.inheritPrice)} style={{ maxWidth:"186px" }}/>
+                    <label style={{ display:"inline-flex", alignItems:"center", gap:"6px", minHeight:"36px", whiteSpace:"nowrap", fontSize:"0.72rem", fontWeight:700, color:T.textMuted }}>
+                      <input
+                        type="checkbox"
+                        checked={Boolean(form.inheritPrice)}
+                        onChange={(e)=>{
+                          const checked = e.target.checked;
+                          const walletPrice = parseFloat(portfolios.find((p)=>p.id===form.portfolioId)?.current_price) || 0;
+                          setForm((prev)=>({ ...prev, inheritPrice: checked, currentPrice: checked ? String(walletPrice) : prev.currentPrice }));
+                        }}
+                        style={{ accentColor:T.info, width:"14px",height:"14px",cursor:"pointer" }}
+                      />
+                      <span>{t.inheritPrice || "Sync with Wallet"}</span>
+                    </label>
+                  </div>
+                </FormField>
+              </div>
+            </div>
+            {financialsLocked ? (
+              <FormField label={t.splitFunding}>
+                <SplitFundingTags funding={form.funding || []} currency={portfolioCurrency(db, form.portfolioId)} />
+              </FormField>
+            ) : (
+            <FormField label={t.splitFunding}>
+              <div style={{ display:"flex",flexDirection:"column",gap:"8px" }}>
+                {form.funding.map((row, idx)=>(
+                  <div key={idx} style={{ display:"grid",gridTemplateColumns:phone ? FUNDING_ROW_PHONE : "1fr 120px 24px",gap:"6px",alignItems:"center" }}>
+                    <Select style={phone ? FUNDING_SELECT_PHONE : undefined} value={row.source||""} onChange={e=>updateFunding(idx,"source",e.target.value)} options={db?.settings?.fundingSources||[]} placeholder={t.selectSource} isRTL={isRTL}/>
+                    <Input type="number" value={row.amount||""} onChange={e=>{updateFunding(idx,"amount",e.target.value);setInvalidFields(prev=>({...prev,funding:false,fundingTotal:false}));}} invalid={invalidFields.fundingTotal || invalidFields.funding && (Boolean(row.source) || String(row.amount ?? "").trim() !== "") && !(parseFloat(row.amount) > 0)} isRTL={isRTL} placeholder="0.00"/>
+                    {form.funding.length>1 && <button onClick={()=>setForm(prev=>({ ...prev, funding: prev.funding.filter((_,i)=>i!==idx) }))} style={{ border:"none",background:"none",color:T.negative,cursor:"pointer",display:"flex",padding:0 }}><Trash2 size={12}/></button>}
+                  </div>
+                ))}
+                <Btn size="sm" variant="secondary" onClick={()=>setForm(prev=>({ ...prev, funding:[...prev.funding,{source:"",amount:""}] }))}>{t.addSplit}</Btn>
+                <div style={{ padding:"8px", background:T.surface2, borderRadius:"8px", color:T.textSecondary, fontSize:"0.8rem", fontWeight:600 }}>
+                  {t.totalSplitAmount}: {splitFundingTotal.toFixed(2)}
+                </div>
+              </div>
+            </FormField>
+            )}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+              <FormField label={t.purchaseDate} required><DateField label={t.purchaseDate} value={form.purchaseDate} onChange={(v)=>{f("purchaseDate")(v);setInvalidFields(prev=>({...prev,purchaseDate:false}));}} invalid={invalidFields.purchaseDate}/></FormField>
+              <FormField label={t.startDate} required><DateField label={t.startDate} value={form.startDate} onChange={(v)=>{f("startDate")(v);setInvalidFields(prev=>({...prev,startDate:false}));}} invalid={invalidFields.startDate}/></FormField>
+              <FormField label={t.endDate}><DateField label={t.endDate} value={form.endDate} onChange={(v)=>{f("endDate")(v);setInvalidFields(prev=>({...prev,endDate:false}));}} invalid={invalidFields.endDate} clearable/></FormField>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-2">
+              <FormField label={t.risk} required><Select value={form.risk} onChange={e=>{f("risk")(e.target.value);setInvalidFields(prev=>({...prev,risk:false}));}} invalid={invalidFields.risk} options={db?.settings?.riskLevels||[]} placeholder={t.selectRisk} isRTL={isRTL}/></FormField>
+              <FormField label={t.status} required><Select value={form.status} onChange={e=>{f("status")(e.target.value);setInvalidFields(prev=>({...prev,status:false}));}} invalid={invalidFields.status} options={statusOpts} isRTL={isRTL}/></FormField>
+              <FormField label={t.investmentMethod} required><Select value={form.investmentMethod} onChange={e=>{f("investmentMethod")(e.target.value);setInvalidFields(prev=>({...prev,investmentMethod:false}));}} invalid={invalidFields.investmentMethod} options={methodOpts} placeholder={t.selectMethod} isRTL={isRTL}/></FormField>
+              <FormField label={t.investmentType} required><Select value={form.investmentType} onChange={e=>{f("investmentType")(e.target.value);setInvalidFields(prev=>({...prev,investmentType:false}));}} invalid={invalidFields.investmentType} options={investmentTypeOpts} placeholder={t.investmentType} isRTL={isRTL}/></FormField>
+            </div>
+           <FormField label={t.notes}><Input value={form.notes} onChange={e=>f("notes")(e.target.value)} isRTL={isRTL} placeholder={`(${t.optional})`}/></FormField>
           </div>
-        </Modal>
-      )}
-      {rowTypeMenu && (
-        <div ref={rowTypeMenuRef} role="menu" dir={isRTL ? "rtl" : "ltr"}
-          style={{ position:"fixed", top:rowTypeMenu.top, left:rowTypeMenu.left, transform:isRTL ? "none" : "translateX(-100%)", zIndex:13000, background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"10px", minWidth:"170px", boxShadow:"0 8px 28px rgba(0,0,0,0.15)", overflow:"hidden" }}>
-          {rowTypeOptions(rowTypeMenu.inv).map((option) => (
-            <button key={option.key} type="button" role="menuitem" disabled={option.disabled}
-              data-app-tooltip={option.disabled ? option.hint : undefined}
-              onClick={() => !option.disabled && chooseRowType(rowTypeMenu.inv, option.key)}
-              onMouseEnter={(e)=>{ if (!option.disabled) e.currentTarget.style.background=T.bgApp; }} onMouseLeave={(e)=>{e.currentTarget.style.background="transparent";}}
-              style={{ display:"block", width:"100%", padding:"9px 14px", background:"transparent", border:"none", color:option.disabled ? T.textMuted : option.color, opacity:option.disabled ? 0.55 : 1, fontSize:"0.8rem", fontWeight:600, cursor:option.disabled ? "not-allowed" : "pointer", textAlign:isRTL?"right":"left" }}>
-              {option.label}
+          </MoneyMaskContext.Provider>
+        )}
+        <WindowFooter error={modalMode === "view" ? "" : formError}>
+          {modalMode==="view" && (<>
+            {/* CR-25: one "Add transaction" with the same type picker as the row icon. */}
+            <AddTransactionMenuButton label={t.addTransaction} options={viewTypeOptions} onChoose={chooseViewType} buttonStyle={cell}/>
+            {!viewIsCash && (<>
+            <button
+              type="button"
+              onClick={()=>setShowHistoryModal(true)}
+              style={{ background:T.infoBg, border:`1px solid color-mix(in srgb, ${T.info} 35%, transparent)`, color:T.info, padding:"8px 12px", borderRadius:"8px", fontSize:"0.82rem", fontWeight:600, cursor:"pointer", transition:"background 0.15s ease", ...cell }}
+              onMouseEnter={(e)=>{ e.currentTarget.style.background = tint(T.info, 22); }}
+              onMouseLeave={(e)=>{ e.currentTarget.style.background = T.infoBg; }}
+            >
+              {t.viewPriceHistory || "View Price History"}
             </button>
-          ))}
-        </div>
-      )}
-      {cashAction && (
-        <TradeModal kind={cashAction.kind} presetPortfolioId={cashAction.portfolioId} presetInvestmentId={cashAction.investmentId} onClose={() => setCashAction(null)}/>
-      )}
-      {rowTxForm && (
-        <TransactionFormModal key={rowTxForm.key} request={rowTxForm} onClose={() => setRowTxForm(null)} closeOnEsc/>
-      )}
-      {/* CR-25: the second window over the investment window (Esc / ✕ / outside close it only). */}
-      {layer2?.type === "tx" && (
-        <TransactionFormModal key={layer2.key} request={layer2.request} onClose={() => setLayer2(null)} onSaved={onLayer2Saved} zIndex={400} closeOnEsc/>
-      )}
-      {layer2?.type === "trade" && (
-        <TradeModal key={layer2.key} kind={layer2.kind} trade={layer2.trade} presetPortfolioId={layer2.portfolioId} presetInvestmentId={layer2.investmentId}
-          lockScope guardUnsaved zIndex={400} closeOnEsc onClose={() => setLayer2(null)} onSaved={onLayer2Saved}/>
-      )}
+            <Btn style={cell} onClick={startEdit}>{t.editInModal}</Btn>
+            </>)}
+            <Btn style={cell} variant="secondary" onClick={slot.close}>{t.returnLabel}</Btn>
+          </>)}
+          {modalMode==="edit" && (<>
+            <SaveSplitButton kind="investment" onSave={handleSave}/>
+            <Btn style={cell} variant="secondary" onClick={cancelEdit}>{t.cancel}</Btn>
+          </>)}
+          {modalMode==="create" && (<>
+            <Btn style={cell} variant="secondary" onClick={closeModal}>{t.cancel}</Btn>
+            <SaveSplitButton kind="investment" onSave={handleSave}/>
+          </>)}
+        </WindowFooter>
+      </Modal>
       {showHistoryModal && editItem && (
         <Modal
           title={(
@@ -7541,6 +7565,383 @@ function InvestmentsTab({ onQuickAddTransaction, onViewTransactions, modalPrefil
             <Btn variant="secondary" onClick={() => { setShowHistoryModal(false); setHistoryEditingRowId(null); setHistoryDraft({}); setHistoryNotice(""); }}>{t.close}</Btn>
           </div>
         </Modal>
+      )}
+    </>
+  );
+}
+
+function InvestmentsTab({ onViewTransactions, navigationFilter, showPortfolioBack = false, onPortfolioBack }) {
+  const maskText = useMaskText();
+
+  const { db, updateDb, addItem, archiveItem, unarchiveItem, hardDeleteItem, patchItem, t, isRTL, font } = useApp();
+  const isPhoneTable = useIsMobile(760); // CR-33: a phone has no room for a pinned buttons column
+  // CR-21 (Prince decision): the row's add icon opens a type picker, like "New transaction"
+  // on the Transactions page. { inv, top, left, alignRight } — fixed position under the icon.
+  const [rowTypeMenu, setRowTypeMenu] = useState(null);
+  const rowTypeMenuRef = useRef(null);
+  useEffect(() => {
+    if (!rowTypeMenu) return undefined;
+    const close = (e) => { if (rowTypeMenuRef.current && !rowTypeMenuRef.current.contains(e.target) && !rowTypeMenu.anchor?.contains(e.target)) setRowTypeMenu(null); }; // its own button closes it by its click
+    const closeNow = () => setRowTypeMenu(null);
+    const onKey = (e) => { if (e.key === "Escape") { setRowTypeMenu(null); rowTypeMenu.anchor?.focus?.(); } };
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", onKey);
+    window.addEventListener("scroll", closeNow, true);
+    window.addEventListener("resize", closeNow);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", onKey);
+      window.removeEventListener("scroll", closeNow, true);
+      window.removeEventListener("resize", closeNow);
+    };
+  }, [rowTypeMenu]);
+  // CR-33: near the bottom of the screen the menu opens above its button, so every choice shows.
+  useLayoutEffect(() => {
+    const el = rowTypeMenuRef.current;
+    if (!rowTypeMenu || !el) return;
+    const height = el.offsetHeight, a = rowTypeMenu.anchor.getBoundingClientRect();
+    const below = a.bottom + 6, above = a.top - 6 - height;
+    const top = below + height <= window.innerHeight - 8 ? below : above >= 8 ? above : Math.max(8, window.innerHeight - 8 - height);
+    el.style.top = `${top}px`;
+  }, [rowTypeMenu]);
+  const openRowTypeMenu = (event, inv) => {
+    const anchor = event.currentTarget;
+    const rect = anchor.getBoundingClientRect();
+    setRowTypeMenu((current) => current?.inv?.id === inv.id ? null : {
+      inv, anchor, top: rect.bottom + 6, left: isRTL ? rect.left : rect.right,
+    });
+  };
+  const windows = useWindows();
+  const chooseRowType = (inv, kind) => { setRowTypeMenu(null); openAddTransaction(windows, inv, kind); };
+  const openView = (inv) => windows.open({ type:"investment", mode:"view", id:inv.id, portfolioId:inv.portfolioId });
+  const [expandedRow, setExpandedRow] = useState(null);
+  const [collapsedPortfolios, setCollapsedPortfolios] = useState({});
+  const portfolios = useMemo(() => visible(db?.portfolios||[]), [db?.portfolios]);
+  const investments = db?.investments||[];
+
+  const statusOpts = ((db?.settings?.investmentStatuses&&db.settings.investmentStatuses.length)?db.settings.investmentStatuses:["Active","Paused","Closed"]).map((v)=>({ value:v, label:v }));
+  const methodOpts = (db?.settings?.investmentMethods || []).map((v)=>({ value:v, label:v }));
+  const [filterStartDate, setFilterStartDate] = useState("");
+  const [filterEndDate, setFilterEndDate] = useState("");
+  const [filterDateField, setFilterDateField] = useState("start");
+  // CR-28: the page opens on "Active" (its default; Clear filters comes back to it).
+  const [filterStatus, setFilterStatus] = useState(DEFAULT_INVESTMENT_STATUS);
+  const [filterPortfolio, setFilterPortfolio] = useState("");
+  const [filterInvestmentMethod, setFilterInvestmentMethod] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchTerm, setSearchTerm] = useState("");
+  useEffect(() => () => {
+    setExpandedRow(null);
+    setCollapsedPortfolios({});
+    setFilterStartDate("");
+    setFilterEndDate("");
+    setFilterDateField("start");
+    setFilterStatus(DEFAULT_INVESTMENT_STATUS);
+    setFilterPortfolio("");
+    setFilterInvestmentMethod("");
+    setSearchOpen(false);
+    setSearchTerm("");
+    localStorage.removeItem("investments_filters_v1");
+  }, []);
+
+  useEffect(() => {
+    const saved = JSON.parse(localStorage.getItem("investments_filters_v1") || "null");
+    if (!saved) return;
+    setFilterStartDate(saved.filterStartDate || "");
+    setFilterEndDate(saved.filterEndDate || "");
+    setFilterDateField(saved.filterDateField || "start");
+    setFilterStatus(saved.filterStatus ?? DEFAULT_INVESTMENT_STATUS);
+    setFilterPortfolio(saved.filterPortfolio || "");
+    setFilterInvestmentMethod(saved.filterInvestmentMethod || "");
+    setSearchTerm(saved.searchTerm || "");
+    setSearchOpen(Boolean(saved.searchTerm));
+  }, []);
+
+  useEffect(() => {
+    localStorage.setItem("investments_filters_v1", JSON.stringify({ filterStartDate, filterEndDate, filterDateField, filterStatus, filterPortfolio, filterInvestmentMethod, searchTerm }));
+  }, [filterStartDate, filterEndDate, filterDateField, filterStatus, filterPortfolio, filterInvestmentMethod, searchTerm]);
+
+
+  useEffect(() => {
+    const saved = JSON.parse(localStorage.getItem(INVESTMENTS_COLLAPSE_STORAGE_KEY) || "{}");
+    if (!saved || typeof saved !== "object") return;
+    setCollapsedPortfolios(saved);
+  }, []);
+
+  useEffect(() => {
+    setCollapsedPortfolios((prev) => {
+      const next = { ...prev };
+      let changed = false;
+      (portfolios || []).forEach((portfolio) => {
+        if (!Object.prototype.hasOwnProperty.call(next, portfolio.id)) {
+          next[portfolio.id] = false;
+          changed = true;
+        }
+      });
+      Object.keys(next).forEach((id) => {
+        if (!(portfolios || []).some((portfolio) => portfolio.id === id)) {
+          delete next[id];
+          changed = true;
+        }
+      });
+      return changed ? next : prev;
+    });
+  }, [portfolios]);
+
+  useEffect(() => {
+    localStorage.setItem(INVESTMENTS_COLLAPSE_STORAGE_KEY, JSON.stringify(collapsedPortfolios));
+  }, [collapsedPortfolios]);
+
+  useEffect(() => {
+    if (!navigationFilter?.portfolioId) return;
+    setFilterPortfolio((prev) => prev === navigationFilter.portfolioId ? prev : navigationFilter.portfolioId);
+    if (navigationFilter?.status) setFilterStatus((prev) => prev === navigationFilter.status ? prev : navigationFilter.status);
+  }, [navigationFilter]);
+  // CR-27 part 3: any filter away from its default, and clearing them all (the saved
+  // filters too). Sorting and the open / closed portfolios stay.
+  const investmentsPhone = useIsMobile(760);
+  const investmentFiltersOn = Boolean(filterStartDate || filterEndDate || filterDateField !== "start" || filterStatus !== DEFAULT_INVESTMENT_STATUS
+    || filterPortfolio || filterInvestmentMethod || searchTerm.trim());
+  const clearInvestmentFilters = () => {
+    setFilterStartDate(""); setFilterEndDate(""); setFilterDateField("start"); setFilterStatus(DEFAULT_INVESTMENT_STATUS);
+    setFilterPortfolio(""); setFilterInvestmentMethod(""); setSearchTerm(""); setSearchOpen(false);
+    localStorage.removeItem("investments_filters_v1");
+  };
+  // CR-28: every filter but the status is the same for all status buttons, so each
+  // button's count is exactly the rows it shows (cash rows not counted).
+  const matchesInvestmentFilters = (inv, status) => {
+    const startRaw = inv.startDate || inv.purchaseDate || "";
+    const endRaw = inv.endDate || "";
+    const normalizedTitle = (inv.name || "").toLowerCase();
+    const targetRaw = filterDateField === "end" ? endRaw : startRaw;
+    const targetDate = toDateOnly(targetRaw);
+    const fromDate = toDateOnly(filterStartDate);
+    const toDate = toDateOnly(filterEndDate);
+    const fromMatch = !fromDate || (targetDate && targetDate >= fromDate);
+    const toMatch = !toDate || (targetDate && targetDate <= toDate); // CR-27: both days included
+    const statusMatch = status === ARCHIVED_FILTER ? Boolean(inv.is_hidden) : (!inv.is_hidden && (!status || inv.status === status));
+    const portfolioMatch = !filterPortfolio || inv.portfolioId === filterPortfolio;
+    const methodMatch = !filterInvestmentMethod || (inv.investmentMethod || "") === filterInvestmentMethod;
+    const searchMatch = !searchTerm.trim() || normalizedTitle.includes(searchTerm.toLowerCase().trim());
+    return fromMatch && toMatch && statusMatch && portfolioMatch && methodMatch && searchMatch;
+  };
+  const filteredInvestments = investments.filter((inv) => matchesInvestmentFilters(inv, filterStatus));
+  // CR-33: an investment saved here but left out by the filters
+  useNewRecordCheck((kind, id) => (kind === "investments" ? filteredInvestments.some((inv) => inv.id === id) : undefined));
+  const investmentStatusCount = (status) => investments.filter((inv) => !isCashInvestment(inv) && matchesInvestmentFilters(inv, status)).length;
+
+  return (
+    <div dir={isRTL?"rtl":"ltr"} style={{ fontFamily:font }}>
+      <div style={{ display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:"24px",gap:"12px",flexWrap:"wrap" }}>
+        <div>
+          <h2 style={{ margin:0,fontSize:"1.4rem",fontWeight:700,color:T.textPrimary }}>{t.investments}</h2>
+          <div style={{ fontSize:"0.8rem",color:T.textMuted,marginTop:"2px" }}>{countPhrase(t.countInvestments, filteredInvestments.filter((inv)=>!isCashInvestment(inv)).length)}</div>
+          {showPortfolioBack && (
+            <button
+              type="button"
+              onClick={onPortfolioBack}
+              style={{ marginTop:"8px", background:"none", border:`1px solid ${T.border}`, borderRadius:"8px", cursor:"pointer", padding:"6px 10px", display:"inline-flex", alignItems:"center", gap:"6px", color:T.textSecondary, fontSize:"0.78rem", fontWeight:600 }}
+            >
+              <Undo2 size={14} /> رجوع
+            </button>
+          )}
+        </div>
+        <div style={{ display:"flex", alignItems:"center", gap:"8px", flexWrap:"wrap" }}>
+          <Btn size="sm" variant="secondary" onClick={()=>setCollapsedPortfolios(Object.fromEntries(portfolios.map((p)=>[p.id,false])))}>{t.expandAll}</Btn>
+          <Btn size="sm" variant="secondary" onClick={()=>setCollapsedPortfolios(Object.fromEntries(portfolios.map((p)=>[p.id,true])))}>{t.collapseAll}</Btn>
+          <Btn icon={<Plus size={15}/>} onClick={() => windows.open({ type:"investment", mode:"create", portfolioId:filterPortfolio || "", prefill:{ portfolioId:filterPortfolio || "" } })}>{t.addInvestment}</Btn>
+        </div>
+      </div>
+
+
+      {/* CR-28: status buttons with counts. CR-29 part 3: the other filters sit in "More filters". */}
+      <MoreFiltersBar
+        chips={(
+          <div role="group" aria-label={t.status} className="chip-row" style={{ display:"flex", gap:"6px", alignItems:"center", overflowX:"auto", maxWidth:"100%" }}>
+            {[{ value:"", label:t.allLabel }, ...statusOpts, { value:ARCHIVED_FILTER, label:t.archivedFilter }].map((opt) => {
+              const on = filterStatus === opt.value;
+              return (
+                <button key={opt.value || "all"} type="button" onClick={() => setFilterStatus(opt.value)} aria-pressed={on}
+                  style={{ height:"28px", padding:"0 11px", borderRadius:"999px", border:`1px solid ${on ? T.textPrimary : T.borderStrong}`, background:on ? T.textPrimary : T.bgCard, color:on ? T.bgCard : T.textPrimary, fontSize:"12px", fontWeight:600, cursor:"pointer", whiteSpace:"nowrap", flex:"none", fontFamily:"inherit" }}>
+                  {opt.label} <span className="n">{investmentStatusCount(opt.value)}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+        search={<IconSearchBox value={searchTerm} onChange={setSearchTerm} label={t.searchByInvestment}/>}
+        fields={[
+          {
+            key:"portfolio", label:t.portfolio, active:Boolean(filterPortfolio), valueText:portfolios.find((p) => p.id === filterPortfolio)?.name || filterPortfolio, onRemove:() => setFilterPortfolio(""),
+            control:<SearchableSingleSelect options={portfolios.map((p)=>({ value:p.id, label:p.name }))} value={filterPortfolio} onChange={setFilterPortfolio} placeholder={t.allLabel} searchPlaceholder={t.allPortfolios} font={font} minWidth="0" variant="lightFilter" isRTL={isRTL}/>,
+          },
+          {
+            key:"method", label:t.investmentMethod, active:Boolean(filterInvestmentMethod), valueText:filterInvestmentMethod, onRemove:() => setFilterInvestmentMethod(""),
+            control:<select value={filterInvestmentMethod} onChange={(e)=>setFilterInvestmentMethod(e.target.value)} aria-label={t.investmentMethod} style={panelSelectCss(isRTL, investmentsPhone)}>
+              <option value="">{t.allLabel}</option>
+              {methodOpts.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+            </select>,
+          },
+          {
+            key:"dates", wide:true, label:t.investmentDateRange || t.transactionDateRange, active:Boolean(filterStartDate || filterEndDate), valueText:dateRangeText(filterStartDate, filterEndDate),
+            onRemove:() => { setFilterStartDate(""); setFilterEndDate(""); },
+            control:<DateRangeFilter startDate={filterStartDate} endDate={filterEndDate} onChange={(start, end) => { setFilterStartDate(start); setFilterEndDate(end); }}/>,
+          },
+        ]}
+        extra={(
+          // "Date type" (start by default): not counted, not a chip; the panel's Clear resets it.
+          <div role="radiogroup" aria-label={t.dateType} style={{ display:"flex", alignItems:"center", flexWrap:"wrap", gap:"14px", marginTop:"10px" }}>
+            <span style={{ fontSize:"12px", fontWeight:600, color:T.textSecondary }}>{t.dateType}</span>
+            {[{ value:"start", label:t.startDate }, { value:"end", label:t.endDate }].map((o) => (
+              <label key={o.value} style={{ display:"inline-flex", alignItems:"center", gap:"6px", fontSize:"13px", color:T.textPrimary, cursor:"pointer" }}>
+                <input type="radio" name="investments-date-field" value={o.value} checked={filterDateField === o.value} onChange={()=>setFilterDateField(o.value)}/>
+                {o.label}
+              </label>
+            ))}
+          </div>
+        )}
+        onClearPanel={() => { setFilterPortfolio(""); setFilterInvestmentMethod(""); setFilterStartDate(""); setFilterEndDate(""); setFilterDateField("start"); }}
+        showClear={investmentFiltersOn}
+        onClearAll={clearInvestmentFilters}
+      />
+
+      {/* Grouped by portfolio */}
+      {portfolios.length === 0
+        ? <EmptyState text={t.noPortfolioData}/>
+        : portfolios.map((p, portfolioIndex) => {
+          const portfolioKey = p.id || `portfolio-${portfolioIndex}`;
+          const invs = filteredInvestments.filter(i=>i.portfolioId===p.id);
+          if (invs.length === 0) return null;
+          return (
+            // CR-20: each portfolio is one framed block; the whole header row is clickable.
+            <div key={portfolioKey} style={{ marginBottom:"12px", border:`1px solid ${T.border}`, borderRadius:"12px", overflow:"hidden", background:T.bgCard }}>
+              <button
+                type="button"
+                onClick={() => setCollapsedPortfolios(prev => ({ ...prev, [p.id]: !prev[p.id] }))}
+                data-app-tooltip={p.name}
+                aria-expanded={!collapsedPortfolios[p.id]}
+                onMouseEnter={e=>{ e.currentTarget.style.background = T.border; }}
+                onMouseLeave={e=>{ e.currentTarget.style.background = T.bgApp; }}
+                style={{ display:"flex",alignItems:"center",gap:"8px",width:"100%",padding:"12px 14px",background:T.bgApp,border:"none",borderBottom:collapsedPortfolios[p.id] ? "none" : `1px solid ${T.border}`,cursor:"pointer",transition:"background 0.15s",textAlign:isRTL?"right":"left" }}
+              >
+                <ChevronRight size={14} color={T.textMuted} style={{ transform:collapsedPortfolios[p.id]?"none":"rotate(90deg)",transition:"transform 0.2s" }} />
+                <FolderOpen size={14} color={T.textMuted}/>
+                <span style={{ fontSize:"0.75rem",fontWeight:600,color:T.textSecondary,textTransform:"uppercase",letterSpacing:"0.08em" }}>{p.name}</span>
+                <span style={{ fontSize:"0.7rem",color:T.textMuted }}>· {countPhrase(t.countInvestments, invs.filter((inv)=>!isCashInvestment(inv)).length)}</span>
+              </button>
+              {!collapsedPortfolios[p.id] && (
+              <div style={{ overflow:"hidden" }}>
+                <EndColumnScroll isRTL={isRTL}>
+                <table style={{ width:"100%",minWidth:"980px",borderCollapse:"collapse",fontSize:"0.85rem" }}>
+                  <thead>
+                    <tr style={{ background:T.bgApp }}>
+                      {[t.name,t.startDate,t.endDate,t.investmentMethod,t.unitPurchasePrice,t.currentUnitPrice,t.principal,t.currentValue,t.priceRoi,t.risk,t.status,""].map((h,i,heads)=>(
+                        <th key={i} className={i === heads.length - 1 && !isPhoneTable ? "stuck-end" : undefined} style={{ ...(i === heads.length - 1 && !isPhoneTable ? stuckEnd : {}),padding:"10px 14px",textAlign:isRTL?"right":"left",fontSize:"0.7rem",fontWeight:600,color:T.textMuted,whiteSpace:"nowrap",borderBottom:`1px solid ${T.border}` }}>{h}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {invs.map(inv=>{
+                      const roiVal = roi(inv, db);
+                      const cvVal  = curVal(inv, db);
+                      const cbVal  = costBasis(inv);
+                      const purchasePrice = parseFloat(inv.purchasePrice) || 0;
+                      const currentUnitPrice = effectiveCurrentPrice(db, inv);
+                      const priceComparisonColor = currentUnitPrice > purchasePrice
+                        ? T.positive
+                        : currentUnitPrice < purchasePrice
+                          ? T.negative
+                          : T.textSecondary;
+                      const priceComparisonArrow = currentUnitPrice > purchasePrice
+                        ? "↑"
+                        : currentUnitPrice < purchasePrice
+                          ? "↓"
+                          : "";
+                      const isExpanded = expandedRow === inv.id;
+                      const txs = tx_of_investment(db, inv.id);
+                      return (
+                        <React.Fragment key={inv.id}>
+                          <tr key={inv.id}
+                            style={{ borderBottom:`1px solid ${T.border}`,cursor:"pointer",transition:"background 0.12s",background:T.bgCard }}
+                            onMouseEnter={e=>e.currentTarget.style.background=T.bgApp}
+                            onMouseLeave={e=>e.currentTarget.style.background=T.bgCard}
+                          >
+                            <td style={{ padding:"12px 14px", textAlign:isRTL?"right":"left" }} onClick={()=>setExpandedRow(isExpanded?null:inv.id)}>
+                              <div style={{ display:"flex",alignItems:"center",gap:"7px" }}>
+                                <ChevronRight size={13} color={T.textMuted} style={{ transform:isExpanded?"rotate(90deg)":"none",transition:"transform 0.2s",flexShrink:0 }}/>
+                                <TwoLineName text={inv.name || ""} isRTL={isRTL} style={{ maxWidth:isPhoneTable?"150px":"220px",fontWeight:500,color:T.textPrimary }}/>
+                              </div>
+                            </td>
+                            <td style={{ padding:"12px 14px",color:T.textSecondary,textAlign:isRTL?"right":"left",whiteSpace:"nowrap" }}>{formatDateDisplay(inv.startDate || inv.purchaseDate) || "—"}</td>
+                            <td style={{ padding:"12px 14px",color:T.textSecondary,textAlign:isRTL?"right":"left",whiteSpace:"nowrap" }}>{formatDateDisplay(inv.endDate) || "—"}</td>
+                            <td style={{ padding:"12px 14px",color:T.textSecondary,textAlign:isRTL?"right":"left" }}>{inv.investmentMethod || "—"}</td>
+                            <td style={{ padding:"12px 14px",color:T.textSecondary,textAlign:isRTL?"right":"left" }}>{fmtMoney(purchasePrice,{currency:portfolioCurrency(db, inv.portfolioId), decimals:priceDecimals(purchasePrice)})}</td>
+                            <td style={{ padding:"12px 14px",textAlign:isRTL?"right":"left" }}>
+                              <span style={{ color:priceComparisonColor }}>
+                                {fmtMoney(currentUnitPrice,{currency:portfolioCurrency(db, inv.portfolioId), decimals:priceDecimals(currentUnitPrice)})}
+                                {priceComparisonArrow ? ` ${priceComparisonArrow}` : ""}
+                              </span>
+                            </td>
+                            <td style={{ padding:"12px 14px",color:T.textSecondary,textAlign:isRTL?"right":"left" }}>{fmtMoney(cbVal,{currency:portfolioCurrency(db, inv.portfolioId)})}</td>
+                            <td style={{ padding:"12px 14px",fontWeight:600,color:T.textPrimary,textAlign:isRTL?"right":"left" }}>{fmtMoney(cvVal,{currency:portfolioCurrency(db, inv.portfolioId)})}</td>
+                            <td style={{ padding:"12px 14px",textAlign:isRTL?"right":"left" }}>
+                              <span style={{ fontWeight:600,color:roiVal>=0?T.positive:T.negative }}>{fmtPct(roiVal, { signed:true })}</span>
+                            </td>
+                            <td style={{ padding:"12px 14px" }}>
+                              <Chip color={riskColor(inv.risk)}>{inv.risk || "—"}</Chip>
+                            </td>
+                            <td style={{ padding:"12px 14px" }}>
+                              <Chip color={statusColor(inv.status)}>{inv.status}</Chip>
+                            </td>
+                            <td className={isPhoneTable ? undefined : "stuck-end"} style={{ ...(isPhoneTable ? {} : stuckEnd),padding:"12px 10px",textAlign:"right" }} onClick={e=>e.stopPropagation()}>
+                              <div style={{ display:"flex",gap:"4px",justifyContent:"flex-end" }}>
+                                <button data-icon-tooltip={t.viewDetails} onClick={()=>openView(inv)} style={{ background:"none",border:"none",cursor:"pointer",color:T.textMuted,padding:"4px",borderRadius:"6px",display:"flex" }}
+                                  onMouseEnter={e=>{e.currentTarget.style.background=T.bgApp; e.currentTarget.style.color=T.info;}} onMouseLeave={e=>{e.currentTarget.style.background="none"; e.currentTarget.style.color=T.textMuted;}}>
+                                  <Eye size={13}/>
+                                </button>
+                                <button data-icon-tooltip={t.addTransactionAction} onClick={(e)=>openRowTypeMenu(e, inv)} aria-haspopup="menu" aria-expanded={rowTypeMenu?.inv?.id === inv.id} style={{ background:"none",border:"none",cursor:"pointer",color:T.emerald,padding:"4px",borderRadius:"6px",display:"flex" }} onMouseEnter={e=>e.currentTarget.style.color=T.positive} onMouseLeave={e=>e.currentTarget.style.color=T.emerald}><Plus size={13}/></button>
+                                <button data-icon-tooltip={t.viewTransactions} onClick={()=>onViewTransactions?.(inv)} style={{ background:"none",border:"none",cursor:"pointer",color:T.textMuted,padding:"4px",borderRadius:"6px",display:"flex" }} onMouseEnter={e=>e.currentTarget.style.color=T.warning} onMouseLeave={e=>e.currentTarget.style.color=T.textMuted}><ListTree size={13}/></button>
+                                {!isCashInvestment(inv) && <button data-icon-tooltip={inv.is_hidden ? t.unarchive : t.archiveInvestment} onClick={()=>inv.is_hidden?unarchiveItem("investments",inv.id):archiveItem("investments",inv.id)} style={{ background:"none",border:"none",cursor:"pointer",color:T.textMuted,padding:"4px",borderRadius:"6px",display:"flex" }} onMouseEnter={e=>e.currentTarget.style.color=T.warning} onMouseLeave={e=>e.currentTarget.style.color=T.textMuted}>{inv.is_hidden?<Eye size={13}/>:<EyeOff size={13}/>}</button>}
+                                {!isCashInvestment(inv) && <button data-icon-tooltip={t.deleteItem} onClick={()=>{ if(window.confirm(deleteConfirmMessage(db, t, "investments", inv))) hardDeleteItem("investments",inv.id); }} style={{ background:"none",border:"none",cursor:"pointer",color:T.textMuted,padding:"4px",borderRadius:"6px",display:"flex" }}
+                                  onMouseEnter={e=>e.currentTarget.style.color=T.negative} onMouseLeave={e=>e.currentTarget.style.color=T.textMuted}>
+                                  <Trash2 size={13}/>
+                                </button>}
+                              </div>
+                            </td>
+                          </tr>
+                          {isExpanded && (
+                            <tr key={inv.id+"_exp"}>
+                              <td colSpan={12} style={{ padding:"0",background:"transparent" }}>
+                                <InvestmentDetailExpanded inv={inv} txs={txs} db={db}/>
+                              </td>
+                            </tr>
+                          )}
+                        </React.Fragment>
+                      );
+                    })}
+                  </tbody>
+                </table>
+                </EndColumnScroll>
+              </div>
+              )}
+            </div>
+          );
+        })
+      }
+
+      {rowTypeMenu && (
+        <div ref={rowTypeMenuRef} role="menu" dir={isRTL ? "rtl" : "ltr"}
+          style={{ position:"fixed", top:rowTypeMenu.top, left:rowTypeMenu.left, transform:isRTL ? "none" : "translateX(-100%)", zIndex:13000, background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"10px", minWidth:"170px", boxShadow:"0 8px 28px rgba(0,0,0,0.15)", overflow:"hidden" }}>
+          {transactionTypeOptions(rowTypeMenu.inv, t, db).map((option) => (
+            <button key={option.key} type="button" role="menuitem" disabled={option.disabled}
+              data-app-tooltip={option.disabled ? option.hint : undefined}
+              onClick={() => !option.disabled && chooseRowType(rowTypeMenu.inv, option.key)}
+              onMouseEnter={(e)=>{ if (!option.disabled) e.currentTarget.style.background=T.bgApp; }} onMouseLeave={(e)=>{e.currentTarget.style.background="transparent";}}
+              style={{ display:"block", width:"100%", padding:"9px 14px", background:"transparent", border:"none", color:option.disabled ? T.textMuted : option.color, opacity:option.disabled ? 0.55 : 1, fontSize:"0.8rem", fontWeight:600, cursor:option.disabled ? "not-allowed" : "pointer", textAlign:isRTL?"right":"left" }}>
+              {option.label}
+            </button>
+          ))}
+        </div>
       )}
     </div>
   );
@@ -8908,19 +9309,19 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
   ) : (
     // position:relative keeps the two hidden header words inside this box; without it they
     // stuck out of it and the whole page moved sideways on a tablet (QA B8).
-    <div style={{ position:"relative", marginTop:"12px", background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"16px", overflowX:"auto" }}>
+    <EndColumnScroll isRTL={isRTL} style={{ position:"relative", marginTop:"12px", background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"16px" }}>
       <table style={{ width:"100%", minWidth:"900px", borderCollapse:"collapse" }}>
         <thead><tr style={{ background:T.surface2 }}>
           <th scope="col" style={{ ...th, width:"44px" }}><span className="sr-only" style={{ position:"absolute", width:"1px", height:"1px", overflow:"hidden", clip:"rect(0 0 0 0)" }}>{X.details}</span></th>
           {[X.colOn, X.colPf, X.colMethod, X.colCost, X.colValue, X.colRoi, X.colPrice, X.colStatus].map((h) => <th key={h} scope="col" style={th}>{h}</th>)}
-          <th scope="col" style={th}><span style={{ position:"absolute", width:"1px", height:"1px", overflow:"hidden", clip:"rect(0 0 0 0)" }}>{X.colActions}</span></th>
+          <th scope="col" className="stuck-end" style={{ ...th, ...stuckEnd }}><span style={{ position:"absolute", width:"1px", height:"1px", overflow:"hidden", clip:"rect(0 0 0 0)" }}>{X.colActions}</span></th>
         </tr></thead>
         <tbody>
           {shown.map((r) => {
             const open = openId === r.id;
             return (
               <React.Fragment key={r.id}>
-                <tr id={`tp-row-${r.id}`} style={{ borderTop:`1px solid ${T.border}`, background:open ? T.surface2 : "transparent" }}>
+                <tr id={`tp-row-${r.id}`} style={{ borderTop:`1px solid ${T.border}`, background:open ? T.surface2 : T.bgCard }}>
                   <td style={{ ...td, padding:"6px 4px", borderInlineStart:plannedEdge(r) }}>{toggleBtn(r, open)}</td>
                   <td style={{ ...td, whiteSpace:"normal", minWidth:"180px" }}>
                     <div style={{ display:"flex", alignItems:"center", gap:"8px", flexWrap:"wrap" }}>
@@ -8936,7 +9337,7 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
                   <td style={td}><span className="n" style={{ color:roiColor(r.roi), fontWeight:600 }}>{signedPct(r.roi)}</span></td>
                   <td style={td}>{priceCell(r)}</td>
                   <td style={td}>{statusChip(r)}</td>
-                  <td style={{ ...td, padding:"6px 8px" }}>{actions(r)}</td>
+                  <td className="stuck-end" style={{ ...td, ...stuckEnd, padding:"6px 8px" }}>{actions(r)}</td>
                 </tr>
                 {open && (
                   <tr><td colSpan={10} style={{ padding:"4px 16px 16px", background:T.surface2, borderInlineStart:plannedEdge(r) }}>{detail(r)}</td></tr>
@@ -8946,7 +9347,7 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
           })}
         </tbody>
       </table>
-    </div>
+    </EndColumnScroll>
   );
 
   const headerBtn = { height:"40px", padding:"0 12px", border:`1px solid ${T.borderStrong}`, borderRadius:"10px", background:T.bgCard, color:T.textInk2, fontSize:"13px", fontWeight:600, cursor:"pointer", display:"inline-flex", alignItems:"center", gap:"6px", fontFamily:"inherit" };
@@ -10447,10 +10848,11 @@ function proportionalFunding(available, target) {
   });
 }
 
-// CR-25: lockScope keeps the preset portfolio and investment (opened from an investment);
-// onSaved reports the saved record; guardUnsaved asks before closing with typed data.
-function TradeModal({ kind, trade = null, presetPortfolioId = "", presetInvestmentId = "", onClose, onSaved, lockScope = false, guardUnsaved = false, zIndex = 300, closeOnEsc = false }) {
+// The add / edit form of TradeWindow. CR-25: lockScope keeps the preset portfolio and
+// investment (opened from an investment). typedRef: tells the window about unsaved input.
+function TradeForm({ kind, trade = null, presetPortfolioId = "", presetInvestmentId = "", onCancel, onSaved, lockScope = false, typedRef }) {
   const { db, tryUpdateDb, t, isRTL } = useApp();
+  const phone = useIsMobile(PHONE_WINDOW);
   const isCashKind = kind === TRADE_KINDS.DEPOSIT || kind === TRADE_KINDS.WITHDRAW;
   const isOutflow = kind === TRADE_KINDS.SELL || kind === TRADE_KINDS.WITHDRAW;
   const allInvestments = db?.investments || [];
@@ -10472,13 +10874,12 @@ function TradeModal({ kind, trade = null, presetPortfolioId = "", presetInvestme
   const baselineRef = useRef(null);
   if (baselineRef.current === null) baselineRef.current = JSON.stringify(form);
   // Funding filled in by the app (not typed) does not count as unsaved input.
-  const typedChanges = () => fundingTouched !== Boolean(trade)
+  typedRef.current = () => fundingTouched !== Boolean(trade)
     || JSON.stringify({ ...form, funding: null }) !== JSON.stringify({ ...JSON.parse(baselineRef.current), funding: null });
-  const requestClose = () => {
-    if (guardUnsaved && typedChanges() && !window.confirm(t.discardChangesConfirm)) return;
-    onClose?.();
-  };
-  const set = (key) => (value) => setForm((prev) => ({ ...prev, [key]: value }));
+  const [invalid, setInvalid] = useState({}); // CR-33: the wrong fields have a red frame
+  const set = (key) => (value) => { setInvalid((prev) => ({ ...prev, [key]:false })); setForm((prev) => ({ ...prev, [key]: value })); };
+  // Shows the reason and marks the fields; nothing was saved.
+  const refuse = (message, fields = {}) => { setError(message); setInvalid(fields); return false; };
 
   const portfolio = (db?.portfolios || []).find((p) => p.id === form.portfolioId) || null;
   const cashInv = isCashKind ? cashInvestmentOf(allInvestments, form.portfolioId) : null;
@@ -10521,28 +10922,28 @@ function TradeModal({ kind, trade = null, presetPortfolioId = "", presetInvestme
   const fundingSum = fundingRows.reduce((sum, row) => sum + num(row.amount), 0);
   const updateRow = (idx, key, value) => {
     setFundingTouched(true);
+    setInvalid((prev) => ({ ...prev, funding:false }));
     setForm((prev) => ({ ...prev, funding: prev.funding.map((row, i) => (i === idx ? { ...row, [key]: value } : row)) }));
   };
 
-  const title = { buy: t.buy, sell: t.sell, deposit: t.deposit, withdraw: t.withdraw }[kind];
-
-  const handleSave = () => {
-    setError("");
-    if (focusBadDate()) return; // CR-32
-    if (!form.portfolioId || !investmentId || !form.date) { setError(t.requiredFieldsError); return; }
-    if (!(quantity > 0) || !(price > 0) || !(amount > 0)) { setError(t.positiveNumberRequired); return; }
+  // Returns true when the transaction was saved.
+  const handleSave = (choice) => {
+    setError(""); setInvalid({});
+    if (focusBadDate()) return false; // CR-32
+    if (!form.portfolioId || !investmentId || !form.date) return refuse(t.requiredFieldsError, { portfolioId:!form.portfolioId, investmentId:!investmentId, date:!form.date });
+    const amountField = isCashKind || form.mode === "ap" ? "amount" : "quantity";
+    if (!(quantity > 0) || !(price > 0) || !(amount > 0)) return refuse(t.positiveNumberRequired, { price: !isCashKind && !(price > 0), [amountField]: !(num(form[amountField]) > 0) });
     if (isCashKind) {
-      if (portfolio?.is_hidden) { setError(t.portfolioArchivedNoCash); return; }
-      if (kind === TRADE_KINDS.DEPOSIT && !isPortfolioActiveForCash(portfolio)) { setError(t.depositNotActive); return; }
+      if (portfolio?.is_hidden) return refuse(t.portfolioArchivedNoCash);
+      if (kind === TRADE_KINDS.DEPOSIT && !isPortfolioActiveForCash(portfolio)) return refuse(t.depositNotActive);
     }
     const rows = fundingRows.filter((row) => String(row.source || "").trim() || String(row.amount || "").trim());
-    if (rows.some((row) => !String(row.source || "").trim())) { setError(t.fundingRowSourceRequired); return; }
+    if (rows.some((row) => !String(row.source || "").trim())) return refuse(t.fundingRowSourceRequired, { funding:"source" });
     if (needsFunding) {
       const total = rows.reduce((sum, row) => sum + num(row.amount), 0);
       if (Math.abs(total - fundingTarget) > MONEY_TOLERANCE) {
         const template = kind === TRADE_KINDS.SELL ? t.fundingMustEqualCost : t.fundingMustEqualAmount;
-        setError(fillTemplate(template, { amount: fundingTarget.toFixed(2) }));
-        return;
+        return refuse(fillTemplate(template, { amount: fundingTarget.toFixed(2) }), { funding:"amount" });
       }
     }
     // A deduction a rounding step above what its source holds (within the tolerance) takes
@@ -10589,9 +10990,11 @@ function TradeModal({ kind, trade = null, presetPortfolioId = "", presetInvestme
       }
       return next;
     });
-    if (!result.ok) { setError(result.message || t.requiredFieldsError); return; }
-    onSaved?.({ id: record.id, isNew: !trade, kind });
-    onClose?.();
+    // CR-33: refused (more than the quantity, the balance or a source holds, or no editing
+    // while a backup is previewed): the window stays open with what was typed and the reason.
+    if (!result.ok) return refuse(result.message || t.notSavedPreview, result.code ? { [/unding/.test(result.code) ? "funding" : amountField]: /unding/.test(result.code) ? "amount" : true } : {});
+    onSaved({ id: record.id, isNew: !trade, kind, portfolioId: record.portfolioId }, choice);
+    return true;
   };
 
   const infoBox = (label, value) => (
@@ -10603,17 +11006,21 @@ function TradeModal({ kind, trade = null, presetPortfolioId = "", presetInvestme
 
   return (
     <MoneyMaskContext.Provider value={false}>
-    <Modal title={title} onClose={requestClose} zIndex={zIndex} closeOnEsc={closeOnEsc}>
-      {isCashKind ? (
+      {trade || lockScope ? (
+        <>
+          <FormField label={t.portfolio} required><LockedField value={portfolio?.name}/></FormField>
+          <FormField label={t.investment} required><LockedField value={investment?.name}/></FormField>
+        </>
+      ) : isCashKind ? (
         <FormField label={t.investment}><Input value={cashInv?.name || "—"} isRTL={isRTL} readOnly/></FormField>
       ) : (
         <>
           <FormField label={t.portfolio} required>
-            <Select value={form.portfolioId} disabled={Boolean(trade) || lockScope} onChange={(e) => setForm((prev) => ({ ...prev, portfolioId: e.target.value, investmentId: "" }))}
+            <Select value={form.portfolioId} invalid={invalid.portfolioId} onChange={(e) => { setInvalid({}); setForm((prev) => ({ ...prev, portfolioId: e.target.value, investmentId: "" })); }}
               options={portfolios.map((p) => ({ value: p.id, label: p.name }))} placeholder={t.selectPortfolio} isRTL={isRTL}/>
           </FormField>
           <FormField label={t.investment} required>
-            <Select value={form.investmentId} disabled={Boolean(trade) || lockScope} onChange={(e) => set("investmentId")(e.target.value)}
+            <Select value={form.investmentId} invalid={invalid.investmentId} onChange={(e) => set("investmentId")(e.target.value)}
               options={investmentOptions.map((inv) => ({ value: inv.id, label: inv.name }))} placeholder={t.selectInvestment} isRTL={isRTL}/>
           </FormField>
         </>
@@ -10624,9 +11031,9 @@ function TradeModal({ kind, trade = null, presetPortfolioId = "", presetInvestme
           : infoBox(t.holdingQuantity, (investmentId ? before.quantity : 0).toLocaleString("en-US", { maximumFractionDigits: 6 }))}
         {!isCashKind && infoBox(t.avgPurchasePrice || "Average purchase price", fmtMoney(investmentId ? before.avgPrice : 0, { currency }))}
       </div>
-      <FormField label={t.date} required><DateField label={t.date} value={form.date} onChange={(v) => set("date")(v)}/></FormField>
+      <FormField label={t.date} required><DateField label={t.date} value={form.date} onChange={(v) => set("date")(v)} invalid={invalid.date}/></FormField>
       {isCashKind ? (
-        <FormField label={t.amount} required><Input type="number" value={form.amount} onChange={(e) => set("amount")(e.target.value)} isRTL={isRTL} placeholder="0.00" style={{ maxWidth:"220px" }}/></FormField>
+        <FormField label={t.amount} required><Input type="number" value={form.amount} invalid={invalid.amount} onChange={(e) => set("amount")(e.target.value)} isRTL={isRTL} placeholder="0.00" style={{ maxWidth:"220px" }}/></FormField>
       ) : (
         <>
           <FormField label={t.enterBy}>
@@ -10640,13 +11047,13 @@ function TradeModal({ kind, trade = null, presetPortfolioId = "", presetInvestme
           <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr 1fr", gap:"10px" }}>
             <FormField label={t.quantity} required>
               {form.mode === "qp"
-                ? <Input type="number" value={form.quantity} onChange={(e) => set("quantity")(e.target.value)} isRTL={isRTL}/>
+                ? <Input type="number" value={form.quantity} invalid={invalid.quantity} onChange={(e) => set("quantity")(e.target.value)} isRTL={isRTL}/>
                 : <Input value={quantity ? String(Number(quantity.toFixed(6))) : ""} isRTL={isRTL} readOnly style={{ color:T.textSecondary }}/>}
             </FormField>
-            <FormField label={t.price} required><Input type="number" value={form.price} onChange={(e) => set("price")(e.target.value)} isRTL={isRTL}/></FormField>
+            <FormField label={t.price} required><Input type="number" value={form.price} invalid={invalid.price} onChange={(e) => set("price")(e.target.value)} isRTL={isRTL}/></FormField>
             <FormField label={t.totalAmount} required>
               {form.mode === "ap"
-                ? <Input type="number" value={form.amount} onChange={(e) => set("amount")(e.target.value)} isRTL={isRTL}/>
+                ? <Input type="number" value={form.amount} invalid={invalid.amount} onChange={(e) => set("amount")(e.target.value)} isRTL={isRTL}/>
                 : <Input value={amount ? amount.toFixed(2) : ""} isRTL={isRTL} readOnly style={{ color:T.textSecondary }}/>}
             </FormField>
           </div>
@@ -10661,14 +11068,15 @@ function TradeModal({ kind, trade = null, presetPortfolioId = "", presetInvestme
       {needsFunding && (
         <FormField label={isOutflow ? (kind === TRADE_KINDS.SELL ? t.deductFunding : t.withdraw) : t.splitFunding}>
           <div style={{ display:"grid", gap:"8px" }}>
-            {fundingRows.map((row, idx) => (
-              <div key={idx} style={{ display:"grid", gridTemplateColumns:"1fr 140px 32px", gap:"8px", alignItems:"center" }}>
-                <Select value={row.source} onChange={(e) => updateRow(idx, "source", e.target.value)} options={sourceOptions} placeholder={t.selectFundingSource || "—"} isRTL={isRTL}/>
-                <Input type="number" value={row.amount} onChange={(e) => updateRow(idx, "amount", e.target.value)} isRTL={isRTL} placeholder="0.00"/>
+            {fundingRows.map((row, idx) => { const held = isOutflow ? available.find((x) => x.source === row.source) : null; return (
+              <div key={idx} style={{ display:"grid", gridTemplateColumns:phone ? FUNDING_ROW_PHONE : "1fr 140px 32px", gap:`4px ${phone ? 6 : 8}px`, alignItems:"center" }}>
+                <Select closedText={held ? row.source || "—" : ""} style={phone ? FUNDING_SELECT_PHONE : undefined} value={row.source} invalid={invalid.funding === "source" && !String(row.source || "").trim()} onChange={(e) => updateRow(idx, "source", e.target.value)} options={sourceOptions} placeholder={t.selectFundingSource || "—"} isRTL={isRTL}/>
+                <Input type="number" value={row.amount} invalid={invalid.funding === "amount"} onChange={(e) => updateRow(idx, "amount", e.target.value)} isRTL={isRTL} placeholder="0.00"/>
                 <button type="button" onClick={() => { setFundingTouched(true); setForm((prev) => ({ ...prev, funding: prev.funding.filter((_, i) => i !== idx) })); }}
                   style={{ background:"none", border:"none", cursor:"pointer", color:T.textMuted, display:"flex" }}><X size={14}/></button>
+                {held && <div data-available style={{ gridColumn:"1 / -1", fontSize:"12px", fontWeight:500, fontVariantNumeric:"tabular-nums", color:T.textMuted }}>{t.fundingAvailableLine}: {fmtMoney(num(held.amount), { currency })}</div>}
               </div>
-            ))}
+            ); })}
             <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", gap:"8px" }}>
               <Btn size="sm" variant="secondary" icon={<Plus size={13}/>} onClick={() => { setFundingTouched(true); setForm((prev) => ({ ...prev, funding: [...(prev.funding || []), { source:"", amount:"" }] })); }}>{t.addFundingSource || "+"}</Btn>
               <span style={{ fontSize:"0.78rem", color: Math.abs(fundingSum - fundingTarget) > MONEY_TOLERANCE ? T.negative : T.textMuted }}>
@@ -10685,13 +11093,113 @@ function TradeModal({ kind, trade = null, presetPortfolioId = "", presetInvestme
         </label>
       )}
       <FormField label={t.notes}><Input value={form.notes} onChange={(e) => set("notes")(e.target.value)} isRTL={isRTL} placeholder={`(${t.optional})`}/></FormField>
-      {error && <div style={{ color:T.negative, fontSize:"0.78rem", marginBottom:"10px" }}>{error}</div>}
-      <div style={{ display:"flex", justifyContent:"flex-end", gap:"10px", marginTop:"8px" }}>
-        <Btn variant="secondary" onClick={requestClose}>{t.cancel}</Btn>
-        <Btn onClick={handleSave}>{t.save}</Btn>
-      </div>
-    </Modal>
+      <WindowFooter error={error}>
+        <Btn style={windowBtnStyle(phone)} variant="secondary" onClick={onCancel}>{t.cancel}</Btn>
+        <SaveSplitButton kind="transaction" onSave={handleSave}/>
+      </WindowFooter>
     </MoneyMaskContext.Provider>
+  );
+}
+
+// CR-33: the window of a buy, sell, deposit or withdrawal: add, edit, and a view with all
+// its data. entry: { mode: "create" | "edit" | "view", kind, tradeId, presetPortfolioId,
+// presetInvestmentId, lockScope, inARow, onSaved }
+function TradeWindow({ entry, slot }) {
+  const { db, t } = useApp();
+  const windows = useWindows();
+  const phone = useIsMobile(PHONE_WINDOW);
+  const [tradeId, setTradeId] = useState(entry.tradeId || "");
+  const [mode, setMode] = useState(entry.mode);
+  const [editFromView, setEditFromView] = useState(false);
+  const typedRef = useRef(null); // the form says here whether it has unsaved input
+  const trade = tradeId ? (db?.trades || []).find((x) => x.id === tradeId) || null : null;
+  const kind = trade?.kind || entry.kind;
+  const investment = (db?.investments || []).find((inv) => inv.id === trade?.investmentId) || null;
+  const gone = useRecordGone({ id:tradeId, record:trade, viewing:mode === "view", onGone:slot.close });
+
+  const title = mode === "view" ? t.viewTradeTitle[kind] : mode === "edit" ? t.editTradeTitle[kind]
+    : { buy: t.buy, sell: t.sell, deposit: t.deposit, withdraw: t.withdraw }[kind];
+  const label = [title, investment?.name].filter(Boolean).join(" · ");
+  useEffect(() => { slot.setLabel(label); });
+
+  const keepTyped = () => mode !== "view" && Boolean(typedRef.current?.()) && !window.confirm(t.discardChangesConfirm);
+  const requestClose = () => { if (!keepTyped()) slot.close(); };
+  const cancelForm = () => {
+    if (keepTyped()) return;
+    if (mode === "edit" && editFromView) setMode("view"); else slot.close();
+  };
+  const saved = (info, choice) => {
+    entry.onSaved?.(info);
+    if (info.isNew) windows.noteNew("trades", info.id);
+    if (choice === "close") { slot.close(); return; }
+    if (info.isNew) {
+      setTradeId(info.id); slot.setPortfolio(info.portfolioId);
+      if (entry.inARow) slot.replaceOpener();
+    }
+    setMode("view");
+  };
+  if (gone) return null;
+  const addOption = mode === "view" ? transactionTypeOptions(investment, t, db, true).find((option) => option.key === kind) : null;
+  const offReason = addOption?.disabled ? addOption.hint : "";
+  const cell = windowBtnStyle(phone);
+  const add = addOption && <WindowAddButton full label={t.addNewTransaction} reason={offReason}
+    onClick={() => openAddTransaction(windows, investment, kind, { inARow:true, onSaved:entry.onSaved })}/>;
+  return (
+    <Modal slot={slot} onClose={requestClose} closeOnEsc title={mode === "create" ? title : (
+      <WindowTitle title={title} name={investment?.name}/>
+    )}>
+      {mode === "view" ? (
+        <>
+          <TradeDetails trade={trade} investment={investment}/>
+          <WindowFooter note={offReason}>
+            {!phone && add}
+            <Btn style={cell} onClick={() => { setEditFromView(true); setMode("edit"); }}>{t.editInModal}</Btn>
+            <Btn style={cell} variant="secondary" onClick={slot.close}>{t.returnLabel}</Btn>
+            {phone && add}
+          </WindowFooter>
+        </>
+      ) : (
+        <TradeForm kind={kind} trade={mode === "edit" ? trade : null} presetPortfolioId={entry.presetPortfolioId} presetInvestmentId={entry.presetInvestmentId}
+          lockScope={Boolean(entry.lockScope)} typedRef={typedRef} onCancel={cancelForm} onSaved={saved}/>
+      )}
+    </Modal>
+  );
+}
+
+// All the data of one buy, sell, deposit or withdrawal.
+function TradeDetails({ trade, investment }) {
+  const { db, t } = useApp();
+  const maskText = useMaskText();
+  const phone = useIsMobile(PHONE_WINDOW);
+  const currency = portfolioCurrency(db, trade.portfolioId);
+  const isCashKind = trade.kind === TRADE_KINDS.DEPOSIT || trade.kind === TRADE_KINDS.WITHDRAW;
+  const incoming = trade.kind === TRADE_KINDS.BUY || trade.kind === TRADE_KINDS.DEPOSIT;
+  const funding = parseFundingRows(trade.funding);
+  const full = { gridColumn:"1 / -1" };
+  return (
+    <div style={{ display:"grid", gridTemplateColumns:phone ? "minmax(0, 1fr)" : "repeat(2, minmax(0, 1fr))", gap:"10px" }}>
+      <ReadOnlyField label={t.portfolio} value={(db?.portfolios || []).find((p) => p.id === trade.portfolioId)?.name}/>
+      <ReadOnlyField label={t.investment} value={investment?.name}/>
+      <ReadOnlyField label={t.tradeKind}>
+        <Chip color={incoming ? T.info : T.warning}>{{ buy:t.buy, sell:t.sell, deposit:t.deposit, withdraw:t.withdraw }[trade.kind]}</Chip>
+        {trade.opening && <span style={{ marginInlineStart:"6px", fontSize:"0.74rem", color:T.textMuted }}>{t.openingTrade}</span>}
+      </ReadOnlyField>
+      <ReadOnlyField label={t.date} value={formatDateDisplay(trade.date)}/>
+      {!isCashKind && <ReadOnlyField label={t.quantity} value={maskText(qtyText(trade.quantity))}/>}
+      {!isCashKind && <ReadOnlyField label={t.price} value={fmtMoney(num(trade.price), { currency, decimals:priceDecimals(trade.price) })}/>}
+      <div style={full}><ReadOnlyField label={t.totalAmount} value={fmtMoney(num(trade.amount), { currency })}/></div>
+      {!isCashKind && trade.keepPrice && (
+        <div style={{ ...full, display:"flex", alignItems:"flex-start", gap:"8px", fontSize:"12.5px", lineHeight:1.6, color:T.textInk2 }}>
+          <CheckSquare size={15} color={T.positive} style={{ flexShrink:0, marginTop:"2px" }}/><span>{t.keepPriceLabel}</span>
+        </div>
+      )}
+      {trade.kind === TRADE_KINDS.SELL && (
+        <div style={full}><ReadOnlyField label={t.tradeResult}><span style={{ fontWeight:600, color:num(trade.realized) >= 0 ? T.positive : T.negative }}>{fmtMoney(num(trade.realized), { currency })}</span></ReadOnlyField></div>
+      )}
+      {funding.length > 0 && <div style={full}><ReadOnlyField label={t.splitFunding}><SplitFundingTags funding={funding} currency={currency}/></ReadOnlyField></div>}
+      <ReadOnlyField label={t.notes} value={trade.notes}/>
+      <ReadOnlyField label={t.createdAt} value={formatDateTimeDisplay(trade.created_at)}/>
+    </div>
   );
 }
 
@@ -10763,7 +11271,8 @@ function filterTradesForPanel(db, portfolios, filters = EMPTY_TRADE_FILTERS, dat
 // The "Buy & Sell" tab of the Transactions page (CR-21). Deposits and withdrawals of
 // cash are listed here too, so the history stays complete. Its filters live in
 // TransactionsTab so the export can follow them.
-function TradesPanel({ onEditTrade, filters = EMPTY_TRADE_FILTERS, onFiltersChange, dateSort = "", onDateSortChange }) {
+function TradesPanel({ onViewTrade, onEditTrade, filters = EMPTY_TRADE_FILTERS, onFiltersChange, dateSort = "", onDateSortChange }) {
+  const isPhoneTable = useIsMobile(760);
   const { db, tryUpdateDb, t, isRTL, font, selectedCountry } = useApp();
   const maskText = useMaskText();
   const setFilter = (key) => (value) => onFiltersChange?.({ ...filters, [key]: value });
@@ -10840,6 +11349,8 @@ function TradesPanel({ onEditTrade, filters = EMPTY_TRADE_FILTERS, onFiltersChan
     </div>
   );
   const cell = { padding:"11px 14px", textAlign:isRTL ? "right" : "left", color:T.textSecondary, whiteSpace:"nowrap" };
+  const rowBtnSize = useIsMobile(PHONE_WINDOW) ? "36px" : "30px";
+  const rowBtn = (color) => ({ width:rowBtnSize, height:rowBtnSize, padding:0, borderRadius:"8px", display:"inline-flex", alignItems:"center", justifyContent:"center", background:"none", border:"none", cursor:"pointer", color });
 
   return (
     <div style={{ fontFamily:font }}>
@@ -10892,12 +11403,13 @@ function TradesPanel({ onEditTrade, filters = EMPTY_TRADE_FILTERS, onFiltersChan
         {rows.length === 0
           ? <div style={{ padding:"32px" }}><EmptyState text={t.noTrades}/></div>
           : (
-            <div className="overflow-x-auto">
+            // The Prince: the buttons stay in view like the other tables; a phone scrolls to them.
+            <EndColumnScroll isRTL={isRTL}>
               <table style={{ width:"100%", minWidth:"900px", borderCollapse:"collapse", fontSize:"0.85rem" }}>
                 <thead>
                   <tr style={{ background:T.bgApp }}>
-                    {[t.date, t.portfolio, t.investment, t.tradeKind, t.quantity, t.price, t.totalAmount, t.realizedResult, t.status, ""].map((label, i) => (
-                      <th key={i} style={{ padding:"10px 14px", textAlign:isRTL ? "right" : "left", fontSize:"0.7rem", fontWeight:600, color:T.textMuted, borderBottom:`1px solid ${T.border}`, whiteSpace:"nowrap" }}>
+                    {[t.date, t.portfolio, t.investment, t.tradeKind, t.quantity, t.price, t.totalAmount, t.realizedResult, t.status, ""].map((label, i, heads) => (
+                      <th key={i} className={i === heads.length - 1 && !isPhoneTable ? "stuck-end" : undefined} style={{ ...(i === heads.length - 1 && !isPhoneTable ? stuckEnd : {}), padding:"10px 14px", textAlign:isRTL ? "right" : "left", fontSize:"0.7rem", fontWeight:600, color:T.textMuted, borderBottom:`1px solid ${T.border}`, whiteSpace:"nowrap" }}>
                         {i === 0 ? (
                           // CR-22: the Date header sorts (first click newest first, then flips).
                           <button type="button" onClick={toggleDateSort} aria-sort={dateSort ? (dateSort === "asc" ? "ascending" : "descending") : undefined}
@@ -10935,10 +11447,10 @@ function TradesPanel({ onEditTrade, filters = EMPTY_TRADE_FILTERS, onFiltersChan
                     const inv = investments.find((item) => item.id === x.investmentId);
                     const realized = num(x.realized);
                     return (
-                      <tr key={x.id} style={{ borderBottom:`1px solid ${T.border}` }}>
+                      <tr key={x.id} style={{ borderBottom:`1px solid ${T.border}`, background:T.bgCard }}>
                         <td style={cell}>{formatDateDisplay(x.date) || "—"}</td>
                         <td style={cell}>{portfolios.find((p) => p.id === x.portfolioId)?.name || "—"}</td>
-                        <td style={{ ...cell, color:T.textPrimary, fontWeight:500 }}>{inv?.name || "—"}</td>
+                        <td style={{ ...cell, color:T.textPrimary, fontWeight:500 }}><TwoLineName text={inv?.name || "—"} isRTL={isRTL} style={{ maxWidth:isPhoneTable ? "150px" : "220px", whiteSpace:"normal" }}/></td>
                         <td style={cell}>
                           <Chip color={kindColor(x.kind)}>{kindLabel(x.kind)}</Chip>
                           {x.opening && <span style={{ marginInlineStart:"6px", fontSize:"0.7rem", color:T.textMuted }}>{t.openingTrade}</span>}
@@ -10954,10 +11466,11 @@ function TradesPanel({ onEditTrade, filters = EMPTY_TRADE_FILTERS, onFiltersChan
                           <span tabIndex={0} data-app-tooltip={x.date ? fillTemplate(t.txExecutedOn, { d: formatDateDisplay(x.date) }) : undefined}
                             style={{ display:"inline-flex", alignItems:"center", minHeight:"24px", padding:"2px 10px", borderRadius:"6px", fontSize:"12px", fontWeight:600, whiteSpace:"nowrap", color:T.textInk2, background:T.bgApp, cursor:"default" }}>{t.txExecuted}</span>
                         </td>
-                        <td style={{ padding:"11px 10px" }}>
-                          <div style={{ display:"flex", gap:"3px", justifyContent:"flex-end" }}>
-                            <button type="button" data-icon-tooltip={t.editTrade} onClick={() => onEditTrade?.(x)} style={{ background:"none", border:"none", cursor:"pointer", color:T.textMuted, padding:"4px", display:"flex" }}><Edit3 size={13}/></button>
-                            <button type="button" data-icon-tooltip={t.deleteItem} onClick={() => deleteTrade(x)} style={{ background:"none", border:"none", cursor:"pointer", color:T.negative, padding:"4px", display:"flex" }}><Trash2 size={13}/></button>
+                        <td className={isPhoneTable ? undefined : "stuck-end"} style={{ ...(isPhoneTable ? {} : stuckEnd), padding:"11px 10px" }}>
+                          <div style={{ display:"flex", gap:"2px", justifyContent:"flex-end" }}>
+                            <button type="button" className="dash-row" data-icon-tooltip={t.view} aria-label={t.view} onClick={() => onViewTrade?.(x)} style={rowBtn(T.textInk2)}><Eye size={16}/></button>
+                            <button type="button" className="dash-row" data-icon-tooltip={t.editTrade} aria-label={t.editTrade} onClick={() => onEditTrade?.(x)} style={rowBtn(T.textMuted)}><Edit3 size={16}/></button>
+                            <button type="button" className="dash-row" data-icon-tooltip={t.deleteItem} aria-label={t.deleteItem} onClick={() => deleteTrade(x)} style={rowBtn(T.negative)}><Trash2 size={16}/></button>
                           </div>
                         </td>
                       </tr>
@@ -10968,7 +11481,7 @@ function TradesPanel({ onEditTrade, filters = EMPTY_TRADE_FILTERS, onFiltersChan
                   })}
                 </tbody>
               </table>
-            </div>
+            </EndColumnScroll>
           )}
         {tradeGroups.length > 0 && (
           // CR-23: pages count investment groups, not rows.
@@ -11004,16 +11517,21 @@ function TradesPanel({ onEditTrade, filters = EMPTY_TRADE_FILTERS, onFiltersChan
 // Transactions page and from inside the investment window (as a second window), without
 // leaving the page. It reads the transaction live from the data, so a change made anywhere
 // (an action, a Sync) shows at once.
-// request: { mode: "view" | "edit" | "create", txId?, prefill?, formPatch?, needDueDate?,
-//            lockScope?, closeAfterSave?, guardUnsaved? }
-function TransactionFormModal({ request, onClose, onReturn, onSaved, fallbackInvestmentName = "", zIndex = 300, closeOnEsc = false }) {
-  const { db, addItem, patchItem, tryUpdateDb, t, isRTL } = useApp();
+// entry.request: { mode: "view" | "edit" | "create", txId?, prefill?, formPatch?, needDueDate?, lockScope? }
+// CR-33: entry.inARow = added from another transaction's window; entry.onSaved reports each save.
+function TransactionWindow({ entry, slot }) {
+  const { db, patchItem, tryPatchItem, tryAddItem, t, isRTL } = useApp();
+  const windows = useWindows();
+  const phone = useIsMobile(PHONE_WINDOW);
+  const { request, onSaved } = entry;
+  const [txId, setTxId] = useState(request.txId || "");
+  const [editFromView, setEditFromView] = useState(false);
   const statuses = db?.settings?.transactionStatuses;
   const EMPTY = { portfolioId:"",investmentId:"",category:"",amount:"",date:"",dueDate:"",depositedAt:"",collectedAt:"",type:"income",status:statusValueFor(statuses, "Scheduled"),notes:"" };
   const txToForm = (tx) => ({ portfolioId:tx.portfolioId||"",investmentId:tx.investmentId||"",category:tx.category||"",
     amount:tx.amount||"",date:tx.date||"",dueDate:tx.dueDate||tx.due_date||"",depositedAt:tx.depositedAt||tx.deposited_at||"",collectedAt:tx.collectedAt||tx.collected_at||"",type:tx.type||"income",status:canonicalStatusValue(tx.status||statusValueFor(statuses, "Scheduled"), statuses),notes:tx.notes||"" });
-  const editItem = request.txId ? ((db?.transactions || []).find((tx) => String(tx.id) === String(request.txId)) || null) : null;
-  const [modalMode, setModalMode] = useState(request.mode || (request.txId ? "view" : "create"));
+  const editItem = txId ? ((db?.transactions || []).find((tx) => String(tx.id) === String(txId)) || null) : null;
+  const [modalMode, setModalMode] = useState(request.mode);
   const [form, setForm] = useState(() => (editItem ? { ...txToForm(editItem), ...(request.formPatch || {}) } : { ...EMPTY, ...(request.prefill || {}) }));
   const [formError, setFormError] = useState(request.needDueDate ? t.dueDateRequiredForScheduled : "");
   const [invalidFields, setInvalidFields] = useState(request.needDueDate ? { dueDate:true } : {});
@@ -11032,29 +11550,42 @@ function TransactionFormModal({ request, onClose, onReturn, onSaved, fallbackInv
   const showDepositedAt = normalizedStatus.includes("deposit");
   const showCollectedAt = normalizedStatus.includes("collect");
   const modalTransactionActions = getTransactionActionAvailability(editItem);
-
-  // The view shows the stored transaction as it is now.
-  const liveKey = editItem ? JSON.stringify(editItem) : "";
+  // CR-33: Esc closes the open "Actions" menu only; the window stays open and the focus goes
+  // back to the "Actions" button.
+  const actionsBoxRef = useRef(null);
+  const actionsMenuShown = modalActionsOpen && modalMode === "view" && !modalTransactionActions.actionsComplete;
   useEffect(() => {
-    if (modalMode === "view" && editItem) setForm(txToForm(editItem));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [liveKey, modalMode]);
-  // A transaction deleted elsewhere closes its window.
-  useEffect(() => {
-    if (request.txId && !editItem) onClose?.();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [Boolean(editItem)]);
+    if (!actionsMenuShown) return undefined;
+    const onKey = (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setModalActionsOpen(false); actionsBoxRef.current?.querySelector("button")?.focus(); } };
+    document.addEventListener("keydown", onKey, true);
+    return () => document.removeEventListener("keydown", onKey, true);
+  }, [actionsMenuShown]);
 
-  const isDirty = modalMode !== "view" && JSON.stringify(form) !== baselineRef.current;
-  const requestClose = () => {
-    if (request.guardUnsaved && isDirty && !window.confirm(t.discardChangesConfirm)) return;
-    onClose?.();
+  const gone = useRecordGone({ id:txId, record:editItem, viewing:modalMode === "view", onGone:slot.close });
+  const investmentName = (db?.investments || []).find((inv) => inv.id === (editItem?.investmentId || form.investmentId))?.name || "";
+  const title = modalMode === "create" ? t.addTransaction : modalMode === "edit" ? t.editTransactionTitle : t.viewTransactionTitle;
+  const label = [title, modalMode === "create" ? "" : investmentName].filter(Boolean).join(" · ");
+  useEffect(() => { slot.setLabel(label); });
+
+  const keepTyped = () => modalMode !== "view" && JSON.stringify(form) !== baselineRef.current && !window.confirm(t.discardChangesConfirm);
+  const requestClose = () => { if (!keepTyped()) slot.close(); };
+  const clearErrors = () => { setFormError(""); setInvalidFields({}); setRequireDueDate(false); };
+  const startEdit = () => {
+    const next = txToForm(editItem);
+    baselineRef.current = JSON.stringify(next);
+    setForm(next); clearErrors(); setEditFromView(true); setModalMode("edit");
   };
   const cancelEdit = () => {
-    if (request.mode === "edit" || !editItem) { requestClose(); return; }
-    if (request.guardUnsaved && isDirty && !window.confirm(t.discardChangesConfirm)) return;
-    setForm(txToForm(editItem)); setFormError(""); setInvalidFields({}); setRequireDueDate(false); setModalMode("view");
+    if (keepTyped()) return;
+    if (!editFromView) { slot.close(); return; }
+    clearErrors(); setModalMode("view");
   };
+
+  // The Prince, 2026-12-28: in a new scheduled transaction the due date follows the date by
+  // itself, until the user changes the due date.
+  const dueTouchedRef = useRef(Boolean(form.dueDate));
+  const withAutoDueDate = (next) => (modalMode !== "create" || dueTouchedRef.current ? next
+    : { ...next, dueDate: String(next.status || "").toLowerCase().includes("schedule") ? next.date : "" });
 
   // CR-03: picking Deposited / Collected fills its date with today if it's empty.
   const handleStatusChange = (nextStatus) => {
@@ -11063,7 +11594,7 @@ function TransactionFormModal({ request, onClose, onReturn, onSaved, fallbackInv
       const updated = { ...prev, status: nextStatus };
       if (next.includes("deposit") && !prev.depositedAt) updated.depositedAt = todayIso();
       if (next.includes("collect") && !prev.collectedAt) updated.collectedAt = collectedDateAfterDeposit(todayIso(), updated.depositedAt);
-      return updated;
+      return withAutoDueDate(updated);
     });
     setInvalidFields((prev) => ({ ...prev, depositedAt:false, collectedAt:false }));
   };
@@ -11082,8 +11613,9 @@ function TransactionFormModal({ request, onClose, onReturn, onSaved, fallbackInv
     onSaved?.({ id: tx.id, isNew: false, type: tx.type });
   };
 
-  const handleSave = () => {
-    if (focusBadDate()) return; // CR-32
+  // Returns true when the transaction was saved.
+  const handleSave = (choice) => {
+    if (focusBadDate()) return false; // CR-32
     const savingStatus = String(form.status || "").toLowerCase();
     // CR-12: the amount must be greater than zero (income or expense comes from the type).
     const amountNotPositive = String(form.amount ?? "").trim() !== "" && !(parseFloat(form.amount) > 0);
@@ -11113,25 +11645,25 @@ function TransactionFormModal({ request, onClose, onReturn, onSaved, fallbackInv
     setInvalidFields(nextInvalid);
     if (Object.values(missing).some(Boolean)) {
       setFormError(t.requiredFieldsError);
-      return;
+      return false;
     }
     if (dueDateMissing) {
       setFormError(t.dueDateRequiredForScheduled || t.requiredFieldsError);
-      return;
+      return false;
     }
     if (amountNotPositive) {
       setFormError(t.amountMustBePositive);
-      return;
+      return false;
     }
     if (collectedBeforeDeposit) {
       // The Collected form has no Deposited At field, so the message names the deposit date.
       setFormError(String(t.collectedBeforeDeposited || "").split("{date}").join(formatDateDisplay(depositedDay)));
-      return;
+      return false;
     }
     setFormError("");
     if (!form.investmentId) {
       setFormError(t.investmentRequiredForTransaction);
-      return;
+      return false;
     }
     const selectedInvestment = allInvestments.find((inv) => inv.id === form.investmentId);
     if (selectedInvestment && form.date) {
@@ -11139,7 +11671,7 @@ function TransactionFormModal({ request, onClose, onReturn, onSaved, fallbackInv
       const end = selectedInvestment.endDate || "";
       if ((start && form.date < start) || (end && form.date > end)) {
         setFormError(t.transactionDateOutOfRange);
-        return;
+        return false;
       }
     }
     if (selectedInvestment && form.dueDate) {
@@ -11147,7 +11679,7 @@ function TransactionFormModal({ request, onClose, onReturn, onSaved, fallbackInv
       const end = selectedInvestment.endDate || "";
       if ((start && form.dueDate < start) || (end && form.dueDate > end)) {
         setFormError(t.dueDateOutOfRange);
-        return;
+        return false;
       }
     }
     // CR-03: a collected transaction with no deposit date takes the collection date.
@@ -11163,69 +11695,61 @@ function TransactionFormModal({ request, onClose, onReturn, onSaved, fallbackInv
       collected_at: form.collectedAt || "",
     };
 
-    if (editItem) {
-      const updatedTransaction = { ...editItem, ...payload };
-      // CR-21: a change that would take the cash below zero is refused here, with the reason.
-      const result = tryUpdateDb((prev) => ({ ...prev, transactions:(prev.transactions || []).map((item) => item.id === editItem.id ? { ...item, ...payload } : item) }));
-      if (!result.ok) { if (result.message) setFormError(result.message); return; }
-      setInvalidFields({});
-      setRequireDueDate(false);
-      onSaved?.({ id: updatedTransaction.id, isNew: false, type: updatedTransaction.type });
-      if (request.closeAfterSave) { onClose?.(); return; }
-      setModalMode("view");
-      return;
+    // CR-21: a change that would take the cash below zero is refused here, with the reason;
+    // CR-33: so is a new one, and the window stays open with what was typed.
+    const result = editItem ? tryPatchItem("transactions", editItem.id, payload) : tryAddItem("transactions", payload);
+    if (!result.ok) {
+      if (result.code) setInvalidFields({ amount:true });
+      setFormError(result.message || t.notSavedPreview);
+      return false;
     }
-    const created = addItem("transactions",payload);
-    setInvalidFields({});
-    onSaved?.({ id: created?.id, isNew: true, type: payload.type });
-    onClose?.();
+    const savedId = editItem ? editItem.id : result.item.id;
+    clearErrors();
+    onSaved?.({ id: savedId, isNew: !editItem, type: payload.type });
+    if (!editItem) windows.noteNew("transactions", savedId);
+    if (choice === "close") { slot.close(); return true; }
+    if (!editItem) {
+      setTxId(savedId); slot.setPortfolio(payload.portfolioId);
+      if (entry.inARow) slot.replaceOpener();
+    }
+    setModalMode("view");
+    return true;
   };
 
+  if (gone) return null;
+  const shown = editItem ? txToForm(editItem) : form;
+  const isAutoProfit = isSaleProfitTransaction(editItem);
+  const cell = windowBtnStyle(phone);
+  // Same type, portfolio and investment; the type can still change between income and expense.
+  const addButton = modalMode === "view" && !isAutoProfit && (
+    <WindowAddButton label={t.addNewTransaction} onClick={() => openAddTransaction(windows, { id:editItem.investmentId, portfolioId:editItem.portfolioId }, editItem.type, { inARow:true, onSaved })}/>
+  );
   return (
-    <Modal
-        title={(() => {
-          if (modalMode === "create") return t.addTransaction;
-          const modalInvestmentId = editItem?.investmentId || form.investmentId || "";
-          const modalInvestmentName = (db?.investments || []).find((inv) => inv.id === modalInvestmentId)?.name
-            || fallbackInvestmentName
-            || "";
-          return (
-            <span style={{ display:"inline-flex", alignItems:"baseline", gap:"8px", flexWrap:"wrap" }}>
-              <span>{`${t.view} ${t.transactions}`}</span>
-              {modalInvestmentName && (
-                <span style={{ fontSize:"0.84em", color:T.textSecondary, fontWeight:500 }}>
-                  - {modalInvestmentName}
-                </span>
-              )}
-            </span>
-          );
-        })()}
-        onClose={requestClose}
-        zIndex={zIndex}
-        closeOnEsc={closeOnEsc}
-      >
+    <Modal slot={slot} onClose={requestClose} closeOnEsc title={modalMode === "create" ? title : (
+      <WindowTitle title={title} name={investmentName}/>
+    )}>
         {modalMode === "view" ? (
           <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))", gap:"10px" }}>
-            <ReadOnlyField label={t.transactionType} value={form.type === "expense" ? t.expense : form.type === "income" ? t.income : form.type} />
-            <ReadOnlyField label={t.status} value={form.status ? <StatusChip st={transactionStoredStatus(form, t)}/> : ""} />
+            <ReadOnlyField label={t.transactionType} value={shown.type === "expense" ? t.expense : shown.type === "income" ? t.income : shown.type} />
+            <ReadOnlyField label={t.status} value={shown.status ? <StatusChip st={transactionStoredStatus(shown, t)}/> : ""} />
             <ReadOnlyField
               label={t.smartStatusLabel}
               value={(() => {
-                const smartCell = transactionSmartCell(editItem || form, t, true);
+                const smartCell = transactionSmartCell(editItem || shown, t, true);
                 return smartCell ? <StatusChip st={smartCell}/> : "—";
               })()}
             />
-            <ReadOnlyField label={t.amount} value={fmtMoney(Number(form.amount || 0), { currency:portfolioCurrency(db, form.portfolioId) })} />
-            <ReadOnlyField label={t.portfolio} value={portfolios.find((p)=>p.id===form.portfolioId)?.name} />
-            <ReadOnlyField label={t.dueDate} value={formatDateDisplay(form.dueDate || editItem?.due_date) || "—"} />
-            <ReadOnlyField label={t.depositedDate} value={formatDateDisplay(form.depositedAt || editItem?.deposited_at) || "—"} />
-            <ReadOnlyField label={t.collectedDate} value={formatDateDisplay(form.collectedAt || editItem?.collected_at) || "—"} />
-            <ReadOnlyField label={t.notes} value={form.notes} />
-            {transactionDateSteps(editItem || form, t).length > 0 && <div style={{ gridColumn:"1 / -1", padding:"10px 12px", border:`1px solid ${T.border}`, borderRadius:"10px", background:T.bgApp }}>
+            <ReadOnlyField label={t.amount} value={fmtMoney(Number(shown.amount || 0), { currency:portfolioCurrency(db, shown.portfolioId) })} />
+            <ReadOnlyField label={t.portfolio} value={(db?.portfolios || []).find((p)=>p.id===shown.portfolioId)?.name} />
+            <ReadOnlyField label={t.dueDate} value={formatDateDisplay(shown.dueDate || editItem?.due_date) || "—"} />
+            <ReadOnlyField label={t.depositedDate} value={formatDateDisplay(shown.depositedAt || editItem?.deposited_at) || "—"} />
+            <ReadOnlyField label={t.collectedDate} value={formatDateDisplay(shown.collectedAt || editItem?.collected_at) || "—"} />
+            <ReadOnlyField label={t.notes} value={shown.notes} />
+            {transactionDateSteps(editItem || shown, t).length > 0 && <div style={{ gridColumn:"1 / -1", padding:"10px 12px", border:`1px solid ${T.border}`, borderRadius:"10px", background:T.bgApp }}>
               <div style={{ fontSize:"0.75rem", fontWeight:700, color:T.textSecondary, marginBottom:"8px" }}>{t.transactionTimeline}</div>
               <div style={{ display:"grid", gap:"8px" }}>
                 {/* CR-26 item 6.4: one step per stored date, oldest first; a scheduled row shows the next step as not reached yet. */}
-                {transactionDateSteps(editItem || form, t).map((stage) => (
+                {transactionDateSteps(editItem || shown, t).map((stage) => (
                   <div key={stage.key} style={{ display:"flex", alignItems:"center", gap:"10px", fontSize:"0.8rem" }}>
                     <span aria-hidden="true" style={{ width:"10px", height:"10px", borderRadius:"999px", flex:"none", border:`2px solid ${stage.pending ? T.borderStrong : T.positive}`, background:stage.pending ? "transparent" : T.positive }}/>
                     <span style={{ color:stage.pending ? T.textSecondary : T.textPrimary, fontWeight:stage.pending ? 500 : 600 }}>{stage.text}</span>
@@ -11237,13 +11761,13 @@ function TransactionFormModal({ request, onClose, onReturn, onSaved, fallbackInv
         ) : (
           <MoneyMaskContext.Provider value={false}>
         <FormField label={t.portfolio} required>
-          <Select value={form.portfolioId} disabled={scopeLocked} onChange={e=>{f("portfolioId")(e.target.value);f("investmentId")("");setInvalidFields(prev=>({...prev,portfolioId:false,investmentId:false}));}} invalid={invalidFields.portfolioId}
-            options={portfolios.map(p=>({value:p.id,label:p.name}))} placeholder={t.selectPortfolio} isRTL={isRTL}/>
+          {scopeLocked ? <LockedField value={(db?.portfolios || []).find((p) => p.id === form.portfolioId)?.name}/> : <Select value={form.portfolioId} onChange={e=>{f("portfolioId")(e.target.value);f("investmentId")("");setInvalidFields(prev=>({...prev,portfolioId:false,investmentId:false}));}} invalid={invalidFields.portfolioId}
+            options={portfolios.map(p=>({value:p.id,label:p.name}))} placeholder={t.selectPortfolio} isRTL={isRTL}/>}
         </FormField>
         <FormField label={t.investment} required>
-          <Select value={form.investmentId} disabled={scopeLocked} onChange={e=>{f("investmentId")(e.target.value);setInvalidFields(prev=>({...prev,investmentId:false}));}} invalid={invalidFields.investmentId}
-            options={[{value:"",label:`(${t.selectInvestment})`},...investmentsForPortfolio.map(i=>({value:i.id,label:i.name}))]}
-            isRTL={isRTL}/>
+          {scopeLocked ? <LockedField value={investmentName}/> : <Select value={form.investmentId} onChange={e=>{f("investmentId")(e.target.value);setInvalidFields(prev=>({...prev,investmentId:false}));}} invalid={invalidFields.investmentId}
+            options={[{value:"",label:t.selectInvestment},...investmentsForPortfolio.map(i=>({value:i.id,label:i.name}))]}
+            isRTL={isRTL}/>}
         </FormField>
         <FormField label={t.category} required>
           <Select value={form.category} onChange={e=>{f("category")(e.target.value);setInvalidFields(prev=>({...prev,category:false}));}} invalid={invalidFields.category}
@@ -11255,51 +11779,51 @@ function TransactionFormModal({ request, onClose, onReturn, onSaved, fallbackInv
         </div>
         {/* CR-32: on a phone the date gets its own line, so a long month name is not cut. */}
         <div style={{ display:"grid",gridTemplateColumns:"repeat(auto-fit, minmax(min(100%, 200px), 1fr))",columnGap:"12px" }}>
-          <FormField label={t.date} required><DateField label={t.date} value={form.date} onChange={(v)=>{f("date")(v);setInvalidFields(prev=>({...prev,date:false}));}} invalid={invalidFields.date}/></FormField>
+          <FormField label={t.date} required><DateField label={t.date} value={form.date} onChange={(v)=>{setForm((prev)=>withAutoDueDate({...prev,date:v}));setInvalidFields(prev=>({...prev,date:false,...(modalMode === "create" && !dueTouchedRef.current ? { dueDate:false } : {})}));}} invalid={invalidFields.date}/></FormField>
           <FormField label={t.status}><Select value={form.status} onChange={e=>handleStatusChange(e.target.value)} options={statusOpts} isRTL={isRTL}/></FormField>
         </div>
         <div style={{ display:"grid",gridTemplateColumns:"1fr",gap:"12px" }}>
-          {showDueDate && <FormField label={t.dueDate} required={requireDueDate}><DateField label={t.dueDate} value={form.dueDate} onChange={(v)=>{f("dueDate")(v);setInvalidFields(prev=>({...prev,dueDate:false}));}} invalid={invalidFields.dueDate} clearable={!requireDueDate}/></FormField>}
+          {showDueDate && <FormField label={t.dueDate} required={requireDueDate}><DateField label={t.dueDate} value={form.dueDate} onChange={(v)=>{dueTouchedRef.current = true;f("dueDate")(v);setInvalidFields(prev=>({...prev,dueDate:false}));}} invalid={invalidFields.dueDate} clearable={!requireDueDate}/></FormField>}
           {showDepositedAt && <FormField label={t.depositedDate} required><DateField label={t.depositedDate} value={form.depositedAt} onChange={(v)=>{f("depositedAt")(v);setInvalidFields(prev=>({...prev,depositedAt:false}));}} invalid={invalidFields.depositedAt}/></FormField>}
           {showCollectedAt && <FormField label={t.collectedDate} required><DateField label={t.collectedDate} value={form.collectedAt} onChange={(v)=>{f("collectedAt")(v);setInvalidFields(prev=>({...prev,collectedAt:false}));}} invalid={invalidFields.collectedAt}/></FormField>}
         </div>
         <FormField label={t.notes}><Input value={form.notes} onChange={e=>f("notes")(e.target.value)} isRTL={isRTL} placeholder={`(${t.optional})`}/></FormField>
           </MoneyMaskContext.Provider>
         )}
-        {formError && <div style={{ color:T.negative, fontSize:"0.78rem", marginBottom:"10px" }}>{formError}</div>}
-        <div style={{ display:"flex",justifyContent:"flex-end",gap:"10px",marginTop:"8px" }}>
+        <WindowFooter error={modalMode === "view" ? "" : formError}>
           {modalMode==="view" && (<>
-            <div style={{ position:"relative" }}>
-              <Btn disabled={modalTransactionActions.actionsComplete} onClick={() => setModalActionsOpen((open) => !open)}>{t.actions || "Actions"}</Btn>
-              {modalActionsOpen && !modalTransactionActions.actionsComplete && (
+            {!phone && addButton}
+            <div ref={actionsBoxRef} style={{ position:"relative" }}>
+              <Btn style={cell} disabled={modalTransactionActions.actionsComplete} onClick={() => setModalActionsOpen((open) => !open)}>{t.actions || "Actions"}</Btn>
+              {actionsMenuShown && (
                 <div style={{ position:"absolute", right:0, bottom:"calc(100% + 6px)", zIndex:13000, background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"10px", minWidth:"180px", boxShadow:"0 8px 28px rgba(0,0,0,0.15)", overflow:"hidden" }}>
                   {modalTransactionActions.canMarkDeposited && <button type="button" onClick={() => markTransactionDeposited(editItem)} onMouseEnter={(e)=>{e.currentTarget.style.background=T.bgApp;}} onMouseLeave={(e)=>{e.currentTarget.style.background="transparent";}} style={{ display:"block", width:"100%", padding:"9px 14px", background:"transparent", border:"none", color:T.info, fontSize:"0.78rem", fontWeight:600, cursor:"pointer", textAlign:isRTL?"right":"left" }}>{t.markDeposited || "Mark as Deposited"}</button>}
                   {modalTransactionActions.canMarkCollected && <button type="button" onClick={() => markTransactionCollected(editItem)} onMouseEnter={(e)=>{e.currentTarget.style.background=T.bgApp;}} onMouseLeave={(e)=>{e.currentTarget.style.background="transparent";}} style={{ display:"block", width:"100%", padding:"9px 14px", background:"transparent", border:"none", color:T.positive, fontSize:"0.78rem", fontWeight:600, cursor:"pointer", textAlign:isRTL?"right":"left" }}>{t.markCollected || "Mark as Collected"}</button>}
                 </div>
               )}
             </div>
-            {!isSaleProfitTransaction(editItem) && <Btn onClick={()=>{ baselineRef.current = JSON.stringify(form); setModalMode("edit"); }}>{t.editInModal}</Btn>}
-            <Btn variant="secondary" onClick={() => (onReturn || onClose)?.()}>{t.returnLabel}</Btn>
+            {!isAutoProfit && <Btn style={cell} onClick={startEdit}>{t.editInModal}</Btn>}
+            {phone && addButton}
+            <Btn style={cell} variant="secondary" onClick={slot.close}>{t.returnLabel}</Btn>
           </>)}
           {modalMode==="edit" && (<>
-            <Btn onClick={handleSave}>{t.save}</Btn>
-            <Btn variant="secondary" onClick={cancelEdit}>{t.cancel}</Btn>
+            <SaveSplitButton kind="transaction" onSave={handleSave}/>
+            <Btn style={cell} variant="secondary" onClick={cancelEdit}>{t.cancel}</Btn>
           </>)}
           {modalMode==="create" && (<>
-            <Btn variant="secondary" onClick={requestClose}>{t.cancel}</Btn>
-            <Btn onClick={handleSave}>{t.save}</Btn>
+            <Btn style={cell} variant="secondary" onClick={requestClose}>{t.cancel}</Btn>
+            <SaveSplitButton kind="transaction" onSave={handleSave}/>
           </>)}
-        </div>
+        </WindowFooter>
     </Modal>
   );
 }
 
-function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmartBack, onBackToDashboard }) {
+function TransactionsTab({ navigationFilter, onSmartBack, showSmartBack }) {
 
   const { db, addItem, archiveItem, hardDeleteItem, patchItem, tryUpdateDb, t, isRTL, font, selectedCountry } = useApp();
-  // CR-25: the Income / Expense window (TransactionFormModal); null while closed.
-  const [txForm, setTxForm] = useState(null);
-  const openTxForm = (request) => setTxForm({ key: Date.now() + Math.random(), ...request });
+  const windows = useWindows();
+  const openTxForm = (request) => windows.open({ type:"tx", request });
   const [filterPortfolio, setFilterPortfolio] = useState("");
   // CR-28 item 8: several statuses can be picked (none = All). filterStatus is the one
   // pick when there is exactly one (the date-range rule of CR-27 part 2 and the links use it).
@@ -11322,7 +11846,6 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
   const [pageSize, setPageSize] = useState(50);
   const [currentPage, setCurrentPage] = useState(1);
   const [goToPageInput, setGoToPageInput] = useState("1");
-  const autoOpenedTxRef = useRef("");
   const appliedNavigationRef = useRef("");
   // CR-22 AC8: every visit starts by Remaining Time; header clicks last for the visit only.
   const [sortConfig, setSortConfig] = useState({ key:"remainingTime", direction:"asc" });
@@ -11336,7 +11859,6 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
   };
 
   useEffect(() => () => {
-    setTxForm(null);
     setFilterPortfolio("");
     setFilterStatus("");
     setFilterInvestment("");
@@ -11553,7 +12075,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
     downloadXlsx({ sheets:[incomeSheet, tradesSheet] }, `transactions_export_${todayIso()}.xlsx`);
   };
 
-  const openView = (tx, extra = {}) => openTxForm({ mode:"view", txId: tx.id, ...extra });
+  const openView = (tx) => openTxForm({ mode:"view", txId: tx.id });
 
   const headerCurrency = selectedCountry?.baseCurrency || baseCurrencyCode(db);
   // CR-06: totals follow the filters, leave out cancelled transactions and convert each
@@ -11575,16 +12097,11 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
     { value:ARCHIVED_FILTER, label:t.archivedFilter, color:T.textMuted },
   ];
   useEffect(() => {
-    if (!modalPrefill) return;
-    openTxForm({ mode:"create", prefill: modalPrefill });
-  }, [modalPrefill]);
-
-  useEffect(() => {
     if (!navigationFilter || typeof navigationFilter !== "object") return;
 
     const navigationKey = navigationFilter.stamp
       ? String(navigationFilter.stamp)
-      : `${navigationFilter.transactionId || ""}:${navigationFilter.portfolioId || ""}:${navigationFilter.investmentId || ""}:${navigationFilter.status || ""}`;
+      : `${navigationFilter.portfolioId || ""}:${navigationFilter.investmentId || ""}:${navigationFilter.status || ""}`;
     if (appliedNavigationRef.current === navigationKey) return;
 
     appliedNavigationRef.current = navigationKey;
@@ -11608,7 +12125,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
     }
     // CR-25: an investment link (not one transaction) filters the Buy & Sell tab too, and
     // opens the tab that has records (Income & Expenses when both or none have).
-    if (navigationFilter.investmentId && !navigationFilter.transactionId) {
+    if (navigationFilter.investmentId) {
       const linkedId = String(navigationFilter.investmentId);
       setTradeFilters({ ...EMPTY_TRADE_FILTERS, portfolioId: navigationFilter.portfolioId ? String(navigationFilter.portfolioId) : "", investmentId: linkedId });
       const hasIncome = allTx.some((tx) => String(tx.investmentId) === linkedId && !tx.is_hidden);
@@ -11621,17 +12138,6 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
     setFilterDateField(normalizedDateField);
     if (TX_SORT_KEYS.includes(navigationFilter.sortBy)) {
       setSortConfig({ key:navigationFilter.sortBy, direction:navigationFilter.sortDirection === "desc" ? "desc" : "asc" });
-    }
-
-    if (navigationFilter.transactionId) {
-      const navKey = `${navigationFilter.stamp || "nostamp"}:${navigationFilter.transactionId}`;
-      if (autoOpenedTxRef.current !== navKey) {
-        const targetTx = allTx.find((tx) => String(tx.id) === String(navigationFilter.transactionId));
-        if (targetTx) {
-          openView(targetTx, { fromDashboard: Boolean(navigationFilter.fromDashboard) });
-        }
-        autoOpenedTxRef.current = navKey;
-      }
     }
   }, [navigationFilter, allInvestments, allTx]);
 
@@ -11670,7 +12176,6 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
   const [tradeFilters, setTradeFilters] = useState(EMPTY_TRADE_FILTERS);
   const [tradeDateSort, setTradeDateSort] = useState(""); // CR-22 AC8: newest first on every visit
   const [newTypeMenuOpen, setNewTypeMenuOpen] = useState(false);
-  const [tradeModal, setTradeModal] = useState(null);
   const newTypeMenuRef = useRef(null);
   useEffect(() => {
     if (!newTypeMenuOpen) return undefined;
@@ -11697,6 +12202,9 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
     setFilterPortfolio("");
     setTradeFilters((prev) => ({ ...prev, investmentId:"", portfolioId:"" }));
   };
+  // CR-33: a transaction saved here but left out by the filters of its tab
+  useNewRecordCheck((kind, id) => (kind === "transactions" ? filtered.some((tx) => tx.id === id)
+    : kind === "trades" ? filterTradesForPanel(db, portfolios, tradeFilters, tradeDateSort).some((x) => x.id === id) : undefined));
   const openNewTransaction = (kind) => {
     setNewTypeMenuOpen(false);
     const selectedInvestment = allInvestments.find((inv) => inv.id === filterInvestment);
@@ -11704,11 +12212,10 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
       ? { portfolioId:selectedInvestment.portfolioId || "", investmentId:selectedInvestment.id || "" }
       : { portfolioId:filterPortfolio || "", investmentId:"" };
     if (kind === TRADE_KINDS.BUY || kind === TRADE_KINDS.SELL) {
-      setActiveTxTab("trades");
-      setTradeModal({ kind, trade:null, ...preset });
+      // CR-33: the open tab stays, so closing the window goes back to it.
+      windows.open({ type:"trade", mode:"create", kind, presetPortfolioId:preset.portfolioId, presetInvestmentId:preset.investmentId });
       return;
     }
-    setActiveTxTab("income");
     openTxForm({ mode:"create", prefill:{ type:kind, ...(selectedInvestment ? { portfolioId:selectedInvestment.portfolioId || "", investmentId:selectedInvestment.id || "" } : {}) } });
   };
 
@@ -11725,16 +12232,16 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
         <Btn icon={<Download size={15}/>} onClick={handleExportToExcel}>{t.exportToExcel}</Btn>
         {/* CR-21: "New transaction" asks for the type first. */}
         <div style={{ position:"relative" }} ref={newTypeMenuRef}>
-          <Btn icon={<Plus size={15}/>} onClick={() => setNewTypeMenuOpen((open) => !open)}>{t.addTransaction}</Btn>
+          <Btn menuOpen={newTypeMenuOpen} icon={<Plus size={15}/>} onClick={() => setNewTypeMenuOpen((open) => !open)}>{t.addTransaction}</Btn>
           {newTypeMenuOpen && (
-            <div style={{ position:"absolute", top:"calc(100% + 6px)", [isRTL ? "left" : "right"]:0, zIndex:13000, background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"10px", minWidth:"170px", boxShadow:"0 8px 28px rgba(0,0,0,0.15)", overflow:"hidden" }}>
+            <div role="menu" style={{ position:"absolute", top:"calc(100% + 6px)", [isRTL ? "left" : "right"]:0, zIndex:13000, background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"10px", minWidth:"170px", boxShadow:"0 8px 28px rgba(0,0,0,0.15)", overflow:"hidden" }}>
               {[
                 { key:"income", label:t.income, color:T.positive },
                 { key:"expense", label:t.expense, color:T.negative },
                 { key:TRADE_KINDS.BUY, label:t.buy, color:T.info },
                 { key:TRADE_KINDS.SELL, label:t.sell, color:T.warning },
               ].map((option) => (
-                <button key={option.key} type="button" onClick={() => openNewTransaction(option.key)}
+                <button key={option.key} type="button" role="menuitem" onClick={() => openNewTransaction(option.key)}
                   onMouseEnter={(e)=>{e.currentTarget.style.background=T.bgApp;}} onMouseLeave={(e)=>{e.currentTarget.style.background="transparent";}}
                   style={{ display:"block", width:"100%", padding:"9px 14px", background:"transparent", border:"none", color:option.color, fontSize:"0.8rem", fontWeight:600, cursor:"pointer", textAlign:isRTL?"right":"left" }}>
                   {option.label}
@@ -11774,11 +12281,8 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
           </span>
         </div>
       )}
-      {tradeModal && (
-        <TradeModal key={tradeModal.trade?.id || tradeModal.kind} kind={tradeModal.kind} trade={tradeModal.trade}
-          presetPortfolioId={tradeModal.portfolioId} presetInvestmentId={tradeModal.investmentId} onClose={() => setTradeModal(null)}/>
-      )}
-      {activeTxTab === "trades" ? <TradesPanel filters={tradeFilters} onFiltersChange={setTradeFilters} dateSort={tradeDateSort} onDateSortChange={setTradeDateSort} onEditTrade={(trade) => setTradeModal({ kind:trade.kind, trade })}/> : (<>
+      {activeTxTab === "trades" ? <TradesPanel filters={tradeFilters} onFiltersChange={setTradeFilters} dateSort={tradeDateSort} onDateSortChange={setTradeDateSort} 
+        onViewTrade={(trade) => windows.open({ type:"trade", mode:"view", kind:trade.kind, tradeId:trade.id })} onEditTrade={(trade) => windows.open({ type:"trade", mode:"edit", kind:trade.kind, tradeId:trade.id })}/> : (<>
 
       {/* Summary + filter */}
       <div style={{ display:"flex",gap:"12px",alignItems:"center",marginBottom:"12px",flexWrap:"wrap" }}>
@@ -11862,7 +12366,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
                       </span>
                       <div style={{ display:"flex", alignItems:"center", gap:"6px", position:"relative" }}>
                         <Btn size="sm" variant="secondary" onClick={() => openView(tx)}>{t.txDetails}</Btn>
-                        <button type="button" aria-label={t.moreActions} onClick={(e)=>setOpenMenu(openMenu?.id===txRowId ? null : { id: txRowId, anchorEl: e.currentTarget })}
+                        <button type="button" aria-label={t.moreActions} aria-haspopup="menu" aria-expanded={openMenu?.id===txRowId} onClick={(e)=>setOpenMenu(openMenu?.id===txRowId ? null : { id: txRowId, anchorEl: e.currentTarget })}
                           style={{ width:"32px", height:"32px", border:`1px solid ${T.borderStrong}`, borderRadius:"8px", background:T.bgCard, color:T.textSecondary, display:"flex", alignItems:"center", justifyContent:"center", cursor:"pointer" }}><MoreVertical size={14}/></button>
                         {openMenu?.id===txRowId && <TxActionMenu tx={tx} anchorEl={openMenu?.anchorEl} onClose={()=>setOpenMenu(null)} onMarkScheduled={markTransactionScheduled} onView={openView}/>}
                       </div>
@@ -11890,7 +12394,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
                     { label:t.collectedDate, sortKey:"collectedAt" },
                     { label:"" },
                   ].map((h,i,heads)=>(
-                    <th key={i} style={{ ...(i === heads.length - 1 ? stuckEnd : {}),padding:"10px 8px",paddingInlineStart:i ? "8px" : "12px",textAlign:isRTL?"right":"left",fontSize:"0.7rem",fontWeight:600,color:T.textMuted,borderBottom:`1px solid ${T.border}`,whiteSpace:"nowrap" }}>
+                    <th key={i} className={i === heads.length - 1 ? "stuck-end" : undefined} style={{ ...(i === heads.length - 1 ? stuckEnd : {}),padding:"10px 8px",paddingInlineStart:i ? "8px" : "12px",textAlign:isRTL?"right":"left",fontSize:"0.7rem",fontWeight:600,color:T.textMuted,borderBottom:`1px solid ${T.border}`,whiteSpace:"nowrap" }}>
                       {h.sortKey ? (
                         <button type="button" onClick={() => toggleSort(h.sortKey)} aria-sort={sortConfig.key === h.sortKey ? (sortConfig.direction === "asc" ? "ascending" : "descending") : undefined}
                           onMouseEnter={(e) => { e.currentTarget.style.color = T.textPrimary; e.currentTarget.style.textDecoration = "underline"; }}
@@ -11941,7 +12445,7 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
                       </td>
                       <td style={{ padding:"11px 8px",fontSize:"0.78rem",color:T.textSecondary,textAlign:isRTL?"right":"left",whiteSpace:"nowrap" }}>{formatDateDisplay(tx.depositedAt || tx.deposited_at) || "—"}</td>
                       <td style={{ padding:"11px 8px",fontSize:"0.78rem",color:T.textSecondary,textAlign:isRTL?"right":"left",whiteSpace:"nowrap" }}>{formatDateDisplay(tx.collectedAt || tx.collected_at) || "—"}</td>
-                      <td style={{ ...stuckEnd,padding:"11px 6px",...(openMenu?.id===txRowId ? { zIndex:20 } : {}) }} onClick={e=>e.stopPropagation()}>
+                      <td className="stuck-end" style={{ ...stuckEnd,padding:"11px 6px",...(openMenu?.id===txRowId ? { zIndex:20 } : {}) }} onClick={e=>e.stopPropagation()}>
                         <div style={{ display:"flex",gap:"3px",justifyContent:"flex-end" }}>
                           <button data-icon-tooltip={t.viewDetails} onClick={()=>openView(tx)} style={{ background:"none",border:"none",cursor:"pointer",color:T.textMuted,padding:"4px",borderRadius:"5px",display:"flex" }} onMouseEnter={e=>e.currentTarget.style.color=T.info} onMouseLeave={e=>e.currentTarget.style.color=T.textMuted}><Eye size={13}/></button>
                           <button
@@ -12011,15 +12515,6 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
       </Card>
       </>)}
 
-      {txForm && (
-        <TransactionFormModal
-          key={txForm.key}
-          request={txForm}
-          fallbackInvestmentName={allInvestments.find((inv) => inv.id === filterInvestment)?.name || navigationFilter?.investmentName || ""}
-          onClose={() => setTxForm(null)}
-          onReturn={() => { const fromDashboard = txForm.fromDashboard; setTxForm(null); if (fromDashboard) onBackToDashboard?.(); }}
-        />
-      )}
     </div>
   );
 }
@@ -12027,15 +12522,17 @@ function TransactionsTab({ modalPrefill, navigationFilter, onSmartBack, showSmar
 // CR-32: a wide table that scrolls sideways keeps its last column (the row buttons) in view.
 // The cells of that column take `stuckEnd`; its edge line shows only while something is
 // hidden behind it.
-const stuckEnd = { position:"sticky", insetInlineEnd:0, zIndex:1, backgroundColor:"inherit", backgroundImage:"var(--stuck-edge, none)" };
-function EndColumnScroll({ isRTL, children }) {
+// One pixel past the edge: at a zoom like 150% a thin line of the column behind it showed.
+const stuckEnd = { position:"sticky", insetInlineEnd:"-1px", zIndex:1, backgroundColor:"inherit", backgroundImage:"var(--stuck-edge, none)" };
+function EndColumnScroll({ isRTL, style, children }) {
   const ref = useRef(null);
   useEffect(() => {
     const el = ref.current;
     if (!el) return undefined;
     const check = () => {
       const hidden = el.scrollWidth - el.clientWidth - Math.abs(el.scrollLeft) > 1;
-      el.style.setProperty("--stuck-edge", hidden ? `linear-gradient(to ${isRTL ? "left" : "right"}, var(--line-strong) 1px, rgba(15,23,42,.12) 1px, transparent 9px)` : "none");
+      el.style.setProperty("--stuck-edge", hidden ? `linear-gradient(to ${isRTL ? "left" : "right"}, var(--line-strong) 1px, transparent 1px)` : "none");
+      el.style.setProperty("--stuck-fade", hidden ? `linear-gradient(to ${isRTL ? "right" : "left"}, var(--stuck-shadow), transparent)` : "none");
     };
     check();
     el.addEventListener("scroll", check, { passive:true });
@@ -12044,7 +12541,7 @@ function EndColumnScroll({ isRTL, children }) {
     if (el.firstElementChild) observer?.observe(el.firstElementChild);
     return () => { el.removeEventListener("scroll", check); observer?.disconnect(); };
   }, [isRTL]);
-  return <div ref={ref} className="overflow-x-auto">{children}</div>;
+  return <div ref={ref} className="overflow-x-auto" style={style}>{children}</div>;
 }
 
 function TxActionMenu({ tx, onClose, anchorEl, onMarkScheduled, onView }) {
@@ -12082,7 +12579,9 @@ function TxActionMenu({ tx, onClose, anchorEl, onMarkScheduled, onView }) {
   useEffect(() => {
     // The menu's own button closes it by its click; closing here too made that click open it again.
     const h = e => { if(ref.current&&!ref.current.contains(e.target)&&!anchorEl?.contains(e.target)) onClose(); };
-    document.addEventListener("mousedown",h); return ()=>document.removeEventListener("mousedown",h);
+    const onKey = e => { if (e.key === "Escape") { e.preventDefault(); onClose(); anchorEl?.focus?.(); } }; // CR-33: as in the portfolio menu
+    document.addEventListener("mousedown",h); document.addEventListener("keydown",onKey);
+    return ()=>{ document.removeEventListener("mousedown",h); document.removeEventListener("keydown",onKey); };
   }, [onClose, anchorEl]);
   const statuses = db?.settings?.transactionStatuses || CORE_TX_STATUSES;
   const normalizedStatus = String(tx?.status || "").trim().toLowerCase();
@@ -12123,6 +12622,7 @@ function TxActionMenu({ tx, onClose, anchorEl, onMarkScheduled, onView }) {
   return (
     <div
       ref={ref}
+      role="menu"
       style={{
         position:"fixed",
         left:`${position.left}px`,
@@ -12138,7 +12638,7 @@ function TxActionMenu({ tx, onClose, anchorEl, onMarkScheduled, onView }) {
       data-open-direction={position.openUp ? "up" : "down"}
     >
       {actions.map(a=>(
-        <button key={a.label} onClick={a.action} style={{ display:"flex",alignItems:"center",gap:"8px",width:"100%",padding:"9px 14px",background:"none",border:"none",color:a.color,fontSize:"0.78rem",fontWeight:500,cursor:"pointer",textAlign:isRTL?"right":"left" }}
+        <button key={a.label} type="button" role="menuitem" onClick={a.action} style={{ display:"flex",alignItems:"center",gap:"8px",width:"100%",padding:"9px 14px",background:"none",border:"none",color:a.color,fontSize:"0.78rem",fontWeight:500,cursor:"pointer",textAlign:isRTL?"right":"left" }}
           onMouseEnter={e=>e.currentTarget.style.background=T.bgApp}
           onMouseLeave={e=>e.currentTarget.style.background="none"}
         >{a.icon}{a.label}</button>
@@ -14118,10 +14618,9 @@ function MainApp() {
   });
   const [sidebarOpen, setSidebarOpen] = useState(() => localStorage.getItem(SIDEBAR_STATUS_STORAGE_KEY) !== "collapsed");
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
-  const [investmentPrefill, setInvestmentPrefill] = useState(null);
-  const [transactionPrefill, setTransactionPrefill] = useState(null);
   const [txNavigationFilter, setTxNavigationFilter] = useState(null);
   const [smartBackVisible, setSmartBackVisible] = useState(false);
+  const smartBackTabRef = useRef("investments"); // CR-33: the investment window can open over another page
   const [investmentNavigationFilter, setInvestmentNavigationFilter] = useState(null);
   const [planFocusId, setPlanFocusId] = useState("");
   const [showPortfolioBackInInvestments, setShowPortfolioBackInInvestments] = useState(false);
@@ -14168,22 +14667,15 @@ function MainApp() {
 
   useEffect(() => {
     if (activeTab !== "investments") {
-      setInvestmentPrefill(null);
       setInvestmentNavigationFilter(null);
       setShowPortfolioBackInInvestments(false);
       sessionStorage.removeItem("investments_from_portfolio_link_v1");
     }
     if (activeTab !== "transactions") {
-      setTransactionPrefill(null);
       setTxNavigationFilter(null);
       setSmartBackVisible(false);
     }
   }, [activeTab]);
-
-  const quickAddInvestment = (portfolioId) => {
-    setActiveTab("investments");
-    setInvestmentPrefill({ portfolioId });
-  };
 
   const goToInvestmentsForPortfolio = (portfolio, options = {}) => {
     setInvestmentNavigationFilter({ portfolioId: portfolio.id, status: options.status || "", fromPortfolioLink:true, stamp: Date.now() });
@@ -14192,14 +14684,9 @@ function MainApp() {
     setActiveTab("investments");
   };
 
-  // CR-21: Income or Expense chosen from an investment row opens that form, pre-filled.
-  const quickAddTransaction = (inv, type = "income") => {
-    setActiveTab("transactions");
-    setTransactionPrefill({ portfolioId: inv.portfolioId, investmentId: inv.id, type });
-  };
-
   const goToTransactionsForInvestment = (inv) => {
     localStorage.setItem("investments_scroll_top", String(mainRef.current?.scrollTop || 0));
+    smartBackTabRef.current = activeTab === "transactions" ? "investments" : activeTab;
     setTxNavigationFilter({ investmentId: inv.id, portfolioId: inv.portfolioId, stamp: Date.now() });
     setSmartBackVisible(true);
     setActiveTab("transactions");
@@ -14207,8 +14694,6 @@ function MainApp() {
 
   const goToTransactionsFromDashboardCashFlow = (filter) => {
     setTxNavigationFilter({
-      fromDashboard: true,
-      transactionId: filter?.transactionId || "",
       investmentId: filter?.investmentId || "",
       investmentName: filter?.investmentName || "",
       portfolioId: filter?.portfolioId || "",
@@ -14222,7 +14707,7 @@ function MainApp() {
   };
 
   const handleSmartBack = () => {
-    setActiveTab("investments");
+    setActiveTab(smartBackTabRef.current);
     const saved = Number(localStorage.getItem("investments_scroll_top") || "0");
     requestAnimationFrame(() => {
       if (mainRef.current) mainRef.current.scrollTop = saved;
@@ -14239,9 +14724,9 @@ function MainApp() {
   const tabs = {
     dashboard:    <Dashboard onNavigateTransactionsByStatus={(filter) => { setTxNavigationFilter(filter); setActiveTab("transactions"); }} onNavigateTransactionsByInvestment={goToTransactionsFromDashboardCashFlow} onOpenPortfolios={() => setActiveTab("portfolios")} onViewPortfolioInvestments={goToInvestmentsForPortfolio} />,
     planningDashboard: <PlanningUnitDashboard onOpenPlan={(id) => { setPlanFocusId(id || ""); setActiveTab("stockAnalysis"); }} />,
-    portfolios:   <PortfoliosTab onQuickAddInvestment={quickAddInvestment} onViewInvestments={goToInvestmentsForPortfolio} onOpenTradingPlans={() => setActiveTab("stockAnalysis")} />,
-    investments:  <InvestmentsTab onQuickAddTransaction={quickAddTransaction} onViewTransactions={goToTransactionsForInvestment} modalPrefill={investmentPrefill} navigationFilter={investmentNavigationFilter} onModalPrefillConsumed={() => setInvestmentPrefill(null)} showPortfolioBack={showPortfolioBackInInvestments || sessionStorage.getItem("investments_from_portfolio_link_v1") === "1"} onPortfolioBack={handlePortfolioBackFromInvestments} />,
-    transactions: <TransactionsTab showSmartBack={smartBackVisible} onSmartBack={handleSmartBack} onBackToDashboard={() => setActiveTab("dashboard")} navigationFilter={txNavigationFilter} modalPrefill={transactionPrefill} />,
+    portfolios:   <PortfoliosTab onViewInvestments={goToInvestmentsForPortfolio} onOpenTradingPlans={() => setActiveTab("stockAnalysis")} />,
+    investments:  <InvestmentsTab onViewTransactions={goToTransactionsForInvestment} navigationFilter={investmentNavigationFilter} showPortfolioBack={showPortfolioBackInInvestments || sessionStorage.getItem("investments_from_portfolio_link_v1") === "1"} onPortfolioBack={handlePortfolioBackFromInvestments} />,
+    transactions: <TransactionsTab showSmartBack={smartBackVisible} onSmartBack={handleSmartBack} navigationFilter={txNavigationFilter} />,
     stockAnalysis: <StockAnalysisTab focusId={planFocusId} onFocusDone={() => setPlanFocusId("")} />,
     statistics:   <StatisticsTab />,
     users:        canManageUsers ? (emergencyActive ? <EmergencyUsersPanel /> : <UserManagementTab />) : <Dashboard />,
@@ -14252,6 +14737,7 @@ function MainApp() {
 
   return (
     <MoneyMaskContext.Provider value={hideAmounts}>
+    <WindowHost onViewTransactions={goToTransactionsForInvestment}>
     <div style={{
       display:"flex",
       flexDirection:isRTL?"row-reverse":"row",
@@ -14362,6 +14848,7 @@ function MainApp() {
         <BrandingFooter text={t.footerBranding} />
       </main>
     </div>
+    </WindowHost>
     </MoneyMaskContext.Provider>
   );
 }
@@ -14386,6 +14873,53 @@ function TruncatedName({ text, style, isRTL }) {
     <span ref={ref} dir="auto" data-app-tooltip={cut ? text : undefined}
       style={{ display:"block", minWidth:0, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap", textAlign:isRTL ? "right" : "left", ...style }}>
       {text}
+    </span>
+  );
+}
+
+// CR-33: a name on two lines at most, then cut with "…" and the full name in the app tooltip.
+// The cut is measured here: the browser's own line clamp hides the "…" of an English name
+// that is aligned to the right.
+const TWO_LINES = 2 * 1.5; // lines x line height, in font sizes
+function TwoLineName({ text, style, isRTL }) {
+  const ref = useRef(null);
+  const [shown, setShown] = useState(text);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return undefined;
+    let live = true;
+    const check = () => {
+      if (!live || !el.getClientRects().length) return;
+      const limit = parseFloat(getComputedStyle(el).fontSize) * TWO_LINES + 1;
+      const probe = el.cloneNode(false);
+      probe.removeAttribute("data-app-tooltip");
+      Object.assign(probe.style, { position:"absolute", visibility:"hidden", maxHeight:"none" });
+      el.parentElement.appendChild(probe);
+      const fits = (value) => { probe.textContent = value; return probe.offsetHeight <= limit; };
+      let next = text;
+      if (!fits(text)) {
+        const letters = Array.from(String(text));
+        let low = 0, high = letters.length;
+        const short = (n) => `${letters.slice(0, n).join("").trimEnd()}…`;
+        while (low < high) {
+          const middle = Math.ceil((low + high) / 2);
+          if (fits(short(middle))) low = middle; else high = middle - 1;
+        }
+        next = short(low);
+      }
+      probe.remove();
+      setShown(next);
+    };
+    check();
+    document.fonts?.ready?.then(check);
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(check);
+    observer?.observe(el);
+    return () => { live = false; observer?.disconnect(); };
+  }, [text, style?.maxWidth]);
+  return (
+    <span ref={ref} dir="auto" data-app-tooltip={shown !== text ? text : undefined}
+      style={{ display:"block", width:"max-content", maxHeight:`${TWO_LINES}em`, lineHeight:1.5, overflow:"hidden", overflowWrap:"anywhere", textAlign:isRTL ? "right" : "left", ...style }}>
+      {shown}
     </span>
   );
 }

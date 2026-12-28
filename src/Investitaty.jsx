@@ -11404,7 +11404,7 @@ function TradesPanel({ onViewTrade, onEditTrade, filters = EMPTY_TRADE_FILTERS, 
           ? <div style={{ padding:"32px" }}><EmptyState text={t.noTrades}/></div>
           : (
             // The Prince: the buttons stay in view like the other tables; a phone scrolls to them.
-            <EndColumnScroll isRTL={isRTL} style={{ borderRadius:"11px 11px 0 0" }}>
+            <EndColumnScroll isRTL={isRTL}>
               <table style={{ width:"100%", minWidth:"900px", borderCollapse:"collapse", fontSize:"0.85rem" }}>
                 <thead>
                   <tr style={{ background:T.bgApp }}>

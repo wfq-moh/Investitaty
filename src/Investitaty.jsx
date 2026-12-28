@@ -11032,6 +11032,14 @@ function TransactionFormModal({ request, onClose, onReturn, onSaved, fallbackInv
   const showDepositedAt = normalizedStatus.includes("deposit");
   const showCollectedAt = normalizedStatus.includes("collect");
   const modalTransactionActions = getTransactionActionAvailability(editItem);
+  // CR-33: Esc closes the open "Actions" menu only; the window stays open.
+  const actionsMenuShown = modalActionsOpen && modalMode === "view" && !modalTransactionActions.actionsComplete;
+  useEffect(() => {
+    if (!actionsMenuShown) return undefined;
+    const onKey = (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setModalActionsOpen(false); } };
+    document.addEventListener("keydown", onKey, true);
+    return () => document.removeEventListener("keydown", onKey, true);
+  }, [actionsMenuShown]);
 
   // The view shows the stored transaction as it is now.
   const liveKey = editItem ? JSON.stringify(editItem) : "";
@@ -11271,7 +11279,7 @@ function TransactionFormModal({ request, onClose, onReturn, onSaved, fallbackInv
           {modalMode==="view" && (<>
             <div style={{ position:"relative" }}>
               <Btn disabled={modalTransactionActions.actionsComplete} onClick={() => setModalActionsOpen((open) => !open)}>{t.actions || "Actions"}</Btn>
-              {modalActionsOpen && !modalTransactionActions.actionsComplete && (
+              {actionsMenuShown && (
                 <div style={{ position:"absolute", right:0, bottom:"calc(100% + 6px)", zIndex:13000, background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"10px", minWidth:"180px", boxShadow:"0 8px 28px rgba(0,0,0,0.15)", overflow:"hidden" }}>
                   {modalTransactionActions.canMarkDeposited && <button type="button" onClick={() => markTransactionDeposited(editItem)} onMouseEnter={(e)=>{e.currentTarget.style.background=T.bgApp;}} onMouseLeave={(e)=>{e.currentTarget.style.background="transparent";}} style={{ display:"block", width:"100%", padding:"9px 14px", background:"transparent", border:"none", color:T.info, fontSize:"0.78rem", fontWeight:600, cursor:"pointer", textAlign:isRTL?"right":"left" }}>{t.markDeposited || "Mark as Deposited"}</button>}
                   {modalTransactionActions.canMarkCollected && <button type="button" onClick={() => markTransactionCollected(editItem)} onMouseEnter={(e)=>{e.currentTarget.style.background=T.bgApp;}} onMouseLeave={(e)=>{e.currentTarget.style.background="transparent";}} style={{ display:"block", width:"100%", padding:"9px 14px", background:"transparent", border:"none", color:T.positive, fontSize:"0.78rem", fontWeight:600, cursor:"pointer", textAlign:isRTL?"right":"left" }}>{t.markCollected || "Mark as Collected"}</button>}

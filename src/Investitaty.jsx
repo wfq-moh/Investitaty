@@ -701,6 +701,9 @@ const TRANSLATIONS = {
     noInvestments: "No investments yet.",
     dueDate: "Due Date",
     dueShort: "Due {d}", // CR-34
+    dueDateRange: "Due Date Range",
+    depositedDateRange: "Deposited Date Range",
+    collectedDateRange: "Collected Date Range",
     saleDate: "Sale Date",
     authTimeout: "Sign-in timed out. Please try again.",
     authError: "Auth error",
@@ -1523,6 +1526,9 @@ const TRANSLATIONS = {
     noInvestments: "لا توجد استثمارات بعد.",
     dueDate: "تاريخ الاستحقاق",
     dueShort: "الاستحقاق {d}", // CR-34
+    dueDateRange: "نطاق تاريخ الاستحقاق",
+    depositedDateRange: "نطاق تاريخ الإيداع",
+    collectedDateRange: "نطاق تاريخ التحصيل",
     saleDate: "تاريخ البيع",
     authTimeout: "انتهت مهلة تسجيل الدخول. حاول مرة أخرى.",
     authError: "خطأ في المصادقة",
@@ -12376,7 +12382,8 @@ function TransactionsTab({ navigationFilter, onSmartBack, showSmartBack }) {
               searchPlaceholder={t.smartStatusSearchPlaceholder} font={font} minWidth="0" variant="lightFilter" isRTL={isRTL} markWhenSet/>,
           },
           {
-            key:"dates", wide:true, label:t.transactionDateRange, active:Boolean(filterStartDate || filterEndDate), valueText:dateRangeText(filterStartDate, filterEndDate),
+            // CR-34: named after the date it filters by (see contextDateValue).
+            key:"dates", wide:true, label:filterStatus === "collected" ? t.collectedDateRange : filterStatus === "deposited" ? t.depositedDateRange : t.dueDateRange, active:Boolean(filterStartDate || filterEndDate), valueText:dateRangeText(filterStartDate, filterEndDate),
             onRemove:() => { setFilterStartDate(""); setFilterEndDate(""); },
             control:<DateRangeFilter startDate={filterStartDate} endDate={filterEndDate} onChange={(start, end) => { setFilterStartDate(start); setFilterEndDate(end); }}/>,
           },

@@ -5588,10 +5588,10 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
   const pieData = allocationData.map(d=>({ ...d, pct:totalAlloc>0?(d.value/totalAlloc)*100:0 }));
 
   // Upcoming: scheduled transactions sorted by dueDate
-  // CR-26 item 3.3: the card shows the first 5; its link opens exactly the rows it picks from.
+  // CR-26 item 3.3: the card shows the first rows; its link opens exactly the rows it picks from.
   const upcomingAll = transactions
-    // CR-34 (backlog 34): "Scheduled" as Settings spells it, not only "scheduled".
-    .filter(tx=>sameStatus(tx.status, "Scheduled")&&tx.dueDate)
+    // CR-34 (backlog 34): the Transactions page's rule for Scheduled, however it is spelled.
+    .filter((tx)=>isScheduledTransaction(tx) && !isCancelledTransaction(tx) && tx.dueDate)
     .filter((tx)=>!hideLateCashFlow || !isLateRemainingTransaction(tx))
     .sort((a,b)=>transactionRemainingDays(a)-transactionRemainingDays(b));
 
@@ -5765,7 +5765,8 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
                     <span data-app-tooltip={subLine || undefined} style={{ display:"block", fontSize:"13px", lineHeight:"18px", color:T.textSecondary, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{subLine}</span>
                   </span>
                   <span style={{ display:"flex", alignItems:"center", gap:"8px", flex:"none" }}>
-                    <span style={{ fontSize:"14px", lineHeight:"20px", fontWeight:700, color:T.positive }}>{fmtMoney(tx.amount, { currency:portfolioCurrency(db, tx.portfolioId), sign:"+" })}</span>
+                    {/* CR-34 (backlog 35): a scheduled expense is money going out. */}
+                    <span style={{ fontSize:"14px", lineHeight:"20px", fontWeight:700, color:tx.type === "expense" ? T.negative : T.positive }}>{fmtMoney(tx.amount, { currency:portfolioCurrency(db, tx.portfolioId), sign:tx.type === "expense" ? "-" : "+" })}</span>
                     {/* CR-32 part 4: hovering shows the date the days are counted from. */}
                     <StatusChip st={cashFlowChip(tx, t)} data-app-tooltip={cashFlowTip(tx, t)} style={{ minHeight:"22px", lineHeight:"18px", padding:"0 8px" }}/>
                   </span>

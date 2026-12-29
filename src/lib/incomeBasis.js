@@ -1,7 +1,8 @@
 // ═══════════════════════════════════════════════════════════════════════════════
 // INCOME BASIS (CR-34)
 // The one rule for the year and month an income is counted in. Every year is counted by due
-// date, except the years the user picked in Settings, which are counted by deposit date.
+// date, except the years the user picked in Settings, which are counted by deposit date. A
+// picked year also takes the income of a later year that was deposited in it.
 // ═══════════════════════════════════════════════════════════════════════════════
 import { realizedIncomeStatus } from "./transactionStatus.js";
 import { localDateOf } from "./trades.js";
@@ -24,20 +25,38 @@ export const normalizeDepositYears = (list) => [...new Set((Array.isArray(list) 
   .filter((year) => Number.isInteger(year) && year >= 1000 && year <= 9999)
   .sort((a, b) => b - a);
 
-// The day an income counts on. Its due year picks the basis, so it is counted once, whatever
-// year it lands in. Only a deposited or collected income moves to its deposit date (the
-// collection date when it has none); anything still expected stays on its due date.
+const dueDayOf = (tx) => dayOf(shownDueDate(tx) || tx?.created_at);
+// The day the money came in: the deposit date, or the collection date when there is none.
+// "" for anything still expected and for the profit of a sale, which the basis never touches.
+const depositDayOf = (tx) => (tx?.tradeId || !realizedIncomeStatus(tx)
+  ? ""
+  : dayOf(tx.depositedAt || tx.deposited_at || tx.collectedAt || tx.collected_at));
+
+// The day an income counts on, once:
+// 1. its due year is picked: the deposit date, whatever year that is;
+// 2. it was deposited in a picked year before its due year (paid early): the deposit date;
+// 3. otherwise the due date. So an income due in a year that is not picked and deposited later
+//    stays in its due year.
 export function incomeCountDate(tx, depositYears = []) {
-  const due = dayOf(shownDueDate(tx) || tx?.created_at);
-  if (tx?.tradeId || !realizedIncomeStatus(tx) || !depositYears.includes(yearOfDate(due))) return due;
-  return dayOf(tx.depositedAt || tx.deposited_at || tx.collectedAt || tx.collected_at) || due;
+  const due = dueDayOf(tx);
+  const deposited = depositDayOf(tx);
+  if (!deposited) return due;
+  const dueYear = yearOfDate(due);
+  const depositYear = yearOfDate(deposited);
+  const byDeposit = depositYears.includes(dueYear) || (depositYear < dueYear && depositYears.includes(depositYear));
+  return byDeposit ? deposited : due;
 }
 export const incomeCountYear = (tx, depositYears) => yearOfDate(incomeCountDate(tx, depositYears));
 
-// The due years a user can pick from (the basis never touches the profit of a sale).
-export const incomeDueYears = (incomes) => [...new Set((incomes || [])
+// The years a user can pick from: the due years, and the deposit year of an income paid in a
+// year before its due year. Newest first.
+export const pickableIncomeYears = (incomes) => [...new Set((incomes || [])
   .filter((tx) => !tx?.tradeId)
-  .map((tx) => yearOfDate(shownDueDate(tx) || tx?.created_at)))]
+  .flatMap((tx) => {
+    const dueYear = yearOfDate(dueDayOf(tx));
+    const depositYear = yearOfDate(depositDayOf(tx));
+    return depositYear && depositYear < dueYear ? [dueYear, depositYear] : [dueYear];
+  }))]
   .filter(Boolean)
   .sort((a, b) => b - a);
 
@@ -45,7 +64,7 @@ export const incomeDueYears = (incomes) => [...new Set((incomes || [])
 export function movedDueYears(incomes, shownYears, depositYears) {
   const years = new Set();
   (incomes || []).forEach((tx) => {
-    const dueYear = yearOfDate(shownDueDate(tx) || tx?.created_at);
+    const dueYear = yearOfDate(dueDayOf(tx));
     if (shownYears.includes(dueYear) || !shownYears.includes(incomeCountYear(tx, depositYears))) return;
     if (parseFloat(tx.amount)) years.add(dueYear);
   });

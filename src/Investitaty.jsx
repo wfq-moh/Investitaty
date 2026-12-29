@@ -18,7 +18,7 @@ import {
   migrateTransactionStatuses, needsTransactionStatusMigration,
   realizedIncomeStatus, isRealizedIncomeTransaction,
 } from "./lib/transactionStatus";
-import { storedDueDate, shownDueDate, yearOfDate, normalizeDepositYears, incomeCountDate, incomeCountYear, incomeDueYears, movedDueYears } from "./lib/incomeBasis"; // CR-34
+import { storedDueDate, shownDueDate, yearOfDate, normalizeDepositYears, incomeCountDate, incomeCountYear, pickableIncomeYears, movedDueYears } from "./lib/incomeBasis"; // CR-34
 import {
   INVESTMENT_RETURN_SOURCE, TRADE_KINDS, MONEY_TOLERANCE, num, isCashInvestment, isInvestmentReturnSource,
   cashInvestmentOf, newCashInvestment, parseFundingRows, fundingTotal, replayInvestmentTrades,
@@ -12803,9 +12803,9 @@ function IncomeBasisPanel() {
   const [showAll, setShowAll] = useState(false);
   const data = rawDb || db;
   const years = depositYearsOf(data);
-  const dueYears = incomeDueYears(portfolioIncomeTransactions(visible(data?.transactions || [])));
+  const incomeYears = pickableIncomeYears(portfolioIncomeTransactions(visible(data?.transactions || [])));
   // A picked year stays in the list after its incomes are gone, until the user removes it.
-  const choices = [...new Set([...dueYears, ...years])].sort((a, b) => b - a);
+  const choices = [...new Set([...incomeYears, ...years])].sort((a, b) => b - a);
   const limit = phone ? 3 : 6;
   const folded = years.length > limit && !showAll;
   const toggle = (year) => updateDb((prev) => {
@@ -12814,7 +12814,7 @@ function IncomeBasisPanel() {
   });
   const [ruleBefore, ruleAfter = ""] = t.ibRule.split("{b}");
   const pill = { display:"inline-flex", alignItems:"center", gap:"6px", height:phone ? "40px" : "34px", boxSizing:"border-box", borderRadius:"999px", fontSize:"13px", fontWeight:700, fontFamily:"inherit" };
-  const noYears = !dueYears.length;
+  const noYears = !incomeYears.length;
   return (
     <div style={{ maxWidth:"640px" }}>
       <p style={{ display:"flex", alignItems:"flex-start", gap:"10px", margin:"14px 0 0", padding:"12px 14px", borderRadius:"10px", background:T.positiveBg, fontSize:"14px", lineHeight:1.7, color:T.textPrimary }}>

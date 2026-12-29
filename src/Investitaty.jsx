@@ -894,6 +894,8 @@ const TRANSLATIONS = {
     tradeErrorCash: "This change can't be saved: the cash balance of \"{name}\" would go below zero.",
     tradeErrorCashCollect: "This can't be marked Collected: collecting withdraws the deposited amount from the cash of \"{name}\" to your account, and the cash balance would go below zero.",
     tradeErrorCashFunding: "This change can't be saved: the source \"{source}\" in \"{name}\" would go below zero.",
+    notEnoughQuantity: "Not enough quantity. Available: {n}",
+    notEnoughBalance: "Not enough balance. Available: {n}",
     incomeExpensesTab: "Income & Expenses",
     buySellTab: "Buy & Sell",
     newTransactionType: "Transaction type",
@@ -1694,6 +1696,8 @@ const TRANSLATIONS = {
     tradeErrorCash: "لا يمكن حفظ هذا التغيير: رصيد الكاش في \"{name}\" سيصبح أقل من صفر.",
     tradeErrorCashCollect: "لا يمكن تحصيل هذه المعاملة: التحصيل يسحب المبلغ المودع من كاش \"{name}\" إلى حسابك، فسيصبح الرصيد أقل من صفر.",
     tradeErrorCashFunding: "لا يمكن حفظ هذا التغيير: المصدر \"{source}\" في \"{name}\" سيصبح أقل من صفر.",
+    notEnoughQuantity: "الكمية غير كافية. المتاح: {n}",
+    notEnoughBalance: "الرصيد غير كافٍ. المتاح: {n}",
     incomeExpensesTab: "الأرباح والمصروفات",
     buySellTab: "الشراء والبيع",
     newTransactionType: "نوع المعاملة",
@@ -10937,6 +10941,18 @@ function TradeForm({ kind, trade = null, presetPortfolioId = "", presetInvestmen
       if (portfolio?.is_hidden) return refuse(t.portfolioArchivedNoCash);
       if (kind === TRADE_KINDS.DEPOSIT && !isPortfolioActiveForCash(portfolio)) return refuse(t.depositNotActive);
     }
+    // CR-34: more than what is there on the trade's date is said first, before the funding
+    // split (which can't add up anyway). Same limits as the trade rules in lib/trades.js.
+    const cashBalance = num(cashBefore?.balance);
+    if (kind === TRADE_KINDS.SELL && cleanMoney(quantity) - before.quantity > 1e-9) {
+      const held = Math.max(0, cleanMoney(before.quantity)).toLocaleString("en-US", { maximumFractionDigits: 9 });
+      return refuse(fillTemplate(t.notEnoughQuantity, { n: `\u2066${held}\u2069` }), { [amountField]:true });
+    }
+    if (kind === TRADE_KINDS.WITHDRAW && amount - cashBalance > MONEY_TOLERANCE) {
+      // The amount with the currency sign, like the balance box above.
+      const [textBefore, textAfter] = t.notEnoughBalance.split("{n}");
+      return refuse(<>{textBefore}{fmtMoney(Math.max(0, cashBalance), { currency })}{textAfter}</>, { amount:true });
+    }
     const rows = fundingRows.filter((row) => String(row.source || "").trim() || String(row.amount || "").trim());
     if (rows.some((row) => !String(row.source || "").trim())) return refuse(t.fundingRowSourceRequired, { funding:"source" });
     if (needsFunding) {
@@ -10955,7 +10971,6 @@ function TradeForm({ kind, trade = null, presetPortfolioId = "", presetInvestmen
       const clamped = isOutflow && held !== undefined && value > held && value - held <= MONEY_TOLERANCE ? held : value;
       return { source: row.source, amount: String(cleanMoney(clamped)) };
     });
-    const cashBalance = num(cashBefore?.balance);
     const savedAmount = kind === TRADE_KINDS.WITHDRAW && amount > cashBalance && amount - cashBalance <= MONEY_TOLERANCE ? cashBalance : amount;
     const savedQuantity = isCashKind ? savedAmount : quantity;
     const record = {
@@ -11399,12 +11414,12 @@ function TradesPanel({ onViewTrade, onEditTrade, filters = EMPTY_TRADE_FILTERS, 
           <Btn size="sm" variant="secondary" onClick={() => setExpandedGroups({})}>{t.collapseAll}</Btn>
         </div>
       )}
-      <Card style={{ overflow:"visible" }}>
+      <Card style={{ position:"relative" }}>
         {rows.length === 0
           ? <div style={{ padding:"32px" }}><EmptyState text={t.noTrades}/></div>
           : (
             // The Prince: the buttons stay in view like the other tables; a phone scrolls to them.
-            <EndColumnScroll isRTL={isRTL}>
+            <EndColumnScroll isRTL={isRTL} style={UNDER_CARD_FRAME}>
               <table style={{ width:"100%", minWidth:"900px", borderCollapse:"collapse", fontSize:"0.85rem" }}>
                 <thead>
                   <tr style={{ background:T.bgApp }}>
@@ -11508,6 +11523,7 @@ function TradesPanel({ onViewTrade, onEditTrade, filters = EMPTY_TRADE_FILTERS, 
             </div>
           </div>
         )}
+        <CardFrame/>
       </Card>
     </div>
   );
@@ -12337,7 +12353,7 @@ function TransactionsTab({ navigationFilter, onSmartBack, showSmartBack }) {
         onClearAll={clearIncomeFilters}
       />
 
-      <Card style={{ overflow:"visible" }}>
+      <Card style={{ position:"relative" }}>
         {sorted.length===0
           ? <div style={{ padding:"32px" }}><EmptyState text={t.noRecords}/></div>
           : isMobileList ? (
@@ -12377,7 +12393,7 @@ function TransactionsTab({ navigationFilter, onSmartBack, showSmartBack }) {
               })}
             </div>
           ) : (
-            <EndColumnScroll isRTL={isRTL}>
+            <EndColumnScroll isRTL={isRTL} style={UNDER_CARD_FRAME}>
             <table style={{ width:"100%",minWidth:"1040px",borderCollapse:"collapse",fontSize:"0.85rem" }}>
               <thead>
                 <tr style={{ background:T.bgApp }}>
@@ -12512,6 +12528,7 @@ function TransactionsTab({ navigationFilter, onSmartBack, showSmartBack }) {
             />
           </div>
         </div>
+        <CardFrame/>
       </Card>
       </>)}
 
@@ -12543,6 +12560,13 @@ function EndColumnScroll({ isRTL, style, children }) {
   }, [isRTL]);
   return <div ref={ref} className="overflow-x-auto" style={style}>{children}</div>;
 }
+
+// CR-34: the round corners of a card with such a table. Cutting the table itself round showed
+// letters of the hidden columns past the pinned one at a zoom like 125% or 150%, so the table
+// stays square, reaches one pixel under the card's border (UNDER_CARD_FRAME), and this frame is
+// drawn over both: the border again, and the page colour outside its corners.
+const UNDER_CARD_FRAME = { marginInlineEnd:"-1px" };
+const CardFrame = () => <div aria-hidden="true" data-card-frame style={{ position:"absolute", inset:"-1px", zIndex:3, border:`1px solid ${T.border}`, borderRadius:"12px", boxShadow:"0 0 0 6px var(--bg)", clipPath:"inset(0 -1px)", pointerEvents:"none" }}/>;
 
 function TxActionMenu({ tx, onClose, anchorEl, onMarkScheduled, onView }) {
   const { patchItem, archiveItem, unarchiveItem, hardDeleteItem, t, db, isRTL } = useApp();
@@ -14684,16 +14708,23 @@ function MainApp() {
     setActiveTab("investments");
   };
 
-  const goToTransactionsForInvestment = (inv) => {
+  // Opens Transactions from a link, with a "Back" button to the same place in that page.
+  const openTransactionsWithBack = (filter, backTab) => {
     localStorage.setItem("investments_scroll_top", String(mainRef.current?.scrollTop || 0));
-    smartBackTabRef.current = activeTab === "transactions" ? "investments" : activeTab;
-    setTxNavigationFilter({ investmentId: inv.id, portfolioId: inv.portfolioId, stamp: Date.now() });
+    smartBackTabRef.current = backTab;
+    setTxNavigationFilter(filter);
     setSmartBackVisible(true);
     setActiveTab("transactions");
+    // The link can be low in its page: start at the top, where the button is.
+    requestAnimationFrame(() => { if (mainRef.current) mainRef.current.scrollTop = 0; });
+  };
+
+  const goToTransactionsForInvestment = (inv) => {
+    openTransactionsWithBack({ investmentId: inv.id, portfolioId: inv.portfolioId, stamp: Date.now() }, activeTab === "transactions" ? "investments" : activeTab);
   };
 
   const goToTransactionsFromDashboardCashFlow = (filter) => {
-    setTxNavigationFilter({
+    openTransactionsWithBack({
       investmentId: filter?.investmentId || "",
       investmentName: filter?.investmentName || "",
       portfolioId: filter?.portfolioId || "",
@@ -14701,9 +14732,7 @@ function MainApp() {
       ...(Array.isArray(filter?.ids) ? { ids: filter.ids } : {}),
       ...(filter?.sortBy ? { sortBy: filter.sortBy, sortDirection: filter.sortDirection } : {}),
       stamp: Date.now(),
-    });
-    setSmartBackVisible(false);
-    setActiveTab("transactions");
+    }, "dashboard"); // CR-34
   };
 
   const handleSmartBack = () => {
@@ -14722,7 +14751,7 @@ function MainApp() {
   };
 
   const tabs = {
-    dashboard:    <Dashboard onNavigateTransactionsByStatus={(filter) => { setTxNavigationFilter(filter); setActiveTab("transactions"); }} onNavigateTransactionsByInvestment={goToTransactionsFromDashboardCashFlow} onOpenPortfolios={() => setActiveTab("portfolios")} onViewPortfolioInvestments={goToInvestmentsForPortfolio} />,
+    dashboard:    <Dashboard onNavigateTransactionsByStatus={(filter) => openTransactionsWithBack(filter, "dashboard")} onNavigateTransactionsByInvestment={goToTransactionsFromDashboardCashFlow} onOpenPortfolios={() => setActiveTab("portfolios")} onViewPortfolioInvestments={goToInvestmentsForPortfolio} />,
     planningDashboard: <PlanningUnitDashboard onOpenPlan={(id) => { setPlanFocusId(id || ""); setActiveTab("stockAnalysis"); }} />,
     portfolios:   <PortfoliosTab onViewInvestments={goToInvestmentsForPortfolio} onOpenTradingPlans={() => setActiveTab("stockAnalysis")} />,
     investments:  <InvestmentsTab onViewTransactions={goToTransactionsForInvestment} navigationFilter={investmentNavigationFilter} showPortfolioBack={showPortfolioBackInInvestments || sessionStorage.getItem("investments_from_portfolio_link_v1") === "1"} onPortfolioBack={handlePortfolioBackFromInvestments} />,

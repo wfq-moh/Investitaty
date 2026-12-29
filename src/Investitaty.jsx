@@ -18,6 +18,7 @@ import {
   migrateTransactionStatuses, needsTransactionStatusMigration,
   realizedIncomeStatus, isRealizedIncomeTransaction,
 } from "./lib/transactionStatus";
+import { storedDueDate, shownDueDate, yearOfDate, normalizeDepositYears, incomeCountDate, incomeCountYear, incomeDueYears, movedDueYears } from "./lib/incomeBasis"; // CR-34
 import {
   INVESTMENT_RETURN_SOURCE, TRADE_KINDS, MONEY_TOLERANCE, num, isCashInvestment, isInvestmentReturnSource,
   cashInvestmentOf, newCashInvestment, parseFundingRows, fundingTotal, replayInvestmentTrades,
@@ -150,6 +151,7 @@ const INITIAL_SCHEMA = {
     cashRuleVersion: CASH_RULE_VERSION, // CR-27: new data starts on the new cash rule
     calendarType: DEFAULT_CALENDAR, // CR-32: how dates are shown, see src/lib/dates.js
     dateFormat: DEFAULT_DATE_FORMAT,
+    incomeDepositYears: [], // CR-34: the years counted by deposit date, see src/lib/incomeBasis.js
     currencyRates: { USD: 1, SAR: 3.75, AED: 3.67, EUR: 0.92, GBP: 0.79 },
   },
   portfolios:   [],   // { id, name, type, currency, risk, status, color, current_price, notes, created_at, is_hidden }
@@ -329,7 +331,6 @@ const TRANSLATIONS = {
     stMonthlyProfits: "Monthly profits",
     stProfitsByRisk: "Profits by risk level",
     stProfitsByStatus: "Profits by status",
-    stStatusDateNote: "year follows the status date",
     stCapitalByRisk: "Amount invested by risk level",
     stCapitalSub: "At cost · cash excluded",
     stAllocationSub: "Current value by portfolio type",
@@ -467,7 +468,6 @@ const TRANSLATIONS = {
     totalInvestmentValue: "Total Investment Value",
     totalSplitAmount: "Total Split Amount",
     splitFundingMismatchError: "Split funding total must equal Total Investment Value.",
-    transactionDateOutOfRange: "Transaction date must be within the investment start and end dates.",
     dueDateOutOfRange: "Due date must be within the investment start and end dates.",
     investmentRequiredForTransaction: "Please select an investment before saving the transaction.",
     requiredFieldsError: "Please fill in all required fields.",
@@ -555,6 +555,26 @@ const TRANSLATIONS = {
     sgCore: "Core Definitions",
     sgData: "Data",
     sgDisplay: "Display",
+    ibTitle: "Income Basis", // CR-34
+    ibDesc: "Sets the year and month each profit is counted in.",
+    ibRule: "Every year is counted by {b}, except the years you add here.",
+    ibRuleBasis: "due date",
+    ibYears: "Years by deposit date",
+    ibAdd: "Add year",
+    ibRemove: "Remove {y}",
+    ibMore: "and {n} more|and {n} more",
+    ibPick: "Pick one or more years when profits are due, including future ones.",
+    ibNone: "No years with profits yet.",
+    ibExample: "Example: a profit due {a} and deposited {b} is counted in December 2025. If 2025 is by deposit date, it is counted in January 2026.",
+    ibMark: "by deposit date",
+    ibMarkTip: "Income due in {y} is counted on its deposit date",
+    ibStats: "{y} income {m}",
+    ibStatsYears: "{n} year|{n} years",
+    ibMoved: "Includes income due in {y}",
+    ibMovedYear: "{s} includes income due in {y}",
+    ibOtherYears: "{n} other year|{n} other years",
+    ibYearSep: ", ",
+    ibYearLast: " and ",
     dcTitle: "Date & Calendar", // CR-32
     dcType: "Calendar",
     dcTypeHint: "Hijri follows the Umm al-Qura calendar; dates are still saved in Gregorian.",
@@ -680,6 +700,8 @@ const TRANSLATIONS = {
     dominantRisk: "Risk",
     noInvestments: "No investments yet.",
     dueDate: "Due Date",
+    dueShort: "Due {d}", // CR-34
+    saleDate: "Sale Date",
     authTimeout: "Sign-in timed out. Please try again.",
     authError: "Auth error",
     profileError: "Signed in but could not fetch profile. Check API key.",
@@ -1139,7 +1161,6 @@ const TRANSLATIONS = {
     stMonthlyProfits: "الأرباح الشهرية",
     stProfitsByRisk: "الأرباح حسب المخاطرة",
     stProfitsByStatus: "الأرباح حسب الحالة",
-    stStatusDateNote: "السنة حسب تاريخ الحالة",
     stCapitalByRisk: "المبلغ المستثمر حسب المخاطرة",
     stCapitalSub: "بالتكلفة · دون النقد",
     stAllocationSub: "القيمة الحالية حسب نوع المحفظة",
@@ -1269,7 +1290,6 @@ const TRANSLATIONS = {
     totalInvestmentValue: "إجمالي قيمة الاستثمار",
     totalSplitAmount: "إجمالي مبلغ التقسيم",
     splitFundingMismatchError: "يجب أن يساوي إجمالي التمويل المقسم إجمالي قيمة الاستثمار.",
-    transactionDateOutOfRange: "يجب أن يكون تاريخ المعاملة ضمن تاريخ بداية ونهاية الاستثمار.",
     dueDateOutOfRange: "يجب أن يكون تاريخ الاستحقاق ضمن تاريخ بداية ونهاية الاستثمار.",
     investmentRequiredForTransaction: "يرجى اختيار استثمار قبل حفظ المعاملة.",
     requiredFieldsError: "يرجى تعبئة جميع الحقول المطلوبة.",
@@ -1357,6 +1377,26 @@ const TRANSLATIONS = {
     sgCore: "التعريفات الأساسية",
     sgData: "البيانات",
     sgDisplay: "العرض",
+    ibTitle: "أساس حساب الأرباح", // CR-34
+    ibDesc: "يحدّد السنة والشهر اللذين يُحسب فيهما كل ربح.",
+    ibRule: "كل السنوات تُحسب على {b}، ما عدا السنوات التي تضيفها هنا.",
+    ibRuleBasis: "تاريخ الاستحقاق",
+    ibYears: "سنوات على تاريخ الإيداع",
+    ibAdd: "إضافة سنة",
+    ibRemove: "إزالة {y}",
+    ibMore: "وسنة أخرى|وسنتان أخريان|و{n} سنوات أخرى|و{n} سنة أخرى",
+    ibPick: "اختر سنة أو أكثر من سنوات استحقاق الأرباح، ومنها القادمة.",
+    ibNone: "لا توجد سنوات فيها أرباح بعد.",
+    ibExample: "مثال: ربح استحقاقه {a} وأُودع في {b}، يُحسب في ديسمبر 2025. وإذا كانت سنة 2025 على الإيداع، يُحسب في يناير 2026.",
+    ibMark: "حسب الإيداع",
+    ibMarkTip: "أرباح استحقاق {y} محسوبة بتاريخ إيداعها",
+    ibStats: "أرباح {y} {m}",
+    ibStatsYears: "سنة|سنتين|{n} سنوات|{n} سنة",
+    ibMoved: "تشمل أرباحًا مستحقة في {y}",
+    ibMovedYear: "سنة {s} تشمل أرباحًا مستحقة في {y}",
+    ibOtherYears: "سنة أخرى|سنتين أخريين|{n} سنوات أخرى|{n} سنة أخرى",
+    ibYearSep: " و",
+    ibYearLast: " و",
     dcTitle: "التاريخ والتقويم", // CR-32
     dcType: "نوع التقويم",
     dcTypeHint: "الهجري حسب تقويم أم القرى، وتُحفظ التواريخ بالميلادي كما هي.",
@@ -1482,6 +1522,8 @@ const TRANSLATIONS = {
     dominantRisk: "المخاطرة",
     noInvestments: "لا توجد استثمارات بعد.",
     dueDate: "تاريخ الاستحقاق",
+    dueShort: "الاستحقاق {d}", // CR-34
+    saleDate: "تاريخ البيع",
     authTimeout: "انتهت مهلة تسجيل الدخول. حاول مرة أخرى.",
     authError: "خطأ في المصادقة",
     profileError: "تم تسجيل الدخول لكن تعذّر جلب الملف الشخصي.",
@@ -3998,8 +4040,19 @@ function Input({ value, onChange, type="text", placeholder, isRTL, readOnly = fa
 
 // closedText: what the closed field shows when the open list says more (CR-33: the source's
 // name alone; the list keeps the available amount beside each name).
-function Select({ value, onChange, options, placeholder, isRTL, style, disabled = false, invalid = false, closedText = "" }) {
+// wrapText (CR-34): a long name goes to a second line inside the closed field instead of being
+// cut. The two share one grid cell, so the list stretches behind a name of two lines.
+function Select({ value, onChange, options, placeholder, isRTL, style, disabled = false, invalid = false, closedText = "", wrapText = false }) {
   const [focused, setFocused] = useState(false);
+  if (wrapText) {
+    const picked = options.find((o) => String(o.value ?? o) === String(value));
+    return (
+      <div style={{ display:"grid", gridTemplateColumns:"minmax(0, 1fr)" }}>
+        <Select {...{ value, onChange, options, placeholder, isRTL, disabled, invalid }} style={{ ...style, gridArea:"1 / 1", WebkitTextFillColor:"transparent" }}/>
+        <span aria-hidden="true" dir="auto" style={{ gridArea:"1 / 1", alignSelf:"center", padding:isRTL ? "9px 17px 9px 30px" : "9px 30px 9px 17px", textAlign:isRTL ? "right" : "left", pointerEvents:"none", fontSize:"0.9rem", lineHeight:1.45, overflowWrap:"anywhere", color:T.textPrimary }}>{picked ? picked.label ?? picked : placeholder || "\u00a0"}</span>
+      </div>
+    );
+  }
   if (closedText) return (
     <div style={{ position:"relative", minWidth:0 }}>
       <Select {...{ value, onChange, options, placeholder, isRTL, disabled, invalid }} style={{ ...style, WebkitTextFillColor:"transparent" }}/>
@@ -4934,7 +4987,7 @@ const collectedDateAfterDeposit = (date, depositedAt) => {
 };
 const buildCollectedTransactionPatch = (tx, date) => {
   const collectedOn = collectedDateAfterDeposit(date, tx?.depositedAt || tx?.deposited_at);
-  const patch = { status:"Collected", collected_at:collectedOn, collectedAt:collectedOn };
+  const patch = { status:"Collected", collected_at:collectedOn, collectedAt:collectedOn, ...keepShownDueDate(tx) };
   if (!getTransactionActionAvailability(tx).hasDepositedDate) {
     patch.deposited_at = date;
     patch.depositedAt = date;
@@ -4953,12 +5006,6 @@ const isDepositedTransaction = (tx) => {
 const isScheduledTransaction = (tx) => {
   const status = String(tx?.status || "").toLowerCase();
   return status.includes("schedule") || status.includes("مجدول");
-};
-const txStatusDate = (tx) => {
-  if (isCollectedTransaction(tx)) return tx?.collectedAt || tx?.collected_at || tx?.depositedAt || tx?.deposited_at || tx?.dueDate || tx?.date || tx?.created_at;
-  if (isDepositedTransaction(tx)) return tx?.depositedAt || tx?.deposited_at || tx?.date || tx?.created_at;
-  if (isScheduledTransaction(tx)) return tx?.dueDate || tx?.date || tx?.created_at;
-  return tx?.date || tx?.created_at;
 };
 const txIncome = (txs) => txs.filter(t=>t.type==="income").reduce((s,t)=>s+(parseFloat(t.amount)||0),0);
 const txExpense = (txs) => txs.filter(t=>t.type==="expense").reduce((s,t)=>s+(parseFloat(t.amount)||0),0);
@@ -5122,7 +5169,18 @@ const toDateOnly = (value) => {
   return parsed;
 };
 
-const getTransactionExecutionDate = (tx) => tx?.dueDate || tx?.due_date || tx?.date || tx?.created_at;
+const getTransactionExecutionDate = (tx) => shownDueDate(tx) || tx?.created_at;
+// CR-34: the date the due status, the timeline and "Mark as" go by. In an old scheduled
+// transaction with no due date its old date stands for it; a deposited or collected one with
+// no due date has none (its old date was never a due date), nor has the profit of a sale.
+const dueDateForStatus = (tx) => storedDueDate(tx)
+  || (!tx?.tradeId && isScheduledTransaction(tx) && !isCancelledTransaction(tx) && !isTransactionDone(tx) ? tx?.date || "" : "");
+// "Mark as Deposited / Collected" keeps that shown date as the due date, so the row does not
+// lose its due status.
+const keepShownDueDate = (tx) => {
+  const due = dueDateForStatus(tx);
+  return due && !storedDueDate(tx) ? { dueDate:due, due_date:due } : {};
+};
 const transactionRemainingDays = (tx) => {
   const due = toDateOnly(getTransactionExecutionDate(tx));
   if (!due) return Number.POSITIVE_INFINITY;
@@ -5145,7 +5203,7 @@ const DEFAULTED_AFTER_DAYS = 180; // CR-32 (the Prince), was 90 in CR-07
 const transactionSmartStatus = (tx) => {
   // A cancelled transaction has no smart status (not early/late/overdue), whatever its dates.
   if (isCancelledTransaction(tx)) return null;
-  const due = toDateOnly(tx?.dueDate || tx?.due_date);
+  const due = toDateOnly(dueDateForStatus(tx));
   if (!due) return null;
   const isCompleted = isDepositedTransaction(tx) || isCollectedTransaction(tx);
   const depositedDate = toDateOnly(tx?.depositedAt || tx?.deposited_at);
@@ -5231,7 +5289,7 @@ const transactionSmartCell = (tx, t, short = false) => {
   const smart = transactionSmartStatus(tx);
   if (!smart) return null;
   const label = smartStatusText(smart, t);
-  const due = toDateOnly(tx?.dueDate || tx?.due_date);
+  const due = toDateOnly(dueDateForStatus(tx));
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const diff = due ? Math.round((due - today) / 86400000) : 0;
@@ -5267,7 +5325,7 @@ const transactionDateSteps = (tx, t) => {
     return [...(due ? [{ key:"due", raw:due, text:fillTemplate(t.txDueOn, { d: formatDateDisplay(due) }) }] : []), { key:"cancelled", raw:null, text:t.txCancelledNote }];
   }
   const steps = [];
-  const due = tx?.dueDate || tx?.due_date;
+  const due = dueDateForStatus(tx);
   if (due) steps.push({ key:"due", raw:due, text:fillTemplate(t.txDueOn, { d: formatDateDisplay(due) }) });
   const done = isCollectedTransaction(tx) || isDepositedTransaction(tx);
   if (done) {
@@ -5384,12 +5442,8 @@ const transactionStatusGroups = (settingsList, t) => {
   return groups;
 };
 const portfolioIncomeTransactions = (txs) => (txs || []).filter((tx) => tx.type === "income" && !isCancelledTransaction(tx));
-const isTransactionInYear = (tx, year) => {
-  const dt = txStatusDate(tx);
-  if (!dt) return false;
-  const parsed = new Date(dt);
-  return !Number.isNaN(parsed.getTime()) && parsed.getFullYear() === year;
-};
+// CR-34: the years counted by deposit date (Settings → Income Basis).
+const depositYearsOf = (db) => normalizeDepositYears(db?.settings?.incomeDepositYears);
 
 // CR-08 (with CR-21): the three returns of a portfolio. All amounts in the portfolio currency.
 //   external capital = what came in from outside: the cost of the active (non-cash)
@@ -5464,6 +5518,34 @@ function useIsMobile(breakpoint = 1024) {
   return isMobile;
 }
 
+// CR-34: words with a dotted line under them; their explanation shows on hover, press and Tab.
+function HintText({ tip, children, style }) {
+  return <span tabIndex={0} data-app-tooltip={tip} aria-label={`${children}. ${tip}`} style={{ textDecoration:"underline dotted", textUnderlineOffset:"3px", cursor:"help", ...style }}>{children}</span>;
+}
+// "2023 and 2025", oldest first.
+const joinYears = (years, t) => {
+  const list = [...years].sort((a, b) => a - b);
+  return list.length < 2 ? list.join("") : `${list.slice(0, -1).join(t.ibYearSep)}${t.ibYearLast}${list[list.length - 1]}`;
+};
+const MAX_NAMED_YEARS = 3;
+const listYears = (years, t) => (years.length <= MAX_NAMED_YEARS ? joinYears(years, t) : [...years].sort((a, b) => a - b).join(t.listSep));
+// "by deposit date", only beside years counted that way.
+function DepositBasisMark({ years, style }) {
+  const { t } = useApp();
+  return <HintText tip={fillTemplate(t.ibMarkTip, { y: listYears(years, t) })} style={style}>{t.ibMark}</HintText>;
+}
+// "Includes income due in 2025": the figure holds income due in years that are not on screen.
+function MovedIncomeLine({ years, year, style }) {
+  const { t } = useApp();
+  if (!years.length) return null;
+  const [before, after = ""] = (year ? fillTemplate(t.ibMovedYear, { s: year }) : t.ibMoved).split("{y}");
+  return (
+    <div style={{ fontSize:"12px", color:T.textMuted, lineHeight:1.6, ...style }}>
+      {before}{years.length <= MAX_NAMED_YEARS ? joinYears(years, t) : <HintText tip={listYears(years, t)}>{countPhrase(t.ibOtherYears, years.length)}</HintText>}{after}
+    </div>
+  );
+}
+
 // ═══════════════════════════════════════════════════════════════════════════════
 // DASHBOARD — KPI + Charts + Portfolio cards
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -5498,41 +5580,16 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
   const portfolioDeltaPct = activePrincipal > 0 ? (portfolioDeltaValue / activePrincipal) * 100 : 0;
 
   const currentYear = new Date().getFullYear();
-  const currentYearStart = `${currentYear}-01-01`;
-  const getStrictIncomeStatus = realizedIncomeStatus;
   // CR-01: the Total Income card uses the same "realized" rule as the annual realized card.
   const realizedIncomeTransactions = transactions.filter(isRealizedIncomeTransaction);
-  const getAnnualIncomeDate = (tx) => {
-    const strictStatus = getStrictIncomeStatus(tx);
-    if (strictStatus === "collected") return tx?.collectedAt || tx?.collected_at || null;
-    if (strictStatus === "deposited") return tx?.depositedAt || tx?.deposited_at || null;
-    return null;
-  };
-  const isCurrentYearAnnualIncomeRecord = (tx) => {
-    if (tx?.type !== "income") return false;
-    const strictStatus = getStrictIncomeStatus(tx);
-    if (!strictStatus) return false;
-    const dt = getAnnualIncomeDate(tx);
-    if (!dt) return false;
-    const parsed = new Date(dt);
-    if (Number.isNaN(parsed.getTime())) return false;
-    return parsed.getFullYear() === currentYear;
-  };
-
-  const annualIncomeTransactions = transactions.filter(isCurrentYearAnnualIncomeRecord);
+  // CR-34: every income of the year that is not cancelled, each counted once by the income
+  // basis; the realized part of the same rows is what was achieved.
+  const depositYears = depositYearsOf(safeDb);
+  const currentYearIncomeTransactions = portfolioIncomeTransactions(transactions).filter((tx) => incomeCountYear(tx, depositYears) === currentYear);
+  const movedIncomeYears = movedDueYears(currentYearIncomeTransactions, [currentYear], depositYears);
+  const annualIncomeTransactions = currentYearIncomeTransactions.filter(isRealizedIncomeTransaction);
   const totalAnnualIncome = annualIncomeTransactions
     .reduce((sum, tx)=>sum + toBaseAmount(safeDb, parseFloat(tx.amount)||0, portfolioCurrency(safeDb, tx.portfolioId), baseCurrency), 0);
-
-  const currentYearIncomeTransactions = transactions.filter((tx) => {
-    if (tx.type !== "income") return false;
-    // A cancelled transaction never counts, even if it has deposit or collection dates.
-    if (isCancelledTransaction(tx)) return false;
-    const expectedStatus = isCollectedTransaction(tx) || isDepositedTransaction(tx) || isScheduledTransaction(tx);
-    if (!expectedStatus) return false;
-    const dt = txStatusDate(tx);
-    if (!dt) return false;
-    return new Date(dt).getFullYear() === currentYear;
-  });
 
   const expectedAnnualIncome = currentYearIncomeTransactions
     .reduce((sum, tx) => sum + toBaseAmount(safeDb, parseFloat(tx.amount) || 0, portfolioCurrency(safeDb, tx.portfolioId), baseCurrency), 0);
@@ -5547,20 +5604,20 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
     .reduce((sum, tx) => sum + toBaseAmount(safeDb, parseFloat(tx.amount) || 0, portfolioCurrency(safeDb, tx.portfolioId), baseCurrency), 0);
 
   const totalCollectedCount = annualIncomeTransactions
-    .filter((tx) => getStrictIncomeStatus(tx) === "collected")
+    .filter((tx) => realizedIncomeStatus(tx) === "collected")
     .length;
   const totalDepositedCount = annualIncomeTransactions
-    .filter((tx) => getStrictIncomeStatus(tx) === "deposited")
+    .filter((tx) => realizedIncomeStatus(tx) === "deposited")
     .length;
 
   const goToTransactionsByStatus = (status) => {
+    // CR-26 (BA), CR-34: exactly the rows the card counts, with no date filter over them. The
+    // page reads a row that has a collection date as Collected, so the status is picked there
+    // only when it would hide none of them.
+    const rows = annualIncomeTransactions.filter((tx) => realizedIncomeStatus(tx) === status);
     onNavigateTransactionsByStatus?.({
-      // CR-26 (BA): exactly the rows the card counts (income, that status, this year by its status date).
-      ids: annualIncomeTransactions.filter((tx) => getStrictIncomeStatus(tx) === status).map((tx) => String(tx.id)),
-      status,
-      startDate: currentYearStart,
-      endDate: null,
-      dateField: status === "collected" ? "collectedAt" : "depositedAt",
+      ids: rows.map((tx) => String(tx.id)),
+      status: status === "collected" || !rows.some(isCollectedTransaction) ? status : "",
       stamp: Date.now(),
     });
   };
@@ -5591,7 +5648,7 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
   // CR-26 item 3.3: the card shows the first rows; its link opens exactly the rows it picks from.
   const upcomingAll = transactions
     // CR-34 (backlog 34): the Transactions page's rule for Scheduled, however it is spelled.
-    .filter((tx)=>isScheduledTransaction(tx) && !isCancelledTransaction(tx) && tx.dueDate)
+    .filter((tx)=>isScheduledTransaction(tx) && !isCancelledTransaction(tx) && shownDueDate(tx))
     .filter((tx)=>!hideLateCashFlow || !isLateRemainingTransaction(tx))
     .sort((a,b)=>transactionRemainingDays(a)-transactionRemainingDays(b));
 
@@ -5712,7 +5769,7 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
           </div>
         </div>
         <div style={card}>
-          <div style={kpiLabel}>{fillTemplate(t.incomeOfYear, { year: yearText })}</div>
+          <div style={kpiLabel}>{fillTemplate(t.incomeOfYear, { year: yearText })}{depositYears.includes(currentYear) && <> · <DepositBasisMark years={[currentYear]}/></>}</div>
           <div style={{ display:"flex", alignItems:"baseline", gap:"6px", flexWrap:"wrap", marginTop:"2px" }}>
             <span style={{ fontSize:"24px", fontWeight:700 }}>{fmtMoney(totalAnnualIncome, { currency:baseCurrency })}</span>
             {/* CR-28: the expected figure is bold in the main text colour. */}
@@ -5729,6 +5786,7 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
           <div style={{ marginTop:"4px", fontSize:"12px", color:T.textSecondary }} data-app-tooltip={t.expectedVsPrincipalIncome}>
             {t.expectedEquals} <span className="n">{fmtPct(expectedVsPrincipalPct)}</span> {t.ofPrincipalShort} · {t.capitalGains} {fmtMoney(expectedCapitalGains, { currency:baseCurrency })}
           </div>
+          <MovedIncomeLine years={movedIncomeYears} style={{ marginTop:"6px" }}/>
         </div>
         {/* CR-01: realized income only (deposited or collected), from day one, archived excluded, converted to the country currency. */}
         <div style={card}>
@@ -6061,11 +6119,13 @@ function PortfoliosTab({ onViewInvestments, onOpenTradingPlans }) {
           const activePrincipal = invs.filter((inv) => isActiveInvestment(inv) && !isCashInvestment(inv)).reduce((sum, inv) => sum + costBasis(inv), 0);
           const totalValue = invs.filter(isActiveInvestment).reduce((sum, inv)=>sum+curVal(inv, db),0);
           const pTx    = tx_of_portfolio(db,p.id);
-          // CR-05: no cancelled income; the year follows the status date.
+          // CR-05: no cancelled income. CR-34: the year follows the income basis.
           const pIncomeTx = portfolioIncomeTransactions(pTx);
           const pIncome = txIncome(pIncomeTx);
           const currentYear = new Date().getFullYear();
-          const pIncomeCurrentYear = txIncome(pIncomeTx.filter((tx) => isTransactionInYear(tx, currentYear)));
+          const depositYears = depositYearsOf(db);
+          const pIncomeCurrentYear = txIncome(pIncomeTx.filter((tx) => incomeCountYear(tx, depositYears) === currentYear));
+          const movedYears = movedDueYears(pIncomeTx, [currentYear], depositYears);
           const yearLabel = t.incomeYearLabel.replace("{year}", String(currentYear));
           // CR-08: three returns; the total is the main one.
           const returns = portfolioReturns(db, p.id);
@@ -6133,10 +6193,11 @@ function PortfoliosTab({ onViewInvestments, onOpenTradingPlans }) {
                     </div>
                     <div style={{ gridColumn:"span 2", display:"grid", gridTemplateColumns:"repeat(3, minmax(0, 1fr))", gap:"8px" }}>
                       <div style={tile}><span style={tileLabel}>{t.positions}</span><span className="n" style={{ fontSize:"15px", fontWeight:700 }}>{nonCashCount}</span></div>
-                      <div style={tile}><span style={tileLabel}>{yearLabel}</span><span style={{ fontSize:"15px", fontWeight:700 }}>{fmtMoney(pIncomeCurrentYear,{currency:cur})}</span></div>
+                      <div style={tile}><span style={tileLabel}>{yearLabel}</span><span style={{ fontSize:"15px", fontWeight:700 }}>{fmtMoney(pIncomeCurrentYear,{currency:cur})}</span>{depositYears.includes(currentYear) && <span style={{ display:"block", marginTop:"1px", fontSize:"11px", color:T.textMuted }}><DepositBasisMark years={[currentYear]}/></span>}</div>
                       <div style={tile}><span style={tileLabel}>{t.totalIncome}</span><span style={{ fontSize:"15px", fontWeight:700 }}>{fmtMoney(pIncome,{currency:cur})}</span></div>
                     </div>
                   </div>
+                  <MovedIncomeLine years={movedYears} year={currentYear} style={{ marginTop:"6px" }}/>
                   {p.notes && <p style={{ margin:"10px 0 0", fontSize:"13px", color:T.textSecondary }}>{p.notes}</p>}
                 </>
               )}
@@ -6534,13 +6595,14 @@ const investmentDetailsSnapshot = (db, inv) => {
 };
 
 // All the transactions of one investment: income/expense (with the automatic sale profit)
-// and buy/sell. Archived ones are left out, like on the Transactions page.
+// and buy/sell. Archived ones are left out, like on the Transactions page. CR-34: an income or
+// expense is dated by its due date.
 function buildInvestmentLedger(db, inv) {
   if (!inv) return [];
   const rows = [];
   (db?.transactions || []).forEach((tx) => {
     if (tx.investmentId !== inv.id || tx.is_hidden || (tx.type !== "income" && tx.type !== "expense")) return;
-    rows.push({ key:`tx_${tx.id}`, id:tx.id, source:"tx", kind:tx.type, record:tx, date:String(tx.date || "").slice(0, 10), created:tx.created_at || "",
+    rows.push({ key:`tx_${tx.id}`, id:tx.id, source:"tx", kind:tx.type, record:tx, date:String(shownDueDate(tx)).slice(0, 10), created:tx.created_at || "",
       amount:num(tx.amount), cancelled:isCancelledTransaction(tx), auto:isSaleProfitTransaction(tx) });
   });
   (db?.trades || []).forEach((trade) => {
@@ -11246,7 +11308,7 @@ const loginMoment = (value) => (/T\d{2}:\d{2}[\d:.]*$/.test(String(value)) ? `${
 // uses the same function, so sheet 2 matches the tab (CR-13, BA decision).
 // CR-22: the columns the Transactions page can sort by. The sort is NOT saved (AC8, Prince):
 // every visit opens on the default (Remaining Time / newest trades first).
-const TX_SORT_KEYS = ["date", "dueDate", "depositedAt", "collectedAt", "remainingTime"];
+const TX_SORT_KEYS = ["dueDate", "depositedAt", "collectedAt", "remainingTime"];
 // Drop the sort an earlier build of CR-22 had saved.
 try { localStorage.removeItem("transactions_sort_v1"); } catch (_) {}
 // CR-28 item 8: "kinds" can hold several types (none = all); "search" matches the investment name.
@@ -11545,15 +11607,15 @@ function TransactionWindow({ entry, slot }) {
   const [txId, setTxId] = useState(request.txId || "");
   const [editFromView, setEditFromView] = useState(false);
   const statuses = db?.settings?.transactionStatuses;
-  const EMPTY = { portfolioId:"",investmentId:"",category:"",amount:"",date:"",dueDate:"",depositedAt:"",collectedAt:"",type:"income",status:statusValueFor(statuses, "Scheduled"),notes:"" };
+  // CR-34: one date, the due date. An old transaction with none opens with its old date in it.
+  const EMPTY = { portfolioId:"",investmentId:"",category:"",amount:"",dueDate:"",depositedAt:"",collectedAt:"",type:"income",status:statusValueFor(statuses, "Scheduled"),notes:"" };
   const txToForm = (tx) => ({ portfolioId:tx.portfolioId||"",investmentId:tx.investmentId||"",category:tx.category||"",
-    amount:tx.amount||"",date:tx.date||"",dueDate:tx.dueDate||tx.due_date||"",depositedAt:tx.depositedAt||tx.deposited_at||"",collectedAt:tx.collectedAt||tx.collected_at||"",type:tx.type||"income",status:canonicalStatusValue(tx.status||statusValueFor(statuses, "Scheduled"), statuses),notes:tx.notes||"" });
+    amount:tx.amount||"",dueDate:shownDueDate(tx),depositedAt:tx.depositedAt||tx.deposited_at||"",collectedAt:tx.collectedAt||tx.collected_at||"",type:tx.type||"income",status:canonicalStatusValue(tx.status||statusValueFor(statuses, "Scheduled"), statuses),notes:tx.notes||"" });
   const editItem = txId ? ((db?.transactions || []).find((tx) => String(tx.id) === String(txId)) || null) : null;
   const [modalMode, setModalMode] = useState(request.mode);
   const [form, setForm] = useState(() => (editItem ? { ...txToForm(editItem), ...(request.formPatch || {}) } : { ...EMPTY, ...(request.prefill || {}) }));
   const [formError, setFormError] = useState(request.needDueDate ? t.dueDateRequiredForScheduled : "");
   const [invalidFields, setInvalidFields] = useState(request.needDueDate ? { dueDate:true } : {});
-  const [requireDueDate, setRequireDueDate] = useState(Boolean(request.needDueDate));
   const [modalActionsOpen, setModalActionsOpen] = useState(false);
   const baselineRef = useRef(JSON.stringify(form));
   const f = k => v => setForm(p=>({...p,[k]:v}));
@@ -11564,7 +11626,6 @@ function TransactionWindow({ entry, slot }) {
   const typeOpts = [{value:"income",label:t.income},{value:"expense",label:t.expense}];
   const statusOpts = transactionStatusOptions(statuses, t);
   const normalizedStatus = String(form.status || "").toLowerCase();
-  const showDueDate = normalizedStatus.includes("schedule");
   const showDepositedAt = normalizedStatus.includes("deposit");
   const showCollectedAt = normalizedStatus.includes("collect");
   const modalTransactionActions = getTransactionActionAvailability(editItem);
@@ -11587,7 +11648,7 @@ function TransactionWindow({ entry, slot }) {
 
   const keepTyped = () => modalMode !== "view" && JSON.stringify(form) !== baselineRef.current && !window.confirm(t.discardChangesConfirm);
   const requestClose = () => { if (!keepTyped()) slot.close(); };
-  const clearErrors = () => { setFormError(""); setInvalidFields({}); setRequireDueDate(false); };
+  const clearErrors = () => { setFormError(""); setInvalidFields({}); };
   const startEdit = () => {
     const next = txToForm(editItem);
     baselineRef.current = JSON.stringify(next);
@@ -11599,12 +11660,6 @@ function TransactionWindow({ entry, slot }) {
     clearErrors(); setModalMode("view");
   };
 
-  // The Prince, 2026-12-28: in a new scheduled transaction the due date follows the date by
-  // itself, until the user changes the due date.
-  const dueTouchedRef = useRef(Boolean(form.dueDate));
-  const withAutoDueDate = (next) => (modalMode !== "create" || dueTouchedRef.current ? next
-    : { ...next, dueDate: String(next.status || "").toLowerCase().includes("schedule") ? next.date : "" });
-
   // CR-03: picking Deposited / Collected fills its date with today if it's empty.
   const handleStatusChange = (nextStatus) => {
     const next = String(nextStatus || "").toLowerCase();
@@ -11612,7 +11667,7 @@ function TransactionWindow({ entry, slot }) {
       const updated = { ...prev, status: nextStatus };
       if (next.includes("deposit") && !prev.depositedAt) updated.depositedAt = todayIso();
       if (next.includes("collect") && !prev.collectedAt) updated.collectedAt = collectedDateAfterDeposit(todayIso(), updated.depositedAt);
-      return withAutoDueDate(updated);
+      return updated;
     });
     setInvalidFields((prev) => ({ ...prev, depositedAt:false, collectedAt:false }));
   };
@@ -11620,7 +11675,7 @@ function TransactionWindow({ entry, slot }) {
   const markTransactionDeposited = (tx = editItem) => {
     if (!tx?.id || !getTransactionActionAvailability(tx).canMarkDeposited) return;
     const todayDate = todayIso();
-    patchItem("transactions", tx.id, { status:"Deposited", deposited_at:todayDate, depositedAt:todayDate });
+    patchItem("transactions", tx.id, { status:"Deposited", deposited_at:todayDate, depositedAt:todayDate, ...keepShownDueDate(tx) });
     setModalActionsOpen(false);
     onSaved?.({ id: tx.id, isNew: false, type: tx.type });
   };
@@ -11642,13 +11697,12 @@ function TransactionWindow({ entry, slot }) {
       investmentId: !form.investmentId,
       category: !form.category,
       amount: !String(form.amount ?? "").trim(),
-      date: !form.date,
+      // CR-34: the due date is required in every status.
+      dueDate: !form.dueDate,
       // CR-03: the date of the chosen status is required.
       depositedAt: savingStatus.includes("deposit") && !form.depositedAt,
       collectedAt: savingStatus.includes("collect") && !form.collectedAt,
     };
-    // CR-04 + CR-12: every Scheduled transaction (new or put back) needs a due date.
-    const dueDateMissing = savingStatus.includes("schedule") && !form.dueDate;
     // CR-12 (with CR-03 AC3): an entered collected date can't be before the deposited
     // date; the same day is fine. Old records show as they are but must be fixed to save.
     const collectedDay = String(form.collectedAt || "").slice(0, 10);
@@ -11657,16 +11711,11 @@ function TransactionWindow({ entry, slot }) {
     const nextInvalid = {
       ...missing,
       amount: missing.amount || amountNotPositive,
-      dueDate: dueDateMissing,
       collectedAt: missing.collectedAt || collectedBeforeDeposit,
     };
     setInvalidFields(nextInvalid);
     if (Object.values(missing).some(Boolean)) {
       setFormError(t.requiredFieldsError);
-      return false;
-    }
-    if (dueDateMissing) {
-      setFormError(t.dueDateRequiredForScheduled || t.requiredFieldsError);
       return false;
     }
     if (amountNotPositive) {
@@ -11684,18 +11733,11 @@ function TransactionWindow({ entry, slot }) {
       return false;
     }
     const selectedInvestment = allInvestments.find((inv) => inv.id === form.investmentId);
-    if (selectedInvestment && form.date) {
-      const start = selectedInvestment.startDate || selectedInvestment.purchaseDate || "";
-      const end = selectedInvestment.endDate || "";
-      if ((start && form.date < start) || (end && form.date > end)) {
-        setFormError(t.transactionDateOutOfRange);
-        return false;
-      }
-    }
     if (selectedInvestment && form.dueDate) {
       const start = selectedInvestment.startDate || selectedInvestment.purchaseDate || "";
       const end = selectedInvestment.endDate || "";
       if ((start && form.dueDate < start) || (end && form.dueDate > end)) {
+        setInvalidFields({ dueDate:true });
         setFormError(t.dueDateOutOfRange);
         return false;
       }
@@ -11705,8 +11747,9 @@ function TransactionWindow({ entry, slot }) {
     const payload = {
       ...form,
       status: canonicalStatusValue(form.status, statuses),
-      dueDate: form.dueDate || "",
-      due_date: form.dueDate || "",
+      // CR-34: a new transaction stores the same day in both; an old one keeps its old date.
+      date: editItem?.date || form.dueDate,
+      due_date: form.dueDate,
       depositedAt,
       deposited_at: depositedAt,
       collectedAt: form.collectedAt || "",
@@ -11738,6 +11781,8 @@ function TransactionWindow({ entry, slot }) {
   const shown = editItem ? txToForm(editItem) : form;
   const isAutoProfit = isSaleProfitTransaction(editItem);
   const cell = windowBtnStyle(phone);
+  const ownLine = phone ? { gridColumn:"1 / -1" } : undefined;
+  const lineField = { minHeight:phone ? "50px" : "46px" }; // two fields side by side are the same height in both languages
   // Same type, portfolio and investment; the type can still change between income and expense.
   const addButton = modalMode === "view" && !isAutoProfit && (
     <WindowAddButton label={t.addNewTransaction} onClick={() => openAddTransaction(windows, { id:editItem.investmentId, portfolioId:editItem.portfolioId }, editItem.type, { inARow:true, onSaved })}/>
@@ -11759,7 +11804,7 @@ function TransactionWindow({ entry, slot }) {
             />
             <ReadOnlyField label={t.amount} value={fmtMoney(Number(shown.amount || 0), { currency:portfolioCurrency(db, shown.portfolioId) })} />
             <ReadOnlyField label={t.portfolio} value={(db?.portfolios || []).find((p)=>p.id===shown.portfolioId)?.name} />
-            <ReadOnlyField label={t.dueDate} value={formatDateDisplay(shown.dueDate || editItem?.due_date) || "—"} />
+            <ReadOnlyField label={isAutoProfit ? t.saleDate : t.dueDate} value={formatDateDisplay(shown.dueDate) || "—"} />
             <ReadOnlyField label={t.depositedDate} value={formatDateDisplay(shown.depositedAt || editItem?.deposited_at) || "—"} />
             <ReadOnlyField label={t.collectedDate} value={formatDateDisplay(shown.collectedAt || editItem?.collected_at) || "—"} />
             <ReadOnlyField label={t.notes} value={shown.notes} />
@@ -11778,32 +11823,29 @@ function TransactionWindow({ entry, slot }) {
           </div>
         ) : (
           <MoneyMaskContext.Provider value={false}>
-        <FormField label={t.portfolio} required>
-          {scopeLocked ? <LockedField value={(db?.portfolios || []).find((p) => p.id === form.portfolioId)?.name}/> : <Select value={form.portfolioId} onChange={e=>{f("portfolioId")(e.target.value);f("investmentId")("");setInvalidFields(prev=>({...prev,portfolioId:false,investmentId:false}));}} invalid={invalidFields.portfolioId}
-            options={portfolios.map(p=>({value:p.id,label:p.name}))} placeholder={t.selectPortfolio} isRTL={isRTL}/>}
-        </FormField>
-        <FormField label={t.investment} required>
-          {scopeLocked ? <LockedField value={investmentName}/> : <Select value={form.investmentId} onChange={e=>{f("investmentId")(e.target.value);setInvalidFields(prev=>({...prev,investmentId:false}));}} invalid={invalidFields.investmentId}
-            options={[{value:"",label:t.selectInvestment},...investmentsForPortfolio.map(i=>({value:i.id,label:i.name}))]}
-            isRTL={isRTL}/>}
-        </FormField>
-        <FormField label={t.category} required>
-          <Select value={form.category} onChange={e=>{f("category")(e.target.value);setInvalidFields(prev=>({...prev,category:false}));}} invalid={invalidFields.category}
-            options={db?.settings?.transactionCategories||[]} placeholder={t.selectCategory} isRTL={isRTL}/>
-        </FormField>
-        <div style={{ display:"grid",gridTemplateColumns:"1fr 1fr",gap:"12px" }}>
-          <FormField label={t.transactionType}><Select value={form.type} onChange={e=>f("type")(e.target.value)} options={typeOpts} isRTL={isRTL}/></FormField>
-          <FormField label={t.amount} required><Input type="number" value={form.amount} onChange={e=>{f("amount")(e.target.value);setInvalidFields(prev=>({...prev,amount:false}));}} invalid={invalidFields.amount} isRTL={isRTL} placeholder="0.00" style={{ maxWidth:"220px" }}/></FormField>
+        {/* CR-34 (the Prince): two fields a line. On the phone the portfolio, the investment and the dates keep their own line. */}
+        <div style={{ display:"grid", gridTemplateColumns:phone ? "minmax(0, 1.6fr) minmax(0, 1fr)" : "repeat(2, minmax(0, 1fr))", columnGap:"12px" }}>
+          <div style={ownLine}><FormField label={t.portfolio} required>
+            {scopeLocked ? <LockedField value={(db?.portfolios || []).find((p) => p.id === form.portfolioId)?.name}/> : <Select wrapText style={lineField} value={form.portfolioId} onChange={e=>{f("portfolioId")(e.target.value);f("investmentId")("");setInvalidFields(prev=>({...prev,portfolioId:false,investmentId:false}));}} invalid={invalidFields.portfolioId}
+              options={portfolios.map(p=>({value:p.id,label:p.name}))} placeholder={t.selectPortfolio} isRTL={isRTL}/>}
+          </FormField></div>
+          <div style={ownLine}><FormField label={t.investment} required>
+            {scopeLocked ? <LockedField value={investmentName}/> : <Select wrapText style={lineField} value={form.investmentId} onChange={e=>{f("investmentId")(e.target.value);setInvalidFields(prev=>({...prev,investmentId:false}));}} invalid={invalidFields.investmentId}
+              options={[{value:"",label:t.selectInvestment},...investmentsForPortfolio.map(i=>({value:i.id,label:i.name}))]}
+              isRTL={isRTL}/>}
+          </FormField></div>
+          <FormField label={t.category} required>
+            <Select wrapText style={lineField} value={form.category} onChange={e=>{f("category")(e.target.value);setInvalidFields(prev=>({...prev,category:false}));}} invalid={invalidFields.category}
+              options={db?.settings?.transactionCategories||[]} placeholder={t.selectCategory} isRTL={isRTL}/>
+          </FormField>
+          <FormField label={t.transactionType}><Select style={lineField} value={form.type} onChange={e=>f("type")(e.target.value)} options={typeOpts} isRTL={isRTL}/></FormField>
         </div>
-        {/* CR-32: on a phone the date gets its own line, so a long month name is not cut. */}
-        <div style={{ display:"grid",gridTemplateColumns:"repeat(auto-fit, minmax(min(100%, 200px), 1fr))",columnGap:"12px" }}>
-          <FormField label={t.date} required><DateField label={t.date} value={form.date} onChange={(v)=>{setForm((prev)=>withAutoDueDate({...prev,date:v}));setInvalidFields(prev=>({...prev,date:false,...(modalMode === "create" && !dueTouchedRef.current ? { dueDate:false } : {})}));}} invalid={invalidFields.date}/></FormField>
-          <FormField label={t.status}><Select value={form.status} onChange={e=>handleStatusChange(e.target.value)} options={statusOpts} isRTL={isRTL}/></FormField>
-        </div>
-        <div style={{ display:"grid",gridTemplateColumns:"1fr",gap:"12px" }}>
-          {showDueDate && <FormField label={t.dueDate} required={requireDueDate}><DateField label={t.dueDate} value={form.dueDate} onChange={(v)=>{dueTouchedRef.current = true;f("dueDate")(v);setInvalidFields(prev=>({...prev,dueDate:false}));}} invalid={invalidFields.dueDate} clearable={!requireDueDate}/></FormField>}
-          {showDepositedAt && <FormField label={t.depositedDate} required><DateField label={t.depositedDate} value={form.depositedAt} onChange={(v)=>{f("depositedAt")(v);setInvalidFields(prev=>({...prev,depositedAt:false}));}} invalid={invalidFields.depositedAt}/></FormField>}
-          {showCollectedAt && <FormField label={t.collectedDate} required><DateField label={t.collectedDate} value={form.collectedAt} onChange={(v)=>{f("collectedAt")(v);setInvalidFields(prev=>({...prev,collectedAt:false}));}} invalid={invalidFields.collectedAt}/></FormField>}
+        <div style={{ display:"grid", gridTemplateColumns:"repeat(2, minmax(0, 1fr))", columnGap:"12px" }}>
+          <FormField label={t.amount} required><Input type="number" value={form.amount} onChange={e=>{f("amount")(e.target.value);setInvalidFields(prev=>({...prev,amount:false}));}} invalid={invalidFields.amount} isRTL={isRTL} placeholder="0.00" style={lineField}/></FormField>
+          <FormField label={t.status}><Select style={lineField} value={form.status} onChange={e=>handleStatusChange(e.target.value)} options={statusOpts} isRTL={isRTL}/></FormField>
+          <div style={showDepositedAt || showCollectedAt ? ownLine : { gridColumn:"1 / -1" }}><FormField label={t.dueDate} required><DateField label={t.dueDate} value={form.dueDate} onChange={(v)=>{f("dueDate")(v);setInvalidFields(prev=>({...prev,dueDate:false}));}} invalid={invalidFields.dueDate}/></FormField></div>
+          {showDepositedAt && <div style={ownLine}><FormField label={t.depositedDate} required><DateField label={t.depositedDate} value={form.depositedAt} onChange={(v)=>{f("depositedAt")(v);setInvalidFields(prev=>({...prev,depositedAt:false}));}} invalid={invalidFields.depositedAt}/></FormField></div>}
+          {showCollectedAt && <div style={ownLine}><FormField label={t.collectedDate} required><DateField label={t.collectedDate} value={form.collectedAt} onChange={(v)=>{f("collectedAt")(v);setInvalidFields(prev=>({...prev,collectedAt:false}));}} invalid={invalidFields.collectedAt}/></FormField></div>}
         </div>
         <FormField label={t.notes}><Input value={form.notes} onChange={e=>f("notes")(e.target.value)} isRTL={isRTL} placeholder={`(${t.optional})`}/></FormField>
           </MoneyMaskContext.Provider>
@@ -11858,7 +11900,6 @@ function TransactionsTab({ navigationFilter, onSmartBack, showSmartBack }) {
   const [filterSmartStatus, setFilterSmartStatus] = useState("");
   const [filterStartDate, setFilterStartDate] = useState("");
   const [filterEndDate, setFilterEndDate] = useState("");
-  const [filterDateField, setFilterDateField] = useState("");
   const [openMenu, setOpenMenu] = useState(null);
   const PAGE_SIZE_ALL = "all";
   const [pageSize, setPageSize] = useState(50);
@@ -11868,8 +11909,6 @@ function TransactionsTab({ navigationFilter, onSmartBack, showSmartBack }) {
   // CR-22 AC8: every visit starts by Remaining Time; header clicks last for the visit only.
   const [sortConfig, setSortConfig] = useState({ key:"remainingTime", direction:"asc" });
 
-  // CR-03: a new transaction starts as Scheduled.
-  const EMPTY = { portfolioId:"",investmentId:"",category:"",amount:"",date:"",dueDate:"",depositedAt:"",collectedAt:"",type:"income",status:statusValueFor(db?.settings?.transactionStatuses, "Scheduled"),notes:"" };
 
   const onPortfolioFilterChange = (nextPortfolioId) => {
     setFilterPortfolio(nextPortfolioId);
@@ -11884,7 +11923,6 @@ function TransactionsTab({ navigationFilter, onSmartBack, showSmartBack }) {
     setFilterSmartStatus("");
     setFilterStartDate("");
     setFilterEndDate("");
-    setFilterDateField("");
     setOpenMenu(null);
   }, []);
 
@@ -11923,15 +11961,13 @@ function TransactionsTab({ navigationFilter, onSmartBack, showSmartBack }) {
     const methodMatch = !filterInvestmentMethod || (investmentMethodById.get(tx.investmentId) || "") === filterInvestmentMethod;
     const smartStatus = getTransactionsSmartStatus(tx);
     const smartStatusMatch = !filterSmartStatus || smartStatus === filterSmartStatus;
-    const contextDateValue = filterDateField === "collectedAt"
+    // CR-27: Collected or Deposited alone filters by its own date; otherwise the date in the
+    // Due Date column (CR-34).
+    const contextDateValue = soleStatus === "collected"
       ? (tx.collectedAt || tx.collected_at)
-      : filterDateField === "depositedAt"
+      : soleStatus === "deposited"
         ? (tx.depositedAt || tx.deposited_at)
-        : soleStatus === "collected"
-          ? (tx.collectedAt || tx.collected_at)
-          : soleStatus === "deposited"
-            ? (tx.depositedAt || tx.deposited_at)
-            : (tx.date || tx.created_at);
+        : (shownDueDate(tx) || tx.created_at);
     const parsedTxDate = toDateOnly(contextDateValue);
     const parsedStartDate = toDateOnly(filterStartDate);
     const parsedEndDate = toDateOnly(filterEndDate);
@@ -11967,16 +12003,16 @@ function TransactionsTab({ navigationFilter, onSmartBack, showSmartBack }) {
   const getSortValue = (tx, key) => {
     if (key === "depositedAt") return toDateOnly(tx.depositedAt || tx.deposited_at)?.getTime() ?? null;
     if (key === "collectedAt") return toDateOnly(tx.collectedAt || tx.collected_at)?.getTime() ?? null;
-    if (key === "dueDate") return toDateOnly(tx.dueDate || tx.due_date)?.getTime() ?? null;
-    return toDateOnly(tx.date)?.getTime() ?? null;
+    return toDateOnly(shownDueDate(tx))?.getTime() ?? null;
   };
+  const newestDueFirst = (a, b) => new Date(shownDueDate(b)||b.created_at||0)-new Date(shownDueDate(a)||a.created_at||0);
   const sorted = [...filtered].sort((a,b)=>{
     if (sortConfig.key === "remainingTime") {
       const direction = sortConfig.direction === "asc" ? 1 : -1;
       const left = getRemainingSortValue(a);
       const right = getRemainingSortValue(b);
       if (left !== right) return (left > right ? 1 : -1) * direction;
-      return new Date(b.date||b.created_at||0)-new Date(a.date||a.created_at||0);
+      return newestDueFirst(a, b);
     }
     const direction = sortConfig.direction === "asc" ? 1 : -1;
     const left = getSortValue(a, sortConfig.key);
@@ -11984,17 +12020,17 @@ function TransactionsTab({ navigationFilter, onSmartBack, showSmartBack }) {
     if (left === null || right === null) {
       if (left === null && right !== null) return 1;
       if (right === null && left !== null) return -1;
-      return new Date(b.date||b.created_at||0)-new Date(a.date||a.created_at||0);
+      return newestDueFirst(a, b);
     }
-    if (left === right) return new Date(b.date||b.created_at||0)-new Date(a.date||a.created_at||0);
+    if (left === right) return newestDueFirst(a, b);
     return (left > right ? 1 : -1) * direction;
   });
-  // CR-22 (Prince): Date starts newest first; the other columns start ascending (oldest
+  // CR-22 (Prince): the first date (Due Date since CR-34) starts newest first; the other columns start ascending (oldest
   // first). Clicking the same column again flips the direction.
   const toggleSort = (key) => {
     setSortConfig((prev) => prev.key === key
       ? { key, direction:prev.direction === "asc" ? "desc" : "asc" }
-      : { key, direction:key === "date" ? "desc" : "asc" });
+      : { key, direction:key === "dueDate" ? "desc" : "asc" });
   };
   const sortIndicator = (key) => sortConfig.key === key ? (sortConfig.direction === "asc" ? " ↑" : " ↓") : "";
   const totalRecords = sorted.length;
@@ -12021,7 +12057,7 @@ function TransactionsTab({ navigationFilter, onSmartBack, showSmartBack }) {
       name: t.incomeExpensesTab,
       rtl: isRTL,
       columns: [
-        { header:t.date, type:"date" },
+        { header:t.dueDate, type:"date" },
         { header:t.category, type:"text" },
         { header:t.portfolio, type:"text" },
         { header:t.investment, type:"text" },
@@ -12031,7 +12067,6 @@ function TransactionsTab({ navigationFilter, onSmartBack, showSmartBack }) {
         { header:t.transactionType, type:"text" },
         { header:t.status, type:"text" },
         { header:t.smartStatusColumn, type:"text" },
-        { header:t.dueDate, type:"date" },
         { header:t.depositedDate, type:"date" },
         { header:t.collectedDate, type:"date" },
         { header:t.notes, type:"text" },
@@ -12040,7 +12075,7 @@ function TransactionsTab({ navigationFilter, onSmartBack, showSmartBack }) {
         const currency = portfolioCurrency(db, tx.portfolioId);
         const amount = parseFloat(tx.amount) || 0;
         return [
-          tx.date || "",
+          shownDueDate(tx),
           tx.category || "",
           nameOfPortfolio(tx.portfolioId),
           nameOfInvestment(tx.investmentId),
@@ -12050,7 +12085,6 @@ function TransactionsTab({ navigationFilter, onSmartBack, showSmartBack }) {
           tx.type === "income" ? t.income : (tx.type === "expense" ? t.expense : (tx.type || "")),
           transactionStatusLabel(tx.status, t),
           SMART_STATUS_EXPORT[getTransactionsSmartStatus(tx)] || "",
-          tx.dueDate || tx.due_date || "",
           tx.depositedAt || tx.deposited_at || "",
           tx.collectedAt || tx.collected_at || "",
           tx.notes || "",
@@ -12126,9 +12160,6 @@ function TransactionsTab({ navigationFilter, onSmartBack, showSmartBack }) {
     const normalizedStatus = ["collected", "deposited", "scheduled", ARCHIVED_FILTER].includes(navigationFilter.status)
       ? navigationFilter.status
       : "";
-    const normalizedDateField = ["collectedAt", "depositedAt"].includes(navigationFilter.dateField)
-      ? navigationFilter.dateField
-      : "";
 
     setFilterIds(Array.isArray(navigationFilter.ids) ? navigationFilter.ids.map(String) : null);
     if (Array.isArray(navigationFilter.ids)) setActiveTxTab("income");
@@ -12153,7 +12184,6 @@ function TransactionsTab({ navigationFilter, onSmartBack, showSmartBack }) {
     setFilterStatus(normalizedStatus);
     setFilterStartDate(navigationFilter.startDate ? String(navigationFilter.startDate) : "");
     setFilterEndDate(navigationFilter.endDate ? String(navigationFilter.endDate) : "");
-    setFilterDateField(normalizedDateField);
     if (TX_SORT_KEYS.includes(navigationFilter.sortBy)) {
       setSortConfig({ key:navigationFilter.sortBy, direction:navigationFilter.sortDirection === "desc" ? "desc" : "asc" });
     }
@@ -12182,8 +12212,9 @@ function TransactionsTab({ navigationFilter, onSmartBack, showSmartBack }) {
     if (!txId || !canMarkTransactionScheduled(tx)) return;
     if (!window.confirm(t.markScheduledConfirm)) return;
     const scheduledLabel = statusValueFor(db?.settings?.transactionStatuses, "Scheduled");
-    if (!hasTransactionDateValue(tx.dueDate || tx.due_date)) {
-      openTxForm({ mode:"edit", txId, formPatch:{ status:scheduledLabel, depositedAt:"", collectedAt:"" }, needDueDate:true });
+    if (!hasTransactionDateValue(storedDueDate(tx))) {
+      // CR-34: the old date is already in the field, for the user to confirm.
+      openTxForm({ mode:"edit", txId, formPatch:{ status:scheduledLabel, depositedAt:"", collectedAt:"" }, needDueDate:!shownDueDate(tx) });
       return;
     }
     patchItem("transactions", txId, { status:scheduledLabel, depositedAt:"", deposited_at:"" });
@@ -12210,10 +12241,10 @@ function TransactionsTab({ navigationFilter, onSmartBack, showSmartBack }) {
   // CR-27 part 3: the Income & Expenses filters, the Dashboard ids filter and the
   // investment from a link. The sort and the page size stay.
   const incomeFiltersOn = Boolean(filterIds || filterPortfolio || statusPicks.length || txSearch.trim() || filterInvestment || filterInvestmentMethod
-    || filterSmartStatus || filterStartDate || filterEndDate || filterDateField);
+    || filterSmartStatus || filterStartDate || filterEndDate);
   const clearIncomeFilters = () => {
     setFilterIds(null); setFilterPortfolio(""); setFilterStatus(""); setTxSearch(""); setFilterInvestment(""); setFilterInvestmentMethod("");
-    setFilterSmartStatus(""); setFilterStartDate(""); setFilterEndDate(""); setFilterDateField(""); setCurrentPage(1);
+    setFilterSmartStatus(""); setFilterStartDate(""); setFilterEndDate(""); setCurrentPage(1);
   };
   const clearLinkedInvestment = () => {
     setFilterInvestment("");
@@ -12350,7 +12381,7 @@ function TransactionsTab({ navigationFilter, onSmartBack, showSmartBack }) {
             control:<DateRangeFilter startDate={filterStartDate} endDate={filterEndDate} onChange={(start, end) => { setFilterStartDate(start); setFilterEndDate(end); }}/>,
           },
         ]}
-        onClearPanel={() => { setFilterPortfolio(""); setFilterInvestment(""); setFilterInvestmentMethod(""); setFilterSmartStatus(""); setFilterStartDate(""); setFilterEndDate(""); setFilterDateField(""); setCurrentPage(1); }}
+        onClearPanel={() => { setFilterPortfolio(""); setFilterInvestment(""); setFilterInvestmentMethod(""); setFilterSmartStatus(""); setFilterStartDate(""); setFilterEndDate(""); setCurrentPage(1); }}
         showClear={incomeFiltersOn}
         onClearAll={clearIncomeFilters}
       />
@@ -12365,13 +12396,15 @@ function TransactionsTab({ navigationFilter, onSmartBack, showSmartBack }) {
                 const inv = visible(db?.investments||[]).find((item) => item.id === tx.investmentId);
                 const st = transactionStoredStatus(tx, t);
                 const smartCell = transactionSmartCell(tx, t);
-                const steps = transactionDateSteps(tx, t);
+                // CR-34: the due date is written once, beside the category.
+                const steps = transactionDateSteps(tx, t).filter((s) => s.key !== "due");
+                const dueText = formatDateDisplay(shownDueDate(tx)) || "—";
                 return (
                   <div key={txRowId} style={{ padding:"12px 14px", borderBottom:i < paginatedTransactions.length - 1 ? `1px solid ${T.border}` : "none", display:"flex", flexDirection:"column", gap:"6px" }}>
                     <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", gap:"8px" }}>
                       <div style={{ minWidth:0 }}>
                         <div dir="auto" style={{ fontWeight:600, color:T.textPrimary, overflowWrap:"anywhere", textAlign:isRTL ? "right" : "left" }}>{inv?.name || tx.category || "—"}</div>
-                        <div style={{ fontSize:"12px", color:T.textSecondary }}>{tx.category || "—"} · <span className="n">{formatDateDisplay(tx.date) || "—"}</span></div>
+                        <div style={{ fontSize:"12px", color:T.textSecondary }}>{tx.category || "—"} · {isSaleProfitTransaction(tx) ? <span className="n">{dueText}</span> : t.dueShort.split(/(\{d\})/).map((part, k) => (part === "{d}" ? <span key={k} className="n">{dueText}</span> : part))}</div>
                       </div>
                       <div style={{ fontWeight:700, color:tx.type==="income"?T.positive:T.negative, whiteSpace:"nowrap" }}>
                         {fmtMoney(tx.amount,{currency:portfolioCurrency(db, tx.portfolioId), sign:tx.type==="income"?"+":"-"})}
@@ -12400,7 +12433,7 @@ function TransactionsTab({ navigationFilter, onSmartBack, showSmartBack }) {
               <thead>
                 <tr style={{ background:T.bgApp }}>
                   {[
-                    { label:t.date, sortKey:"date" },
+                    { label:t.dueDate, sortKey:"dueDate" },
                     { label:t.category },
                     { label:t.portfolio },
                     { label:t.investment },
@@ -12437,7 +12470,7 @@ function TransactionsTab({ navigationFilter, onSmartBack, showSmartBack }) {
                       onMouseLeave={e=>e.currentTarget.style.background=T.bgCard}
                     >
                       {/* CR-32: narrow gaps and dates on one line, so the row and its buttons fit a 1440 screen. */}
-                      <td style={{ padding:"11px 8px",paddingInlineStart:"12px",fontSize:"0.78rem",color:T.textSecondary,textAlign:isRTL?"right":"left",whiteSpace:"nowrap" }}>{formatDateDisplay(tx.date) || "—"}</td>
+                      <td style={{ padding:"11px 8px",paddingInlineStart:"12px",fontSize:"0.78rem",color:T.textSecondary,textAlign:isRTL?"right":"left",whiteSpace:"nowrap" }}>{formatDateDisplay(shownDueDate(tx)) || "—"}</td>
                       <td style={{ padding:"11px 8px",fontWeight:500,color:T.textPrimary,textAlign:isRTL?"right":"left" }}>{tx.category||"—"}</td>
                       <td style={{ padding:"11px 8px",color:T.textSecondary,textAlign:isRTL?"right":"left" }}><div style={{ width:"max-content",maxWidth:"150px" }}>{ptf?.name||"—"}</div></td>
                       <td style={{ padding:"11px 8px",color:T.textSecondary,textAlign:isRTL?"right":"left" }}><div style={{ width:"max-content",maxWidth:"150px" }}>{inv?.name||"—"}</div></td>
@@ -12623,7 +12656,7 @@ function TxActionMenu({ tx, onClose, anchorEl, onMarkScheduled, onView }) {
       show: transactionActions.canMarkDeposited,
       action: () => {
         if (!txId) return onClose();
-        patchItem("transactions", txId, { status:"Deposited", deposited_at:todayDate, depositedAt:todayDate });
+        patchItem("transactions", txId, { status:"Deposited", deposited_at:todayDate, depositedAt:todayDate, ...keepShownDueDate(tx) });
         onClose();
       },
     },
@@ -12753,6 +12786,80 @@ const SETTINGS_GROUP_ICONS = {
   data: <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><ellipse cx="8" cy="4" rx="5" ry="2"/><path d="M3 4v8c0 1.1 2.2 2 5 2s5-.9 5-2V4M3 8c0 1.1 2.2 2 5 2s5-.9 5-2"/></svg>,
 };
 
+// CR-34: every year is counted by due date; the user adds only the years counted by deposit
+// date. Only those show, folded after a few, so the list stays short with any number of years.
+// Each press saves at once; "Done" only closes the picker.
+function IncomeBasisPanel() {
+  const { db, rawDb, updateDb, t } = useApp();
+  const phone = useIsMobile(760);
+  const [picking, setPicking] = useState(false);
+  const [showAll, setShowAll] = useState(false);
+  const data = rawDb || db;
+  const years = depositYearsOf(data);
+  const dueYears = incomeDueYears(portfolioIncomeTransactions(visible(data?.transactions || [])));
+  // A picked year stays in the list after its incomes are gone, until the user removes it.
+  const choices = [...new Set([...dueYears, ...years])].sort((a, b) => b - a);
+  const limit = phone ? 3 : 6;
+  const folded = years.length > limit && !showAll;
+  const toggle = (year) => updateDb((prev) => {
+    const now = depositYearsOf(prev);
+    return { ...prev, settings:{ ...prev.settings, incomeDepositYears:normalizeDepositYears(now.includes(year) ? now.filter((y) => y !== year) : [...now, year]) } };
+  });
+  const [ruleBefore, ruleAfter = ""] = t.ibRule.split("{b}");
+  const pill = { display:"inline-flex", alignItems:"center", gap:"6px", height:phone ? "40px" : "34px", boxSizing:"border-box", borderRadius:"999px", fontSize:"13px", fontWeight:700, fontFamily:"inherit" };
+  const noYears = !dueYears.length;
+  return (
+    <div style={{ maxWidth:"640px" }}>
+      <p style={{ display:"flex", alignItems:"flex-start", gap:"10px", margin:"14px 0 0", padding:"12px 14px", borderRadius:"10px", background:T.positiveBg, fontSize:"14px", lineHeight:1.7, color:T.textPrimary }}>
+        <Calendar size={18} color={T.positive} aria-hidden="true" style={{ flex:"none", marginTop:"3px" }}/>
+        <span>{ruleBefore}<b>{t.ibRuleBasis}</b>{ruleAfter}</span>
+      </p>
+      <div role="group" aria-labelledby="ib-years" style={{ marginTop:"18px" }}>
+        <div id="ib-years" style={{ fontSize:"14px", fontWeight:700, color:T.textPrimary, marginBottom:"10px" }}>{t.ibYears}</div>
+        <div style={{ display:"flex", flexWrap:"wrap", gap:"8px" }}>
+          {(folded ? years.slice(0, limit) : years).map((year) => (
+            <span key={year} style={{ ...pill, gap:0, border:`1px solid ${T.borderStrong}`, background:T.surface2, color:T.textPrimary, paddingInlineStart:"13px" }}>
+              <span className="n">{year}</span>
+              <button type="button" onClick={() => toggle(year)} aria-label={fillTemplate(t.ibRemove, { y: year })} data-icon-tooltip={fillTemplate(t.ibRemove, { y: year })}
+                onMouseEnter={(e) => { e.currentTarget.style.color = T.negative; }} onMouseLeave={(e) => { e.currentTarget.style.color = T.textMuted; }}
+                style={{ width:phone ? "38px" : "32px", height:phone ? "38px" : "32px", display:"grid", placeItems:"center", border:"none", borderRadius:"50%", background:"none", color:T.textMuted, cursor:"pointer", padding:0 }}><X size={13} aria-hidden="true"/></button>
+            </span>
+          ))}
+          {years.length > limit && (
+            <button type="button" aria-expanded={showAll} onClick={() => setShowAll((v) => !v)}
+              style={{ ...pill, border:"none", background:"none", color:T.textMuted, padding:"0 6px", textDecoration:"underline", textUnderlineOffset:"3px", cursor:"pointer" }}>
+              {folded ? countPhrase(t.ibMore, years.length - limit) : t.showLess}
+            </button>
+          )}
+          <button type="button" aria-expanded={picking} disabled={noYears} onClick={() => setPicking((v) => !v)}
+            style={{ ...pill, border:`1px dashed ${T.positive}`, background:"none", color:T.positive, padding:"0 13px", cursor:noYears ? "default" : "pointer", opacity:noYears ? 0.5 : 1 }}>
+            <Plus size={14} aria-hidden="true"/>{t.ibAdd}
+          </button>
+        </div>
+        {noYears && <div style={{ fontSize:"12.5px", color:T.textMuted, lineHeight:1.7, marginTop:"8px" }}>{t.ibNone}</div>}
+        {picking && !noYears && (
+          <div role="group" aria-label={t.ibAdd} style={{ marginTop:"8px", maxWidth:"380px", boxSizing:"border-box", padding:"12px", border:`1px solid ${T.border}`, borderRadius:"12px", background:T.bgCard, boxShadow:"0 12px 32px rgba(15,23,42,0.16)" }}>
+            <p style={{ margin:"0 0 10px", fontSize:"12px", color:T.textMuted }}>{t.ibPick}</p>
+            <div style={{ display:"grid", gridTemplateColumns:`repeat(${phone ? 4 : 5}, minmax(0, 1fr))`, gap:"6px", maxHeight:phone ? "262px" : "216px", overflowY:"auto" }}>
+              {choices.map((year) => {
+                const on = years.includes(year);
+                return (
+                  <button key={year} type="button" className="n" aria-pressed={on} onClick={() => toggle(year)}
+                    style={{ height:phone ? "44px" : "36px", borderRadius:"8px", border:`1px solid ${on ? T.positive : T.border}`, background:on ? T.positiveBg : T.bgCard, color:on ? T.positive : T.textPrimary, fontSize:"13px", fontWeight:on ? 800 : 600, fontFamily:"inherit", cursor:"pointer" }}>{year}</button>
+                );
+              })}
+            </div>
+            <div style={{ display:"flex", justifyContent:"flex-end", marginTop:"10px" }}><Btn variant="secondary" onClick={() => setPicking(false)}>{t.stDone}</Btn></div>
+          </div>
+        )}
+      </div>
+      <div style={{ marginTop:"16px", paddingTop:"12px", borderTop:`1px solid ${T.border}`, fontSize:"12.5px", color:T.textMuted, lineHeight:1.7 }}>
+        {t.ibExample.split(/(\{[ab]\})/).map((part, i) => (part === "{a}" || part === "{b}" ? <bdi key={i}>{formatDate(part === "{a}" ? "2025-12-28" : "2026-01-05")}</bdi> : part))}
+      </div>
+    </div>
+  );
+}
+
 function SettingsTab() {
   const {
     db, rawDb, updateDb, t, isRTL, font, backupFiles, lastBackupAt, backupBusy, triggerBackup, restoreBackup, fetchBackups,
@@ -12792,6 +12899,7 @@ function SettingsTab() {
     currencies:{ label:t.currencies, desc:t.sdCurrencies },
     backup:{ label:t.backupTitle, desc:t.sdBackup },
     dates:{ label:t.dcTitle, icon:<Calendar size={18} color={T.textSecondary} aria-hidden="true"/> }, // CR-32
+    incomeBasis:{ label:t.ibTitle, desc:t.ibDesc }, // CR-34
   };
   const navGroups = [
     { key:"lists", label:t.sgLists, items:listSections.map((s) => ({ key:s.key, label:s.label, count:(db?.settings?.[s.key] || []).length })) },
@@ -12799,7 +12907,7 @@ function SettingsTab() {
       { key:"countries", label:t.countries, count:(db?.settings?.countries || []).length },
       { key:"currencies", label:t.currencies, count:(db?.settings?.currencies || []).length },
     ] },
-    { key:"display", label:t.sgDisplay, items:[{ key:"dates", wide:true, label:t.dcTitle }] },
+    { key:"display", label:t.sgDisplay, items:[{ key:"dates", wide:true, label:t.dcTitle }, { key:"incomeBasis", label:t.ibTitle }] },
     { key:"data", label:t.sgData, items:[{ key:"backup", label:t.backupTitle, count:backupFiles.length }] },
   ];
   const usedText = (count) => fillMessage(t.sUsedIn, { c: countPhrase(t.countRecords, count) });
@@ -13279,6 +13387,7 @@ function SettingsTab() {
     : activeSection === "countries" ? renderCountries()
     : activeSection === "currencies" ? renderCurrencies()
     : activeSection === "dates" ? renderDates()
+    : activeSection === "incomeBasis" ? <IncomeBasisPanel/>
     : renderBackup();
 
   const navCard = (
@@ -13541,21 +13650,16 @@ function StatisticsTab() {
     for (let y = startYear; y <= maxYear; y += 1) years.push(y);
     return years;
   });
-  // The date that puts an income in a year in the Statistics tables: collected by its
-  // collection date, deposited by its deposit date, scheduled by its due date (CR-29 part 1
-  // item 5: the date the money is expected to land), otherwise its transaction date.
-  const statusAttributionDate = (tx) => {
-    if (isCollectedTransaction(tx)) return tx.collectedAt || tx.collected_at || tx.date || tx.created_at;
-    if (isDepositedTransaction(tx)) return tx.depositedAt || tx.deposited_at || tx.date || tx.created_at;
-    if (isScheduledTransaction(tx)) return tx.dueDate || tx.due_date || tx.date || tx.created_at;
-    return tx.date || tx.created_at;
-  };
+  // CR-34: the income basis gives every income its one year and month on this page. An expense
+  // is listed under the year of its due date.
+  const depositYears = depositYearsOf(db);
+  const countYear = (tx) => (tx.type === "income" ? incomeCountYear(tx, depositYears) : yearOfDate(shownDueDate(tx) || tx.created_at));
   const yearlyRows = [...new Set([
     currentYear,
     ...lifecycleYears,
-    ...filteredTransactions.map((tx) => new Date(tx.date || tx.created_at || Date.now()).getFullYear()),
-    // CR-29 part 1: the years incomes land in by their status date are listed too.
-    ...filteredTransactions.map((tx) => new Date(statusAttributionDate(tx) || Date.now()).getFullYear()),
+    ...filteredTransactions.map((tx) => yearOfDate(shownDueDate(tx) || tx.created_at)),
+    // The years incomes are counted in are always listed too.
+    ...filteredTransactions.map(countYear),
     ...priceHistory
       .filter((entry) => filteredInvestmentIds.has(entry.investmentId))
       .map((entry) => new Date(entry.timestamp || entry.created_at || Date.now()).getFullYear()),
@@ -13582,22 +13686,21 @@ function StatisticsTab() {
   const statusGroups = transactionStatusGroups(statuses, t);
   const statusColumnFor = (status) => statusGroupKey(status);
 
-  // CR-29 part 1 (the Prince: cash basis): profits by risk level go to the year of the
-  // status date, like the status and monthly tables, so the three agree for any year.
+  // Profits by risk level, by status and by month all use the income basis, so the three
+  // agree for any year.
   filteredTransactions.forEach((tx) => {
-    const statusYear = new Date(statusAttributionDate(tx) || Date.now()).getFullYear();
-    if (!Number.isFinite(statusYear)) return;
-    const year = statusYear;
+    const year = countYear(tx);
+    if (!year) return;
     const inv = invById.get(tx.investmentId);
     const risk = toRiskBucket(inv?.risk);
     incomeByYearRisk[year] = incomeByYearRisk[year] || emptyRiskRow();
-    incomeByYearStatus[statusYear] = incomeByYearStatus[statusYear] || Object.fromEntries(statusGroups.map((group)=>[group.key,0]));
+    incomeByYearStatus[year] = incomeByYearStatus[year] || Object.fromEntries(statusGroups.map((group)=>[group.key,0]));
 
     if (tx.type === "income" && !isCancelledTransaction(tx)) {
       incomeByYearRisk[year][risk] += toBaseAmount(db, parseFloat(tx.amount) || 0, portfolioCurrency(db, tx.portfolioId), primaryCurrency);
       const statusColumn = statusColumnFor(tx.status);
-      if (incomeByYearStatus[statusYear][statusColumn] === undefined) incomeByYearStatus[statusYear][statusColumn] = 0;
-      incomeByYearStatus[statusYear][statusColumn] += toBaseAmount(db, parseFloat(tx.amount) || 0, portfolioCurrency(db, tx.portfolioId), primaryCurrency);
+      if (incomeByYearStatus[year][statusColumn] === undefined) incomeByYearStatus[year][statusColumn] = 0;
+      incomeByYearStatus[year][statusColumn] += toBaseAmount(db, parseFloat(tx.amount) || 0, portfolioCurrency(db, tx.portfolioId), primaryCurrency);
     }
   });
 
@@ -13720,8 +13823,6 @@ function StatisticsTab() {
   // table) so it stays close in height to the two cards beside it; "Show all" opens the
   // rest. The table's Total row always counts every source. The phone shows them all.
   const statsPhone = useIsMobile(760);
-  // CR-29 (designer, WCAG 1.4.10 Reflow): below 360px the card shows one block per year.
-  const statsNarrow = useIsMobile(360);
   const STATS_FUNDING_TOP = 5;
   const fundingCut = !statsPhone && !showAllStatsFunding;
   const fundingHasMore = !statsPhone && fundingRows.length > STATS_FUNDING_TOP;
@@ -13743,12 +13844,7 @@ function StatisticsTab() {
 
   // The period: the chosen years, or every year when none is chosen ("All years").
   const yearSet = new Set(selectedYears.map(Number));
-  const inPeriod = (value) => {
-    if (!value) return false;
-    const d = new Date(value);
-    if (Number.isNaN(d.getTime())) return false;
-    return !selectedYears.length || yearSet.has(d.getFullYear());
-  };
+  const inPeriod = (tx) => !selectedYears.length || yearSet.has(countYear(tx));
   const periodText = selectedYears.length ? [...selectedYears].sort().join(isRTL ? "، " : ", ") : t.allYears;
   const periodSub = fillTemplate(t.stPeriod, { p: periodText });
 
@@ -13756,37 +13852,30 @@ function StatisticsTab() {
   const statsActivePrincipal = filteredInvestments
     .filter((inv) => isActiveInvestment(inv) && !isCashInvestment(inv))
     .reduce((sum, inv) => sum + toBaseAmount(db, costBasis(inv), portfolioCurrency(db, inv.portfolioId), primaryCurrency), 0);
-  // KPI 2 (BA): the year-income card's rules on the chosen years. Realized = collected or
-  // deposited, by that date; expected = every income not cancelled, by its status date.
-  const realizedDate = (tx) => {
-    const st = realizedIncomeStatus(tx);
-    if (st === "collected") return tx?.collectedAt || tx?.collected_at || null;
-    if (st === "deposited") return tx?.depositedAt || tx?.deposited_at || null;
-    return null;
-  };
-  const periodRealized = filteredTransactions
-    .filter((tx) => tx.type === "income" && inPeriod(realizedDate(tx)))
-    .reduce((sum, tx) => sum + toBase(tx), 0);
-  const periodExpected = filteredTransactions
-    .filter((tx) => tx.type === "income" && !isCancelledTransaction(tx)
-      && (isCollectedTransaction(tx) || isDepositedTransaction(tx) || isScheduledTransaction(tx))
-      && inPeriod(txStatusDate(tx)))
-    .reduce((sum, tx) => sum + toBase(tx), 0);
+  // KPI 2 (BA): the year-income card's rules on the chosen years. Expected = every income not
+  // cancelled; realized = the deposited or collected ones of the same rows.
+  const periodIncomes = portfolioIncomeTransactions(filteredTransactions).filter(inPeriod);
+  const periodRealized = periodIncomes.filter(isRealizedIncomeTransaction).reduce((sum, tx) => sum + toBase(tx), 0);
+  const periodExpected = periodIncomes.reduce((sum, tx) => sum + toBase(tx), 0);
+  // CR-34: the years on screen counted by deposit date, and the due years that income came from.
+  const markedYears = depositYears.filter((year) => visibleYears.includes(year));
+  const movedIncomeYears = movedDueYears(periodIncomes, visibleYears, depositYears);
   const periodAchievedPct = periodExpected > 0 ? (periodRealized / periodExpected) * 100 : 0;
   // KPI 3 (BA): the loss-analysis table's total for the chosen years, unchanged.
   const periodPriceChange = sumNumbers(lossTotals);
   // CR-29 part 2: the "Did we gain or lose" card, one column per chosen year (oldest first),
-  // never added together. Income = deposited + collected income landing in that year.
-  // A year after this one has no prices yet, so it shows as empty ("no data").
+  // never added together. Income = deposited + collected income counted in that year.
+  // A year after this one has no prices yet: its amount and price gain show "—", and the
+  // net is its income (CR-34). With no income either, the whole year is empty.
   const gainLossYears = [...visibleYears].sort((a, b) => a - b);
   const gainLossCols = gainLossYears.map((year) => {
     const invested = investedByYear[year] || 0;
     const price = (valueByYear[year] || 0) - invested;
     const income = filteredTransactions
-      .filter((tx) => tx.type === "income" && realizedDate(tx) && new Date(realizedDate(tx)).getFullYear() === year)
+      .filter((tx) => isRealizedIncomeTransaction(tx) && countYear(tx) === year)
       .reduce((sum, tx) => sum + toBase(tx), 0);
     const empty = !heldCountByYear[year] && isZeroAmount(income);
-    return { year, invested, price, income, net:price + income, empty };
+    return { year, invested, price, income, net:price + income, empty, noPrices:year > currentYear };
   });
   const gainLossAllEmpty = !gainLossCols.length || gainLossCols.every((col) => col.empty);
   const signedColor = (v) => (isZeroAmount(v) ? T.textPrimary : v > 0 ? T.positive : T.negative);
@@ -13802,11 +13891,11 @@ function StatisticsTab() {
   const monthExpected = Array(12).fill(0);
   filteredTransactions.forEach((tx) => {
     if (tx.type !== "income" || isCancelledTransaction(tx)) return;
-    const parsed = new Date(statusAttributionDate(tx) || tx.date || tx.created_at || Date.now());
-    if (Number.isNaN(parsed.getTime()) || !selectedMonthlyYearSet.has(parsed.getFullYear())) return;
+    if (!selectedMonthlyYearSet.has(countYear(tx))) return;
+    const month = Number(incomeCountDate(tx, depositYears).slice(5, 7)) - 1;
     const amount = toBase(tx);
-    if (isCollectedTransaction(tx) || isDepositedTransaction(tx)) monthRealized[parsed.getMonth()] += amount;
-    else monthExpected[parsed.getMonth()] += amount;
+    if (isRealizedIncomeTransaction(tx)) monthRealized[month] += amount;
+    else monthExpected[month] += amount;
   });
   const monthTotals = monthRealized.map((r, i) => r + monthExpected[i]);
   const monthGrandTotal = sumNumbers(monthTotals);
@@ -14012,7 +14101,7 @@ function StatisticsTab() {
       table:renderTable([t.yearLabel, ...riskHeaderLabels, t.totalLabel], fromMatrix(riskProfitRows)),
     },
     {
-      id:"incStatus", title:t.stProfitsByStatus, sub:`${periodSub} · ${t.stStatusDateNote}`,
+      id:"incStatus", title:t.stProfitsByStatus, sub:periodSub,
       chart:renderBars(statusBars),
       table:renderTable([t.yearLabel, ...statusGroups.map((group) => group.label), t.totalLabel], fromMatrix(statusRows)),
     },
@@ -14107,7 +14196,15 @@ function StatisticsTab() {
   return (
     <div dir={isRTL?"rtl":"ltr"} style={{ fontFamily:font, color:T.textPrimary, minWidth:0 }}>
       {!isMobileHeader && <h1 style={{ margin:0, fontSize:"24px", fontWeight:700, color:T.textPrimary }}>{t.statistics}</h1>}
-      <div style={{ fontSize:"13px", color:T.textSecondary, display:"flex", alignItems:"center", gap:"4px" }}>{t.stAmountsIn} <CurrencyMark currency={primaryCurrency}/></div>
+      <div style={{ fontSize:"13px", color:T.textSecondary, lineHeight:1.7 }}>
+        {t.stAmountsIn} <CurrencyMark currency={primaryCurrency}/>
+        {markedYears.length > 0 && (() => {
+          const names = markedYears.length <= MAX_NAMED_YEARS ? joinYears(markedYears, t) : countPhrase(t.ibStatsYears, markedYears.length);
+          const [before, after = ""] = fillTemplate(t.ibStats, { y: names }).split("{m}");
+          return <> · {before}<DepositBasisMark years={markedYears}/>{after}</>;
+        })()}
+      </div>
+      <MovedIncomeLine years={movedIncomeYears} year={visibleYears.length === 1 ? visibleYears[0] : undefined}/>
 
       <div ref={moreFiltersRef} style={{ position:"relative", display:"flex", flexWrap:"wrap", gap:"8px", alignItems:"center", marginTop:"16px", padding:"10px", background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"12px" }}>
         <span style={{ fontSize:"13px", fontWeight:600, color:T.textSecondary }}>{t.yearLabel}</span>
@@ -14206,14 +14303,14 @@ function StatisticsTab() {
     const many = gainLossYears.length > 1;
     const title = one ? <>{t.gainLossTitle} · <span className="n">{gainLossYears[0]}</span></> : yearsPhrase(gainLossYears.length, t.gainLossTitleTwo, t.gainLossTitleFew, t.gainLossTitleMany);
     const cols = [
-      { key:"invested", label:t.gainLossInvested, value:(r) => plain(r.invested), color:() => T.textPrimary },
-      { key:"price", label:t.gainLossPrice, value:(r) => signedNum(r.price), color:(r) => signedColor(r.price) },
+      { key:"invested", label:t.gainLossInvested, value:(r) => (r.noPrices ? "—" : plain(r.invested)), color:(r) => (r.noPrices ? T.textMuted : T.textPrimary) },
+      { key:"price", label:t.gainLossPrice, value:(r) => (r.noPrices ? "—" : signedNum(r.price)), color:(r) => (r.noPrices ? T.textMuted : signedColor(r.price)) },
       { key:"income", label:t.gainLossIncome, value:(r) => (isZeroAmount(r.income) || amountsHidden ? plain(r.income) : `+${formatMoneyNumber(r.income, 2)}`), color:(r) => (isZeroAmount(r.income) ? T.textPrimary : T.positive) },
       { key:"net", label:t.gainLossNet, value:(r) => signedNum(r.net), color:(r) => signedColor(r.net), net:true },
     ];
     // The cell keeps the page direction; only the number is LTR, so it sits right under its label.
-    const cell = { textAlign:"start", paddingInlineEnd:statsPhone ? "8px" : "14px", paddingTop:"4px", paddingBottom:"4px", paddingInlineStart:0 };
-    const head = { ...cell, fontSize:statsPhone ? "11px" : "12px", fontWeight:600, color:T.textMuted, verticalAlign:"bottom", borderBottom:`1px solid ${T.border}` };
+    const cell = { textAlign:"start", paddingInlineEnd:"14px", paddingTop:"4px", paddingBottom:"4px", paddingInlineStart:0 };
+    const head = { ...cell, fontSize:"12px", fontWeight:600, color:T.textMuted, verticalAlign:"bottom", borderBottom:`1px solid ${T.border}` };
     return (
       <section aria-label={typeof title === "string" ? title : t.gainLossTitle} style={{ flex:statsPhone ? "1 1 280px" : "3 1 520px", background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"16px", padding:"14px 16px", minWidth:0, boxSizing:"border-box" }}>
         <div style={{ display:"flex", flexWrap:"wrap", alignItems:"baseline", columnGap:"8px", rowGap:"2px" }}>
@@ -14226,12 +14323,13 @@ function StatisticsTab() {
           <div style={{ padding:"10px 0 4px", fontSize:"14px", color:T.textMuted }}>{t.gainLossNoData}</div>
         ) : (
           <>
-            {statsNarrow ? (
+            {/* CR-34 (the Prince): on the phone one block per year, newest first, two figures a line. */}
+            {statsPhone ? (
               <div style={{ marginTop:"8px" }}>
-                {gainLossCols.map((r, i) => (
+                {[...gainLossCols].reverse().map((r, i) => (
                   <div key={r.year} style={{ paddingTop:i ? "8px" : 0, marginTop:i ? "8px" : 0, borderTop:i ? `1px solid ${T.border}` : "none" }}>
-                    {many && <div style={{ fontSize:"12px", fontWeight:600, color:r.empty ? T.textMuted : T.textSecondary, marginBottom:"4px" }}><span className="n" style={{ direction:"ltr", unicodeBidi:"isolate" }}>{r.year}</span></div>}
-                    <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(120px, 1fr))", gap:"8px 12px" }}>
+                    {many && <div style={{ fontSize:"12px", fontWeight:600, color:r.empty ? T.textMuted : T.textSecondary, marginBottom:"4px" }}><span className="n" style={{ direction:"ltr", unicodeBidi:"isolate" }}>{r.year}</span>{depositYears.includes(r.year) && <span style={{ color:T.textMuted }}> · <DepositBasisMark years={[r.year]}/></span>}</div>}
+                    <div style={{ display:"grid", gridTemplateColumns:"repeat(2, minmax(0, 1fr))", gap:"8px 12px" }}>
                       {cols.map((c) => (
                         <div key={c.key} style={{ minWidth:0, textAlign:"start" }}>
                           <div style={{ fontSize:"11px", color:T.textMuted }}>{c.label}</div>
@@ -14245,11 +14343,10 @@ function StatisticsTab() {
                 ))}
               </div>
             ) : (<>
-            {/* QA B1: a number is never cut. On the phone the columns size to their numbers and the
-                table scrolls sideways if it still does not fit. */}
+            {/* QA B1: a number is never cut; the table scrolls sideways if it does not fit. */}
             <div style={{ overflowX:"auto", marginTop:"8px" }}>
-            <table style={{ width:"100%", tableLayout:statsPhone ? "auto" : "fixed", borderCollapse:"collapse" }}>
-              {many && <colgroup><col style={{ width:statsPhone ? "44px" : "64px" }}/>{cols.map((c) => <col key={c.key}/>)}</colgroup>}
+            <table style={{ width:"100%", tableLayout:"fixed", borderCollapse:"collapse" }}>
+              {many && <colgroup><col style={{ width:markedYears.length ? "104px" : "64px" }}/>{cols.map((c) => <col key={c.key}/>)}</colgroup>}
               <thead>
                 <tr>
                   {many && <th scope="col" style={head}>{t.yearLabel}</th>}
@@ -14259,9 +14356,9 @@ function StatisticsTab() {
               <tbody>
                 {gainLossCols.map((r) => (
                   <tr key={r.year}>
-                    {many && <th scope="row" style={{ ...cell, fontSize:statsPhone ? "12px" : "13px", fontWeight:600, color:r.empty ? T.textMuted : T.textSecondary }}><span className="n" style={{ direction:"ltr", unicodeBidi:"isolate" }}>{r.year}</span></th>}
+                    {many && <th scope="row" style={{ ...cell, fontSize:"13px", fontWeight:600, verticalAlign:"top", color:r.empty ? T.textMuted : T.textSecondary }}><span className="n" style={{ direction:"ltr", unicodeBidi:"isolate" }}>{r.year}</span>{depositYears.includes(r.year) && <span style={{ display:"block", fontSize:"11px", fontWeight:500, color:T.textMuted, whiteSpace:"nowrap" }}><DepositBasisMark years={[r.year]}/></span>}</th>}
                     {cols.map((c) => (
-                      <td key={c.key} style={{ ...cell, fontSize:statsPhone ? "13px" : "15px", fontWeight:c.net ? 700 : 600, color:r.empty ? T.textMuted : c.color(r), whiteSpace:"nowrap" }}>
+                      <td key={c.key} style={{ ...cell, verticalAlign:"top", fontSize:"15px", fontWeight:c.net ? 700 : 600, color:r.empty ? T.textMuted : c.color(r), whiteSpace:"nowrap" }}>
                         <span className="n" style={{ direction:"ltr", unicodeBidi:"isolate" }}>{r.empty ? "—" : c.value(r)}</span>
                       </td>
                     ))}

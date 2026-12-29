@@ -5590,7 +5590,8 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
   // Upcoming: scheduled transactions sorted by dueDate
   // CR-26 item 3.3: the card shows the first 5; its link opens exactly the rows it picks from.
   const upcomingAll = transactions
-    .filter(tx=>tx.status==="scheduled"&&tx.dueDate)
+    // CR-34 (backlog 34): "Scheduled" as Settings spells it, not only "scheduled".
+    .filter(tx=>sameStatus(tx.status, "Scheduled")&&tx.dueDate)
     .filter((tx)=>!hideLateCashFlow || !isLateRemainingTransaction(tx))
     .sort((a,b)=>transactionRemainingDays(a)-transactionRemainingDays(b));
 

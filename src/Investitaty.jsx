@@ -238,7 +238,6 @@ const TRANSLATIONS = {
     depositedTransactions: "deposited transactions",
     performanceVsPrincipal: "vs amount invested",
     capitalGains: "Capital Gains",
-    activePositions: "active positions",
     dividendsCapital: "income + capital gains",
     unrealised: "unrealised",
     payments: "payments",
@@ -1126,7 +1125,6 @@ const TRANSLATIONS = {
     depositedTransactions: "معاملات مودعة",
     performanceVsPrincipal: "مقابل المبلغ المستثمر",
     capitalGains: "مكاسب رأس المال",
-    activePositions: "مركز نشط",
     dividendsCapital: "دخل + مكاسب رأسمالية",
     unrealised: "غير محقق",
     payments: "دفعات",
@@ -5887,7 +5885,7 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
               style={{ display:"inline-flex", color:T.textMuted, cursor:"help", borderRadius:"50%" }}><Info size={13} aria-hidden="true"/></span>
           </div>
           <div style={kpiValue}>{fmtMoney(activePrincipal, { currency:baseCurrency })}</div>
-          <div style={kpiSub}>{activeHoldings.filter(isActiveInvestment).length} {t.activePositions}</div>
+          <div style={kpiSub}>{countPhrase(t.countInvestments, activeHoldings.filter((inv) => num(inv.quantity) > 0).length)}</div>
         </div>
         <div style={card}>
           <div style={kpiLabel}>{t.totalPortfolioValue}</div>

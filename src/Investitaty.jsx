@@ -6998,6 +6998,22 @@ function CashStatementPanel({ rows, currency, filter, onFilterChange, highlightI
   );
 }
 
+// One choice of the "Add transaction" menus. A locked one can still be reached by the keyboard,
+// so its reason is read; showHint also writes the reason under it, for a phone has no tooltip.
+function TypeMenuItem({ option, isRTL, onChoose }) {
+  const off = Boolean(option.disabled);
+  const written = off && option.showHint;
+  return (
+    <button type="button" role="menuitem" aria-disabled={off || undefined} data-app-tooltip={off && !written ? option.hint : undefined}
+      onClick={() => { if (!off) onChoose(); }}
+      onMouseEnter={(e) => { if (!off) e.currentTarget.style.background = T.bgApp; }} onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; }}
+      style={{ display:"block", width:"100%", ...(written ? { minWidth:"230px" } : {}), maxWidth:"240px", padding:"9px 14px", background:"transparent", border:"none", color:off ? T.textMuted : option.color, fontSize:"0.8rem", fontWeight:600, fontFamily:"inherit", cursor:off ? "not-allowed" : "pointer", textAlign:isRTL ? "right" : "left" }}>
+      <span style={{ opacity:off ? 0.55 : 1 }}>{option.label}</span>
+      {written && <span style={{ display:"block", marginTop:"2px", fontSize:"12px", fontWeight:500, lineHeight:1.6, color:T.textSecondary }}>{option.hint}</span>}
+    </button>
+  );
+}
+
 // "Add transaction" with the type picker opening above the button. Esc closes the menu only.
 function AddTransactionMenuButton({ label, options, onChoose, buttonStyle }) {
   const { isRTL } = useApp();
@@ -7017,13 +7033,7 @@ function AddTransactionMenuButton({ label, options, onChoose, buttonStyle }) {
       {open && (
         <div role="menu" dir={isRTL ? "rtl" : "ltr"} style={{ position:"absolute", bottom:"calc(100% + 6px)", [isRTL ? "right" : "left"]:0, zIndex:13000, background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"10px", minWidth:"170px", boxShadow:"0 8px 28px rgba(0,0,0,0.15)", overflow:"hidden" }}>
           {options.map((option) => (
-            <button key={option.key} type="button" role="menuitem" aria-disabled={option.disabled || undefined}
-              data-app-tooltip={option.disabled ? option.hint : undefined}
-              onClick={() => { if (option.disabled) return; setOpen(false); onChoose(option.key); }}
-              onMouseEnter={(e) => { if (!option.disabled) e.currentTarget.style.background = T.bgApp; }} onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; }}
-              style={{ display:"block", width:"100%", padding:"9px 14px", background:"transparent", border:"none", color:option.disabled ? T.textMuted : option.color, opacity:option.disabled ? 0.55 : 1, fontSize:"0.8rem", fontWeight:600, cursor:option.disabled ? "not-allowed" : "pointer", textAlign:isRTL ? "right" : "left" }}>
-              {option.label}
-            </button>
+            <TypeMenuItem key={option.key} option={option} isRTL={isRTL} onChoose={() => { setOpen(false); onChoose(option.key); }}/>
           ))}
         </div>
       )}
@@ -7442,7 +7452,7 @@ const transactionTypeOptions = (inv, t, db, inWindow = false) => {
     { key:"income", label:t.income, color:T.positive },
     { key:"expense", label:t.expense, color:T.negative },
     // CR-36: a closed investment is out of the totals, so the money of a new buy would show nowhere.
-    { key:TRADE_KINDS.BUY, label:t.buy, color:T.info, disabled: isClosedStatus(inv.status), hint: t.buyClosedInvestment },
+    { key:TRADE_KINDS.BUY, label:t.buy, color:T.info, disabled: isClosedStatus(inv.status), hint: t.buyClosedInvestment, showHint:true },
     // Nothing to sell while the quantity is zero.
     { key:TRADE_KINDS.SELL, label:t.sell, color:T.warning, disabled: !(num(inv.quantity) > 0), hint: t.sellNeedsQuantity },
   ];
@@ -7905,7 +7915,7 @@ function InvestmentWindow({ entry, slot }) {
               <FormField label={t.investmentType} required><Select value={form.investmentType} onChange={e=>{f("investmentType")(e.target.value);setInvalidFields(prev=>({...prev,investmentType:false}));}} invalid={invalidFields.investmentType} options={investmentTypeOpts} placeholder={t.investmentType} isRTL={isRTL}/></FormField>
             </div>
            <div className={goalPlans.length ? "grid grid-cols-1 md:grid-cols-2 gap-2" : undefined}>
-             {goalPlans.length > 0 && <PlanField plans={goalPlans} value={form.planId} onChange={f("planId")} portfolioId={form.portfolioId} kind={TRADE_KINDS.BUY} amount={totalUnknown ? 0 : totalInvestmentValue}/>}
+             {goalPlans.length > 0 && <PlanField plans={goalPlans} value={form.planId} onChange={f("planId")} portfolioId={form.portfolioId} kind={TRADE_KINDS.BUY} amount={totalUnknown ? null : totalInvestmentValue}/>}
              <FormField label={t.notes}><Input value={form.notes} onChange={e=>f("notes")(e.target.value)} isRTL={isRTL} placeholder={`(${t.optional})`}/></FormField>
            </div>
           </div>
@@ -8084,6 +8094,10 @@ function InvestmentsTab({ onViewTransactions, navigationFilter, showPortfolioBac
     const below = a.bottom + 6, above = a.top - 6 - height;
     const top = below + height <= window.innerHeight - 8 ? below : above >= 8 ? above : Math.max(8, window.innerHeight - 8 - height);
     el.style.top = `${top}px`;
+    // CR-36: a written reason makes the menu wider, so it is also kept inside a phone's sides.
+    const box = el.getBoundingClientRect();
+    const shift = box.left < 8 ? 8 - box.left : Math.min(0, window.innerWidth - 8 - box.right);
+    if (shift) el.style.left = `${rowTypeMenu.left + shift}px`;
   }, [rowTypeMenu]);
   const openRowTypeMenu = (event, inv) => {
     const anchor = event.currentTarget;
@@ -8421,13 +8435,7 @@ function InvestmentsTab({ onViewTransactions, navigationFilter, showPortfolioBac
         <div ref={rowTypeMenuRef} role="menu" dir={isRTL ? "rtl" : "ltr"}
           style={{ position:"fixed", top:rowTypeMenu.top, left:rowTypeMenu.left, transform:isRTL ? "none" : "translateX(-100%)", zIndex:13000, background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"10px", minWidth:"170px", boxShadow:"0 8px 28px rgba(0,0,0,0.15)", overflow:"hidden" }}>
           {transactionTypeOptions(rowTypeMenu.inv, t, db).map((option) => (
-            <button key={option.key} type="button" role="menuitem" disabled={option.disabled}
-              data-app-tooltip={option.disabled ? option.hint : undefined}
-              onClick={() => !option.disabled && chooseRowType(rowTypeMenu.inv, option.key)}
-              onMouseEnter={(e)=>{ if (!option.disabled) e.currentTarget.style.background=T.bgApp; }} onMouseLeave={(e)=>{e.currentTarget.style.background="transparent";}}
-              style={{ display:"block", width:"100%", padding:"9px 14px", background:"transparent", border:"none", color:option.disabled ? T.textMuted : option.color, opacity:option.disabled ? 0.55 : 1, fontSize:"0.8rem", fontWeight:600, cursor:option.disabled ? "not-allowed" : "pointer", textAlign:isRTL?"right":"left" }}>
-              {option.label}
-            </button>
+            <TypeMenuItem key={option.key} option={option} isRTL={isRTL} onChoose={() => chooseRowType(rowTypeMenu.inv, option.key)}/>
           ))}
         </div>
       )}
@@ -11572,6 +11580,7 @@ const PLAN_FIELD_TX = {
 const planIdOf = (plans, id) => (plans.some((plan) => plan.id === id) ? id : "");
 
 // plans: from goalPlansFor(). exceptId = the buy being edited: its own amount is not counted twice.
+// amount: null while a number it is worked out from is refused.
 function PlanField({ plans, value, onChange, portfolioId, kind, amount, exceptId = "" }) {
   const { db, isRTL } = useApp();
   const X = PLAN_FIELD_TX[isRTL ? "ar" : "en"];
@@ -11584,6 +11593,7 @@ function PlanField({ plans, value, onChange, portfolioId, kind, amount, exceptId
     const now = goalPlanProgress(db, chosen.plan, chosen.owner, countsInTotals, exceptId);
     if (now.noAmount) return X.empty;
     if (now.needsReview) return X.review;
+    if (amount === null) return fillNodes(X.left, { a:money(now.remaining), b:"—" });
     const left = planGap(now.planned - now.executed - amount); // after saving; below 0 = above the plan
     return left < 0 ? fillNodes(X.over, { a:money(now.remaining), b:money(-left) }) : fillNodes(X.left, { a:money(now.remaining), b:money(left) });
   };
@@ -11985,7 +11995,7 @@ function TradeForm({ kind, trade = null, presetPortfolioId = "", presetInvestmen
           <span>{t.keepPriceLabel}</span>
         </label>
       )}
-      {goalPlans.length > 0 && <PlanField plans={goalPlans} value={form.planId} onChange={set("planId")} portfolioId={form.portfolioId} kind={kind} amount={unknown ? 0 : amount} exceptId={trade?.id}/>}
+      {goalPlans.length > 0 && <PlanField plans={goalPlans} value={form.planId} onChange={set("planId")} portfolioId={form.portfolioId} kind={kind} amount={unknown ? null : amount} exceptId={trade?.id}/>}
       <FormField label={t.notes}><Input value={form.notes} onChange={(e) => set("notes")(e.target.value)} isRTL={isRTL} placeholder={`(${t.optional})`}/></FormField>
       <WindowFooter error={error}>
         <Btn style={windowBtnStyle(phone)} variant="secondary" onClick={onCancel}>{t.cancel}</Btn>

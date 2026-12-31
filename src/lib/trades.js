@@ -4,9 +4,10 @@
 // Trades are stored in db.trades:
 //   { id, portfolioId, investmentId, kind:"buy"|"sell"|"deposit"|"withdraw", date,
 //     quantity, price, amount, funding:[{source,amount}], opening?, keepPrice?,
-//     costOfSold?, realized?, created_at }
+//     costOfSold?, realized?, linkedSaleId?, created_at }
 //   - buy / sell      : on a normal investment
 //   - deposit/withdraw: on the portfolio's cash investment
+//   - a withdrawal with linkedSaleId (CR-35) was made with that sale and follows it
 //
 // An investment's quantity, average purchase price and split funding are NOT typed by
 // hand any more: deriveTradeState() replays the trades and writes them back on the
@@ -97,6 +98,8 @@ export const fundingTotal = (rows) => parseFundingRows(rows).reduce((sum, row) =
 const tradeOrder = (a, b) =>
   String(a?.date || "").localeCompare(String(b?.date || ""))
   || String(a?.created_at || "").localeCompare(String(b?.created_at || ""))
+  // CR-35: what takes the money of a sale out comes after the sale, whatever the ids are.
+  || (a?.step || 0) - (b?.step || 0)
   || String(a?.id || "").localeCompare(String(b?.id || ""));
 
 function addFunding(map, rows, sign) {
@@ -169,7 +172,8 @@ export function replayInvestmentTrades(trades) {
       if (q - quantity > TINY && !error) error = { code: "quantity", tradeId: trade.id };
       const avgAtSale = avg ?? 0;
       const costOfSold = q * avgAtSale;
-      quantity = Math.max(0, quantity - q);
+      // CR-35: selling everything leaves exactly 0, not a float leftover (0.1 + 0.2 - 0.3).
+      quantity = quantity - q <= TINY ? 0 : quantity - q;
       const deducted = rescaleFunding(trade.funding, costOfSold);
       addFunding(funding, deducted, -1);
       sells[trade.id] = { costOfSold, realized: num(trade.amount) - costOfSold, funding: deducted, date: trade.date };
@@ -181,17 +185,138 @@ export function replayInvestmentTrades(trades) {
   return { quantity, avgPrice: avg ?? 0, cost: quantity * (avg ?? 0), funding: fundingRowsFromMap(funding), sells, error };
 }
 
+// ─── CR-35: a sale with its withdrawal, and collecting the profit of a sale ──────
+// The withdrawal made with a sale is a normal withdrawal of the cash account that carries
+// linkedSaleId. That link is the only record of it: deriveTradeState() keeps its amount and
+// date equal to the sale's, and removes it with the sale.
+//
+// The profit of a sale (a transaction with tradeId) is collected in one of three ways, kept
+// in tx.saleCollect. Its money leaves the cash once:
+//   "sale"       : with the sale; the linked withdrawal already took it out
+//   "now"        : with the button; the profit alone leaves the cash on tx.collectedAt
+//   "withdrawal" : an earlier ordinary withdrawal (tx.withdrawalId) already took it out
+export const SALE_COLLECT = Object.freeze({ SALE: "sale", NOW: "now", WITHDRAWAL: "withdrawal" });
+const dayOf = (value) => String(value || "").slice(0, 10);
+
+export const isLinkedWithdrawal = (trade) => Boolean(trade?.linkedSaleId);
+export const linkedWithdrawalOf = (trades, saleId) =>
+  (saleId && (trades || []).find((trade) => trade.linkedSaleId === saleId)) || null;
+
+function linkedWithdrawalFor(sale, cashInvestmentId, current) {
+  return {
+    notes: "",
+    ...current,
+    id: current?.id || `wd_${sale.id}`,
+    linkedSaleId: sale.id,
+    portfolioId: sale.portfolioId,
+    investmentId: cashInvestmentId,
+    kind: TRADE_KINDS.WITHDRAW,
+    date: sale.date,
+    quantity: String(sale.amount),
+    price: "1",
+    amount: String(sale.amount),
+    funding: [{ source: INVESTMENT_RETURN_SOURCE, amount: String(sale.amount) }],
+    keepPrice: false,
+    created_at: sale.created_at,
+  };
+}
+const followsSale = (withdrawal, expected) =>
+  ["portfolioId", "investmentId", "date", "quantity", "amount", "created_at"].every((key) => sameValue(withdrawal[key], expected[key]))
+  && sameFunding(withdrawal.funding, expected.funding);
+
+/** The data with the withdrawal of a sale's whole amount added (on) or taken off. */
+export function setSaleWithdrawal(db, saleId, on) {
+  const trades = db?.trades || [];
+  const current = linkedWithdrawalOf(trades, saleId);
+  if (Boolean(current) === Boolean(on)) return db;
+  if (!on) return { ...db, trades: trades.filter((trade) => trade !== current) };
+  const sale = trades.find((trade) => trade.id === saleId && trade.kind === TRADE_KINDS.SELL);
+  const cash = cashInvestmentOf(db?.investments, sale?.portfolioId);
+  if (!sale || !cash) return db;
+  return { ...db, trades: [...trades, linkedWithdrawalFor(sale, cash.id)] };
+}
+
+/**
+ * The profit of a sale as collected, or as deposited again (collection null).
+ * collection: { how, date, withdrawalId?, stamp? }; stamp = the moment "now" was pressed, so
+ * the movement comes after what was already recorded on that day.
+ */
+export function withSaleCollection(tx, collection, statuses) {
+  const { saleCollect, withdrawalId, saleCollectStamp, collected_at, ...rest } = tx;
+  if (!collection) return { ...rest, status: statusValueFor(statuses, "Deposited"), collectedAt: "" };
+  return {
+    ...rest,
+    status: statusValueFor(statuses, "Collected"),
+    collectedAt: collection.date,
+    collected_at: collection.date,
+    saleCollect: collection.how,
+    ...(collection.withdrawalId ? { withdrawalId: collection.withdrawalId } : {}),
+    ...(collection.stamp ? { saleCollectStamp: collection.stamp } : {}),
+  };
+}
+
+// How the profit of a sale should stand now; undefined = leave it as it is.
+function saleCollectionFor(tx, sale, withdrawnWithSale, tradeById) {
+  const saleDate = dayOf(sale.date);
+  if (withdrawnWithSale) return { how: SALE_COLLECT.SALE, date: saleDate };
+  if (!tx.saleCollect) return undefined;
+  if (tx.saleCollect === SALE_COLLECT.NOW) {
+    // Never collected before the sale (as CR-03).
+    const collected = dayOf(tx.collectedAt);
+    return { how: SALE_COLLECT.NOW, date: collected > saleDate ? collected : saleDate, stamp: tx.saleCollectStamp };
+  }
+  const withdrawal = tx.saleCollect === SALE_COLLECT.WITHDRAWAL ? tradeById.get(tx.withdrawalId) : null;
+  if (withdrawal?.kind !== TRADE_KINDS.WITHDRAW || isLinkedWithdrawal(withdrawal) || withdrawal.portfolioId !== sale.portfolioId) return null;
+  return { how: SALE_COLLECT.WITHDRAWAL, date: dayOf(withdrawal.date), withdrawalId: withdrawal.id };
+}
+function followCollection(tx, sale, withdrawnWithSale, tradeById, statuses) {
+  const want = saleCollectionFor(tx, sale, withdrawnWithSale, tradeById);
+  if (want === undefined) return tx;
+  if (want && sameStatus(tx.status, "Collected") && tx.saleCollect === want.how
+    && sameValue(tx.collectedAt, want.date) && sameValue(tx.withdrawalId, want.withdrawalId)) return tx;
+  return withSaleCollection(tx, want, statuses);
+}
+
+/**
+ * The withdrawals that can already hold the profit of a sale: ordinary ones of the same
+ * portfolio, on the day of the sale or after it, with enough left for it beside the other
+ * sale profits they hold. Oldest first.
+ */
+export function withdrawalsForSaleProfit(db, tx) {
+  const trades = db?.trades || [];
+  const sale = trades.find((trade) => trade.id === tx?.tradeId);
+  if (!sale) return [];
+  const held = new Map();
+  (db?.transactions || []).forEach((other) => {
+    if (other.id === tx.id || other.saleCollect !== SALE_COLLECT.WITHDRAWAL) return;
+    held.set(other.withdrawalId, (held.get(other.withdrawalId) || 0) + num(other.amount));
+  });
+  return trades
+    .filter((trade) => trade.kind === TRADE_KINDS.WITHDRAW && !isLinkedWithdrawal(trade) && trade.portfolioId === sale.portfolioId)
+    .filter((trade) => dayOf(trade.date) >= dayOf(sale.date))
+    .filter((trade) => num(tx.amount) + (held.get(trade.id) || 0) - num(trade.amount) <= MONEY_TOLERANCE + TINY)
+    .sort(tradeOrder);
+}
+
 // CR-27 (the Prince): "Deposited" income was put INTO the portfolio cash on its deposit
 // date. "Collected" income was then withdrawn to the user's own account, so the same amount
 // leaves the cash on its collection date (net 0, also when collected straight from
 // Scheduled). Sale profit (tradeId) never enters a second time: the sale money already did.
+// It leaves the cash only when it was collected "now" (CR-35).
 // Archived or deleted income has no cash effect. The old CR-21 "cashIn" flag is not used.
 export function cashIncomeMoves(tx) {
-  if (tx?.type !== "income" || tx?.tradeId || tx?.is_hidden) return [];
+  if (tx?.type !== "income") return [];
   const status = realizedIncomeStatus(tx);
   if (!status) return [];
   const amount = num(tx.amount);
   if (!amount) return [];
+  if (tx.tradeId) {
+    // Also when it is archived with its investment: the sale money stays in the cash then too.
+    return status === "collected" && tx.saleCollect === SALE_COLLECT.NOW
+      ? [{ kind: "collection", date: localDateOf(tx.collectedAt), delta: -amount }]
+      : [];
+  }
+  if (tx.is_hidden) return [];
   const collectedRaw = tx.collectedAt || tx.collected_at || "";
   const depositRaw = tx.depositedAt || tx.deposited_at || (status === "collected" ? collectedRaw : "") || tx.date || "";
   const depositDate = localDateOf(depositRaw);
@@ -211,7 +336,7 @@ export function cashEntries(db, portfolioId, cashInvestmentId) {
   (db?.trades || []).forEach((trade) => {
     if (cashInvestmentId && trade.investmentId === cashInvestmentId) {
       if (trade.kind === TRADE_KINDS.DEPOSIT) entries.push({ kind: "deposit", date: trade.date, created_at: trade.created_at, id: trade.id, delta: num(trade.amount), funding: trade.funding, sign: +1 });
-      if (trade.kind === TRADE_KINDS.WITHDRAW) entries.push({ kind: "withdraw", date: trade.date, created_at: trade.created_at, id: trade.id, delta: -num(trade.amount), funding: trade.funding, sign: -1 });
+      if (trade.kind === TRADE_KINDS.WITHDRAW) entries.push({ kind: "withdraw", date: trade.date, created_at: trade.created_at, id: trade.id, delta: -num(trade.amount), funding: trade.funding, sign: -1, step: isLinkedWithdrawal(trade) ? 1 : 0 });
     } else if (trade.kind === TRADE_KINDS.SELL && trade.portfolioId === portfolioId) {
       entries.push({ kind: "sale", date: trade.date, created_at: trade.created_at, id: trade.id, delta: num(trade.amount), funding: [{ source: INVESTMENT_RETURN_SOURCE, amount: trade.amount }], sign: +1 });
     }
@@ -223,7 +348,7 @@ export function cashEntries(db, portfolioId, cashInvestmentId) {
       // The deposit and the collection of one income share created_at; the ids keep the
       // deposit first on the same day ("x" < "x:out").
       entries.push({
-        kind: move.kind, date: move.date, created_at: tx.created_at, txId: tx.id,
+        kind: move.kind, date: move.date, created_at: (tx.tradeId && tx.saleCollectStamp) || tx.created_at, txId: tx.id, step: tx.tradeId ? 1 : 0,
         id: move.kind === "collection" ? `${tx.id}:out` : String(tx.id),
         delta: move.delta, funding: [{ source: INVESTMENT_RETURN_SOURCE, amount: Math.abs(move.delta) }], sign,
       });
@@ -247,7 +372,7 @@ export function replayCash(entries) {
     addFunding(funding, entry.funding, entry.sign);
     if (balance < -MONEY_TOLERANCE && !error) error = { code: "cash", entryId: entry.id, kind: entry.kind };
     const badSource = negativeFundingSource(funding);
-    if (badSource !== null && !error) error = { code: "cashFunding", source: badSource, entryId: entry.id };
+    if (badSource !== null && !error) error = { code: "cashFunding", source: badSource, short: -funding.get(badSource), entryId: entry.id };
   }
   return { balance: cleanMoney(balance), funding: fundingRowsFromMap(funding), error };
 }
@@ -302,7 +427,7 @@ export function deriveTradeState(db) {
 
   // Sales: keep their cost, realized result and (rescaled) funding deduction up to date.
   let tradesChanged = false;
-  const nextTrades = trades.map((trade) => {
+  let nextTrades = trades.map((trade) => {
     const info = sellInfo[trade.id];
     if (!info) return trade;
     const fundingSame = sameFunding(trade.funding, info.funding);
@@ -311,10 +436,27 @@ export function deriveTradeState(db) {
     return { ...trade, costOfSold: info.costOfSold, realized: info.realized, ...(fundingSame ? {} : { funding: info.funding }) };
   });
 
+  // CR-35: a withdrawal made with a sale has the sale's amount and date, and goes with it.
+  const withdrawnSales = new Set();
+  if (nextTrades.some(isLinkedWithdrawal)) {
+    const sales = new Map(nextTrades.filter((trade) => trade.kind === TRADE_KINDS.SELL).map((trade) => [trade.id, trade]));
+    nextTrades = nextTrades.flatMap((trade) => {
+      if (!isLinkedWithdrawal(trade)) return [trade];
+      const sale = sales.get(trade.linkedSaleId);
+      if (!sale || withdrawnSales.has(sale.id)) { tradesChanged = true; return []; }
+      withdrawnSales.add(sale.id);
+      const expected = linkedWithdrawalFor(sale, cashInvestmentOf(investments, sale.portfolioId)?.id || trade.investmentId, trade);
+      if (followsSale(trade, expected)) return [trade];
+      tradesChanged = true;
+      return [expected];
+    });
+  }
+
   // The profit transaction made automatically for a sale with a gain (CR-21).
   const statuses = db.settings?.transactionStatuses;
   const depositedLabel = statusValueFor(statuses, "Deposited");
   const tradeById = new Map(nextTrades.map((trade) => [trade.id, trade]));
+  const heldProfits = new Map(); // withdrawal id → the sale profits the user linked to it
   let transactionsChanged = false;
   const seenLinked = new Set();
   let transactions = [];
@@ -325,12 +467,35 @@ export function deriveTradeState(db) {
     if (!trade || gain <= TINY || seenLinked.has(tx.tradeId)) { transactionsChanged = true; return; }
     seenLinked.add(tx.tradeId);
     const date = String(trade.date || "").slice(0, 10);
-    if (num(tx.amount) === gain && tx.date === date && tx.investmentId === trade.investmentId && tx.portfolioId === trade.portfolioId) {
-      transactions.push(tx);
-      return;
+    const same = num(tx.amount) === gain && tx.date === date && tx.investmentId === trade.investmentId && tx.portfolioId === trade.portfolioId;
+    const next = followCollection(
+      same ? tx : { ...tx, amount: String(gain), date, depositedAt: date, deposited_at: date, investmentId: trade.investmentId, portfolioId: trade.portfolioId },
+      trade, withdrawnSales.has(trade.id), tradeById, statuses,
+    );
+    if (next !== tx) transactionsChanged = true;
+    if (next.saleCollect === SALE_COLLECT.WITHDRAWAL) {
+      if (!heldProfits.has(next.withdrawalId)) heldProfits.set(next.withdrawalId, []);
+      heldProfits.get(next.withdrawalId).push({ sale: trade, gain });
     }
-    transactionsChanged = true;
-    transactions.push({ ...tx, amount: String(gain), date, depositedAt: date, deposited_at: date, investmentId: trade.investmentId, portfolioId: trade.portfolioId });
+    transactions.push(next);
+  });
+
+  // CR-35: a chosen withdrawal must hold all the profits linked to it, and none of a later
+  // sale. Before the cash check, so this reason is the one shown.
+  heldProfits.forEach((list, withdrawalId) => {
+    const withdrawal = tradeById.get(withdrawalId);
+    const total = list.reduce((sum, item) => sum + item.gain, 0);
+    const lastSaleDate = list.map((item) => dayOf(item.sale.date)).sort().pop();
+    list.forEach(({ sale, gain }) => {
+      const error = {
+        saleId: sale.id, withdrawalId, investmentId: sale.investmentId, portfolioId: sale.portfolioId,
+        name: investments.find((inv) => inv.id === sale.investmentId)?.name, date: dayOf(sale.date),
+        withdrawalDate: dayOf(withdrawal.date), lastSaleDate,
+        profit: gain, total, available: Math.max(0, num(withdrawal.amount) - (total - gain)),
+      };
+      if (error.date > error.withdrawalDate) errors.push({ ...error, code: "saleAfterWithdrawal" });
+      if (total - num(withdrawal.amount) > MONEY_TOLERANCE + TINY) errors.push({ ...error, code: "saleOverWithdrawal" });
+    });
   });
   const portfolioIds = new Set(portfolios.map((p) => p.id));
   nextTrades.forEach((trade) => {
@@ -340,7 +505,7 @@ export function deriveTradeState(db) {
     if (!portfolioIds.has(trade.portfolioId)) return;
     const date = String(trade.date || "").slice(0, 10);
     transactionsChanged = true;
-    transactions.push({
+    const profit = {
       id: `gain_${trade.id}`,
       tradeId: trade.id,
       portfolioId: trade.portfolioId,
@@ -356,7 +521,8 @@ export function deriveTradeState(db) {
       status: depositedLabel,
       notes: "",
       created_at: trade.created_at || new Date().toISOString(),
-    });
+    };
+    transactions.push(followCollection(profit, trade, withdrawnSales.has(trade.id), tradeById, statuses));
   });
   if (!transactionsChanged) transactions = db.transactions || [];
 
@@ -399,7 +565,7 @@ export function deriveTradeState(db) {
   };
 }
 
-export const tradeErrorKey = (error) => [error.code, error.investmentId, error.source || ""].join("|");
+export const tradeErrorKey = (error) => [error.code, error.investmentId, error.source || "", error.saleId || ""].join("|");
 
 // ─── CR-21 migration: a cash investment for every portfolio ──────────────────────
 // Portfolios made before CR-21 have no cash investment. This creates one with a zero

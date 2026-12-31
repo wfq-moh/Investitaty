@@ -36,7 +36,7 @@ import {
   planKindForType, assetWordKey, levelPrice, entryMid, plannedQuantity, dcaSizeUnit, tpSizeUnit,
   dcaAmount, dcaUnits, tpUnits, tpAmount, pricePlanMetrics, validatePricePlan, goalExpectedProfit,
   findPlannedAssetMatch, findPlannedPortfolioMatch, DCA_SIZE_UNITS, TP_SIZE_UNITS, GOAL_FREQUENCIES, GOAL_AT_MATURITY,
-  goalPlanId, isGoalPlan, goalPlanProgress, goalPlansFor, withoutPlanLinks, levelCount, dcaTotal, // CR-36
+  goalPlanId, isGoalPlan, goalPlanProgress, goalPlansFor, withoutPlanLinks, levelCount, dcaTotal, planGap, // CR-36
 } from "./lib/tradingPlans";
 import BackupService from "./services/BackupService";
 import { DRIVE_DB_PATH, clearDriveFolderCache, ensureDriveOk, getDriveAppFolders, setDriveUnauthorizedHandler } from "./services/DrivePaths";
@@ -443,6 +443,7 @@ const TRANSLATIONS = {
     skip: "Skip",
     currencyColumn: "Currency", // CR-13
     sellNeedsQuantity: "Nothing to sell: the quantity is zero.",
+    buyClosedInvestment: "This investment is closed. Change its status to active to record a new buy.",
     totalExpenses: "Total Expenses",
     expensesLabel: "Expenses",
     noActivePlans: "No active plans found. Go to Stock Analysis to start planning.",
@@ -1324,6 +1325,7 @@ const TRANSLATIONS = {
     skip: "تخطي",
     currencyColumn: "العملة",
     sellNeedsQuantity: "لا يوجد ما يُباع: الكمية صفر.",
+    buyClosedInvestment: "الاستثمار مغلق. غيّر حالته إلى نشط لتسجيل شراء جديد.",
     totalExpenses: "إجمالي المصروفات",
     expensesLabel: "المصروفات",
     noActivePlans: "لم يتم العثور على خطط مفعلة. توجه إلى وحدة التحليل الفني لبدء التخطيط.",
@@ -7450,7 +7452,8 @@ const transactionTypeOptions = (inv, t, db, inWindow = false) => {
   if (!isCashInvestment(inv)) return [
     { key:"income", label:t.income, color:T.positive },
     { key:"expense", label:t.expense, color:T.negative },
-    { key:TRADE_KINDS.BUY, label:t.buy, color:T.info },
+    // CR-36: a closed investment is out of the totals, so the money of a new buy would show nowhere.
+    { key:TRADE_KINDS.BUY, label:t.buy, color:T.info, disabled: isClosedStatus(inv.status), hint: t.buyClosedInvestment },
     // Nothing to sell while the quantity is zero.
     { key:TRADE_KINDS.SELL, label:t.sell, color:T.warning, disabled: !(num(inv.quantity) > 0), hint: t.sellNeedsQuantity },
   ];
@@ -10079,7 +10082,7 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
       {confirmDelete && (
         <Modal title={fillMessage(confirmDelete.scope === "planPf" ? X.deletePlannedPfTitle : X.deleteTitle, { name:rowLabel(confirmDelete) })} onClose={() => setConfirmDelete(null)} maxWidth="440px" closeOnEsc>
           <div style={{ fontSize:"14px", color:T.textInk2, lineHeight:1.7 }}>{delBody(confirmDelete)}</div>
-          {confirmDelete.goal && confirmDelete.goal.buys.length + confirmDelete.goal.sales.length > 0 && <div style={{ marginTop:"12px", paddingInlineStart:"10px", borderInlineStart:`3px solid ${T.positive}`, fontSize:"14px", color:T.textInk2, lineHeight:1.7 }}>{X.delLinks}</div>}
+          {!confirmDelete.planned && (db?.trades || []).some((trade) => trade.planId === goalPlanId(confirmDelete.plan, confirmDelete.item.id)) && <div style={{ marginTop:"12px", paddingInlineStart:"10px", borderInlineStart:`3px solid ${T.positive}`, fontSize:"14px", color:T.textInk2, lineHeight:1.7 }}>{X.delLinks}</div>}
           <div style={{ display:"flex", justifyContent:"flex-end", gap:"8px", marginTop:"18px" }}>
             <Btn variant="secondary" onClick={() => setConfirmDelete(null)}>{X.cancel}</Btn>
             <Btn variant="danger" onClick={() => runDelete(confirmDelete)}>{X.deleteOk}</Btn>
@@ -10956,9 +10959,14 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
     if (focusBadDate() || focusBadNumber()) return; // CR-32, CR-36
     if (errCount) { setTried(true); const bad = isTarget ? null : firstBadStep(); if (bad) setStep(bad); return; }
     const plan = tpFormToPlan(ordered(), k.form, { keepPct:s1.scope === "asset" });
-    // CR-36: a goal plan keeps its id (its linked trades carry it), a new one starts from zero.
-    // Saving it here is the review of its amount: from now on it is new money.
-    if (isTarget && k.owner) Object.assign(plan, { id:tpIsGoalPlan(k.plan) ? goalPlanId(k.plan, k.owner.investmentId || k.owner.portfolioId) : newRecordId(), amountIsNew:true });
+    // CR-36: a goal plan keeps its id (its linked trades carry it), also while it is a price plan,
+    // so its figures come back if it is a goal plan again. A new plan starts from zero.
+    // Saving a goal plan here is the review of its amount: from now on it is new money.
+    if (k.owner) {
+      const keptId = tpIsGoalPlan(k.plan) ? goalPlanId(k.plan, k.owner.investmentId || k.owner.portfolioId) : k.plan?.id;
+      if (isTarget) Object.assign(plan, { id:keptId || newRecordId(), amountIsNew:true });
+      else if (keptId) plan.id = keptId;
+    }
     let rowId = "";
     if (s1.scope === "pf") { patchItem("portfolios", s1.pfId, { tradingPlan:plan }); rowId = `p:${s1.pfId}`; }
     else if (s1.scope === "asset") { patchItem("investments", s1.assetId, { tradingPlan:plan }); rowId = `a:${s1.assetId}`; }
@@ -11587,8 +11595,8 @@ function PlanField({ plans, value, onChange, portfolioId, kind, amount, exceptId
     const now = goalPlanProgress(db, chosen.plan, chosen.owner, countsInTotals, exceptId);
     if (now.noAmount) return X.empty;
     if (now.needsReview) return X.review;
-    const over = roundMoney(now.executed + amount - now.planned);
-    return over > 0 ? fillNodes(X.over, { a:money(now.remaining), b:money(over) }) : fillNodes(X.left, { a:money(now.remaining), b:money(Math.max(0, now.remaining - amount)) });
+    const left = planGap(now.planned - now.executed - amount); // after saving; below 0 = above the plan
+    return left < 0 ? fillNodes(X.over, { a:money(now.remaining), b:money(-left) }) : fillNodes(X.left, { a:money(now.remaining), b:money(left) });
   };
   const optionText = (plan) => `${X.goal} · \u2068${plan.name || "—"}\u2069 · ${num(plan.plan.plannedAmount) > 0 ? `\u2066${fmtMoneyText(num(plan.plan.plannedAmount), { currency })}\u2069` : X.noAmount}`;
   const text = hint();
@@ -11619,7 +11627,8 @@ function TradeForm({ kind, trade = null, presetPortfolioId = "", presetInvestmen
   const [form, setForm] = useState(() => ({
     withdraw: Boolean(savedWithdrawal),
     portfolioId: trade?.portfolioId || presetPortfolioId || "",
-    investmentId: trade?.investmentId || presetInvestmentId || "",
+    // CR-36: a closed investment is not offered for a new buy, so it is not chosen by itself either.
+    investmentId: trade?.investmentId || (kind === TRADE_KINDS.BUY && !lockScope && isClosedStatus(allInvestments.find((inv) => inv.id === presetInvestmentId)?.status) ? "" : presetInvestmentId) || "",
     date: trade?.date || todayIso(),
     mode: "qp",
     base: "quantity", // the number typed last: the other one is worked out from it
@@ -11662,7 +11671,9 @@ function TradeForm({ kind, trade = null, presetPortfolioId = "", presetInvestmen
   const investmentId = isCashKind ? (cashInv?.id || "") : form.investmentId;
   const investment = allInvestments.find((inv) => inv.id === investmentId) || null;
   const currency = portfolioCurrency(db, form.portfolioId);
-  const investmentOptions = visible(allInvestments).filter((inv) => inv.portfolioId === form.portfolioId && !isCashInvestment(inv));
+  // The chosen one stays in the list if it gets closed while the window is open; the save refuses it.
+  const investmentOptions = visible(allInvestments).filter((inv) => inv.portfolioId === form.portfolioId && !isCashInvestment(inv)
+    && (kind !== TRADE_KINDS.BUY || !isClosedStatus(inv.status) || inv.id === form.investmentId));
   const goalPlans = isCashKind ? [] : goalPlansFor(db, form.portfolioId, investmentId); // CR-36
 
   // What the investment / cash holds before this trade (the trade being edited left out).
@@ -11781,6 +11792,7 @@ function TradeForm({ kind, trade = null, presetPortfolioId = "", presetInvestmen
     setError(""); setInvalid({});
     if (focusBadDate() || focusBadNumber()) return false; // CR-32, CR-36
     if (!form.portfolioId || !investmentId || !form.date) return refuse(t.requiredFieldsError, { portfolioId:!form.portfolioId, investmentId:!investmentId, date:!form.date });
+    if (kind === TRADE_KINDS.BUY && !trade && isClosedStatus(investment?.status)) return refuse(t.buyClosedInvestment, { investmentId:true }); // CR-36
     const amountField = isCashKind ? "amount" : own;
     // CR-35: also a number so small that it is 0 once rounded.
     if (!(quantity > 0) || (!writeOff && (!(price > 0) || !(cleanMoney(amount) > 0)))) return refuse(t.positiveNumberRequired, { price: !isCashKind && !(price > 0), [amountField]: isCashKind || price > 0 || !((byAmount ? typedAmount : typedQuantity) > 0) });

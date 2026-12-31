@@ -244,7 +244,11 @@ export const isGoalPlan = (plan) => plan?.kind === "goal" && plan.isActive !== f
   && ["plannedAmount", "yearlyReturn", "endDate"].some((k) => filled(plan[k]));
 
 const costOf = (inv) => num(inv?.quantity) * num(inv?.purchasePrice);
-const zeroSmall = (v) => (Math.abs(v) < 0.01 ? 0 : v);
+// A gap of less than 0.01 is no gap. Rounded first: 2,000 - 1,999.99 is 0.00999… in the computer.
+export const planGap = (v) => {
+  const gap = Math.round(v * 1e6) / 1e6;
+  return Math.abs(gap) < 0.01 ? 0 : gap;
+};
 
 /**
  * The figures of a goal plan. owner: { portfolioId, investmentId? } (investmentId for a plan
@@ -266,8 +270,9 @@ export function goalPlanProgress(db, plan, owner, counts, exceptId = "") {
     .reduce((total, inv) => total + costOf(inv), 0);
   const planned = num(plan?.plannedAmount);
   const executed = sum(buys, "amount");
-  const remaining = zeroSmall(Math.max(0, planned - executed));
-  const over = zeroSmall(Math.max(0, executed - planned));
+  const gap = planGap(planned - executed);
+  const remaining = Math.max(0, gap);
+  const over = Math.max(0, -gap);
   const noAmount = !(planned > 0);
   const share = noAmount ? 0 : Math.floor((executed / planned) * 100 + 1e-9);
   return {

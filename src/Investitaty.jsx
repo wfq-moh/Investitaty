@@ -987,6 +987,10 @@ const TRANSLATIONS = {
     withdrawalsList: "Withdrawals",
     saleCollectOnly: "{amount} leaves the portfolio cash to your account today, and the balance becomes {balance}.",
     saleCollectOnlyShort: "{amount} leaves the portfolio cash to your account today.",
+    // the same three when the sale is dated after today
+    saleCollectNowTextLater: "{amount} leaves the portfolio cash on the sale date, and the balance becomes {balance}.",
+    saleCollectOnlyLater: "{amount} leaves the portfolio cash to your account on the sale date, and the balance becomes {balance}.",
+    saleCollectOnlyShortLater: "{amount} leaves the portfolio cash to your account on the sale date.",
     saleCollectShortSource: "This profit can't be withdrawn now: only {available} of the cash comes from sales and profits.",
     saleCollectShortSourceHint: "If it was part of an earlier withdrawal, choose \"Yes, it was withdrawn before\".",
     linkedToSaleOf: "Linked to the sale of {name}",
@@ -1855,6 +1859,10 @@ const TRANSLATIONS = {
     withdrawalsList: "عمليات السحب",
     saleCollectOnly: "سيخرج {amount} من كاش المحفظة إلى حسابك بتاريخ اليوم، ويصبح الرصيد {balance}.",
     saleCollectOnlyShort: "سيخرج {amount} من كاش المحفظة إلى حسابك بتاريخ اليوم.",
+    // the same three when the sale is dated after today
+    saleCollectNowTextLater: "يخرج {amount} من كاش المحفظة بتاريخ البيع، ويصبح الرصيد {balance}.",
+    saleCollectOnlyLater: "سيخرج {amount} من كاش المحفظة إلى حسابك بتاريخ البيع، ويصبح الرصيد {balance}.",
+    saleCollectOnlyShortLater: "سيخرج {amount} من كاش المحفظة إلى حسابك بتاريخ البيع.",
     saleCollectShortSource: "لا يمكن سحب هذا الربح الآن: المتاح في الكاش من المبيعات والأرباح {available} فقط.",
     saleCollectShortSourceHint: "إذا كان ضمن سحب سابق، فاختر \"نعم، سُحب من قبل\".",
     linkedToSaleOf: "مرتبط ببيع {name}",
@@ -11868,20 +11876,30 @@ function SaleCollectWindow({ entry, slot }) {
   const chosen = how === SALE_COLLECT.WITHDRAWAL ? fitting.find((x) => x.id === withdrawalId) : null;
   const ready = how === SALE_COLLECT.NOW ? !archived : Boolean(chosen);
   const amount = num(tx.amount);
-  const balance = num(cashInvestmentOf(db?.investments, tx.portfolioId)?.quantity);
+  const cashInv = cashInvestmentOf(db?.investments, tx.portfolioId);
+  const balance = num(cashInv?.quantity);
+  // The part of the cash that came from sales and profits; the rest is deposits (capital),
+  // and a profit can't come out of them.
+  const fromSales = parseFundingRows(cashInv?.funding).filter((row) => isInvestmentReturnSource(row.source)).reduce((sum, row) => sum + num(row.amount), 0);
   const enough = amount - balance <= MONEY_TOLERANCE;
   const money = (value) => fmtMoney(value, { currency });
-  const values = { amount:money(amount), balance:money(balance - amount) };
+  // What withdrawing now does. It is never dated before the sale, so a sale dated after today
+  // is collected on its own date, and the text says so.
+  const later = String(tx.date || "").slice(0, 10) > todayIso() ? "Later" : "";
+  const nowText = (key) => fillNodes(t[`${enough ? key : "saleCollectOnlyShort"}${later}`], { amount:money(amount), balance:money(balance - amount) });
 
+  const refuseSource = (held) => setError(<>{fillNodes(t.saleCollectShortSource, { available:money(Math.max(0, held)) })}{asks && ` ${t.saleCollectShortSourceHint}`}</>);
   const collect = () => {
+    // Checked here too: the trade rules skip a cash account that was already below zero on
+    // some old day, and would let this one through.
+    if (how === SALE_COLLECT.NOW && !enough) { setError(fillTemplate(t.tradeErrorCashCollect, { name:cashInv?.name || "—" })); return; }
+    if (how === SALE_COLLECT.NOW && amount - fromSales > MONEY_TOLERANCE) { refuseSource(fromSales); return; }
     const collection = how === SALE_COLLECT.NOW
       ? { how, date:todayIso(), stamp:new Date().toISOString() }
       : { how, date:String(chosen.date || "").slice(0, 10), withdrawalId:chosen.id };
     const result = tryUpdateDb((prev) => ({ ...prev, transactions:(prev.transactions || []).map((x) => (x.id === tx.id ? withSaleCollection(x, collection, prev.settings?.transactionStatuses) : x)) }));
     if (result.code === "cashFunding" && how === SALE_COLLECT.NOW && isInvestmentReturnSource(result.error?.source)) {
-      // The balance is enough, but part of it is deposits (capital): a profit can't come out of them.
-      const available = Math.max(0, amount - num(result.error.short));
-      setError(<>{fillNodes(t.saleCollectShortSource, { available:money(available) })}{asks && ` ${t.saleCollectShortSourceHint}`}</>);
+      refuseSource(amount - num(result.error.short)); // short on one of the days, not at the end
       return;
     }
     if (!result.ok) { setError(result.message || t.notSavedPreview); return; }
@@ -11920,7 +11938,7 @@ function SaleCollectWindow({ entry, slot }) {
         <>
           <div id={askId} style={{ fontSize:"14.4px", fontWeight:600, color:T.textPrimary, margin:"16px 0 10px" }}>{t.saleCollectQuestion}</div>
           <div role="radiogroup" aria-labelledby={askId}>
-            {option(SALE_COLLECT.NOW, t.saleCollectNow, archived ? t.portfolioArchivedNoCash : fillNodes(enough ? t.saleCollectNowText : t.saleCollectOnlyShort, values), archived)}
+            {option(SALE_COLLECT.NOW, t.saleCollectNow, archived ? t.portfolioArchivedNoCash : nowText("saleCollectNowText"), archived)}
             {option(SALE_COLLECT.WITHDRAWAL, t.saleCollectBefore, t.saleCollectBeforeText, false, (
               <div role="radiogroup" aria-label={t.withdrawalsList} style={{ padding:"0 12px 6px", maxHeight:"40vh", overflowY:"auto" }}>
                 {fitting.map((x) => (
@@ -11940,7 +11958,7 @@ function SaleCollectWindow({ entry, slot }) {
         </div>
       ) : (
         <>
-          <p style={{ fontSize:"13.6px", lineHeight:1.8, margin:"14px 0 8px", color:T.textPrimary }}>{fillNodes(enough ? t.saleCollectOnly : t.saleCollectOnlyShort, values)}</p>
+          <p style={{ fontSize:"13.6px", lineHeight:1.8, margin:"14px 0 8px", color:T.textPrimary }}>{nowText("saleCollectOnly")}</p>
           {!enough && (
             <div style={{ display:"inline-block", minWidth:"50%", padding:"8px 12px", border:`1px solid ${T.border}`, borderRadius:"10px", background:T.bgApp, fontSize:"0.8rem" }}>
               <div style={{ color:T.textMuted, fontSize:"0.72rem" }}>{t.cashBalance}</div>

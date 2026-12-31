@@ -232,3 +232,89 @@ export const findPlannedAssetMatch = (plannedAssets = [], asset = {}) => (planne
 export const findPlannedPortfolioMatch = (plannedPortfolios = [], portfolio = {}) => (plannedPortfolios || []).find((p) => (
   !p?.linkedPortfolioId && sameText(p.name, portfolio.name)
 )) || null;
+
+// ─── CR-36: how much of a goal plan is executed ──────────────────────────────────────
+// A buy or a sale chosen for a plan carries planId. A plan has its own id, so a new plan on
+// the same portfolio starts from zero. A plan saved before CR-36 has none: its id is made
+// from its owner until it is saved again, and keeps that value then.
+// plan.amountIsNew: the amount is new money the user typed. Before CR-36 the field was filled
+// with the portfolio's cost, so an old plan is reviewed (saved once) before it is measured.
+export const goalPlanId = (plan, ownerId) => plan?.id || `old:${ownerId}`;
+export const isGoalPlan = (plan) => plan?.kind === "goal" && plan.isActive !== false && plan.active !== false && plan.status !== "inactive"
+  && ["plannedAmount", "yearlyReturn", "endDate"].some((k) => filled(plan[k]));
+
+const costOf = (inv) => num(inv?.quantity) * num(inv?.purchasePrice);
+const zeroSmall = (v) => (Math.abs(v) < 0.01 ? 0 : v);
+
+/**
+ * The figures of a goal plan. owner: { portfolioId, investmentId? } (investmentId for a plan
+ * on one asset). counts(inv) = is it in the cost now. exceptId = a trade left out (the buy
+ * being edited).
+ */
+export function goalPlanProgress(db, plan, owner, counts, exceptId = "") {
+  const id = goalPlanId(plan, owner.investmentId || owner.portfolioId);
+  const investments = new Map((db?.investments || []).map((inv) => [inv.id, inv]));
+  const linked = (db?.trades || []).filter((trade) => trade.planId === id && trade.id !== exceptId
+    && trade.portfolioId === owner.portfolioId && (!owner.investmentId || trade.investmentId === owner.investmentId) && investments.has(trade.investmentId));
+  const newest = (a, b) => String(b.date || "").localeCompare(String(a.date || "")) || String(b.created_at || "").localeCompare(String(a.created_at || ""));
+  const buys = linked.filter((trade) => trade.kind === "buy").sort(newest);
+  const sales = linked.filter((trade) => trade.kind === "sell").sort(newest);
+  const sum = (list, key) => list.reduce((total, trade) => total + num(trade[key]), 0);
+  const cost = [...investments.values()]
+    .filter((inv) => inv.portfolioId === owner.portfolioId && (!owner.investmentId || inv.id === owner.investmentId))
+    .filter((inv) => !inv.isCash && !inv.is_hidden && counts(inv))
+    .reduce((total, inv) => total + costOf(inv), 0);
+  const planned = num(plan?.plannedAmount);
+  const executed = sum(buys, "amount");
+  const remaining = zeroSmall(Math.max(0, planned - executed));
+  const over = zeroSmall(Math.max(0, executed - planned));
+  const noAmount = !(planned > 0);
+  const share = noAmount ? 0 : Math.floor((executed / planned) * 100 + 1e-9);
+  return {
+    id, planned, executed, remaining, over, cost, after: cost + remaining, buys, sales,
+    salesAmount: sum(sales, "amount"), salesCost: sum(sales, "costOfSold"),
+    noAmount, needsReview: !noAmount && !plan?.amountIsNew,
+    pct: remaining === 0 ? Math.max(100, share) : Math.min(99, share), // 100% only when nothing is left
+  };
+}
+
+/** The goal plans a buy or a sale can be linked to: on its portfolio, or on its asset. */
+export function goalPlansFor(db, portfolioId, investmentId) {
+  const out = [];
+  const portfolio = (db?.portfolios || []).find((p) => p.id === portfolioId);
+  if (isGoalPlan(portfolio?.tradingPlan)) out.push({ id: goalPlanId(portfolio.tradingPlan, portfolio.id), scope: "pf", name: portfolio.name, plan: portfolio.tradingPlan, owner: { portfolioId } });
+  const asset = investmentId && (db?.investments || []).find((inv) => inv.id === investmentId && inv.portfolioId === portfolioId);
+  if (asset && isGoalPlan(asset.tradingPlan)) out.push({ id: goalPlanId(asset.tradingPlan, asset.id), scope: "asset", name: asset.name, plan: asset.tradingPlan, owner: { portfolioId, investmentId } });
+  return out;
+}
+
+/** The trades with the links to a deleted plan taken off. */
+export const withoutPlanLinks = (trades, planId) => ((trades || []).some((trade) => trade.planId === planId)
+  ? trades.map((trade) => { if (trade.planId !== planId) return trade; const { planId: gone, ...rest } = trade; return rest; })
+  : trades);
+
+/** A price plan's levels, buys and targets: { done, total }. */
+export const levelCount = (plan) => {
+  const rows = [...(plan?.dcaLevels || []), ...(plan?.takeProfitTargets || [])].filter((r) => filled(r?.value));
+  return { done: rows.filter((r) => r.executed).length, total: rows.length };
+};
+
+/**
+ * The money of all the DCA levels of a price plan, on every asset it covers.
+ * assets: [{ cost, quantity }]. null = no levels, or the size of one can't be worked out.
+ */
+export function dcaTotal(plan, assets, ctx = {}) {
+  const rows = (plan?.dcaLevels || []).filter((r) => filled(r?.value));
+  if (!rows.length || !assets?.length) return null;
+  let total = 0;
+  for (const asset of assets) {
+    for (const row of rows) {
+      const needsCost = row.mode === "percentage" || row.mode === "amount";
+      const price = needsCost && !(num(asset.cost) > 0) ? 0 : levelPrice(asset.cost, row.mode, row.value, "down");
+      const amount = price > 0 && filled(row.allocation) ? dcaAmount(row, price, { ...ctx, quantity: asset.quantity }) : 0;
+      if (!(amount > 0)) return null;
+      total += amount;
+    }
+  }
+  return total;
+}

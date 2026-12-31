@@ -4,10 +4,12 @@
 // Trades are stored in db.trades:
 //   { id, portfolioId, investmentId, kind:"buy"|"sell"|"deposit"|"withdraw", date,
 //     quantity, price, amount, funding:[{source,amount}], opening?, keepPrice?,
-//     costOfSold?, realized?, linkedSaleId?, created_at }
+//     costOfSold?, realized?, linkedSaleId?, exit?, planId?, created_at }
 //   - buy / sell      : on a normal investment
 //   - deposit/withdraw: on the portfolio's cash investment
 //   - a withdrawal with linkedSaleId (CR-35) was made with that sale and follows it
+//   - a sale with exit (CR-36) recorded the exit of a closed investment; its amount may be 0
+//   - planId (CR-36): the goal plan the user linked a buy or a sale to
 //
 // An investment's quantity, average purchase price and split funding are NOT typed by
 // hand any more: deriveTradeState() replays the trades and writes them back on the
@@ -188,7 +190,9 @@ export function replayInvestmentTrades(trades) {
       const costOfSold = q * avgAtSale;
       // CR-35: selling everything leaves exactly 0, not a float leftover (0.1 + 0.2 - 0.3).
       quantity = quantity - q <= TINY ? 0 : quantity - q;
-      const deducted = rescaleFunding(trade.funding, costOfSold);
+      // CR-36: an exit leaves nothing, so every source gets back all it holds, also in old data
+      // where the sources don't add up to the cost.
+      const deducted = trade.exit && quantity === 0 ? fundingRowsFromMap(funding) : rescaleFunding(trade.funding, costOfSold);
       addFunding(funding, deducted, -1);
       // CR-35: with nothing held, what a rounded quantity left in a source goes too.
       if (quantity === 0) for (const [source, left] of funding) if (Math.abs(left) <= MONEY_TOLERANCE) funding.delete(source);
@@ -250,6 +254,43 @@ export function setSaleWithdrawal(db, saleId, on) {
   const cash = cashInvestmentOf(db?.investments, sale?.portfolioId);
   if (!sale || !cash) return db;
   return { ...db, trades: [...trades, linkedWithdrawalFor(sale, cash.id)] };
+}
+
+// ─── CR-36: recording the exit of an investment that is closed ───────────────────
+export const lastTradeDate = (trades, investmentId) =>
+  (trades || []).filter((trade) => trade.investmentId === investmentId).map((trade) => dayOf(trade.date)).sort().pop() || "";
+
+/**
+ * The data with the whole quantity of each investment sold for the amount received (0 = a
+ * write-off), and that amount withdrawn when withdraw is on.
+ * exits: [{ investmentId, saleId, amount }]
+ */
+export function recordExits(db, exits, { date, withdraw = false, stamp }) {
+  return (exits || []).reduce((data, exit) => {
+    const inv = (data.investments || []).find((x) => x.id === exit.investmentId);
+    const quantity = num(inv?.quantity);
+    if (!inv || isCashInvestment(inv) || !(quantity > 0)) return data;
+    const amount = cleanMoney(num(exit.amount));
+    // An investment with no buy recorded gets its opening buy, so there is something to sell.
+    const trades = (data.trades || []).some((trade) => trade.investmentId === inv.id) ? data.trades : [...(data.trades || []), openingTradeFor(inv)];
+    const sale = {
+      id: exit.saleId,
+      portfolioId: inv.portfolioId,
+      investmentId: inv.id,
+      kind: TRADE_KINDS.SELL,
+      exit: true,
+      date,
+      quantity: String(inv.quantity),
+      price: plainNumber(amount / quantity),
+      amount: plainNumber(amount),
+      funding: parseFundingRows(inv.funding),
+      keepPrice: false,
+      notes: "",
+      created_at: stamp,
+    };
+    const next = { ...data, trades: [...trades, sale] };
+    return withdraw && amount > 0 ? setSaleWithdrawal(next, sale.id, true) : next;
+  }, db);
 }
 
 /**

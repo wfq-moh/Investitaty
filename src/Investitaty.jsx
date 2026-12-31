@@ -25,14 +25,18 @@ import {
   deriveTradeState, tradeErrorKey, cashFirstInPortfolio, migrateTrades, needsTradeMigration,
   cashEntries, replayCash, openingTradeFor, cleanMoney,
   SALE_COLLECT, isLinkedWithdrawal, linkedWithdrawalOf, setSaleWithdrawal, withSaleCollection, withdrawalsForSaleProfit, plainNumber, roundTyped, saleResult, // CR-35
+  lastTradeDate, recordExits, // CR-36
 } from "./lib/trades";
 import { downloadXlsx } from "./lib/xlsxWriter";
 import { DEFAULT_CALENDAR, DEFAULT_DATE_FORMAT, dateFormatsFor, setDatePrefs, getDatePrefs, formatDate, formatDateWithTime } from "./lib/dates"; // CR-32
 import DateField, { focusBadDate } from "./DateField"; // CR-32: the app's own calendar
+import NumberField, { focusBadNumber, isRefusedNumber, typedNumberText } from "./NumberField"; // CR-36: the app's own number field
+import { statusKind, isActiveInvestment, isPausedStatus, isClosedStatus, countsInTotals, isExitMissing } from "./lib/investmentStatus"; // CR-36
 import {
   planKindForType, assetWordKey, levelPrice, entryMid, plannedQuantity, dcaSizeUnit, tpSizeUnit,
   dcaAmount, dcaUnits, tpUnits, tpAmount, pricePlanMetrics, validatePricePlan, goalExpectedProfit,
   findPlannedAssetMatch, findPlannedPortfolioMatch, DCA_SIZE_UNITS, TP_SIZE_UNITS, GOAL_FREQUENCIES, GOAL_AT_MATURITY,
+  goalPlanId, isGoalPlan, goalPlanProgress, goalPlansFor, withoutPlanLinks, levelCount, dcaTotal, // CR-36
 } from "./lib/tradingPlans";
 import BackupService from "./services/BackupService";
 import { DRIVE_DB_PATH, clearDriveFolderCache, ensureDriveOk, getDriveAppFolders, setDriveUnauthorizedHandler } from "./services/DrivePaths";
@@ -223,7 +227,7 @@ const TRANSLATIONS = {
     goodEvening: "Good evening",
     totalPortfolioValue: "Total Portfolio Value",
     totalActivePrincipal: "Amount invested",
-    amountInvestedHint: "Cost of active investments, cash excluded.",
+    amountInvestedHint: "Cost of active and paused investments, cash excluded.",
     totalAnnualIncomeYear: "Total Annual Income {year}",
     expectedAnnualIncomeYear: "Expected Annual Income {year}",
     achievedVsExpectedIncome: "Percentage of achieved income vs. expected target.",
@@ -1110,7 +1114,7 @@ const TRANSLATIONS = {
     goodEvening: "طاب مساؤك",
     totalPortfolioValue: "إجمالي قيمة المحفظة",
     totalActivePrincipal: "المبلغ المستثمر",
-    amountInvestedHint: "تكلفة الاستثمارات النشطة، دون الكاش.",
+    amountInvestedHint: "تكلفة الاستثمارات النشطة والموقوفة، دون الكاش.",
     totalAnnualIncomeYear: "إجمالي دخل السنة {year}",
     expectedAnnualIncomeYear: "إجمالي الدخل المتوقع {year}",
     achievedVsExpectedIncome: "نسبة الدخل المُنجز مقابل الهدف المتوقع.",
@@ -3587,13 +3591,15 @@ function AppProvider({ children }) {
       [collection]: (prev[collection] || []).map(item => item.id === id ? { ...item, ...ownPatch } : item),
     };
     if (collection === "portfolios") {
-      const nextStatus = String(patch?.status || "").toLowerCase();
-      if (["cancelled", "paused", "closed"].includes(nextStatus)) {
+      // CR-36: one meaning of "paused" and "closed" everywhere, in Arabic or English.
+      const nextStatus = String(patch?.status || "").trim().toLowerCase();
+      const nextKind = statusKind(nextStatus);
+      if (nextStatus === "cancelled" || nextKind === "paused" || nextKind === "closed") {
         // CR-11: remember which investments took the portfolio's status, so they can be
         // offered for re-activation when the portfolio becomes active again.
         next.investments = (prev.investments || []).map((inv) => {
           if (inv.portfolioId !== id || isCashInvestment(inv)) return inv;
-          if (String(inv.status || "").toLowerCase() === nextStatus) return inv;
+          if (nextKind === "other" ? String(inv.status || "").trim().toLowerCase() === nextStatus : statusKind(inv.status) === nextKind) return inv;
           return { ...inv, status: patch.status, statusByParent: isActiveInvestment(inv) ? true : Boolean(inv.statusByParent) };
         });
       }
@@ -3819,6 +3825,7 @@ function AppProvider({ children }) {
   const value = useMemo(() => ({
     ...auth, db, rawDb, fileId, syncing, saveQueued, syncError, dbLoading, loadStage, hasUnsavedChanges,
     updateDb, tryUpdateDb, softDelete, archiveItem, unarchiveItem, hardDeleteItem, patchItem, addItem, tryPatchItem, tryAddItem,
+    patchChange, newItemFor, addChange, // CR-36: a change to save together with others
     selectedCountry, setSelectedCountry,
     lang, setLang, t, isRTL, font, theme, setTheme, hideAmounts, toggleHideAmounts,
     usersConfig, usersConfigReady, currentRole, isBlocked, rolePermissions,
@@ -3832,6 +3839,7 @@ function AppProvider({ children }) {
   }), [
     auth, db, rawDb, fileId, syncing, saveQueued, syncError, dbLoading, loadStage, hasUnsavedChanges,
     updateDb, tryUpdateDb, softDelete, archiveItem, unarchiveItem, hardDeleteItem, patchItem, addItem, tryPatchItem, tryAddItem,
+    patchChange, newItemFor, addChange,
     selectedCountry, setSelectedCountry,
     lang, t, isRTL, font, theme, setTheme, hideAmounts, toggleHideAmounts,
     usersConfig, usersConfigReady, currentRole, isBlocked, rolePermissions,
@@ -4148,15 +4156,16 @@ function DateRangeFilter({ startDate, endDate, onChange }) {
   );
 }
 
-function Input({ value, onChange, type="text", placeholder, isRTL, readOnly = false, disabled = false, className = "", invalid = false, style: extraStyle = {} }) {
+function Input({ value, onChange, type="text", placeholder, isRTL, readOnly = false, disabled = false, className = "", invalid = false, style: extraStyle = {}, group, id }) {
   const [focused, setFocused] = useState(false);
-  return (
-    // CR-35: any decimal is a valid number; without a step the browser wants whole ones.
-    <input type={type} step={type === "number" ? "any" : undefined} value={value} onChange={onChange} placeholder={placeholder} readOnly={readOnly} disabled={disabled} className={className}
-      style={{ ...inputCss(isRTL), borderColor: invalid ? T.negative : (focused ? T.emerald : T.border), background: (readOnly || disabled) ? T.surface2 : inputCss(isRTL).background, opacity: disabled ? 0.85 : 1, cursor: disabled ? "not-allowed" : "text", ...extraStyle }}
-      onFocus={()=>setFocused(true)} onBlur={()=>setFocused(false)}
-    />
-  );
+  const shared = {
+    id, value, onChange, placeholder, readOnly, disabled, className,
+    style: { ...inputCss(isRTL), borderColor: invalid ? T.negative : (focused ? T.emerald : T.border), background: (readOnly || disabled) ? T.surface2 : inputCss(isRTL).background, opacity: disabled ? 0.85 : 1, cursor: disabled ? "not-allowed" : "text", ...extraStyle },
+    onFocus: () => setFocused(true),
+    onBlur: () => setFocused(false),
+  };
+  // CR-36: every number is typed in the app's own field (Arabic digits, thousands commas).
+  return type === "number" ? <NumberField {...shared} isRTL={isRTL} group={group} invalid={invalid}/> : <input type={type} {...shared}/>;
 }
 
 // closedText: what the closed field shows when the open list says more (CR-33: the source's
@@ -5480,7 +5489,6 @@ const effectiveCurrentPrice = (db, inv) => {
   if (inv?.inheritPrice) return portfolioCurrentPrice(db, inv?.portfolioId);
   return parseFloat(inv?.currentPrice) || 0;
 };
-const isActiveInvestment = (inv) => String(inv?.status || "Active").toLowerCase() === "active";
 
 // A counted noun in the UI language. The forms are "one|other" (English) or
 // "one|two|few|other" (Arabic: few is 3 to 10, other is 0 and 11 and up).
@@ -5588,7 +5596,7 @@ const depositYearsOf = (db) => normalizeDepositYears(db?.settings?.incomeDeposit
 //                      sells and income, never through a deposit trade, so no flag is needed.
 //                      With only opening buys and no cash this is the active principal,
 //                      so the numbers are the same as before CR-21.
-//   price return     = (value − cost of the active non-cash holdings) ÷ external capital
+//   price return     = (value − cost of the active and paused non-cash holdings) ÷ external capital
 //   income return    = (realized income [Deposited + Collected, sale gains included]
 //                       − sale losses) ÷ external capital
 //   total return     = price return + income return
@@ -5596,7 +5604,7 @@ const depositYearsOf = (db) => normalizeDepositYears(db?.settings?.incomeDeposit
 // already counted.
 function portfolioReturns(db, portfolioId) {
   const invs = inv_of_portfolio(db, portfolioId);
-  const holdings = invs.filter((inv) => isActiveInvestment(inv) && !isCashInvestment(inv));
+  const holdings = invs.filter((inv) => countsInTotals(inv) && !isCashInvestment(inv));
   const visibleIds = new Set(invs.map((inv) => inv.id));
   const cost = holdings.reduce((sum, inv) => sum + costBasis(inv), 0);
   const value = holdings.reduce((sum, inv) => sum + curVal(inv, db), 0);
@@ -5696,7 +5704,8 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
   const transactions = useMemo(() => visible(safeDb?.transactions || []), [safeDb]);
   const baseCurrency = selectedCountry?.baseCurrency || baseCurrencyCode(safeDb);
 
-  const activeInvestments = useMemo(() => investments.filter(isActiveInvestment), [investments]);
+  // CR-36: a paused investment is still owned, so it counts; a closed one doesn't.
+  const activeInvestments = useMemo(() => investments.filter(countsInTotals), [investments]);
   // CR-21 (BA): the principal leaves the cash account out; the portfolio value includes the
   // cash balance. The gain badge compares holdings only (value without cash − principal):
   // value-with-cash − principal would count the profit sitting in cash twice.
@@ -5761,7 +5770,7 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
   portfolios.forEach((portfolio) => {
     const typeKey = portfolio.type || t.unassignedType;
     const portfolioTotal = inv_of_portfolio(safeDb, portfolio.id)
-      .filter(isActiveInvestment)
+      .filter(countsInTotals)
       .reduce((sum, inv) => sum + toBaseAmount(safeDb, curVal(inv, db), portfolio.currency || "USD", baseCurrency), 0);
     if (portfolioTotal > 0) {
       allocationByType[typeKey] = (allocationByType[typeKey] || 0) + portfolioTotal;
@@ -5786,7 +5795,7 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
   // Funding source distribution chart + modal dataset
   const fundingDistribution = [...new Set([...(safeDb?.settings?.fundingSources || []), ...investments.flatMap((inv) => (inv.funding || []).map((f) => f.source).filter(Boolean))])]
     .map((source, idx) => {
-      const activeInvestments = investments.filter(isActiveInvestment); // CR-10: the app-wide "active" rule
+      const activeInvestments = investments.filter(countsInTotals); // CR-10, CR-36: the app-wide rule
       const items = activeInvestments
         .map((inv) => {
           const amount = (inv.funding || [])
@@ -5887,7 +5896,7 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
               style={{ display:"inline-flex", color:T.textMuted, cursor:"help", borderRadius:"50%" }}><Info size={13} aria-hidden="true"/></span>
           </div>
           <div style={kpiValue}>{fmtMoney(activePrincipal, { currency:baseCurrency })}</div>
-          <div style={kpiSub}>{activeHoldings.length} {t.activePositions}</div>
+          <div style={kpiSub}>{activeHoldings.filter(isActiveInvestment).length} {t.activePositions}</div>
         </div>
         <div style={card}>
           <div style={kpiLabel}>{t.totalPortfolioValue}</div>
@@ -6036,7 +6045,7 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
           <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fill, minmax(260px, 1fr))", gap:"12px" }}>
             {portfolios.map((p,i)=>{
               const pvInvs = inv_of_portfolio(db,p.id);
-              const pActiveInvs = pvInvs.filter(isActiveInvestment);
+              const pActiveInvs = pvInvs.filter(countsInTotals);
               const pValue = pActiveInvs.reduce((s,inv)=>s+investmentValue(inv, db),0);
               // CR-08: the Dashboard card keeps one indicator, the total return.
               const pRoi   = portfolioReturns(db, p.id).totalReturn;
@@ -6247,8 +6256,8 @@ function PortfoliosTab({ onViewInvestments, onOpenTradingPlans }) {
         {portfolios.map((p,i) => {
           const invs = inv_of_portfolio(db,p.id);
           // CR-21 (BA): principal without the cash account; total value includes the cash balance.
-          const activePrincipal = invs.filter((inv) => isActiveInvestment(inv) && !isCashInvestment(inv)).reduce((sum, inv) => sum + costBasis(inv), 0);
-          const totalValue = invs.filter(isActiveInvestment).reduce((sum, inv)=>sum+curVal(inv, db),0);
+          const activePrincipal = invs.filter((inv) => countsInTotals(inv) && !isCashInvestment(inv)).reduce((sum, inv) => sum + costBasis(inv), 0);
+          const totalValue = invs.filter(countsInTotals).reduce((sum, inv)=>sum+curVal(inv, db),0);
           const pTx    = tx_of_portfolio(db,p.id);
           // CR-05: no cancelled income. CR-34: the year follows the income basis.
           const pIncomeTx = portfolioIncomeTransactions(pTx);
@@ -6310,7 +6319,7 @@ function PortfoliosTab({ onViewInvestments, onOpenTradingPlans }) {
               {!isCollapsed && (
                 <>
                   <div style={{ display:"grid", gridTemplateColumns:"repeat(2, minmax(0, 1fr))", gap:"8px", marginTop:"12px" }}>
-                    <button type="button" onClick={() => onViewInvestments?.(p, { status: "Active" })} data-app-tooltip={t.amountInvestedHint} className="dash-row" style={{ ...tile, textAlign:"start", cursor:"pointer", color:"inherit", fontFamily:"inherit" }}>
+                    <button type="button" onClick={() => onViewInvestments?.(p, { anyStatus: true })} data-app-tooltip={t.amountInvestedHint} className="dash-row" style={{ ...tile, textAlign:"start", cursor:"pointer", color:"inherit", fontFamily:"inherit" }}>
                       <span style={tileLabel}>{t.activeInvestmentValue} {isRTL ? "←" : "→"}</span>
                       <span style={{ fontSize:"15px", fontWeight:700, color:T.info }}>{fmtMoney(activePrincipal,{currency:cur})}</span>
                     </button>
@@ -6407,14 +6416,16 @@ const FUNDING_SELECT_PHONE = { paddingInline:"8px" };
 // The bottom buttons of a window: on a phone each one fills its cell of a two-column grid.
 const windowBtnStyle = (phone, full = false) => (phone ? { width:"100%", height:"44px", padding:"0 10px", ...(full ? { gridColumn:"1 / -1" } : {}) } : {});
 
-// The reason line, the "why is it off" line, and the bottom buttons.
-function WindowFooter({ error, note, noteIcon:NoteIcon = Info, children }) {
+// The reason line, the "why is it off" line, and the bottom buttons. top (CR-36): what stays in
+// view over them while the window scrolls.
+function WindowFooter({ error, note, noteIcon:NoteIcon = Info, top, children }) {
   const phone = useIsMobile(PHONE_WINDOW);
   const slot = useContext(WindowFooterContext);
   const line = { display:"flex", alignItems:"flex-start", gap:"8px", fontSize:"12.5px", lineHeight:1.6, margin:"12px 0 0" };
   const icon = { flexShrink:0, marginTop:"2px" };
   const content = (
     <>
+      {top}
       {error && <div role="alert" style={{ ...line, color:T.negative }}><AlertCircle size={15} style={icon}/><span>{error}</span></div>}
       {note && <div style={{ ...line, color:T.textMuted }}><NoteIcon size={15} style={icon}/><span>{note}</span></div>}
       <div style={phone
@@ -6660,7 +6671,7 @@ function WindowHost({ children, onViewTransactions }) {
       {children}
       <div dir={isRTL ? "rtl" : "ltr"} style={{ fontFamily:font }}>
         {stack.map((entry, index) => {
-          const Window = { portfolio:PortfolioWindow, investment:InvestmentWindow, tx:TransactionWindow, trade:TradeWindow, saleCollect:SaleCollectWindow }[entry.type];
+          const Window = { portfolio:PortfolioWindow, investment:InvestmentWindow, tx:TransactionWindow, trade:TradeWindow, saleCollect:SaleCollectWindow, exit:ExitWindow }[entry.type];
           const slot = {
             key:entry.key, hidden:index < top, edge:index === top && index > 0 ? labels[stack[index - 1].key] || "" : "",
             close:() => windows.close(entry.key), setLabel:(label) => windows.setLabel(entry.key, label),
@@ -7055,12 +7066,231 @@ function SplitFundingTags({ funding = [], currency = "USD" }) {
 // ═══════════════════════════════════════════════════════════════════════════════
 // INVESTMENTS TAB
 // ═══════════════════════════════════════════════════════════════════════════════
+// ─── CR-36: recording the exit of an investment that is closed ───────────────
+const arInvestments = (n) => { const r = n % 100; return `\u2066${n}\u2069 ${r > 2 && r < 11 ? "استثمارات" : r > 10 ? "استثمارًا" : "استثمار"}`; };
+const EXIT_TX = {
+  ar: {
+    title:"تسجيل الخروج", intro:"سيُغلق الاستثمار، وتُسجَّل كميته كلها مبيعة بالمبلغ الذي استلمته.",
+    introOld:"هذا الاستثمار مغلق من قبل. سجّل ما استلمته منه، وتُسجَّل كميته كلها مبيعة بهذا المبلغ.",
+    introMany:(n) => (n === 1 ? "سيُغلق استثمار واحد له كمية باقية. اكتب ما استلمته منه." : `سيُغلق ${n === 2 ? "استثماران لهما" : `${arInvestments(n)} لها`} كمية باقية. اكتب ما استلمته من كل استثمار.`),
+    costOf:"تكلفتها", date:"تاريخ الخروج", amount:"المبلغ الذي استلمته",
+    value:"القيمة الحالية {v}. عدّل المبلغ إذا استلمت غيره.", noPrice:"لا يوجد سعر حالي. اكتب المبلغ، أو 0 إذا لم تستلم شيئًا.", oldAmount:"اكتب المبلغ الذي استلمته، أو 0 إذا لم تستلم شيئًا.",
+    noDate:"اكتب التاريخ الذي خرجت فيه من الاستثمار.", afterToday:"تاريخ الخروج لا يكون بعد اليوم.", beforeLast:"تاريخ الخروج لا يكون قبل آخر شراء أو بيع لـ\"{name}\" {date}",
+    futureTrade:"في \"{name}\" عملية بتاريخ {date}، وهو بعد اليوم. صحّح تاريخها أولًا، ثم سجّل الخروج.",
+    writeOff:"شطب: لم تستلم شيئًا، والتكلفة كلها خسارة.", writeOffShort:"شطب",
+    withdrawMany:"اسحب المبالغ إلى حسابي", offMany:"تبقى المبالغ في كاش المحفظة إذا لم تختره.", onMany:"يُسجَّل لكل استثمار سحب بمبلغه وبتاريخ الخروج، وتصبح أرباحه محصّلة.",
+    onGain:"يُسجَّل سحب {a} بتاريخ الخروج، ويصبح الربح محصّلًا.", on:"يُسجَّل سحب {a} بتاريخ الخروج.", nothing:"لا يوجد مبلغ يُسحب.",
+    save:"سجّل وأغلق", saveOld:"سجّل الخروج", keeps:"الإلغاء يُبقي الحالة كما كانت.",
+    colAmount:"المبلغ المستلم", colResult:"الربح / الخسارة", cost:"التكلفة", noPriceShort:"لا يوجد سعر حالي", total:"إجمالي المستلم", totalResult:"إجمالي الربح / الخسارة",
+    missing:(n) => (n < 3 ? `${n === 1 ? "بقي استثمار واحد" : "بقي استثماران"} بلا مبلغ. اكتب 0 إذا لم تستلم شيئًا.` : `${n % 100 > 2 && n % 100 < 11 ? "بقيت" : "بقي"} ${arInvestments(n)} بلا مبلغ. اكتب 0 إذا لم تستلم شيئًا.`),
+    cashLeft:"رصيد الكاش بعد الإغلاق {v}، ويبقى محسوبًا في إجمالي القيمة إلى أن تسحبه.",
+    notice:"لم يُسجَّل خروج هذا الاستثمار", noticeText:"هو مغلق، لكن كميته {q} ما زالت مكتوبة، ولا تدخل في إجمالي استثماراتك الحالية. سجّل ما استلمته منه.", mark:"لم يُسجَّل خروجه",
+  },
+  en: {
+    title:"Record the exit", intro:"The investment will be closed, and its whole quantity recorded as sold for the amount you received.",
+    introOld:"This investment was closed earlier. Enter what you received for it, and its whole quantity is recorded as sold for that amount.",
+    introMany:(n) => (n === 1 ? "One investment that still has a quantity will be closed. Enter what you received for it." : `${n} investments that still have a quantity will be closed. Enter what you received for each one.`),
+    costOf:"Its cost", date:"Exit date", amount:"Amount you received",
+    value:"Current value {v}. Change the amount if you received a different one.", noPrice:"There is no current price. Enter the amount, or 0 if you received nothing.", oldAmount:"Enter the amount you received, or 0 if you received nothing.",
+    noDate:"Enter the date you exited the investment.", afterToday:"The exit date can't be after today.", beforeLast:"The exit date can't be before the last buy or sale of \"{name}\" {date}",
+    futureTrade:"\"{name}\" has a buy or sale dated {date}, which is after today. Correct its date first, then record the exit.",
+    writeOff:"Write-off: you received nothing, and the whole cost is a loss.", writeOffShort:"Write-off",
+    withdrawMany:"Withdraw the amounts to my account", offMany:"If you leave it off, the amounts stay in the portfolio cash.", onMany:"A withdrawal of its amount is recorded for each investment on the exit date, and the profits become collected.",
+    onGain:"A withdrawal of {a} is recorded on the exit date, and the profit becomes collected.", on:"A withdrawal of {a} is recorded on the exit date.", nothing:"There is no amount to withdraw.",
+    save:"Record and close", saveOld:"Record the exit", keeps:"Cancel keeps the status as it was.",
+    colAmount:"Amount received", colResult:"Gain / Loss", cost:"Cost", noPriceShort:"No current price", total:"Total received", totalResult:"Total gain / loss",
+    missing:(n) => (n === 1 ? "One investment still has no amount. Enter 0 if you received nothing." : `${n} investments still have no amount. Enter 0 if you received nothing.`),
+    cashLeft:"Cash balance after closing: {v}. It stays in the total value until you withdraw it.",
+    notice:"The exit of this investment is not recorded", noticeText:"It is closed, but its quantity of {q} is still recorded and is not in your current totals. Enter what you received for it.", mark:"Exit not recorded",
+  },
+};
+const exitTx = (isRTL) => EXIT_TX[isRTL ? "ar" : "en"];
+// The investments a change closes while they still hold a quantity: their exit is recorded first.
+const closedWithQuantity = (before, after) => {
+  const old = new Map((before?.investments || []).map((inv) => [inv.id, inv]));
+  return (after?.investments || []).filter((inv) => isExitMissing(inv) && !(old.has(inv.id) && isClosedStatus(old.get(inv.id).status)));
+};
+
+// The exit of an investment that was closed before its exit was recorded with it.
+const openMissingExit = (windows, inv, onSaved) => windows.open({ type:"exit", portfolioId:inv.portfolioId, investmentIds:[inv.id], old:true, onSaved });
+
+// entry: { portfolioId, investmentIds, change, old, portfolio, onSaved }
+// change = the edit waiting for this window (prev => next): it is saved with the exits, or not
+// at all. old = the investment was closed before; portfolio = the whole portfolio is closing.
+function ExitWindow({ entry, slot }) {
+  const { db, tryUpdateDb, t, isRTL } = useApp();
+  const X = exitTx(isRTL);
+  const phone = useIsMobile(PHONE_WINDOW);
+  const fieldId = useId();
+  const [start] = useState(() => {
+    const after = entry.change ? entry.change(db) : db;
+    const portfolio = (after?.portfolios || []).find((p) => p.id === entry.portfolioId) || null;
+    const items = entry.investmentIds.map((id) => (after?.investments || []).find((inv) => inv.id === id)).filter(Boolean).map((inv) => {
+      const price = cleanMoney(num(inv.inheritPrice ? portfolio?.current_price : inv.currentPrice));
+      return { id:inv.id, saleId:newRecordId(), name:inv.name || "—", quantity:num(inv.quantity), cost:costBasis(inv), value:price > 0 ? roundMoney(num(inv.quantity) * price) : 0,
+        last:lastTradeDate(after?.trades, inv.id) || String(openingTradeFor(inv).date || "").slice(0, 10) };
+    });
+    // The ones with no current price come first: their amount has to be typed.
+    if (entry.portfolio) items.sort((a, b) => Number(a.value > 0) - Number(b.value > 0));
+    const cash = cashInvestmentOf(after?.investments, entry.portfolioId);
+    return { items, portfolio, hasCash:Boolean(cash), cash:num(cash?.quantity), date:entry.old ? "" : todayIso(),
+      amounts:Object.fromEntries(items.map((item) => [item.id, !entry.old && item.value > 0 ? plainNumber(item.value) : ""])) };
+  });
+  const { items, portfolio } = start;
+  const [amounts, setAmounts] = useState(start.amounts);
+  const [date, setDate] = useState(start.date);
+  const [withdraw, setWithdraw] = useState(false);
+  const [error, setError] = useState("");
+  const single = entry.portfolio ? null : items[0];
+  const title = <WindowTitle title={X.title} name={single ? single.name : portfolio?.name}/>;
+  useEffect(() => { slot.setLabel([X.title, single ? single.name : portfolio?.name].filter(Boolean).join(" · ")); });
+
+  const currency = portfolio?.currency || "USD";
+  const money = (value, sign) => fmtMoney(value, { currency, sign });
+  const signed = (value) => <span style={{ color:value >= 0.005 ? T.positive : value <= -0.005 ? T.negative : T.textPrimary }}>{money(value, value >= 0.005 ? "+" : undefined)}</span>;
+  const received = (id) => {
+    const typed = amounts[id];
+    if (!String(typed ?? "").trim() || isRefusedNumber(typed)) return null;
+    const value = cleanMoney(num(typed));
+    return value >= 0 ? value : null;
+  };
+  const done = items.filter((item) => received(item.id) !== null);
+  const missing = items.length - done.length;
+  const total = done.reduce((sum, item) => sum + received(item.id), 0);
+  const result = total - done.reduce((sum, item) => sum + item.cost, 0);
+  // The newest last trade: a date that suits it suits all of them.
+  const newest = items.reduce((a, b) => (b.last > a.last ? b : a), items[0]);
+  // With a trade dated after today no exit date is right: that trade is corrected first.
+  const dateError = newest?.last > todayIso() ? fillNodes(X.futureTrade, { name:<bdi>{newest.name}</bdi>, date:<span className="n">{formatDateDisplay(newest.last)}</span> })
+    : !date ? "" : date > todayIso() ? X.afterToday
+    : newest && date < newest.last ? fillNodes(X.beforeLast, { name:<bdi>{newest.name}</bdi>, date:<span style={{ whiteSpace:"nowrap" }}>(<span className="n">{formatDateDisplay(newest.last)}</span>).</span> }) : "";
+  const lock = portfolio?.is_hidden ? t.portfolioArchivedNoCash : done.length && total === 0 ? X.nothing : "";
+  const takesOut = withdraw && !lock && start.hasCash;
+  const many = items.length > 1;
+  const tickText = lock || (many ? (withdraw ? X.onMany : X.offMany)
+    : withdraw && done.length ? fillNodes(result >= 0.005 ? X.onGain : X.on, { a:money(total) }) : t.saleWithdrawOff);
+  const cashLeft = start.cash + (takesOut ? 0 : total);
+  const ready = items.length > 0 && !missing && Boolean(date) && !dateError;
+
+  const typed = date !== start.date || withdraw || JSON.stringify(amounts) !== JSON.stringify(start.amounts);
+  const cancel = () => { if (!typed || window.confirm(t.discardChangesConfirm)) slot.close(); };
+  const save = () => {
+    if (focusBadDate("exit") || focusBadNumber("exit") || !ready) return;
+    const exits = items.map((item) => ({ investmentId:item.id, saleId:item.saleId, amount:received(item.id) }));
+    const stamp = new Date().toISOString();
+    const saved = tryUpdateDb((prev) => recordExits(entry.change ? entry.change(prev) : prev, exits, { date, withdraw:takesOut, stamp }));
+    if (!saved.ok) { setError(saved.message || t.notSavedPreview); return; }
+    slot.close();
+    entry.onSaved?.({ id:items[0].saleId, isNew:true, kind:TRADE_KINDS.SELL });
+  };
+
+  const hint = { margin:"0 0 14px", fontSize:"12px", lineHeight:1.6, color:T.textSecondary };
+  const box = (label, value) => (
+    <div style={{ padding:"8px 12px", border:`1px solid ${T.border}`, borderRadius:"10px", background:T.bgApp, fontSize:"13px", minWidth:0 }}>
+      <div style={{ color:T.textMuted, fontSize:"11.5px" }}>{label}</div>
+      <div style={{ color:T.textPrimary, fontWeight:700 }}>{value}</div>
+    </div>
+  );
+  const amountField = (item, id) => (
+    <Input type="number" group="exit" id={id} value={amounts[item.id]} isRTL={isRTL} placeholder="0.00"
+      onChange={(e) => { const next = e.target.value; setError(""); setAmounts((prev) => ({ ...prev, [item.id]:next })); }}
+      style={received(item.id) === null ? { borderColor:T.warning } : undefined}/>
+  );
+  const dateBox = <FormField label={X.date} required><DateField group="exit" label={X.date} value={date} onChange={(v) => { setError(""); setDate(v); }} invalid={Boolean(dateError)} describedBy={dateError || !date ? `${fieldId}-date` : undefined}/></FormField>;
+  const dateLine = (dateError || !date) && <div id={`${fieldId}-date`} role={dateError ? "alert" : undefined} style={{ ...hint, marginTop:"-8px", marginBottom:"8px", fontWeight:600, color:dateError ? T.negative : T.warning }}>{dateError || X.noDate}</div>;
+  const tick = start.hasCash && (
+    <label data-exit-withdraw style={{ display:"flex", alignItems:"flex-start", gap:"10px", padding:"11px 12px", marginBottom:"14px", borderRadius:"10px", cursor:lock ? "not-allowed" : "pointer",
+      border:lock ? `1px dashed ${T.borderStrong}` : `1px solid ${withdraw ? T.positive : T.borderStrong}`, background:lock ? T.surface2 : withdraw ? "var(--pos-bg)" : "transparent" }}>
+      <input type="checkbox" checked={withdraw && !lock} disabled={Boolean(lock)} onChange={(e) => setWithdraw(e.target.checked)} style={{ width:"16px", height:"16px", margin:"3px 0 0", accentColor:T.primary, flex:"none" }}/>
+      <span style={{ flex:1, minWidth:0 }}>
+        <b style={{ display:"block", fontSize:"13.6px", fontWeight:600, color:lock ? T.textSecondary : T.textPrimary }}>{many ? X.withdrawMany : t.saleWithdraw}</b>
+        <span style={{ fontSize:"12.5px", lineHeight:1.6, color:T.textSecondary }}>{tickText}</span>
+      </span>
+      {lock && <Lock size={14} color={T.textMuted} style={{ flex:"none", marginTop:"4px" }}/>}
+    </label>
+  );
+  const intro = (text) => <p style={{ margin:"0 0 14px", fontSize:"13.6px", lineHeight:1.7, color:T.textInk2 }}>{text}</p>;
+  const footLine = { margin:"12px 0 0", fontSize:"12.5px", lineHeight:1.6, color:T.textSecondary };
+  const figure = (label, value) => <div><div style={{ fontSize:"12px", color:T.textSecondary }}>{label}</div><div style={{ fontSize:"17px", fontWeight:700, color:T.textPrimary }}>{value}</div></div>;
+  const top = single ? (!entry.old && <p style={footLine}>{X.keeps}</p>) : (
+    <>
+      {many && <div role="status" style={{ display:"flex", flexWrap:"wrap", gap:"6px 28px", marginTop:"12px" }}>{figure(X.total, money(total))}{figure(X.totalResult, signed(result))}</div>}
+      {missing > 0 && <p style={{ ...footLine, color:T.warning, fontWeight:600 }}>{X.missing(missing)}</p>}
+      {cashLeft >= 0.005 && <p style={footLine}>{fillNodes(X.cashLeft, { v:money(cashLeft) })}</p>}
+    </>
+  );
+  const rowGrid = { display:"grid", gridTemplateColumns:phone ? "minmax(0, 1fr) 116px" : "minmax(0, 1fr) 140px 118px", gap:"4px 12px", alignItems:"center" };
+  return (
+    // The amounts are always shown here: money is being recorded.
+    <MoneyMaskContext.Provider value={false}>
+      <Modal slot={slot} title={title} maxWidth={single ? "520px" : "680px"} onClose={cancel} closeOnEsc>
+        {single ? (
+          <>
+            {intro(entry.old ? X.introOld : X.intro)}
+            <div style={{ display:"grid", gridTemplateColumns:"repeat(2, minmax(0, 1fr))", gap:"10px", marginBottom:"14px" }}>
+              {box(t.quantity, <span className="n">{qtyText(single.quantity)}</span>)}
+              {box(X.costOf, money(single.cost))}
+            </div>
+            <div style={{ display:"grid", gridTemplateColumns:"repeat(2, minmax(0, 1fr))", gap:"10px", alignItems:"start" }}>
+              {dateBox}
+              <FormField label={<label htmlFor={`${fieldId}-0`}>{X.amount}</label>} required>{amountField(single, `${fieldId}-0`)}</FormField>
+            </div>
+            {dateLine}
+            <div style={{ ...hint, marginTop:"-8px" }}>{entry.old ? X.oldAmount : single.value > 0 ? fillNodes(X.value, { v:money(single.value) }) : X.noPrice}</div>
+            <div role="status" style={{ padding:"8px 12px", marginBottom:"14px", border:`1px solid ${T.border}`, borderRadius:"10px", background:T.bgApp }}>
+              <div style={{ color:T.textMuted, fontSize:"11.5px" }}>{t.realizedResult}</div>
+              <div style={{ fontSize:"18px", fontWeight:700, color:T.textPrimary }}>{done.length ? signed(result) : "—"}</div>
+              {done.length > 0 && total === 0 && <div style={{ fontSize:"12px", lineHeight:1.6, color:T.textSecondary }}>{X.writeOff}</div>}
+            </div>
+            {tick}
+          </>
+        ) : (
+          <>
+            {intro(X.introMany(items.length))}
+            <div style={{ display:"grid", gridTemplateColumns:phone ? "minmax(0, 1fr)" : "200px minmax(0, 1fr)", gap:phone ? 0 : "14px", alignItems:"center" }}>
+              {dateBox}
+              {tick}
+            </div>
+            {dateLine}
+            {!phone && <div aria-hidden="true" style={{ ...rowGrid, fontSize:"12px", fontWeight:600, color:T.textSecondary, paddingBottom:"6px", borderBottom:`1px solid ${T.border}` }}><span>{t.investment}</span><span>{X.colAmount}</span><span>{X.colResult}</span></div>}
+            <ul style={{ listStyle:"none", margin:0, padding:0 }}>
+              {items.map((item, idx) => {
+                const got = received(item.id);
+                const id = `${fieldId}-${idx}`;
+                return (
+                  <li key={item.id} style={{ ...rowGrid, padding:"10px 0", borderTop:idx ? `1px solid ${T.border}` : undefined }}>
+                    <label htmlFor={id} style={{ minWidth:0 }}>
+                      <span dir="auto" style={{ display:"block", fontSize:"13.6px", fontWeight:600, color:T.textPrimary, overflowWrap:"anywhere", textAlign:isRTL ? "right" : "left" }}>{item.name}</span>
+                      <small style={{ display:"block", fontSize:"12px", color:T.textSecondary }}>{X.cost} {money(item.cost)}</small>
+                      {!(item.value > 0) && <small style={{ display:"block", fontSize:"12px", fontWeight:600, color:T.warning }}>{X.noPriceShort}</small>}
+                    </label>
+                    {amountField(item, id)}
+                    {(got !== null || !phone) && (
+                      <div style={{ fontSize:phone ? "12.5px" : "13.6px", fontWeight:700, color:T.textPrimary, ...(phone ? { gridColumn:"1 / -1", display:"flex", gap:"8px", alignItems:"baseline" } : {}) }}>
+                        {got === null ? "—" : <>{signed(got - item.cost)}{got === 0 && <small style={{ display:"block", fontSize:"12px", fontWeight:500, color:T.textSecondary }}>{X.writeOffShort}</small>}</>}
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </>
+        )}
+        <WindowFooter error={error} top={top}>
+          <Btn style={windowBtnStyle(phone)} variant="secondary" onClick={cancel}>{t.cancel}</Btn>
+          <Btn style={windowBtnStyle(phone)} disabled={!ready} onClick={save}>{entry.old ? X.saveOld : X.save}</Btn>
+        </WindowFooter>
+      </Modal>
+    </MoneyMaskContext.Provider>
+  );
+}
+
 // ─── CR-33: the portfolio window (add, view, edit) ───────────────────────────
 const portfolioToForm = (p) => ({ name:p.name,country:p.country || "",type:p.type,target:p.target||"",current_price:p.current_price??"",risk:p.risk,currency:p.currency,status:p.status||"Active",color:p.color||T.chart[0],notes:p.notes||"" });
 
 // entry: { mode: "create" | "view" | "edit", id }
 function PortfolioWindow({ entry, slot }) {
-  const { db, tryPatchItem, tryAddItem, t, isRTL, selectedCountry } = useApp();
+  const { db, tryPatchItem, patchChange, tryAddItem, t, isRTL, selectedCountry } = useApp();
   const windows = useWindows();
   const maskText = useMaskText();
   const phone = useIsMobile(PHONE_WINDOW);
@@ -7095,6 +7325,7 @@ function PortfolioWindow({ entry, slot }) {
 
   // Returns true when the portfolio was saved.
   const handleSave = (choice) => {
+    if (focusBadNumber()) return false; // CR-36
     const nextInvalid = {
       name: !form.name.trim(),
       type: !form.type,
@@ -7110,6 +7341,16 @@ function PortfolioWindow({ entry, slot }) {
       return false;
     }
     const payload = { ...form, current_price:roundTyped(form.current_price, record?.current_price) }; // CR-35
+    // CR-36: the investments it closes while they still hold a quantity record their exit first.
+    if (record) {
+      const change = patchChange("portfolios", record.id, payload);
+      const closing = closedWithQuantity(db, change(db)).filter((inv) => !inv.is_hidden);
+      if (closing.length) {
+        setFormError("");
+        windows.open({ type:"exit", portfolioId:record.id, investmentIds:closing.map((inv) => inv.id), change, portfolio:true, onSaved:() => { if (choice === "close") slot.close(); else setModalMode("view"); } });
+        return false;
+      }
+    }
     const result = record ? tryPatchItem("portfolios", record.id, payload) : tryAddItem("portfolios", payload);
     if (!result.ok) { setFormError(result.message || t.notSavedPreview); return false; }
     setFormError("");
@@ -7231,11 +7472,11 @@ const openAddTransaction = (windows, inv, kind, extra = {}) => {
   windows.open({ type:"trade", mode:"create", kind, portfolioId:inv.portfolioId, presetPortfolioId:inv.portfolioId, presetInvestmentId:isCashInvestment(inv) ? "" : inv.id, lockScope:true, ...extra });
 };
 
-const EMPTY_INVESTMENT = { portfolioId:"",name:"",quantity:"",purchasePrice:"",currentPrice:"",inheritPrice:false,purchaseDate:"",startDate:"",endDate:"",investmentMethod:"",investmentType:"",risk:"",funding:[{source:"",amount:""}],status:"Active",notes:"" };
+const EMPTY_INVESTMENT = { portfolioId:"",name:"",quantity:"",purchasePrice:"",currentPrice:"",inheritPrice:false,purchaseDate:"",startDate:"",endDate:"",investmentMethod:"",investmentType:"",risk:"",funding:[{source:"",amount:""}],status:"Active",notes:"",planId:"" };
 
 // entry: { mode: "create" | "view", id, prefill, lockPortfolio }
 function InvestmentWindow({ entry, slot }) {
-  const { db, tryUpdateDb, tryPatchItem, addItem, patchItem, hardDeleteItem, t, isRTL } = useApp();
+  const { db, tryUpdateDb, patchChange, addItem, patchItem, hardDeleteItem, t, isRTL } = useApp();
   const windows = useWindows();
   const maskText = useMaskText();
   const phone = useIsMobile(PHONE_WINDOW);
@@ -7320,6 +7561,10 @@ function InvestmentWindow({ entry, slot }) {
 
   const totalInvestmentValue = (Number(form.quantity)||0) * (Number(form.purchasePrice)||0);
   const splitFundingTotal = (form.funding||[]).reduce((sum, row) => sum + (parseFloat(row.amount)||0), 0);
+  // CR-36: nothing is worked out from a number the field refused.
+  const totalUnknown = isRefusedNumber(form.quantity) || isRefusedNumber(form.purchasePrice);
+  const splitUnknown = (form.funding||[]).some((row) => isRefusedNumber(row.amount));
+  const goalPlans = modalMode === "create" ? goalPlansFor(db, form.portfolioId, "") : [];
   // CR-21: after creation, quantity / purchase price / split funding / portfolio are read-only.
   const financialsLocked = modalMode === "edit";
   const updateFunding = (idx, key, value) => {
@@ -7379,7 +7624,7 @@ function InvestmentWindow({ entry, slot }) {
 
   // Returns true when the investment was saved.
   const handleSave = (choice) => {
-    if (focusBadDate()) return false; // CR-32
+    if (focusBadDate() || focusBadNumber()) return false; // CR-32, CR-36
     const nextInvalid = {
       portfolioId: !form.portfolioId,
       name: !form.name.trim(),
@@ -7427,38 +7672,55 @@ function InvestmentWindow({ entry, slot }) {
       quantity:roundTyped(form.quantity), purchasePrice:roundTyped(form.purchasePrice),
       funding:payload.funding.map((row) => ({ ...row, amount:roundTyped(row.amount) })),
     });
+    // CR-36: closing it while it still holds a quantity records its exit first, and both are
+    // saved together from that window. Returns true when it was saved here.
+    const saveChange = (change, portfolioId, finish) => {
+      const closing = closedWithQuantity(db, change(db));
+      if (closing.length) {
+        windows.open({ type:"exit", portfolioId, investmentIds:closing.map((inv) => inv.id), change, onSaved:finish });
+        return false;
+      }
+      const result = tryUpdateDb(change);
+      if (!result.ok) { setFormError(result.message || t.notSavedPreview); return false; }
+      finish();
+      return true;
+    };
     if (editItem) {
       // CR-21: quantity, purchase price and split funding come from the buy / sell
       // transactions; they are not saved from this form.
-      const { quantity, purchasePrice, funding, ...editable } = payload;
+      const { quantity, purchasePrice, funding, planId, ...editable } = payload;
       const currentChanged = !isSamePriceValue(editItem.currentPrice, editable.currentPrice);
-      const result = tryPatchItem("investments", editItem.id, editable);
-      if (!result.ok) { setFormError(result.message || t.notSavedPreview); return false; }
-      if (currentChanged) createPriceHistoryEntry(editItem, editItem.purchasePrice, editable.currentPrice);
-      if (choice === "close") slot.close(); else setModalMode("view");
-      return true;
+      return saveChange(patchChange("investments", editItem.id, editable), editItem.portfolioId, (exit) => {
+        if (currentChanged) createPriceHistoryEntry(editItem, editItem.purchasePrice, editable.currentPrice);
+        if (choice === "close") { slot.close(); return; }
+        if (exit) rowSaved(exit);
+        setModalMode("view");
+      });
     }
     // CR-21: the new investment and its first buy are saved together.
-    const createdInvestment = { ...payload, id:newRecordId(), created_at:new Date().toISOString() };
-    const firstBuy = { ...openingTradeFor(createdInvestment), id:newRecordId(), opening:false };
-    const result = tryUpdateDb((prev) => ({
+    // CR-36: the goal plan is kept on the buy, not on the investment.
+    const { planId:chosenPlan, ...fields } = payload;
+    const planId = planIdOf(goalPlansFor(db, payload.portfolioId, ""), chosenPlan);
+    const createdInvestment = { ...fields, id:newRecordId(), created_at:new Date().toISOString() };
+    const firstBuy = { ...openingTradeFor(createdInvestment), id:newRecordId(), opening:false, ...(planId ? { planId } : {}) };
+    const addNew = (prev) => ({
       ...prev,
       investments:[...(prev.investments || []), createdInvestment],
       trades:[...(prev.trades || []), firstBuy],
-    }));
-    if (!result.ok) { setFormError(result.message || t.notSavedPreview); return false; }
-    const initialCurrentPrice = payload.inheritPrice
-      ? String(portfolioCurrentPrice(db, payload.portfolioId))
-      : payload.currentPrice;
-    createPriceHistoryEntry(createdInvestment, payload.purchasePrice, initialCurrentPrice);
-    // CR-31: a planned asset in the same portfolio with the same symbol or name can be linked to the new one.
-    const plannedMatch = isCashInvestment(createdInvestment) ? null : findPlannedAssetMatch(visible(db?.plannedAssets || []), createdInvestment);
-    if (plannedMatch) windows.ask({ type:"planLink", link:{ kind:"asset", planned:plannedMatch, targetId:createdInvestment.id } });
-    windows.noteNew("investments", createdInvestment.id);
-    if (choice === "close") { slot.close(); return true; }
-    slot.setPortfolio(createdInvestment.portfolioId);
-    setItemId(createdInvestment.id); setModalMode("view");
-    return true;
+    });
+    return saveChange(addNew, createdInvestment.portfolioId, () => {
+      const initialCurrentPrice = payload.inheritPrice
+        ? String(portfolioCurrentPrice(db, payload.portfolioId))
+        : payload.currentPrice;
+      createPriceHistoryEntry(createdInvestment, payload.purchasePrice, initialCurrentPrice);
+      // CR-31: a planned asset in the same portfolio with the same symbol or name can be linked to the new one.
+      const plannedMatch = isCashInvestment(createdInvestment) ? null : findPlannedAssetMatch(visible(db?.plannedAssets || []), createdInvestment);
+      if (plannedMatch) windows.ask({ type:"planLink", link:{ kind:"asset", planned:plannedMatch, targetId:createdInvestment.id, buyId:planId ? "" : firstBuy.id } });
+      windows.noteNew("investments", createdInvestment.id);
+      if (choice === "close") { slot.close(); return; }
+      slot.setPortfolio(createdInvestment.portfolioId);
+      setItemId(createdInvestment.id); setModalMode("view");
+    });
   };
 
   const selectedInvestmentHistory = useMemo(() => {
@@ -7513,6 +7775,17 @@ function InvestmentWindow({ entry, slot }) {
                 </button>
               ))}
             </div>
+            {/* CR-36: closed before the exit was recorded with it. */}
+            {isExitMissing(viewInv) && !viewInv.is_hidden && (
+              <div data-exit-missing style={{ display:"flex", alignItems:"flex-start", flexWrap:"wrap", gap:"10px", marginBottom:"14px", padding:"11px 12px", borderRadius:"10px", border:"1px solid color-mix(in srgb, var(--warn) 40%, transparent)", background:"color-mix(in srgb, var(--warn) 12%, transparent)", color:T.textPrimary, fontSize:"13px", lineHeight:1.6 }}>
+                <AlertCircle size={17} color={T.warning} style={{ flexShrink:0, marginTop:"2px" }}/>
+                <div style={{ flex:"1 1 240px", minWidth:0 }}>
+                  <b style={{ display:"block" }}>{exitTx(isRTL).notice}</b>
+                  {fillNodes(exitTx(isRTL).noticeText, { q:<span className="n">{maskText(qtyText(viewInv.quantity))}</span> })}
+                </div>
+                <Btn style={windowBtnStyle(phone)} onClick={() => openMissingExit(windows, viewInv, rowSaved)}>{exitTx(isRTL).saveOld}</Btn>
+              </div>
+            )}
             {saveNotice && !saveNoteClosed && (
               <div role="status" style={{ display:"flex", alignItems:"flex-start", gap:"8px", marginBottom:"12px", padding:"9px 12px", borderRadius:"10px", border:`1px solid ${T.emerald}55`, background:`${T.emerald}12`, color:T.textPrimary, fontSize:"0.8rem" }}>
                 <CheckCircle2 size={15} color={T.emerald} style={{ flexShrink:0, marginTop:"1px" }}/>
@@ -7576,7 +7849,7 @@ function InvestmentWindow({ entry, slot }) {
                 <Lock size={12}/> {t.lockedByTrades}
               </div>
             )}
-            <div style={{ display:"flex", gap:"12px", alignItems:"flex-end", flexWrap:"wrap" }}>
+            <div style={{ display:"flex", gap:"12px", alignItems:"flex-start", flexWrap:"wrap" }}>
               <div style={{ flex:"0 1 104px", minWidth:"92px" }}>
                 <FormField label={t.quantity} required><Input type="number" value={financialsLocked && form.quantity ? plainNumber(form.quantity) : form.quantity} readOnly={financialsLocked} onChange={e=>{f("quantity")(e.target.value);setInvalidFields(prev=>({...prev,quantity:false}));}} invalid={invalidFields.quantity} isRTL={isRTL} placeholder="0" style={{ maxWidth:"104px", ...(financialsLocked ? { color:T.textSecondary } : {}) }}/></FormField>
               </div>
@@ -7584,11 +7857,11 @@ function InvestmentWindow({ entry, slot }) {
                 <FormField label={t.purchasePrice} required><Input type="number" value={form.purchasePrice} readOnly={financialsLocked} onChange={e=>{f("purchasePrice")(e.target.value);setInvalidFields(prev=>({...prev,purchasePrice:false}));}} invalid={invalidFields.purchasePrice} isRTL={isRTL} placeholder="0.00" style={{ maxWidth:"164px", ...(financialsLocked ? { color:T.textSecondary } : {}) }}/></FormField>
               </div>
               <div style={{ flex:"0 1 176px", minWidth:"150px" }}>
-                <FormField label={t.totalValue}><Input value={totalInvestmentValue.toFixed(2)} isRTL={isRTL} readOnly style={{ maxWidth:"176px", color:T.textSecondary }}/></FormField>
+                <FormField label={t.totalValue}><Input value={totalUnknown ? "—" : totalInvestmentValue.toFixed(2)} isRTL={isRTL} readOnly style={{ maxWidth:"176px", color:T.textSecondary }}/></FormField>
               </div>
               <div style={{ flex:"0 1 320px", minWidth:"252px" }}>
                 <FormField label={t.currentPrice}>
-                  <div style={{ display:"flex", alignItems:"center", gap:"10px" }}>
+                  <div style={{ display:"flex", alignItems:"flex-start", gap:"10px" }}>
                     <Input type="number" value={form.currentPrice} onChange={e=>{f("currentPrice")(e.target.value);setInvalidFields(prev=>({...prev,currentPrice:false}));}} invalid={invalidFields.currentPrice} isRTL={isRTL} placeholder="0.00" disabled={Boolean(form.inheritPrice)} style={{ maxWidth:"186px" }}/>
                     <label style={{ display:"inline-flex", alignItems:"center", gap:"6px", minHeight:"36px", whiteSpace:"nowrap", fontSize:"0.72rem", fontWeight:700, color:T.textMuted }}>
                       <input
@@ -7623,7 +7896,7 @@ function InvestmentWindow({ entry, slot }) {
                 ))}
                 <Btn size="sm" variant="secondary" onClick={()=>setForm(prev=>({ ...prev, funding:[...prev.funding,{source:"",amount:""}] }))}>{t.addSplit}</Btn>
                 <div style={{ padding:"8px", background:T.surface2, borderRadius:"8px", color:T.textSecondary, fontSize:"0.8rem", fontWeight:600 }}>
-                  {t.totalSplitAmount}: {splitFundingTotal.toFixed(2)}
+                  {t.totalSplitAmount}: {splitUnknown ? "—" : splitFundingTotal.toFixed(2)}
                 </div>
               </div>
             </FormField>
@@ -7639,7 +7912,10 @@ function InvestmentWindow({ entry, slot }) {
               <FormField label={t.investmentMethod} required><Select value={form.investmentMethod} onChange={e=>{f("investmentMethod")(e.target.value);setInvalidFields(prev=>({...prev,investmentMethod:false}));}} invalid={invalidFields.investmentMethod} options={methodOpts} placeholder={t.selectMethod} isRTL={isRTL}/></FormField>
               <FormField label={t.investmentType} required><Select value={form.investmentType} onChange={e=>{f("investmentType")(e.target.value);setInvalidFields(prev=>({...prev,investmentType:false}));}} invalid={invalidFields.investmentType} options={investmentTypeOpts} placeholder={t.investmentType} isRTL={isRTL}/></FormField>
             </div>
-           <FormField label={t.notes}><Input value={form.notes} onChange={e=>f("notes")(e.target.value)} isRTL={isRTL} placeholder={`(${t.optional})`}/></FormField>
+           <div className={goalPlans.length ? "grid grid-cols-1 md:grid-cols-2 gap-2" : undefined}>
+             {goalPlans.length > 0 && <PlanField plans={goalPlans} value={form.planId} onChange={f("planId")} portfolioId={form.portfolioId} kind={TRADE_KINDS.BUY} amount={totalUnknown ? 0 : totalInvestmentValue}/>}
+             <FormField label={t.notes}><Input value={form.notes} onChange={e=>f("notes")(e.target.value)} isRTL={isRTL} placeholder={`(${t.optional})`}/></FormField>
+           </div>
           </div>
           </MoneyMaskContext.Provider>
         )}
@@ -7716,16 +7992,16 @@ function InvestmentWindow({ entry, slot }) {
                       <tr key={entry.id} style={{ background:idx % 2 ? T.bgCard : "transparent" }}>
                         <td style={{ padding:"8px 10px", borderTop:`1px solid ${T.border}` }}>
                           {isEditing ? (
-                            <Input type="number" value={rowDraft.purchasePrice} onChange={(e)=>setHistoryDraft((prev)=>({ ...prev, [entry.id]: { ...rowDraft, purchasePrice:e.target.value } }))} isRTL={isRTL} />
+                            <Input type="number" group="history" value={rowDraft.purchasePrice} onChange={(e)=>setHistoryDraft((prev)=>({ ...prev, [entry.id]: { ...rowDraft, purchasePrice:e.target.value } }))} isRTL={isRTL} />
                           ) : (
-                            <span style={{ color:T.textPrimary, whiteSpace:"nowrap" }}>{maskText(rowDraft.purchasePrice || "0")}</span>
+                            <span style={{ color:T.textPrimary, whiteSpace:"nowrap" }}>{maskText(typedNumberText(rowDraft.purchasePrice) || "0")}</span>
                           )}
                         </td>
                         <td style={{ padding:"8px 10px", borderTop:`1px solid ${T.border}` }}>
                           {isEditing ? (
-                            <Input type="number" value={rowDraft.currentPrice} onChange={(e)=>setHistoryDraft((prev)=>({ ...prev, [entry.id]: { ...rowDraft, currentPrice:e.target.value } }))} isRTL={isRTL} />
+                            <Input type="number" group="history" value={rowDraft.currentPrice} onChange={(e)=>setHistoryDraft((prev)=>({ ...prev, [entry.id]: { ...rowDraft, currentPrice:e.target.value } }))} isRTL={isRTL} />
                           ) : (
-                            <span style={{ color:T.textPrimary, whiteSpace:"nowrap" }}>{maskText(rowDraft.currentPrice || "0")}</span>
+                            <span style={{ color:T.textPrimary, whiteSpace:"nowrap" }}>{maskText(typedNumberText(rowDraft.currentPrice) || "0")}</span>
                           )}
                         </td>
                         <td style={{ padding:"8px 10px", borderTop:`1px solid ${T.border}` }}>
@@ -7753,7 +8029,7 @@ function InvestmentWindow({ entry, slot }) {
                                 type="button"
                                 data-icon-tooltip={t.save}
                                 onClick={() => {
-                                  if (focusBadDate("history")) return;
+                                  if (focusBadDate("history") || focusBadNumber("history")) return;
                                   patchItem("priceHistory", entry.id, {
                                     purchasePrice: roundTyped(rowDraft.purchasePrice ?? "", entry.purchasePrice),
                                     currentPrice: roundTyped(rowDraft.currentPrice ?? "", entry.currentPrice),
@@ -7908,7 +8184,9 @@ function InvestmentsTab({ onViewTransactions, navigationFilter, showPortfolioBac
   useEffect(() => {
     if (!navigationFilter?.portfolioId) return;
     setFilterPortfolio((prev) => prev === navigationFilter.portfolioId ? prev : navigationFilter.portfolioId);
-    if (navigationFilter?.status) setFilterStatus((prev) => prev === navigationFilter.status ? prev : navigationFilter.status);
+    // CR-36: "Amount invested" counts more than one status, so its link opens them all.
+    if (navigationFilter?.anyStatus) setFilterStatus("");
+    else if (navigationFilter?.status) setFilterStatus((prev) => prev === navigationFilter.status ? prev : navigationFilter.status);
   }, [navigationFilter]);
   // CR-27 part 3: any filter away from its default, and clearing them all (the saved
   // filters too). Sorting and the open / closed portfolios stay.
@@ -8084,6 +8362,11 @@ function InvestmentsTab({ onViewTransactions, navigationFilter, showPortfolioBac
                                 <ChevronRight size={13} color={T.textMuted} style={{ transform:isExpanded?"rotate(90deg)":"none",transition:"transform 0.2s",flexShrink:0 }}/>
                                 <TwoLineName text={inv.name || ""} isRTL={isRTL} style={{ maxWidth:isPhoneTable?"150px":"220px",fontWeight:500,color:T.textPrimary }}/>
                               </div>
+                              {isExitMissing(inv) && (
+                                <button type="button" onClick={(e)=>{ e.stopPropagation(); openMissingExit(windows, inv); }} style={{ display:"flex", alignItems:"center", gap:"5px", marginTop:"4px", marginInlineStart:"20px", padding:0, minHeight:isPhoneTable ? "40px" : "24px", border:"none", background:"none", color:T.warning, fontSize:"12px", fontWeight:700, fontFamily:"inherit", cursor:"pointer", whiteSpace:"nowrap", textDecoration:"underline", textUnderlineOffset:"3px" }}>
+                                  <AlertCircle size={12}/>{exitTx(isRTL).mark}
+                                </button>
+                              )}
                             </td>
                             <td style={{ padding:"12px 14px",color:T.textSecondary,textAlign:isRTL?"right":"left",whiteSpace:"nowrap" }}>{formatDateDisplay(inv.startDate || inv.purchaseDate) || "—"}</td>
                             <td style={{ padding:"12px 14px",color:T.textSecondary,textAlign:isRTL?"right":"left",whiteSpace:"nowrap" }}>{formatDateDisplay(inv.endDate) || "—"}</td>
@@ -8397,9 +8680,16 @@ const TP_TX = {
     chipAll:"الكل", chipPf:"خطط المحافظ", chipAsset:"خطط الأصول", chipPlanned:"المخططة",
     colOn:"الخطة على", colPf:"المحفظة", colMethod:"الطريقة", colCost:"التكلفة", colValue:"القيمة", colRoi:"العائد", colPrice:"السعر", colStatus:"الحالة", colActions:"إجراءات",
     tagPf:"محفظة", tagAsset:"أصل", tagPlanned:"مخطط", all:"الكل", stActive:"نشطة", stInactive:"الأصل غير نشط", stInactiveTip:"الأصل موقوف أو مقفول. الخطة القديمة باقية للاطلاع، ولا يمكن عمل خطة جديدة عليه.", stPlanned:"مخططة",
-    coverSub:"{n} من {m} أصول", plannedAssetsSub:"{n} أصول مخططة", plannedAmount:"مبلغ مخطط", youEntered:"أدخلته بنفسك",
+    coverSub:"{n} من {m} أصول", plannedAssetsSub:"{n} أصول مخططة", plannedAmount:"المبلغ المخطط", youEntered:"أدخلته بنفسك",
+    // CR-36: the plan's own figures
+    progress:"تنفيذ الخطة", pctDone:"نسبة التنفيذ", owned:"الموجود الآن", dcaSum:"مستويات DCA", executed:"المنفَّذ", remaining:"المتبقي", overPlan:"زيادة {v} عن المخطط", planDone:"اكتملت الخطة", notStarted:"لم تبدأ بعد",
+    review:"راجع المبلغ ليبدأ حساب التنفيذ", needAmount:"اكتب المبلغ ليبدأ حساب التنفيذ", levels:(a, b) => `${a} من ${b} ${b >= 3 && b <= 10 ? "مستويات" : "مستوى"}`,
+    curPf:"تكلفة المحفظة الحالية", curAsset:"تكلفة الأصل الحالية", afterPlan:"بعد اكتمال الخطة", nowPf:"المحفظة الآن", nowAsset:"الأصل الآن",
+    linked:"المرتبط بالخطة", linkedNone:"لا يوجد شيء مرتبط بهذه الخطة بعد", linkedHow:"اختر هذه الخطة عند إضافة استثمار أو عند الشراء أو البيع، وسيظهر هنا.", newInv:"استثمار جديد", buy:"شراء", sell:"بيع",
+    linkedSales:"بيع مرتبط بالخطة", linkedSalesNote:"يظهر هنا وحده، ولا ينقص نسبة التنفيذ.", soldCost:"تكلفة المباع", stPaused:"موقوف", stClosed:"مغلق", stArchived:"مؤرشف",
+    delLinks:"العمليات المرتبطة بها تبقى كما هي، ويزول ارتباطها بالخطة.",
     open:"فتح تفاصيل خطة {name}", close:"إغلاق تفاصيل خطة {name}", details:"التفاصيل", edit:"تعديل", del:"حذف", editPlan:"تعديل خطة {name}", delPlan:"حذف خطة {name}",
-    view:"عرض", viewPlan:"عرض خطة {name}", viewTitle:"خطة {name}", vtAsset:"خطة أصل · {name}", vtPf:"خطة محفظة · {name}", vtPa:"خطة أصل مخطط · {name}", vtPp:"خطة محفظة مخططة · {name}", vPriceType:"خطة سعرية", vGoalType:"خطة هدف",
+    view:"عرض", viewPlan:"عرض خطة {name}", viewTitle:"خطة {name}", vtAsset:"خطة أصل · {name}", vtPf:"خطة محفظة · {name}", vtPa:"خطة أصل مخطط · {name}", vtPp:"خطة محفظة مخططة · {name}", vPriceType:"خطة أسعار", vGoalType:"خطة هدف",
     vLevels:"المستويات", vLevel:"المستوى", vValue:"السعر", vValuePf:"من التكلفة", vSize:"الحجم", vState:"الحالة",
     vDone:"نُفّذ", vPending:"لم يُنفّذ", vBuy:"شراء {n}", vSell:"هدف {n}", vQty:"الكمية {n}", vOfQty:"{n}% من الكمية",
     vPerAsset:"{n} لكل أصل", vUnits:"الكمية {n}", vNotes:"ملاحظات", vClose:"إغلاق", vEdit:"تعديل الخطة",
@@ -8436,6 +8726,12 @@ const TP_TX = {
     colOn:"Plan on", colPf:"Portfolio", colMethod:"Method", colCost:"Cost", colValue:"Value", colRoi:"Return", colPrice:"Price", colStatus:"Status", colActions:"Actions",
     tagPf:"Portfolio", tagAsset:"Asset", tagPlanned:"Planned", all:"All", stActive:"Active", stInactive:"Asset not active", stInactiveTip:"The asset is paused or closed. The old plan stays for reference, and no new plan can be made on it.", stPlanned:"Planned",
     coverSub:"{n} of {m} assets", plannedAssetsSub:"{n} planned assets", plannedAmount:"Planned amount", youEntered:"Entered by you",
+    progress:"Plan progress", pctDone:"Progress", owned:"Owned now", dcaSum:"DCA levels", executed:"Executed", remaining:"Remaining", overPlan:"{v} above the plan", planDone:"Plan completed", notStarted:"Not started yet",
+    review:"Review the amount to start tracking progress", needAmount:"Enter the amount to start tracking progress", levels:(a, b) => `${a} of ${b} ${b === 1 ? "level" : "levels"}`,
+    curPf:"Current portfolio cost", curAsset:"Current asset cost", afterPlan:"After the plan", nowPf:"The portfolio now", nowAsset:"The asset now",
+    linked:"Linked to the plan", linkedNone:"Nothing is linked to this plan yet", linkedHow:"Choose this plan when you add an investment, buy or sell, and it will show here.", newInv:"New investment", buy:"Buy", sell:"Sell",
+    linkedSales:"Sales linked to the plan", linkedSalesNote:"Shown on their own. They do not lower the progress.", soldCost:"Cost of the sold part", stPaused:"Paused", stClosed:"Closed", stArchived:"Archived",
+    delLinks:"The operations linked to it stay as they are, without the link.",
     open:"Open the {name} plan details", close:"Close the {name} plan details", details:"Details", edit:"Edit", del:"Delete", editPlan:"Edit the {name} plan", delPlan:"Delete the {name} plan",
     view:"View", viewPlan:"View the {name} plan", viewTitle:"{name} plan", vtAsset:"Asset plan · {name}", vtPf:"Portfolio plan · {name}", vtPa:"Planned asset plan · {name}", vtPp:"Planned portfolio plan · {name}", vPriceType:"Price plan", vGoalType:"Goal plan",
     vLevels:"Levels", vLevel:"Level", vValue:"Price", vValuePf:"From the cost", vSize:"Size", vState:"Status",
@@ -8872,21 +9168,31 @@ function buildTradingPlanRows(db, isRTL) {
   const plannedPortfolios = visible(db?.plannedPortfolios || []);
   const plannedAssets = visible(db?.plannedAssets || []).filter((a) => !a.linkedInvestmentId);
   const pfById = new Map(portfolios.map((p) => [p.id, p]));
+  const dcaAsset = (inv) => ({ cost:inv.purchasePrice, quantity:inv.quantity });
   const rows = [];
   portfolios.forEach((p) => {
     if (!hasActiveTradingPlan(p.tradingPlan)) return;
-    const assets = investments.filter((inv) => inv.portfolioId === p.id);
-    const covered = assets.filter((inv) => !hasActiveTradingPlan(inv.tradingPlan));
-    const cost = covered.reduce((s, inv) => s + costBasis(inv), 0);
+    // CR-36: a paused asset is still in the figures, a closed one is out. A goal plan is about the
+    // whole portfolio; a price plan covers the assets with no plan of their own.
+    const assets = investments.filter((inv) => inv.portfolioId === p.id && countsInTotals(inv));
+    const goal = tpIsGoalPlan(p.tradingPlan) ? goalPlanProgress(db, p.tradingPlan, { portfolioId:p.id }, countsInTotals) : null;
+    const covered = goal ? assets : assets.filter((inv) => !hasActiveTradingPlan(inv.tradingPlan));
+    const cost = goal ? goal.cost : covered.reduce((s, inv) => s + costBasis(inv), 0);
     const value = covered.reduce((s, inv) => s + curVal(inv, db), 0);
+    const dcaSum = goal ? null : dcaTotal(p.tradingPlan, covered.map(dcaAsset), { portfolio:true });
     rows.push({ id:`p:${p.id}`, scope:"pf", planned:false, item:p, plan:p.tradingPlan, pfName:p.name || "—", type:p.type, currency:p.currency || "USD",
-      assets, covered, cost:covered.length ? cost : null, value:covered.length ? value : null, roi:cost > 0 ? ((value - cost) / cost) * 100 : null, price:null, method:"—" });
+      goal, levels:levelCount(p.tradingPlan), plannedMoney:goal ? goal.planned || null : dcaSum, isDcaSum:dcaSum != null,
+      assets, covered, cost:goal || covered.length ? cost : null, value:goal || covered.length ? value : null, roi:cost > 0 ? ((value - cost) / cost) * 100 : null, price:null, method:"—" });
   });
   investments.forEach((inv) => {
     if (!hasActiveTradingPlan(inv.tradingPlan)) return;
     const p = pfById.get(inv.portfolioId);
+    const goal = tpIsGoalPlan(inv.tradingPlan) ? goalPlanProgress(db, inv.tradingPlan, { portfolioId:inv.portfolioId, investmentId:inv.id }, countsInTotals) : null;
+    const out = !countsInTotals(inv);
+    const dcaSum = goal ? null : dcaTotal(inv.tradingPlan, [dcaAsset(inv)]);
     rows.push({ id:`a:${inv.id}`, scope:"asset", planned:false, inactive:!isActiveInvestment(inv), item:inv, plan:inv.tradingPlan, name:inv.name || "—", sym:inv.symbol || "", pfName:p?.name || "—", type:p?.type, currency:portfolioCurrency(db, inv.portfolioId),
-      cost:costBasis(inv), value:curVal(inv, db), roi:roi(inv, db), price:effectiveCurrentPrice(db, inv), method:inv.investmentMethod || "—",
+      goal, levels:levelCount(inv.tradingPlan), plannedMoney:goal ? goal.planned || null : dcaSum, isDcaSum:dcaSum != null,
+      cost:goal ? goal.cost : out ? null : costBasis(inv), value:out ? (goal ? 0 : null) : curVal(inv, db), roi:out ? null : roi(inv, db), price:effectiveCurrentPrice(db, inv), method:inv.investmentMethod || "—",
       ref:Number(inv.purchasePrice) || 0, Q:Number(inv.quantity) || 0, base:costBasis(inv) });
   });
   plannedAssets.forEach((a) => {
@@ -8895,19 +9201,20 @@ function buildTradingPlanRows(db, isRTL) {
     if (!p) return;
     const mid = entryMid(a.entryFrom, a.entryTo);
     rows.push({ id:`pa:${a.id}`, scope:"planAsset", planned:true, item:a, plan:a.tradingPlan || {}, name:a.name || "—", sym:a.symbol || "", pfName:p.name || "—", type:p.type, currency:p.currency || "USD",
-      cost:null, value:tpNum(a.plannedAmount), roi:null, price:tpNum(a.currentPrice), method:"—", ref:mid || null, entryLo:tpNum(a.entryFrom), entryHi:tpNum(a.entryTo),
+      plannedMoney:tpNum(a.plannedAmount) || null, cost:null, value:null, roi:null, price:tpNum(a.currentPrice), method:"—", ref:mid || null, entryLo:tpNum(a.entryFrom), entryHi:tpNum(a.entryTo),
       base:tpNum(a.plannedAmount), Q:plannedQuantity(a.plannedAmount, mid, mid ? tpReadLevels(a.tradingPlan, mid, false).dca.map((d) => tpSize(d, "dca", { base:tpNum(a.plannedAmount), planned:true })) : []) || null });
   });
   plannedPortfolios.forEach((pp) => {
     rows.push({ id:`pp:${pp.id}`, scope:"planPf", planned:true, item:pp, plan:pp.tradingPlan || {}, pfName:pp.name || "—", type:pp.type, currency:pp.currency || "USD",
-      passets:visible(db?.plannedAssets || []).filter((a) => a.plannedPortfolioId === pp.id), cost:null, value:null, roi:null, price:null, method:"—" });
+      passets:visible(db?.plannedAssets || []).filter((a) => a.plannedPortfolioId === pp.id), plannedMoney:tpIsGoalPlan(pp.tradingPlan) ? tpNum(pp.tradingPlan.plannedAmount) || null : null, cost:null, value:null, roi:null, price:null, method:"—" });
   });
   return rows;
 }
 
 function StockAnalysisTab({ focusId, onFocusDone } = {}) {
   const ctx = useApp();
-  const { db, patchItem, hardDeleteItem, isRTL, font } = ctx;
+  const { db, updateDb, patchChange, hardDeleteItem, isRTL, font } = ctx;
+  const windows = useWindows();
   const X = tpTx(isRTL);
   const G = TP_GOAL_TX[isRTL ? "ar" : "en"];
   const terms = tpTerms(isRTL);
@@ -8948,7 +9255,6 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
   const money = (v) => (v == null ? "—" : maskText(tpFmt(v)));
   const priceTxt = (v) => (v == null || !(v > 0) ? "—" : maskText(tpFmt(v, priceDecimals(v))));
   const signedPct = (v) => (v == null ? "—" : `${v > 0 ? "+" : v < 0 ? MINUS : ""}${tpFmt(Math.abs(v))}%`);
-  const rowName = (r) => (r.scope === "pf" || r.scope === "planPf" ? X.all : r.name);
   const rowLabel = (r) => (r.scope === "pf" || r.scope === "planPf" ? r.pfName : r.name);
   const q2 = q.trim().toLowerCase();
   const matches = (r) => (chip === "all" || (chip === "pf" && (r.scope === "pf" || r.scope === "planPf")) || (chip === "asset" && (r.scope === "asset" || r.scope === "planAsset")) || (chip === "planned" && r.planned))
@@ -8966,9 +9272,12 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
   const clearAll = () => { setQ(""); setPfFilter(""); setChip("all"); };
 
   const runDelete = (r) => {
-    if (r.scope === "pf") patchItem("portfolios", r.item.id, { tradingPlan:null });
-    else if (r.scope === "asset") patchItem("investments", r.item.id, { tradingPlan:null });
-    else if (r.scope === "planAsset") hardDeleteItem("plannedAssets", r.item.id);
+    if (r.scope === "pf" || r.scope === "asset") {
+      // CR-36: the trades stay as they are, only their link to this plan goes with it
+      const clearPlan = patchChange(r.scope === "pf" ? "portfolios" : "investments", r.item.id, { tradingPlan:null });
+      const planId = goalPlanId(r.plan, r.item.id);
+      updateDb((prev) => { const next = clearPlan(prev); return { ...next, trades:withoutPlanLinks(next.trades, planId) }; });
+    } else if (r.scope === "planAsset") hardDeleteItem("plannedAssets", r.item.id);
     else hardDeleteItem("plannedPortfolios", r.item.id);
     if (openId === r.id) setOpenId("");
     setConfirmDelete(null);
@@ -9045,21 +9354,22 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
     const pays = yrs == null ? null : (per ? Math.max(1, Math.round(yrs * per)) : 1);
     const profit = amount != null && rate != null && yrs != null ? (amount * rate * yrs) / 100 : null;
     const moveTo = P.atMaturity === "moveToPortfolio" ? visible(db?.portfolios || []).find((p) => p.id === P.moveToPortfolioId)?.name : "";
+    // CR-36: the amount is in the row itself
+    const noProfit = (r.scope === "pf" || r.scope === "planPf") && !(amount > 0);
     const stats = [
-      ...((r.scope === "pf" || r.scope === "planPf") && !(amount > 0) ? [] : [{ t:G.amount, v:money(amount) }]),
-      { t:G.rate, v:rate == null ? "—" : `${tpFmt(rate)}%` },
+      { t:G.rate, v:rate == null ? "—" : `${tpFmt(rate)}%`, wide:noProfit },
+      ...(noProfit ? [] : [{ t:G.profit, v:money(profit) }]),
       { date:true, t:G.from, v:formatDateDisplay(P.startDate) || "—" },
       { date:true, t:G.maturity, v:formatDateDisplay(P.endDate) || "—", term:terms.maturity },
       { t:G.payout, v:`${G.freq[P.frequency] || "—"}${pays != null ? ` · ${per ? tpPays(isRTL, pays) : G.onePayment}` : ""}` },
       { t:G.atMat, v:`${G.mat[P.atMaturity] || "—"}${moveTo ? ` · ${moveTo}` : ""}` },
-      ...((r.scope === "pf" || r.scope === "planPf") && !(amount > 0) ? [] : [{ t:G.profit, v:money(profit) }]),
     ];
     return (
       <div style={{ display:"flex", flexDirection:"column", gap:"8px" }}>
         <div style={{ fontSize:"12px", color:T.textSecondary }}>{fillMessage(X.goalNote, { w:tpWord(isRTL, r.type).one })}</div>
-        <dl style={{ margin:0, display:"grid", gridTemplateColumns:`repeat(${isPhone ? 2 : 4}, minmax(0, 1fr))`, gap:"8px" }}>
+        <dl style={{ margin:0, display:"grid", gridTemplateColumns:`repeat(${isPhone ? 2 : 3}, minmax(0, 1fr))`, gap:"8px" }}>
           {goalBoxes(stats, 8, (s) => (
-            <div key={s.t} style={{ border:`1px solid ${T.border}`, borderRadius:"10px", padding:"8px 10px", background:T.bgCard, minWidth:0, ...(s.date ? goalDateBox : {}) }}>
+            <div key={s.t} style={{ border:`1px solid ${T.border}`, borderRadius:"10px", padding:"8px 10px", background:T.bgCard, minWidth:0, ...(s.date ? goalDateBox : isPhone && s.wide ? { gridColumn:"1 / -1" } : {}) }}>
               <dt style={{ fontSize:"12px", color:T.textSecondary, display:"flex", alignItems:"center", gap:"4px" }}>{s.t}{s.term && <TermHint term={s.term}/>}</dt>
               <dd className="n" style={{ margin:"2px 0 0", fontSize:"13px", fontWeight:700, textAlign:isRTL ? "right" : "left", whiteSpace:"normal" }}>{s.v}</dd>
             </div>
@@ -9165,6 +9475,72 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
     return priceDetail(r);
   };
 
+  // ── CR-36: how much of the plan is executed. A hidden amount leaves the percentage in view. ──
+  const strongMoney = (v) => <b className="n" style={{ color:T.textPrimary }}>{money(v)}</b>;
+  const progressOf = (r, height = "6px") => {
+    const g = r.goal;
+    if (g && (g.noAmount || g.needsReview)) {
+      return <span style={{ display:"inline-block", fontSize:"12px", fontWeight:600, color:T.warning, background:T.warningBg, borderRadius:"8px", padding:"5px 10px", whiteSpace:"normal", lineHeight:1.5 }}>{g.noAmount ? X.needAmount : X.review}</span>;
+    }
+    if (g) {
+      const filled = Math.min(100, g.pct);
+      return (
+        <div style={{ display:"grid", gap:"4px" }}>
+          <div style={{ display:"flex", alignItems:"center", gap:"10px" }}>
+            <div role="meter" aria-label={X.pctDone} aria-valuemin={0} aria-valuemax={100} aria-valuenow={filled} aria-valuetext={`${g.pct}%`} style={{ flex:1, height, borderRadius:"4px", background:T.border, overflow:"hidden" }}>
+              <div style={{ width:`${filled}%`, height:"100%", borderRadius:"4px", background:T.positive }}/>
+            </div>
+            <b className="n" style={{ fontSize:"14px" }}>{g.pct}%</b>
+          </div>
+          <div style={{ display:"flex", flexWrap:"wrap", justifyContent:"space-between", gap:"0 12px", fontSize:"12px", color:T.textSecondary }}>
+            <span>{X.executed} {strongMoney(g.executed)}</span>
+            <span>{g.over > 0 ? fillNodes(X.overPlan, { v:strongMoney(g.over) }) : g.remaining > 0 ? <>{X.remaining} {strongMoney(g.remaining)}</> : X.planDone}</span>
+          </div>
+        </div>
+      );
+    }
+    if (r.planned) return <span style={{ color:T.textSecondary }}>{X.notStarted}</span>;
+    return r.levels?.total ? <span>{X.levels(r.levels.done, r.levels.total)}</span> : "—";
+  };
+  const measured = (r) => Boolean(r.goal) && !r.goal.noAmount && !r.goal.needsReview;
+
+  // The buys (or the sales) linked to a goal plan: each one opens its own window. The buy that
+  // started an investment opens the investment.
+  const startingBuy = (investmentId) => {
+    const buys = (db?.trades || []).filter((trade) => trade.investmentId === investmentId && trade.kind === TRADE_KINDS.BUY);
+    return buys.find((trade) => trade.opening) || buys.reduce((a, b) => (!a || String(b.created_at || "") < String(a.created_at || "") ? b : a), null);
+  };
+  const linkedList = (trades) => (
+    <ul style={{ listStyle:"none", margin:0, padding:0 }}>
+      {trades.map((trade, i) => {
+        const inv = (db?.investments || []).find((x) => x.id === trade.investmentId);
+        const sale = trade.kind === TRADE_KINDS.SELL;
+        const starts = !sale && startingBuy(trade.investmentId)?.id === trade.id;
+        const mark = inv?.is_hidden ? X.stArchived : isClosedStatus(inv?.status) ? X.stClosed : isPausedStatus(inv?.status) ? X.stPaused : "";
+        const pausedMark = mark === X.stPaused;
+        const open = () => windows.open(starts
+          ? { type:"investment", mode:"view", id:trade.investmentId, portfolioId:trade.portfolioId }
+          : { type:"trade", mode:"view", kind:trade.kind, tradeId:trade.id, portfolioId:trade.portfolioId });
+        const Go = isRTL ? ChevronLeft : ChevronRight;
+        return (
+          <li key={trade.id} style={{ borderTop:i ? `1px solid ${T.border}` : undefined }}>
+            <button type="button" onClick={open} style={{ width:"100%", border:"none", background:"none", color:"inherit", fontFamily:"inherit", textAlign:"start", cursor:"pointer", display:"flex", alignItems:"center", gap:"12px", padding:"11px 0", minHeight:"52px" }}>
+              <span style={{ flex:1, minWidth:0, display:"grid", gap:"2px" }}>
+                <span dir="auto" style={{ fontSize:"14px", fontWeight:600, overflowWrap:"anywhere", textAlign:isRTL ? "right" : "left" }}>{inv?.name || "—"}</span>
+                <span style={{ fontSize:"12px", color:T.textSecondary }}>
+                  {sale ? X.sell : starts ? X.newInv : X.buy} · <span className="n">{formatDateDisplay(trade.date) || "—"}</span>{sale && <> · {X.soldCost} <span className="n">{money(num(trade.costOfSold))}</span></>}
+                  {mark && <> <span style={{ display:"inline-block", fontSize:"11px", fontWeight:700, borderRadius:"999px", padding:"1px 8px", whiteSpace:"nowrap", color:pausedMark ? T.warning : T.textInk2, background:pausedMark ? T.warningBg : T.bgApp }}>{mark}</span></>}
+                </span>
+              </span>
+              <span className="n" style={{ fontSize:"14px", fontWeight:700 }}>{money(num(trade.amount))}</span>
+              <Go size={16} color={T.textSecondary} style={{ flex:"none" }}/>
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+
   // ── the View window (CR-31 model C: read-only, follows the app's hide-amounts eye) ──
   const viewWindow = (r) => {
     const S = TP_STEP_TX[isRTL ? "ar" : "en"];
@@ -9223,7 +9599,7 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
         {typeChip}{statusChip(r)}{extra && chip(extra)}
         {/* CR-32 item 8: the line follows the page; only the names have their own direction. */}
         {!pfLike && <span dir={isRTL ? "rtl" : "ltr"}>{r.sym ? <><bdi>{r.sym}</bdi> · </> : null}<bdi>{r.pfName}</bdi>
-          {r.scope === "asset" && r.Q > 0 && <> · {fillMessage(S.hold, { q:tpIso(maskText(tpFmt(r.Q, r.Q % 1 ? 2 : 0))), many:tpUnitWord(isRTL, r.type, r.Q), c:tpIso(priceTxt(r.ref)) })}</>}
+          {r.scope === "asset" && r.Q > 0 && <> · {fillMessage(S.hold, { q:tpIso(maskText(qtyText(r.Q))), many:tpUnitWord(isRTL, r.type, r.Q), c:tpIso(priceTxt(r.ref)) })}</>}
           {r.scope === "asset" && r.price > 0 && <> · {S.scCur} <span className="n">{priceTxt(r.price)}</span></>}</span>}
       </div>
     );
@@ -9238,7 +9614,7 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
       </Modal>
     );
 
-    // ── a goal plan: the payment path and six facts ──
+    // ── a goal plan: the amount and what is linked to it (CR-36), the payment path and the facts ──
     if (goal) {
       const amount = tpNum(P.plannedAmount), rate = tpGoalRatePct(P);
       const sched = tpGoalSchedule(P.startDate, P.endDate, P.frequency || "quarterly");
@@ -9249,22 +9625,66 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
       const rateTxt = rate == null ? "—" : `${tpFmt(rate)}%`;
       const rateNote = rate != null && amount != null && !pctOnly ? fillMessage(S.gRetAmt, { a:tpIso(money((amount * rate) / 100)) }) : "";
       const facts = [
-        ...(pctOnly ? [] : [{ k:G.amount, v:money(amount), note:r.scope === "pf" && amount > 0 && Math.abs(amount - visible(db?.investments || []).filter((inv) => inv.portfolioId === r.item?.id && isActiveInvestment(inv) && !isCashInvestment(inv)).reduce((s, inv) => s + (costBasis(inv) || 0), 0)) < 0.005 ? S.pfAmtCost : "" }]),
-        { k:G.rate, v:rateTxt, note:rateNote },
+        { k:G.rate, v:rateTxt, note:rateNote, wide:true },
         { date:true, k:S.gStart, v:tpDateTxt(P.startDate) },
         { date:true, k:S.gEnd, v:tpDateTxt(P.endDate), term:terms.maturity },
         { k:G.payout, v:S.freq[P.frequency] || "—", note:sched ? tpPays(isRTL, sched.cnt) : "" },
         { k:G.atMat, v:G.mat[P.atMaturity] || "—", note:moveTo || "" },
       ];
+      const g = r.goal;
+      const boxSt = { ...cardSt, padding:"14px 16px", minWidth:0 };
+      const quietSt = { ...boxSt, background:T.surface2 };
+      const boxHead = (title, total, quiet) => (
+        <h4 style={{ margin:"0 0 10px", fontSize:quiet ? "13px" : "14px", fontWeight:quiet ? 600 : 700, color:quiet ? T.textInk2 : T.textPrimary, display:"flex", justifyContent:"space-between", alignItems:"baseline", gap:"8px" }}>
+          <span>{title}</span>{total != null && <span className="n">{money(total)}</span>}
+        </h4>
+      );
+      const nowFigure = (label, value) => (
+        <div style={{ minWidth:0 }}><dt style={{ fontSize:"12px", color:T.textSecondary }}>{label}</dt><dd style={{ margin:"2px 0 0", fontSize:"14px", fontWeight:600, color:T.textInk2 }}><span className="n">{value}</span></dd></div>
+      );
       return shell(
         <>
           {head(r.planned ? S.gNotStarted : sched ? fillMessage(S.gGotAria, { n:got, t:sched.cnt }) : null)}
+          <div style={{ display:"grid", gridTemplateColumns:isPhone || !g ? "minmax(0, 1fr)" : "minmax(0, 3fr) minmax(0, 2fr)", gap:"12px" }}>
+            <div style={boxSt}>
+              <div style={{ fontSize:"12px", color:T.textSecondary }}>{X.plannedAmount}</div>
+              <div style={{ fontSize:"22px", fontWeight:800, lineHeight:1.35, marginBottom:"6px" }}><span className="n">{money(r.plannedMoney)}</span></div>
+              {progressOf(r, "8px")}
+            </div>
+            {g && (
+              <div style={quietSt}>
+                {boxHead(pfLike ? X.nowPf : X.nowAsset, null, true)}
+                <dl style={{ margin:0, display:"grid", gridTemplateColumns:"repeat(2, minmax(0, 1fr))", gap:"10px" }}>
+                  {nowFigure(pfLike ? X.curPf : X.curAsset, money(g.cost))}
+                  {nowFigure(X.afterPlan, measured(r) ? money(g.after) : "—")}
+                </dl>
+              </div>
+            )}
+          </div>
+          {g && (
+            <div style={boxSt}>
+              {boxHead(<>{X.linked}{g.buys.length > 0 && <> (<span className="n">{g.buys.length}</span>)</>}</>, g.buys.length ? g.executed : null)}
+              {g.buys.length ? linkedList(g.buys) : (
+                <div style={{ textAlign:"center", padding:"16px 10px 10px" }}>
+                  <b style={{ fontSize:"14px" }}>{X.linkedNone}</b>
+                  <p style={{ margin:"4px auto 0", fontSize:"13px", color:T.textSecondary, lineHeight:1.7, maxWidth:"420px" }}>{X.linkedHow}</p>
+                </div>
+              )}
+            </div>
+          )}
+          {g && g.sales.length > 0 && (
+            <div style={quietSt}>
+              {boxHead(<>{X.linkedSales} (<span className="n">{g.sales.length}</span>)</>, g.salesAmount, true)}
+              <div style={{ ...hp, marginTop:"-6px" }}>{X.linkedSalesNote}</div>
+              {linkedList(g.sales)}
+            </div>
+          )}
           <GoalPath sched={sched} profit={profit} isRTL={isRTL} money={money} planned={!!r.planned}/>
-          <div style={{ display:"grid", gridTemplateColumns:`repeat(${isPhone ? 2 : 3}, minmax(0, 1fr))`, gap:"10px" }}>
+          <div style={{ display:"grid", gridTemplateColumns:`repeat(${isPhone ? 2 : 5}, minmax(0, 1fr))`, gap:"10px" }}>
             {goalBoxes(facts, 10, (f) => (
-              <div key={f.k} style={{ ...cardSt, padding:"10px 12px", minWidth:0, ...(f.date ? goalDateBox : {}) }}>
+              <div key={f.k} style={{ ...cardSt, padding:"10px 12px", minWidth:0, ...(f.date ? goalDateBox : isPhone && f.wide ? { gridColumn:"1 / -1" } : {}) }}>
                 <div style={{ fontSize:"12px", color:T.textSecondary, display:"flex", alignItems:"center", gap:"4px" }}>{f.k}{f.term && <TermHint term={f.term}/>}</div>
-                <div className={tpIsWords(f.v) ? undefined : "n"} dir={tpIsWords(f.v) ? (isRTL ? "rtl" : "ltr") : undefined} style={{ fontSize:"15px", fontWeight:700, marginTop:"2px", textAlign:isRTL ? "right" : "left", whiteSpace:"normal" }}>{f.v}</div>
+                <div className={tpIsWords(f.v) ? undefined : "n"} dir={tpIsWords(f.v) ? (isRTL ? "rtl" : "ltr") : undefined} style={{ fontSize:"14px", fontWeight:700, marginTop:"2px", textAlign:isRTL ? "right" : "left", whiteSpace:"normal" }}>{f.v}</div>
                 {f.note && <div style={{ fontSize:"11px", color:T.textInk2, marginTop:"2px" }}>{f.note}</div>}
               </div>
             ))}
@@ -9452,7 +9872,12 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
       {r.planned && <span style={{ fontSize:"11px", fontWeight:700, color:T.warning, border:`1px dashed ${T.warning}`, borderRadius:"999px", padding:"0 8px", whiteSpace:"nowrap" }}>{X.tagPlanned}</span>}
     </>
   );
-  const sub = (r) => (r.scope === "pf" ? fillMessage(X.coverSub, { n:r.covered.length, m:r.assets.length }) : r.scope === "planPf" ? fillMessage(X.plannedAssetsSub, { n:r.passets.length }) : "");
+  // CR-36: the small line under the name: the kind, the method, the portfolio, what it covers
+  const subLine = (r) => {
+    const parts = [tpIsGoalPlan(r.plan) ? X.vGoalType : X.vPriceType, r.method !== "—" && r.method, (r.scope === "asset" || r.scope === "planAsset") && r.pfName,
+      r.scope === "pf" && !r.goal && fillMessage(X.coverSub, { n:r.covered.length, m:r.assets.length }), r.scope === "planPf" && r.passets.length > 0 && fillMessage(X.plannedAssetsSub, { n:r.passets.length })].filter(Boolean);
+    return <div style={{ fontSize:"12px", color:T.textSecondary }}>{parts.map((part, i) => <React.Fragment key={i}>{i > 0 && " · "}<bdi>{part}</bdi></React.Fragment>)}</div>;
+  };
   const statusChip = (r) => (r.inactive
     ? <span data-app-tooltip={X.stInactiveTip} tabIndex={0} style={{ fontSize:"12px", fontWeight:700, color:T.textSecondary, background:T.surface2, borderRadius:"999px", padding:"2px 10px", whiteSpace:"nowrap" }}>{X.stInactive}</span>
     : <span style={{ fontSize:"12px", fontWeight:700, color:r.planned ? T.warning : T.positive, background:r.planned ? T.warningBg : T.positiveBg, borderRadius:"999px", padding:"2px 10px", whiteSpace:"nowrap" }}>{r.planned ? X.stPlanned : X.stActive}</span>
@@ -9466,21 +9891,35 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
     </div>
   );
   const roiColor = (v) => (v == null ? T.textSecondary : v >= 0 ? T.positive : T.negative);
-  const valueCell = (r) => (
+  const small = (content) => <div style={{ fontSize:"11px", color:T.textSecondary, fontWeight:500 }}>{content}</div>;
+  const plannedCell = (r) => (
     <>
-      <span className="n">{money(r.value)}</span>
-      {r.planned && r.value != null && <div style={{ fontSize:"11px", color:T.warning }}>{X.plannedAmount}</div>}
+      <span className="n">{money(r.plannedMoney)}</span>
+      {r.isDcaSum && small(X.dcaSum)}
     </>
   );
+  const costCell = (r) => (
+    <>
+      <span className="n">{money(r.cost)}</span>
+      {measured(r) && small(<>{X.afterPlan} <span className="n">{money(r.goal.after)}</span></>)}
+    </>
+  );
+  const roiCell = (r) => <span className="n" style={{ color:roiColor(r.roi), fontWeight:600 }}>{signedPct(r.roi)}</span>;
   const priceCell = (r) => (
     <>
       <span className="n">{priceTxt(r.price)}</span>
       {r.planned && r.price > 0 && <div style={{ fontSize:"11px", color:T.textSecondary }}>{X.youEntered}</div>}
     </>
   );
+  // The "owned now" figures of a phone card.
+  const ownedNow = (r) => (r.goal ? [[X.colCost, <span className="n">{money(r.cost)}</span>], [X.colValue, <span className="n">{money(r.value)}</span>], [X.colRoi, roiCell(r)]]
+    : r.planned ? (r.price > 0 ? [[X.colPrice, priceCell(r)]] : [])
+    : [[X.colValue, <span className="n">{money(r.value)}</span>], [X.colRoi, roiCell(r)], [X.colPrice, priceCell(r)]]);
   const plannedEdge = (r) => (r.planned ? `3px dashed ${T.warning}` : "3px solid transparent");
   const th = { textAlign:"start", padding:"10px 8px", fontSize:"12px", fontWeight:600, color:T.textSecondary, whiteSpace:"nowrap" };
   const td = { padding:"10px 8px", fontSize:"13px", whiteSpace:"nowrap" };
+  const ownTd = { ...td, color:T.textInk2 };
+  const ownEdge = { borderInlineStart:`1px solid ${T.borderStrong}`, paddingInlineStart:"14px" }; // where "Owned now" starts
   const toggleBtn = (r, open) => (
     <button type="button" onClick={() => setOpenId(open ? "" : r.id)} aria-expanded={open} aria-label={fillMessage(open ? X.close : X.open, { name:rowLabel(r) })}
       style={{ ...iconBtn, width:"36px", height:"36px", fontSize:"14px" }}>{open ? "▾" : (isRTL ? "◂" : "▸")}</button>
@@ -9496,18 +9935,25 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
               <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", gap:"8px" }}>
                 <div style={{ minWidth:0 }}>
                   <div style={{ display:"flex", alignItems:"center", gap:"6px", flexWrap:"wrap" }}>
-                    <span dir="auto" style={{ textAlign:isRTL ? "right" : "left", fontWeight:700, fontSize:"15px", color:r.planned ? T.textInk2 : T.textPrimary }}>{rowName(r)}</span>
+                    <span dir="auto" style={{ textAlign:isRTL ? "right" : "left", fontWeight:700, fontSize:"15px", overflowWrap:"anywhere", color:r.planned ? T.textInk2 : T.textPrimary }}>{rowLabel(r)}</span>
                     {r.sym && <span className="n" style={{ fontSize:"12px", color:T.textSecondary }}>{r.sym}</span>}{tags(r)}
                   </div>
-                  <div style={{ fontSize:"12px", color:T.textSecondary }}><bdi>{r.pfName}</bdi> · <bdi>{r.method}</bdi>{sub(r) && <> · <bdi>{sub(r)}</bdi></>}</div>
+                  {subLine(r)}
                 </div>
                 {statusChip(r)}
               </div>
-              <dl style={{ margin:0, display:"grid", gridTemplateColumns:"repeat(3, minmax(0, 1fr))", gap:"6px", fontSize:"12px" }}>
-                <div><dt style={{ color:T.textSecondary }}>{X.colValue}</dt><dd style={{ margin:0, fontWeight:700 }}>{valueCell(r)}</dd></div>
-                <div><dt style={{ color:T.textSecondary }}>{X.colRoi}</dt><dd className="n" style={{ margin:0, fontWeight:700, color:roiColor(r.roi), textAlign:isRTL ? "right" : "left" }}>{signedPct(r.roi)}</dd></div>
-                <div><dt style={{ color:T.textSecondary }}>{X.colPrice}</dt><dd style={{ margin:0, fontWeight:700 }}>{priceCell(r)}</dd></div>
-              </dl>
+              <div>
+                <div style={{ fontSize:"12px", color:T.textSecondary }}>{r.goal || r.plannedMoney != null ? X.plannedAmount : X.progress}</div>
+                {(r.goal || r.plannedMoney != null) && <div style={{ fontSize:"22px", fontWeight:800, lineHeight:1.35, marginBottom:"6px" }}>{plannedCell(r)}</div>}
+                <div style={{ fontSize:"13px" }}>{progressOf(r)}</div>
+              </div>
+              {ownedNow(r).length > 0 && (
+                <dl style={{ margin:0, paddingTop:"10px", borderTop:`1px solid ${T.border}`, display:"grid", gridTemplateColumns:"repeat(3, minmax(0, 1fr))", gap:"6px", fontSize:"12px" }}>
+                  <div style={{ gridColumn:"1 / -1", color:T.textSecondary }}>{X.owned}</div>
+                  {ownedNow(r).map(([label, value]) => <div key={label} style={{ minWidth:0 }}><dt style={{ color:T.textSecondary }}>{label}</dt><dd style={{ margin:0, fontWeight:600, color:T.textInk2 }}>{value}</dd></div>)}
+                  {measured(r) && <div style={{ gridColumn:"1 / -1", color:T.textSecondary }}>{X.afterPlan} <b className="n" style={{ color:T.textInk2 }}>{money(r.goal.after)}</b></div>}
+                </dl>
+              )}
               <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center" }}>
                 <button type="button" onClick={() => setOpenId(open ? "" : r.id)} aria-expanded={open} aria-label={fillMessage(open ? X.close : X.open, { name:rowLabel(r) })}
                   style={{ height:"44px", border:"none", background:"none", color:T.info, fontSize:"13px", fontWeight:700, cursor:"pointer", padding:0, fontFamily:"inherit" }}>{open ? "▾" : (isRTL ? "◂" : "▸")} {X.details}</button>
@@ -9523,10 +9969,15 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
     // position:relative keeps the two hidden header words inside this box; without it they
     // stuck out of it and the whole page moved sideways on a tablet (QA B8).
     <EndColumnScroll isRTL={isRTL} style={{ position:"relative", marginTop:"12px", background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"16px" }}>
-      <table style={{ width:"100%", minWidth:"900px", borderCollapse:"collapse" }}>
+      <table style={{ width:"100%", minWidth:"1100px", borderCollapse:"collapse" }}>
         <thead><tr style={{ background:T.surface2 }}>
+          <td colSpan={4}/>
+          <th scope="colgroup" colSpan={4} style={{ ...th, ...ownEdge, paddingBottom:0, fontWeight:700, color:T.textInk2 }}>{X.owned}</th>
+          <td/>
+          <td className="stuck-end" style={stuckEnd}/>
+        </tr><tr style={{ background:T.surface2 }}>
           <th scope="col" style={{ ...th, width:"44px" }}><span className="sr-only" style={{ position:"absolute", width:"1px", height:"1px", overflow:"hidden", clip:"rect(0 0 0 0)" }}>{X.details}</span></th>
-          {[X.colOn, X.colPf, X.colMethod, X.colCost, X.colValue, X.colRoi, X.colPrice, X.colStatus].map((h) => <th key={h} scope="col" style={th}>{h}</th>)}
+          {[X.colOn, X.plannedAmount, X.progress, X.colCost, X.colValue, X.colRoi, X.colPrice, X.colStatus].map((h) => <th key={h} scope="col" style={{ ...th, ...(h === X.colCost ? ownEdge : {}) }}>{h}</th>)}
           <th scope="col" className="stuck-end" style={{ ...th, ...stuckEnd }}><span style={{ position:"absolute", width:"1px", height:"1px", overflow:"hidden", clip:"rect(0 0 0 0)" }}>{X.colActions}</span></th>
         </tr></thead>
         <tbody>
@@ -9536,19 +9987,19 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
               <React.Fragment key={r.id}>
                 <tr id={`tp-row-${r.id}`} style={{ borderTop:`1px solid ${T.border}`, background:open ? T.surface2 : T.bgCard }}>
                   <td style={{ ...td, padding:"6px 4px", borderInlineStart:plannedEdge(r) }}>{toggleBtn(r, open)}</td>
-                  <td style={{ ...td, whiteSpace:"normal", minWidth:"180px" }}>
-                    <div style={{ display:"flex", alignItems:"center", gap:"8px", flexWrap:"wrap" }}>
-                      <span dir="auto" style={{ textAlign:isRTL ? "right" : "left", fontWeight:700, color:r.planned ? T.textInk2 : T.textPrimary }}>{rowName(r)}</span>
+                  <td style={{ ...td, whiteSpace:"normal", minWidth:"205px", maxWidth:"290px" }}>
+                    <div style={{ display:"flex", alignItems:"center", gap:"6px", flexWrap:"wrap" }}>
+                      <span dir="auto" style={{ textAlign:isRTL ? "right" : "left", fontWeight:700, overflowWrap:"anywhere", color:r.planned ? T.textInk2 : T.textPrimary }}>{rowLabel(r)}</span>
                       {r.sym && <span className="n" style={{ fontSize:"12px", color:T.textSecondary }}>{r.sym}</span>}{tags(r)}
                     </div>
-                    {sub(r) && <div style={{ fontSize:"12px", color:T.textSecondary }}>{sub(r)}</div>}
+                    {subLine(r)}
                   </td>
-                  <td style={{ ...td, textAlign:isRTL ? "right" : "left" }} dir="auto">{r.pfName}</td>
-                  <td style={{ ...td, color:T.textInk2 }}>{r.method}</td>
-                  <td style={td}><span className="n">{money(r.cost)}</span></td>
-                  <td style={td}>{valueCell(r)}</td>
-                  <td style={td}><span className="n" style={{ color:roiColor(r.roi), fontWeight:600 }}>{signedPct(r.roi)}</span></td>
-                  <td style={td}>{priceCell(r)}</td>
+                  <td style={{ ...td, ...(r.plannedMoney != null ? { fontSize:"17px", fontWeight:800 } : { color:T.textSecondary }) }}>{plannedCell(r)}</td>
+                  <td style={td}><div style={measured(r) ? { minWidth:"220px" } : undefined}>{progressOf(r)}</div></td>
+                  <td style={{ ...ownTd, ...ownEdge }}>{costCell(r)}</td>
+                  <td style={ownTd}><span className="n">{money(r.value)}</span></td>
+                  <td style={ownTd}>{roiCell(r)}</td>
+                  <td style={ownTd}>{priceCell(r)}</td>
                   <td style={td}>{statusChip(r)}</td>
                   <td className="stuck-end" style={{ ...td, ...stuckEnd, padding:"6px 8px" }}>{actions(r)}</td>
                 </tr>
@@ -9628,6 +10079,7 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
       {confirmDelete && (
         <Modal title={fillMessage(confirmDelete.scope === "planPf" ? X.deletePlannedPfTitle : X.deleteTitle, { name:rowLabel(confirmDelete) })} onClose={() => setConfirmDelete(null)} maxWidth="440px" closeOnEsc>
           <div style={{ fontSize:"14px", color:T.textInk2, lineHeight:1.7 }}>{delBody(confirmDelete)}</div>
+          {confirmDelete.goal && confirmDelete.goal.buys.length + confirmDelete.goal.sales.length > 0 && <div style={{ marginTop:"12px", paddingInlineStart:"10px", borderInlineStart:`3px solid ${T.positive}`, fontSize:"14px", color:T.textInk2, lineHeight:1.7 }}>{X.delLinks}</div>}
           <div style={{ display:"flex", justifyContent:"flex-end", gap:"8px", marginTop:"18px" }}>
             <Btn variant="secondary" onClick={() => setConfirmDelete(null)}>{X.cancel}</Btn>
             <Btn variant="danger" onClick={() => runDelete(confirmDelete)}>{X.deleteOk}</Btn>
@@ -9857,8 +10309,9 @@ const TP_STEP_TX = {
     gAmtNeed:"اكتب مبلغ أكبر من صفر.", eEntryBoth:"اكتب بداية منطقة الدخول ونهايتها.", eAmtNeed:"اكتب المبلغ المخطط، أكبر من صفر.", eCurPos:"السعر الحالي يجب أن يكون أكبر من صفر، أو اتركه فارغًا.",
     exAsset:"أصل مثال", onEx:"على أصل مثال", rulerPp:"المحفظة ما زالت فارغة، فالمسطرة على أصل مثال تكلفته 100، وكل أصل سيُحسب من تكلفته عند شرائه.",
     scEntry:"منطقة الدخول", scAmt:"المبلغ", scQty:"نحو {n}", scCur:"السعر الحالي", scNotBought:"لم تشترِه بعد", scCcy:"العملة", scAssets:"الأصول المخططة", scNoAssets:"لا توجد أصول بعد",
-    pfAmtFrom:"محسوب من مجموع تكلفة الأصول النشطة: {a}. يمكنك تغييره.", pfAmtChanged:"مجموع تكلفة الأصول النشطة {a}، وقد غيّرته.", pfAmtReset:"أرجِعه إلى التكلفة",
-    ppAmtEmpty:"المحفظة ما زالت فارغة، فاكتب المبلغ الذي تنوي وضعه فيها.", pfAmtCost:"مجموع تكلفة الأصول النشطة",
+    newMoney:"المبلغ الجديد للخطة", addPf:"مبلغ تنوي إضافته إلى المحفظة، فوق تكلفتها الحالية {c}.", afterPf:"بعد اكتمال الخطة تصبح تكلفة المحفظة {c}.",
+    addAsset:"مبلغ تنوي إضافته إلى الأصل، فوق تكلفته الحالية {c}.", afterAsset:"بعد اكتمال الخطة تصبح تكلفة الأصل {c}.",
+    ppAmtEmpty:"المحفظة ما زالت فارغة، فاكتب المبلغ الذي تنوي وضعه فيها.",
     gPath:"مسار الدفعات", gToday:"اليوم", gStart:"البداية", gEnd:"الاستحقاق", gGot:"وصلت", gNotYet:"لم تصل", gExpected:"دفعة متوقعة", gNotStarted:"لم تبدأ بعد", gNext:"الدفعة القادمة {d} · {a}", gNotOk:"يظهر المسار عندما تكتمل الخانات.",
     gPayAria:"الدفعة {n}، {d}، {s}", gGotAria:"وصلت {n} من {t}",
     gRetSeg:"العائد: نسبة أم مبلغ", gRetPct:"أي {p}% في السنة", gRetAmt:"أي {a} في السنة", gYear:"في السنة",
@@ -9890,8 +10343,9 @@ const TP_STEP_TX = {
     gAmtNeed:"Enter an amount above zero.", eEntryBoth:"Enter the start and end of the entry zone.", eAmtNeed:"Enter the planned amount, above zero.", eCurPos:"The current price must be above zero, or leave it empty.",
     exAsset:"Example asset", onEx:"on an example asset", rulerPp:"The portfolio is still empty, so the ruler uses an example asset costing 100. Each asset is measured from its own cost once you buy it.",
     scEntry:"Entry zone", scAmt:"Amount", scQty:"about {n}", scCur:"Current price", scNotBought:"not bought yet", scCcy:"Currency", scAssets:"Planned assets", scNoAssets:"no assets yet",
-    pfAmtFrom:"From the total cost of the active assets: {a}. You can change it.", pfAmtChanged:"The active assets cost {a} in total, and you changed it.", pfAmtReset:"Reset to cost",
-    ppAmtEmpty:"The portfolio is still empty, so enter the amount you plan to put in.", pfAmtCost:"Total cost of the active assets",
+    newMoney:"New money for the plan", addPf:"The amount you plan to add to the portfolio, on top of its current cost of {c}.", afterPf:"After the plan, the portfolio cost becomes {c}.",
+    addAsset:"The amount you plan to add to the asset, on top of its current cost of {c}.", afterAsset:"After the plan, the asset cost becomes {c}.",
+    ppAmtEmpty:"The portfolio is still empty, so enter the amount you plan to put in.",
     gPath:"Payout timeline", gToday:"Today", gStart:"Start", gEnd:"Maturity", gGot:"Received", gNotYet:"Not yet", gExpected:"Expected payout", gNotStarted:"Not started yet", gNext:"Next payout {d} · {a}", gNotOk:"The timeline shows once the fields are complete.",
     gPayAria:"Payout {n}, {d}, {s}", gGotAria:"Received {n} of {t}",
     gRetSeg:"Return: percent or amount", gRetPct:"That is {p}% a year", gRetAmt:"That is {a} a year", gYear:"a year",
@@ -10045,22 +10499,21 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
       const own = allInvestments.filter((inv) => inv.portfolioId === pf?.id && isActiveInvestment(inv) && Number(inv.purchasePrice) > 0);
       const free = own.filter((inv) => !hasActiveTradingPlan(inv.tradingPlan));
       const ex = (free.length ? free : own).map((inv) => ({ id:inv.id, name:inv.symbol || inv.name || "—", cost:Number(inv.purchasePrice), qty:Number(inv.quantity) || 0 }));
-      // a goal plan's planned amount starts at the cost of the portfolio's active assets, cash left out (CR-26)
-      const defAmt = allInvestments.filter((inv) => inv.portfolioId === pf?.id && isActiveInvestment(inv) && !isCashInvestment(inv)).reduce((s, inv) => s + (costBasis(inv) || 0), 0);
-      return { form, noAmount:true, defAmt:defAmt > 0 ? defAmt : null, type:pf?.type, cur:pf?.currency || "USD", pf, plan, targetName:pf?.name || "—", ex };
+      // owner (CR-36): what exists already, so a goal plan's amount is new money on top of its cost
+      return { form, noAmount:true, owner:{ portfolioId:pf?.id }, type:pf?.type, cur:pf?.currency || "USD", pf, plan, targetName:pf?.name || "—", ex };
     }
     if (sc === "planPf") {
       const pp = editing ? (db?.plannedPortfolios || []).find((x) => x.id === request.id) : null;
       const plan = pp?.tradingPlan;
       const form = tpIsGoalPlan(plan) ? "target" : (tpHasLevels(plan) ? "pct" : (planKindForType(s1.ppType) === "price" ? "pct" : "target"));
-      return { form, noAmount:true, defAmt:null, type:s1.ppType, cur:countryCurrency(s1.ppCountry), plan, targetName:s1.ppName || "—", ex:[] };
+      return { form, noAmount:true, type:s1.ppType, cur:countryCurrency(s1.ppCountry), plan, targetName:s1.ppName || "—", ex:[] };
     }
     if (sc === "asset") {
       const asset = allInvestments.find((x) => x.id === s1.assetId);
       const pf = pfOf(asset?.portfolioId);
       const plan = asset?.tradingPlan;
       const form = tpIsGoalPlan(plan) ? "target" : (tpHasLevels(plan) ? "price" : (planKindForType(pf?.type) === "price" ? "price" : "target"));
-      return { form, asset, type:pf?.type, cur:portfolioCurrency(db, asset?.portfolioId), pf, plan, targetName:asset?.name || "—", ex:[] };
+      return { form, asset, owner:{ portfolioId:asset?.portfolioId, investmentId:asset?.id }, type:pf?.type, cur:portfolioCurrency(db, asset?.portfolioId), pf, plan, targetName:asset?.name || "—", ex:[] };
     }
     const pf = pfOf(s1.paPf);
     const pa = editing ? (db?.plannedAssets || []).find((x) => x.id === request.id) : null;
@@ -10075,10 +10528,11 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
 
   // the values: loaded once per scope / target
   const startValues = () => {
-    let ref = null, defaultAmount = null;
-    if (s1.scope === "asset" && k.asset) { ref = Number(k.asset.purchasePrice) || 0; defaultAmount = costBasis(k.asset); }
+    let ref = null;
+    if (s1.scope === "asset" && k.asset) ref = Number(k.asset.purchasePrice) || 0;
     if (k.plannedAsset) ref = entryMid(k.pa?.entryFrom, k.pa?.entryTo) || 0;
-    const vals = tpPlanToForm(k.plan, k.form, { ref, c0, defaultAmount:k.noAmount ? (k.form === "target" ? k.defAmt : null) : (k.plannedAsset ? tpNum(k.pa?.plannedAmount) : defaultAmount) });
+    // CR-36: a new goal plan's amount starts empty, never as the cost of what is there
+    const vals = tpPlanToForm(k.plan, k.form, { ref, c0, defaultAmount:k.plannedAsset ? tpNum(k.pa?.plannedAmount) : null });
     if (k.plannedAsset) Object.assign(vals, { entryLo:tpFilled(k.pa?.entryFrom) ? String(k.pa.entryFrom) : "", entryHi:tpFilled(k.pa?.entryTo) ? String(k.pa.entryTo) : "", amount:tpFilled(k.pa?.plannedAmount) ? String(k.pa.plannedAmount) : (vals.amount || "") });
     return vals;
   };
@@ -10115,8 +10569,9 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
     setS1Err(e);
     return !Object.keys(e).length;
   };
-  // any step opens; leaving the scope step checks it first
-  const goStep = (n) => { if (n === step) return; if (step === 1 && n > 1 && !check1()) return; setStep(n); };
+  // any step opens; leaving the scope step checks it first. CR-36: a refused number is fixed
+  // before its step is left, so it never goes out of sight as an empty one.
+  const goStep = (n) => { if (n === step || focusBadNumber()) return; if (step === 1 && n > 1 && !check1()) return; setStep(n); };
 
   // ── numbers, rules and helpers ──
   const num = tpNum;
@@ -10305,10 +10760,10 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
   // a number field: digits left to right, the unit at the end of the line (left in Arabic, right in English)
   const numField = ({ id, value, onChange, suffix, bad, label, errId, grow = "1 1 0", minW = "84px" }) => (
     <div style={{ position:"relative", flex:grow, minWidth:minW }}>
-      <input id={id} type="number" inputMode="decimal" step="any" value={value} onChange={onChange} aria-label={label} aria-invalid={bad || undefined} aria-describedby={bad && errId ? errId : undefined}
-        style={{ ...inputStyle(bad), direction:"ltr", textAlign:isRTL ? "right" : "left", fontFamily:"'Inter', sans-serif",
+      <NumberField id={id} value={value} onChange={onChange} isRTL={isRTL} aria-label={label} invalid={bad} describedBy={bad && errId ? errId : undefined}
+        style={{ ...inputStyle(bad), fontFamily:"'Inter', sans-serif",
           [isRTL ? "paddingLeft" : "paddingRight"]:suffix ? `${Math.max(28, String(suffix).length * 8 + 16)}px` : "10px" }}/>
-      {suffix && <span aria-hidden="true" style={{ position:"absolute", [isRTL ? "left" : "right"]:"10px", top:"50%", transform:"translateY(-50%)", fontSize:"12px", color:T.textSecondary, pointerEvents:"none" }}>{suffix}</span>}
+      {suffix && <span aria-hidden="true" style={{ position:"absolute", [isRTL ? "left" : "right"]:"10px", top:0, height:isPhone ? "44px" : "38px", display:"flex", alignItems:"center", fontSize:"12px", color:T.textSecondary, pointerEvents:"none" }}>{suffix}</span>}
     </div>
   );
   const dotEl = (c) => <span aria-hidden="true" style={{ width:"9px", height:"9px", borderRadius:"3px", flex:"none", display:"inline-block", background:c }}/>;
@@ -10473,7 +10928,7 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
   const targetText = s1.scope === "pf" ? `${tpName(k.targetName)} · ${X.allAssets}`
     : s1.scope === "planPf" ? `${tpName(s1.ppName)} · ${tpName(s1.ppType)} · ${tpName(k.cur)}`
     : s1.scope === "asset" ? `${tpName(k.asset?.name)}${k.asset?.symbol ? ` ${tpName(k.asset.symbol)}` : ""} · ${tpName(k.pf?.name)}`
-      + (Number(k.asset?.quantity) > 0 ? ` · ${fillMessage(S.hold, { q:tpIso(mt(fmt(Number(k.asset.quantity), Number(k.asset.quantity) % 1 ? 2 : 0))), many:tpUnitWord(isRTL, k.type, Number(k.asset.quantity)), c:tpIso(fmt(Number(k.asset.purchasePrice) || 0)) })}` : "")
+      + (Number(k.asset?.quantity) > 0 ? ` · ${fillMessage(S.hold, { q:tpIso(mt(qtyText(k.asset.quantity))), many:tpUnitWord(isRTL, k.type, Number(k.asset.quantity)), c:tpIso(fmt(Number(k.asset.purchasePrice) || 0)) })}` : "")
       + (effectiveCurrentPrice(db, k.asset) > 0 ? ` · ${S.scCur} ${tpIso(fmt(effectiveCurrentPrice(db, k.asset)))}` : "")
     : `${tpName(s1.paName)}${s1.paSym ? ` ${tpName(s1.paSym)}` : ""} · ${tpName(k.pf?.name)}`;
   // a zone typed high → low is saved low → high
@@ -10498,9 +10953,12 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
     return null;
   };
   const save = () => {
-    if (focusBadDate()) return; // CR-32
+    if (focusBadDate() || focusBadNumber()) return; // CR-32, CR-36
     if (errCount) { setTried(true); const bad = isTarget ? null : firstBadStep(); if (bad) setStep(bad); return; }
     const plan = tpFormToPlan(ordered(), k.form, { keepPct:s1.scope === "asset" });
+    // CR-36: a goal plan keeps its id (its linked trades carry it), a new one starts from zero.
+    // Saving it here is the review of its amount: from now on it is new money.
+    if (isTarget && k.owner) Object.assign(plan, { id:tpIsGoalPlan(k.plan) ? goalPlanId(k.plan, k.owner.investmentId || k.owner.portfolioId) : newRecordId(), amountIsNew:true });
     let rowId = "";
     if (s1.scope === "pf") { patchItem("portfolios", s1.pfId, { tradingPlan:plan }); rowId = `p:${s1.pfId}`; }
     else if (s1.scope === "asset") { patchItem("investments", s1.assetId, { tradingPlan:plan }); rowId = `a:${s1.assetId}`; }
@@ -10585,13 +11043,13 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
             const eAmt = s1Err.paAmt || (shownErrs.includes("amount") ? errs.amount : "");
             return (
               <>
-                {field1(`${S.entry} ${S.from}`, <input id="tpf-entryLo" type="number" inputMode="decimal" step="any" aria-label={`${S.entry} ${S.from}`} value={s1.paLo} onChange={(e) => set1({ paLo:e.target.value })} style={inputStyle(Boolean(eEntry))}/>)}
-                {field1(`${S.entry} ${S.to}`, <input id="tpf-entryHi" type="number" inputMode="decimal" step="any" aria-label={`${S.entry} ${S.to}`} value={s1.paHi} onChange={(e) => set1({ paHi:e.target.value })} style={inputStyle(Boolean(eEntry))}/>, eEntry)}
+                {field1(`${S.entry} ${S.from}`, <NumberField id="tpf-entryLo" isRTL={isRTL} aria-label={`${S.entry} ${S.from}`} value={s1.paLo} onChange={(e) => set1({ paLo:e.target.value })} style={inputStyle(Boolean(eEntry))}/>)}
+                {field1(`${S.entry} ${S.to}`, <NumberField id="tpf-entryHi" isRTL={isRTL} aria-label={`${S.entry} ${S.to}`} value={s1.paHi} onChange={(e) => set1({ paHi:e.target.value })} style={inputStyle(Boolean(eEntry))}/>, eEntry)}
                 {field1(S.amount, numField({ id:"tpf-amount", value:s1.paAmt, onChange:(e) => set1({ paAmt:e.target.value }), suffix:k.cur, bad:Boolean(eAmt), label:S.amount, grow:"1 1 auto" }), eAmt)}
               </>
             );
           })()}
-          {field1(X.curPrice, <input type="number" inputMode="decimal" step="any" aria-label={X.curPrice} value={s1.paCur} onChange={(e) => set1({ paCur:e.target.value })} style={inputStyle(Boolean(s1Err.paCur))}/>, s1Err.paCur, X.curPriceHint)}
+          {field1(X.curPrice, <NumberField isRTL={isRTL} aria-label={X.curPrice} value={s1.paCur} onChange={(e) => set1({ paCur:e.target.value })} style={inputStyle(Boolean(s1Err.paCur))}/>, s1Err.paCur, X.curPriceHint)}
           {k.entry && refLine && <div style={{ ...hpStyle, flexBasis:"100%" }}>{refLine}</div>}
         </div>
       )}
@@ -10806,21 +11264,20 @@ function TradingPlanEditor({ request, onClose, onSaved }) {
       <div style={{ display:"flex", flexWrap:"wrap" }}><SegControl label={label} options={options} value={value} onChange={onChange} size={isPhone ? 40 : 34} wrap/></div>
     </div>
   );
+  // CR-36: the cost now, and after the amount typed here is all executed
+  const goalNow = isTarget && k.owner ? goalPlanProgress(db, { ...(k.plan || {}), plannedAmount:gAmt > 0 ? gAmt : 0 }, k.owner, countsInTotals) : null;
   const goalView = (
     <div style={{ display:"flex", flexDirection:"column", gap:"14px" }}>
       <p style={{ margin:0, fontSize:"12px", color:T.textInk2, lineHeight:1.7 }}>{k.noAmount ? (k.pf ? S.gIntroPf : S.gIntroPp) : S.gIntro}</p>
       {!(k.noAmount && !(gAmt > 0)) && <GoalPath sched={sched} profit={gProfit} isRTL={isRTL} money={money} planned={s1.scope === "planPf" || s1.scope === "planAsset"}/>}
       <div style={{ display:"grid", gridTemplateColumns:isPhone ? "1fr" : "1fr 1fr", gap:"12px" }}>
         <div style={{ display:"flex", flexDirection:"column", gap:"4px", minWidth:0 }}>
-          {gField("amount", X.gAmount, "number", k.cur)}
-          {k.noAmount && (k.pf && k.defAmt != null ? (
-            Math.abs((gAmt ?? -1) - k.defAmt) < 0.005
-              ? <div style={hpStyle}>{fillMessage(S.pfAmtFrom, { a:tpIso(money(k.defAmt)) })}</div>
-              : <div style={{ ...hpStyle, display:"flex", flexWrap:"wrap", gap:"6px", alignItems:"baseline" }}>
-                  <span>{fillMessage(S.pfAmtChanged, { a:tpIso(money(k.defAmt)) })}</span>
-                  <button type="button" onClick={() => setVals({ amount:tpS(k.defAmt) })} style={{ border:"none", background:"none", padding:0, color:T.primary, fontWeight:700, fontSize:"inherit", cursor:"pointer", textDecoration:"underline", fontFamily:"inherit" }}>{S.pfAmtReset}</button>
-                </div>
-          ) : (!(gAmt > 0) && <div style={hpStyle}>{S.ppAmtEmpty}</div>))}
+          {gField("amount", k.owner ? S.newMoney : X.gAmount, "number", k.cur)}
+          {goalNow ? (
+            <div role="status" style={hpStyle}>
+              {gAmt > 0 ? fillMessage(s1.scope === "pf" ? S.afterPf : S.afterAsset, { c:tpIso(money(goalNow.after)) }) : fillMessage(s1.scope === "pf" ? S.addPf : S.addAsset, { c:tpIso(money(goalNow.cost)) })}
+            </div>
+          ) : k.noAmount && !(gAmt > 0) && <div style={hpStyle}>{S.ppAmtEmpty}</div>}
         </div>
         <div style={{ display:"flex", flexDirection:"column", gap:"4px", minWidth:0 }}>
           <label htmlFor="tpf-rate" style={{ fontSize:"12px", fontWeight:700, color:T.textInk2 }}>{X.gRate}</label>
@@ -10894,18 +11351,29 @@ const tpDropEntryPct = (plan) => {
   return out;
 };
 function PlanLinkPrompt({ link, onClose }) {
-  const { db, patchItem, hardDeleteItem, isRTL } = useApp();
+  const { db, updateDb, patchChange, patchItem, hardDeleteItem, isRTL } = useApp();
   const X = TP_LINK_TX[isRTL ? "ar" : "en"];
   if (!link?.planned) return null;
   const pl = link.planned;
   const kids = link.kind === "portfolio" ? visible(db?.plannedAssets || []).filter((a) => a.plannedPortfolioId === pl.id) : [];
   const name = `${pl.name || "—"}${link.kind === "asset" && pl.symbol ? ` (${pl.symbol})` : ""}`;
   const doLink = () => {
+    // CR-36: a goal plan starts its own count here, and its amount was always typed as new money.
+    const goalFields = pl.tradingPlan?.kind === "goal" ? { id:newRecordId(), amountIsNew:true } : {};
     if (link.kind === "asset") {
-      if (pl.tradingPlan) patchItem("investments", link.targetId, { tradingPlan:{ ...tpDropEntryPct(pl.tradingPlan), updatedAt:new Date().toISOString() } });
+      if (pl.tradingPlan) {
+        const plan = { ...tpDropEntryPct(pl.tradingPlan), ...goalFields, updatedAt:new Date().toISOString() };
+        const setPlan = patchChange("investments", link.targetId, { tradingPlan:plan });
+        // The buy that opened the asset is the first one of its plan, unless it went to another plan.
+        const linkBuy = Boolean(link.buyId) && isGoalPlan(plan);
+        updateDb((prev) => {
+          const next = setPlan(prev);
+          return linkBuy ? { ...next, trades:(next.trades || []).map((trade) => (trade.id === link.buyId ? { ...trade, planId:plan.id } : trade)) } : next;
+        });
+      }
       hardDeleteItem("plannedAssets", pl.id);
     } else {
-      if (pl.tradingPlan) patchItem("portfolios", link.targetId, { tradingPlan:{ ...pl.tradingPlan, updatedAt:new Date().toISOString() } });
+      if (pl.tradingPlan) patchItem("portfolios", link.targetId, { tradingPlan:{ ...pl.tradingPlan, ...goalFields, updatedAt:new Date().toISOString() } });
       // move its planned assets first: deleting the planned portfolio deletes what is still inside it
       kids.forEach((a) => patchItem("plannedAssets", a.id, { portfolioId:link.targetId, plannedPortfolioId:"" }));
       hardDeleteItem("plannedPortfolios", pl.id);
@@ -11094,6 +11562,44 @@ function FillLink({ label, done, onClick, end = false }) {
   );
 }
 
+// ─── CR-36: the "Plan" field: the goal plan a buy or a sale belongs to ──────────
+const PLAN_FIELD_TX = {
+  ar: { label:"الخطة (اختياري)", none:"بدون خطة", goal:"خطة هدف", noAmount:"بلا مبلغ",
+    left:"المتبقي في الخطة {a}، وبعد الحفظ {b}.", over:"زيادة {b} عن المخطط. المتبقي الآن {a}، ويمكنك الحفظ.", sale:"البيع لا ينقص نسبة تنفيذ الخطة.",
+    review:"مبلغ هذه الخطة يحتاج إلى مراجعة، وبعدها يُحسب هذا الشراء في التنفيذ. يمكنك الحفظ الآن.", empty:"هذه الخطة بلا مبلغ، وبعد كتابته يُحسب هذا الشراء في التنفيذ. يمكنك الحفظ الآن." },
+  en: { label:"Plan (optional)", none:"No plan", goal:"Goal plan", noAmount:"No amount",
+    left:"{a} remaining in the plan, {b} after saving.", over:"{b} above the plan. {a} remains now, and you can still save.", sale:"A sale does not lower the plan progress.",
+    review:"The amount of this plan needs a review. After that, this purchase counts in its progress. You can save now.", empty:"This plan has no amount. Once you enter it, this purchase counts in its progress. You can save now." },
+};
+// A stored plan that is not offered here any more (deleted, or of another asset) counts as none.
+const planIdOf = (plans, id) => (plans.some((plan) => plan.id === id) ? id : "");
+
+// plans: from goalPlansFor(). exceptId = the buy being edited: its own amount is not counted twice.
+function PlanField({ plans, value, onChange, portfolioId, kind, amount, exceptId = "" }) {
+  const { db, isRTL } = useApp();
+  const X = PLAN_FIELD_TX[isRTL ? "ar" : "en"];
+  const currency = recordedCurrency(db, portfolioId);
+  const chosen = plans.find((plan) => plan.id === value) || null;
+  const money = (v) => fmtMoney(v, { currency });
+  const hint = () => {
+    if (!chosen) return "";
+    if (kind === TRADE_KINDS.SELL) return X.sale;
+    const now = goalPlanProgress(db, chosen.plan, chosen.owner, countsInTotals, exceptId);
+    if (now.noAmount) return X.empty;
+    if (now.needsReview) return X.review;
+    const over = roundMoney(now.executed + amount - now.planned);
+    return over > 0 ? fillNodes(X.over, { a:money(now.remaining), b:money(over) }) : fillNodes(X.left, { a:money(now.remaining), b:money(Math.max(0, now.remaining - amount)) });
+  };
+  const optionText = (plan) => `${X.goal} · \u2068${plan.name || "—"}\u2069 · ${num(plan.plan.plannedAmount) > 0 ? `\u2066${fmtMoneyText(num(plan.plan.plannedAmount), { currency })}\u2069` : X.noAmount}`;
+  const text = hint();
+  return (
+    <FormField label={X.label}>
+      <Select value={chosen ? value : ""} onChange={(e) => onChange(e.target.value)} isRTL={isRTL} options={[{ value:"", label:X.none }, ...plans.map((plan) => ({ value:plan.id, label:optionText(plan) }))]}/>
+      <div role="status">{text && <div style={{ marginTop:"5px", fontSize:"12px", lineHeight:1.6, color:T.textSecondary }}>{text}</div>}</div>
+    </FormField>
+  );
+}
+
 // CR-35: "Enter by". qp = quantity and unit price, ap = total amount and unit price; q and a =
 // the quantity or the amount alone, with the unit price filled in by the app.
 const AUTO_PRICE_MODES = ["q", "a"];
@@ -11123,6 +11629,7 @@ function TradeForm({ kind, trade = null, presetPortfolioId = "", presetInvestmen
     funding: trade ? parseFundingRows(trade.funding) : [{ source: "", amount: "" }],
     keepPrice: Boolean(trade?.keepPrice),
     notes: trade?.notes || "",
+    planId: trade?.planId || "", // CR-36
   }));
   const [fundingTouched, setFundingTouched] = useState(Boolean(trade));
   const [error, setError] = useState("");
@@ -11156,6 +11663,7 @@ function TradeForm({ kind, trade = null, presetPortfolioId = "", presetInvestmen
   const investment = allInvestments.find((inv) => inv.id === investmentId) || null;
   const currency = portfolioCurrency(db, form.portfolioId);
   const investmentOptions = visible(allInvestments).filter((inv) => inv.portfolioId === form.portfolioId && !isCashInvestment(inv));
+  const goalPlans = isCashKind ? [] : goalPlansFor(db, form.portfolioId, investmentId); // CR-36
 
   // What the investment / cash holds before this trade (the trade being edited left out).
   const otherTrades = useMemo(() => (db?.trades || []).filter((x) => x.investmentId === investmentId && x.id !== trade?.id), [db?.trades, investmentId, trade?.id]);
@@ -11184,13 +11692,19 @@ function TradeForm({ kind, trade = null, presetPortfolioId = "", presetInvestmen
   // typed 3,750.01 into 3 × 1,250).
   const asSaved = Boolean(trade) && !isCashKind && enteredPrice === cleanMoney(num(trade.price))
     && (byAmount ? typedAmount === cleanMoney(num(trade.amount)) : typedQuantity === cleanMoney(num(trade.quantity)));
-  const price = isCashKind ? 1 : asSaved ? num(trade.price) : enteredPrice;
+  // CR-36: the sale that recorded an exit may bring nothing (a write-off): a price or an amount
+  // typed as 0. By amount, 0 takes the whole quantity.
+  const isTypedZero = (text) => String(text ?? "").trim() !== "" && !isRefusedNumber(text) && num(text) === 0;
+  const writeOff = Boolean(trade?.exit) && (byAmount ? isTypedZero(form.amount) : !priceLocked && isTypedZero(form.price));
+  // Nothing is worked out from a number the field refused.
+  const unknown = isRefusedNumber(byAmount || isCashKind ? form.amount : form.quantity) || (!isCashKind && !priceLocked && isRefusedNumber(form.price));
+  const price = isCashKind ? 1 : asSaved ? num(trade.price) : writeOff ? 0 : enteredPrice;
   const worth = before.quantity * price; // what can be sold, at this price
   // An amount within the money tolerance of everything sells everything.
   const amountTakesAll = kind === TRADE_KINDS.SELL && byAmount && !asSaved && typedAmount > 0 && price > 0 && before.quantity > 1e-9
     && cleanMoney(Math.abs(typedAmount - worth)) <= MONEY_TOLERANCE;
   const quantity = isCashKind ? num(form.amount) : asSaved ? num(trade.quantity)
-    : !byAmount ? typedQuantity : amountTakesAll ? before.quantity : price > 0 ? cleanMoney(typedAmount / price) : 0;
+    : !byAmount ? typedQuantity : amountTakesAll || writeOff ? before.quantity : price > 0 ? cleanMoney(typedAmount / price) : 0;
   const amount = isCashKind ? num(form.amount) : asSaved ? num(trade.amount) : byAmount ? typedAmount : typedQuantity * price;
   const ownValue = own === "quantity" ? quantity : amount;
   const ownText = form.base === own ? form[own] : ownValue > 0 ? plainNumber(ownValue) : "";
@@ -11235,6 +11749,7 @@ function TradeForm({ kind, trade = null, presetPortfolioId = "", presetInvestmen
   const priceHint = !autoMode || !investmentId ? "" : !priceLocked ? t.autoPriceNone : trade ? t.autoPriceSaved : kind === TRADE_KINDS.SELL ? t.autoPriceSell : t.autoPriceBuy;
   const canSellAll = kind === TRADE_KINDS.SELL && Boolean(investmentId) && before.quantity > 1e-9;
   const sellsAll = canSellAll && Math.abs(quantity - before.quantity) <= 1e-9;
+  const exitsAll = Boolean(trade?.exit) && sellsAll; // CR-36: every source gets back all it holds
   const sellAll = () => fillForm({ base:"quantity", quantity:plainNumber(before.quantity), amount:"", ...(autoMode ? { mode:"q" } : { mode:"qp", ...(currentPrice > 0 ? { price:plainNumber(currentPrice) } : {}) }) });
   const cashHeld = num(cashBefore?.balance);
   const canWithdrawAll = kind === TRADE_KINDS.WITHDRAW && cashHeld >= 0.005; // less than that shows as 0.00
@@ -11244,7 +11759,7 @@ function TradeForm({ kind, trade = null, presetPortfolioId = "", presetInvestmen
   // archived, and once the profit was collected on its own (it would leave the cash twice).
   const saleProfit = result > 0;
   const collectedAlone = Boolean(trade) && !savedWithdrawal && (db?.transactions || []).some((tx) => tx.tradeId === trade.id && isCollectedTransaction(tx));
-  const withdrawLock = portfolio?.is_hidden ? t.portfolioArchivedNoCash : collectedAlone ? t.saleWithdrawCollected : "";
+  const withdrawLock = portfolio?.is_hidden ? t.portfolioArchivedNoCash : collectedAlone ? t.saleWithdrawCollected : writeOff ? exitTx(isRTL).nothing : "";
   const withdrawNote = withdrawLock
     || (savedWithdrawal && !form.withdraw ? (saleProfit ? t.saleWithdrawRemoved : t.saleWithdrawRemovedLoss)
       : form.withdraw && amount > 0 ? fillNodes(saleProfit ? t.saleWithdrawOn : t.saleWithdrawOnLoss, { amount:fmtMoney(amount, { currency }) })
@@ -11264,11 +11779,11 @@ function TradeForm({ kind, trade = null, presetPortfolioId = "", presetInvestmen
   // Returns true when the transaction was saved.
   const handleSave = (choice) => {
     setError(""); setInvalid({});
-    if (focusBadDate()) return false; // CR-32
+    if (focusBadDate() || focusBadNumber()) return false; // CR-32, CR-36
     if (!form.portfolioId || !investmentId || !form.date) return refuse(t.requiredFieldsError, { portfolioId:!form.portfolioId, investmentId:!investmentId, date:!form.date });
     const amountField = isCashKind ? "amount" : own;
     // CR-35: also a number so small that it is 0 once rounded.
-    if (!(quantity > 0) || !(price > 0) || !(cleanMoney(amount) > 0)) return refuse(t.positiveNumberRequired, { price: !isCashKind && !(price > 0), [amountField]: isCashKind || price > 0 || !((byAmount ? typedAmount : typedQuantity) > 0) });
+    if (!(quantity > 0) || (!writeOff && (!(price > 0) || !(cleanMoney(amount) > 0)))) return refuse(t.positiveNumberRequired, { price: !isCashKind && !(price > 0), [amountField]: isCashKind || price > 0 || !((byAmount ? typedAmount : typedQuantity) > 0) });
     if (isCashKind) {
       if (portfolio?.is_hidden) return refuse(t.portfolioArchivedNoCash);
       if (kind === TRADE_KINDS.DEPOSIT && !isPortfolioActiveForCash(portfolio)) return refuse(t.depositNotActive);
@@ -11289,7 +11804,7 @@ function TradeForm({ kind, trade = null, presetPortfolioId = "", presetInvestmen
     }
     const rows = fundingRows.filter((row) => String(row.source || "").trim() || String(row.amount || "").trim());
     if (rows.some((row) => !String(row.source || "").trim())) return refuse(t.fundingRowSourceRequired, { funding:"source" });
-    if (needsFunding) {
+    if (needsFunding && !exitsAll) {
       const total = rows.reduce((sum, row) => sum + num(row.amount), 0);
       if (Math.abs(total - fundingTarget) > MONEY_TOLERANCE) {
         const template = kind === TRADE_KINDS.SELL ? t.fundingMustEqualCost : t.fundingMustEqualAmount;
@@ -11309,8 +11824,11 @@ function TradeForm({ kind, trade = null, presetPortfolioId = "", presetInvestmen
     // CR-35: selling everything takes the exact quantity held, so nothing is left over.
     const savedQuantity = isCashKind ? cleanMoney(savedAmount) : sellsAll ? before.quantity : cleanMoney(quantity);
     const numberText = (value) => (/e/i.test(String(value)) ? plainNumber(value) : String(value)); // never 5e-7
+    const { planId:savedPlan, ...tradeFields } = trade || {};
+    const planId = planIdOf(goalPlans, form.planId); // CR-36
     const record = {
-      ...(trade || {}),
+      ...tradeFields,
+      ...(planId ? { planId } : {}),
       id: trade?.id || newRecordId(),
       portfolioId: form.portfolioId,
       investmentId,
@@ -11329,7 +11847,7 @@ function TradeForm({ kind, trade = null, presetPortfolioId = "", presetInvestmen
     const saved = tryUpdateDb((prev) => {
       const trades = trade ? (prev.trades || []).map((x) => (x.id === trade.id ? record : x)) : [...(prev.trades || []), record];
       // CR-35: the sale and its withdrawal are one change: both are saved, or neither.
-      const next = kind === TRADE_KINDS.SELL ? setSaleWithdrawal({ ...prev, trades }, record.id, form.withdraw) : { ...prev, trades };
+      const next = kind === TRADE_KINDS.SELL ? setSaleWithdrawal({ ...prev, trades }, record.id, form.withdraw && num(record.amount) > 0) : { ...prev, trades };
       if (record.keepPrice) {
         // "Don't affect the current price": the current price becomes the new average.
         const replay = replayInvestmentTrades(trades.filter((x) => x.investmentId === investmentId));
@@ -11403,7 +11921,7 @@ function TradeForm({ kind, trade = null, presetPortfolioId = "", presetInvestmen
             <FormField label={t.quantity} required>
               {own === "quantity"
                 ? <Input type="number" value={ownText} invalid={invalid.quantity} onChange={(e) => set("quantity")(e.target.value)} isRTL={isRTL} style={filledStyle("quantity")}/>
-                : <Input value={quantity ? plainNumber(quantity) : ""} isRTL={isRTL} readOnly style={{ color:T.textSecondary }}/>}
+                : <Input value={unknown ? "—" : quantity ? plainNumber(quantity) : ""} isRTL={isRTL} readOnly style={{ color:T.textSecondary }}/>}
             </FormField>
             <FormField label={t.price} required>
               {priceLocked
@@ -11413,7 +11931,7 @@ function TradeForm({ kind, trade = null, presetPortfolioId = "", presetInvestmen
             <FormField label={t.totalAmount} required>
               {own === "amount"
                 ? <Input type="number" value={ownText} invalid={invalid.amount} onChange={(e) => set("amount")(e.target.value)} isRTL={isRTL}/>
-                : <Input value={amount ? amount.toFixed(2) : ""} isRTL={isRTL} readOnly style={{ color:T.textSecondary }}/>}
+                : <Input value={unknown ? "—" : amount || writeOff ? amount.toFixed(2) : ""} isRTL={isRTL} readOnly style={{ color:T.textSecondary }}/>}
             </FormField>
           </div>
           {canSellAll && <FillLink end label={t.sellEntireQuantity} done={sellsAll ? (price > 0 && price === currentPrice ? t.entireQuantityAtPrice : t.entireQuantity) : ""} onClick={sellAll}/>}
@@ -11424,14 +11942,14 @@ function TradeForm({ kind, trade = null, presetPortfolioId = "", presetInvestmen
       )}
       {kind === TRADE_KINDS.SELL && (
         <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:"10px", marginBottom:"14px" }}>
-          {infoBox(t.saleCost, fmtMoney(saleCost, { currency }))}
-          {infoBox(t.realizedResult, fmtMoney(result, { currency }))}
+          {infoBox(t.saleCost, unknown ? "—" : fmtMoney(saleCost, { currency }))}
+          {infoBox(t.realizedResult, unknown ? "—" : fmtMoney(result, { currency }))}
         </div>
       )}
       {kind === TRADE_KINDS.SELL && (!form.portfolioId || cashInvestmentOf(allInvestments, form.portfolioId)) && (
         <label data-sale-withdraw style={{ display:"flex", alignItems:"flex-start", gap:"10px", padding:"11px 12px", marginBottom:"16px", borderRadius:"10px", cursor:withdrawLock ? "not-allowed" : "pointer",
           border:withdrawLock ? `1px dashed ${T.borderStrong}` : `1px solid ${form.withdraw ? T.positive : T.borderStrong}`, background:withdrawLock ? T.surface2 : form.withdraw ? "var(--pos-bg)" : "transparent" }}>
-          <input type="checkbox" checked={form.withdraw} disabled={Boolean(withdrawLock)} onChange={(e) => set("withdraw")(e.target.checked)} style={{ width:"16px", height:"16px", margin:"3px 0 0", accentColor:T.primary, flex:"none" }}/>
+          <input type="checkbox" checked={form.withdraw && !writeOff} disabled={Boolean(withdrawLock)} onChange={(e) => set("withdraw")(e.target.checked)} style={{ width:"16px", height:"16px", margin:"3px 0 0", accentColor:T.primary, flex:"none" }}/>
           <span style={{ flex:1, minWidth:0 }}>
             <b style={{ display:"block", fontSize:"13.6px", fontWeight:600, color:withdrawLock ? T.textSecondary : T.textPrimary }}>{t.saleWithdraw}</b>
             <span style={{ fontSize:"12.5px", lineHeight:1.6, color:T.textSecondary }}>{withdrawNote}</span>
@@ -11453,8 +11971,8 @@ function TradeForm({ kind, trade = null, presetPortfolioId = "", presetInvestmen
             ); })}
             <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", gap:"8px" }}>
               <Btn size="sm" variant="secondary" icon={<Plus size={13}/>} onClick={() => { setFundingTouched(true); setForm((prev) => ({ ...prev, funding: [...(prev.funding || []), { source:"", amount:"" }] })); }}>{t.addFundingSource || "+"}</Btn>
-              <span style={{ fontSize:"0.78rem", color: Math.abs(fundingSum - fundingTarget) > MONEY_TOLERANCE ? T.negative : T.textMuted }}>
-                {fundingSum.toFixed(2)} / {fundingTarget.toFixed(2)}
+              <span style={{ fontSize:"0.78rem", color: !exitsAll && Math.abs(fundingSum - fundingTarget) > MONEY_TOLERANCE ? T.negative : T.textMuted }}>
+                {fundingRows.some((row) => isRefusedNumber(row.amount)) ? "—" : fundingSum.toFixed(2)} / {unknown ? "—" : fundingTarget.toFixed(2)}
               </span>
             </div>
           </div>
@@ -11466,6 +11984,7 @@ function TradeForm({ kind, trade = null, presetPortfolioId = "", presetInvestmen
           <span>{t.keepPriceLabel}</span>
         </label>
       )}
+      {goalPlans.length > 0 && <PlanField plans={goalPlans} value={form.planId} onChange={set("planId")} portfolioId={form.portfolioId} kind={kind} amount={unknown ? 0 : amount} exceptId={trade?.id}/>}
       <FormField label={t.notes}><Input value={form.notes} onChange={(e) => set("notes")(e.target.value)} isRTL={isRTL} placeholder={`(${t.optional})`}/></FormField>
       <WindowFooter error={error}>
         <Btn style={windowBtnStyle(phone)} variant="secondary" onClick={onCancel}>{t.cancel}</Btn>
@@ -12155,7 +12674,7 @@ function TransactionWindow({ entry, slot }) {
 
   // Returns true when the transaction was saved.
   const handleSave = (choice) => {
-    if (focusBadDate()) return false; // CR-32
+    if (focusBadDate() || focusBadNumber()) return false; // CR-32, CR-36
     const savingStatus = String(form.status || "").toLowerCase();
     // CR-12: the amount must be greater than zero (income or expense comes from the type).
     const amountNotPositive = String(form.amount ?? "").trim() !== "" && !(parseFloat(form.amount) > 0);
@@ -13016,10 +13535,10 @@ function TransactionsTab({ navigationFilter, onSmartBack, showSmartBack }) {
               {t.next}
             </button>
             <label style={{ fontSize:"0.8rem",color:T.textMuted }}>{t.goToPage}</label>
-            <input
-              type="number"
-              min={1}
-              max={totalPages}
+            <span style={{ width:"84px", flex:"none" }}><NumberField
+              group="page"
+              isRTL={isRTL}
+              aria-label={t.goToPage}
               value={goToPageInput}
               onChange={(e)=>setGoToPageInput(e.target.value)}
               onKeyDown={(e)=>{
@@ -13027,9 +13546,9 @@ function TransactionsTab({ navigationFilter, onSmartBack, showSmartBack }) {
                 const nextPage = Number(goToPageInput);
                 if (Number.isFinite(nextPage)) setCurrentPage(Math.min(totalPages, Math.max(1, nextPage)));
               }}
-              style={{ width:"84px",border:`1px solid ${T.border}`,borderRadius:"8px",padding:"6px 8px",fontSize:"0.8rem",background:T.bgCard,color:T.textPrimary }}
+              style={{ width:"100%",boxSizing:"border-box",border:`1px solid ${T.border}`,borderRadius:"8px",padding:"6px 8px",fontSize:"0.8rem",background:T.bgCard,color:T.textPrimary }}
               disabled={pageSize === PAGE_SIZE_ALL}
-            />
+            /></span>
           </div>
         </div>
         <CardFrame/>
@@ -13762,7 +14281,7 @@ function SettingsTab() {
             </div>
             <label style={{ display:"flex", alignItems:"center", gap:"6px", fontSize:"12px", color:T.textSecondary, fontWeight:600 }}>
               <span className="n">1 USD =</span>
-              <input type="number" min="0" step="0.0001" value={currencyRates[currency] ?? ""} onChange={(e) => setCurrencyRate(currency, e.target.value)} className="n" style={{ ...inputStyle, height:"32px", width:"110px" }}/>
+              <span style={{ width:"110px", flex:"none" }}><NumberField group="settings" keepValue isRTL={isRTL} value={currencyRates[currency] ?? ""} onChange={(e) => setCurrencyRate(currency, e.target.value)} className="n" style={{ ...inputStyle, height:"32px", width:"100%" }}/></span>
             </label>
             <div style={{ display:"flex", alignItems:"center", gap:"6px" }}>
               {editButtons(isEditing, () => renameCurrency(i), () => { setEditingCurrency(null); setCurrencyError(""); }, () => { setEditingCurrency({ index:i, value:currency }); setCurrencyError(""); }, false, currency)}
@@ -14143,7 +14662,7 @@ function StatisticsTab() {
 
   const capitalByRisk = emptyRiskRow();
   filteredInvestments.forEach((inv) => {
-    if (isCashInvestment(inv)) return; // CR-21: cash has no risk level
+    if (isCashInvestment(inv) || !countsInTotals(inv)) return; // CR-21: cash has no risk level
     const bucket = toRiskBucket(inv.risk);
     capitalByRisk[bucket] += toBaseAmount(db, costBasis(inv), portfolioCurrency(db, inv.portfolioId), primaryCurrency);
   });
@@ -14195,7 +14714,7 @@ function StatisticsTab() {
       if (isCashInvestment(inv)) return;
       let perUnit;
       if (year === currentYear) {
-        if (!isActiveInvestment(inv)) return;
+        if (!countsInTotals(inv)) return;
         perUnit = effectiveCurrentPrice(db, inv);
       } else {
         const investmentStart = new Date(inv.startDate || inv.purchaseDate || inv.created_at || Date.now()).getFullYear();
@@ -14258,7 +14777,7 @@ function StatisticsTab() {
 
   filteredInvestments.forEach((inv) => {
     const portfolio = portfolioById.get(inv.portfolioId);
-    if (!portfolio) return;
+    if (!portfolio || !countsInTotals(inv)) return;
     const typeKey = portfolio.type || t.unassignedType;
     const value = toBaseAmount(db, curVal(inv, db), portfolio.currency || "USD", primaryCurrency);
     if (value <= 0) return;
@@ -14280,6 +14799,7 @@ function StatisticsTab() {
     const breakdown = [];
     let total = 0;
     filteredInvestments.forEach((inv) => {
+      if (!countsInTotals(inv)) return;
       const amount = (inv.funding || []).filter((f) => f.source === source).reduce((sum, f) => sum + toBaseAmount(db, parseFloat(f.amount) || 0, portfolioCurrency(db, inv.portfolioId), primaryCurrency), 0);
       if (amount > 0) {
         breakdown.push({ investment:inv.name || t.unassignedInvestment, amount });
@@ -14321,9 +14841,9 @@ function StatisticsTab() {
   const periodText = selectedYears.length ? [...selectedYears].sort().join(isRTL ? "، " : ", ") : t.allYears;
   const periodSub = fillTemplate(t.stPeriod, { p: periodText });
 
-  // KPI 1 (BA): the Dashboard's active principal, cash left out (CR-21), under this page's filters.
+  // KPI 1 (BA): the Dashboard's principal (active and paused, CR-36), cash left out (CR-21), under this page's filters.
   const statsActivePrincipal = filteredInvestments
-    .filter((inv) => isActiveInvestment(inv) && !isCashInvestment(inv))
+    .filter((inv) => countsInTotals(inv) && !isCashInvestment(inv))
     .reduce((sum, inv) => sum + toBaseAmount(db, costBasis(inv), portfolioCurrency(db, inv.portfolioId), primaryCurrency), 0);
   // KPI 2 (BA): the year-income card's rules on the chosen years. Expected = every income not
   // cancelled; realized = the deposited or collected ones of the same rows.
@@ -15274,7 +15794,7 @@ function MainApp() {
   }, [activeTab]);
 
   const goToInvestmentsForPortfolio = (portfolio, options = {}) => {
-    setInvestmentNavigationFilter({ portfolioId: portfolio.id, status: options.status || "", fromPortfolioLink:true, stamp: Date.now() });
+    setInvestmentNavigationFilter({ portfolioId: portfolio.id, status: options.status || "", anyStatus: Boolean(options.anyStatus), fromPortfolioLink:true, stamp: Date.now() });
     sessionStorage.setItem("investments_from_portfolio_link_v1", "1");
     setShowPortfolioBackInInvestments(true);
     setActiveTab("investments");

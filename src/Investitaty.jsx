@@ -7,7 +7,7 @@ import {
   TrendingUp, Wallet, DollarSign, BarChart2, Globe, LogOut,
   Cloud, Shield, Layers, Tag, FolderOpen, ArrowUpRight, PieChart as PieChartIcon,
   ArrowDownRight, Eye, EyeOff, AlertCircle, CheckCircle2, ChevronUp,
-  Menu, Search, Landmark, ListTree, CircleDollarSign, Lock, Unlock, Undo2, RotateCcw, Calendar, Info, Download, CheckSquare,
+  Menu, Search, Landmark, ListTree, CircleDollarSign, Lock, Unlock, Undo2, RotateCcw, Calendar, Info, Download, CheckSquare, Link2,
 } from "lucide-react";
 import { supabase, hasSupabaseConfig, hasSupabaseClient } from "./lib/supabaseClient";
 import { GOOGLE_CLIENT_ID, GOOGLE_API_KEY, EMERGENCY_OWNER_SHA256 } from "./lib/config";
@@ -24,6 +24,7 @@ import {
   cashInvestmentOf, newCashInvestment, parseFundingRows, fundingTotal, replayInvestmentTrades,
   deriveTradeState, tradeErrorKey, cashFirstInPortfolio, migrateTrades, needsTradeMigration,
   cashEntries, replayCash, openingTradeFor, cleanMoney,
+  SALE_COLLECT, isLinkedWithdrawal, linkedWithdrawalOf, setSaleWithdrawal, withSaleCollection, withdrawalsForSaleProfit, // CR-35
 } from "./lib/trades";
 import { downloadXlsx } from "./lib/xlsxWriter";
 import { DEFAULT_CALENDAR, DEFAULT_DATE_FORMAT, dateFormatsFor, setDatePrefs, getDatePrefs, formatDate, formatDateWithTime } from "./lib/dates"; // CR-32
@@ -452,6 +453,7 @@ const TRANSLATIONS = {
     // CR-14: delete messages with what will really be deleted (archived items included)
     deletePortfolioConfirm: "Delete the portfolio \"{name}\" with its {investments}, {transactions} and {trades}? This can't be undone.",
     deleteInvestmentConfirm: "Delete the investment \"{name}\" with its {transactions} and {trades}? This can't be undone.",
+    deleteInvestmentLinkedConfirm: "Delete the investment \"{name}\" with its {transactions} and {trades}? The withdrawals linked to its sales are deleted too. This can't be undone.",
     // Count wording: "one|other" ({n} is the number).
     countInvestments: "{n} investment|{n} investments",
     countPortfolios: "{n} portfolio|{n} portfolios",
@@ -958,6 +960,48 @@ const TRANSLATIONS = {
     deleteTradeConfirm: "Delete this {kind}? The investment will be recalculated.",
     lastTradeNoDelete: "This is the only buy of the investment. Delete the investment instead.",
     openingTrade: "Opening",
+    // CR-35
+    sellEntireQuantity: "Sell entire quantity",
+    entireQuantityAtPrice: "Entire quantity at the current price",
+    entireQuantity: "Entire quantity",
+    withdrawFullBalance: "Withdraw full balance",
+    fullBalance: "Full balance",
+    saleWithdraw: "Withdraw the amount to my account",
+    saleWithdrawOff: "If you leave it off, the amount stays in the portfolio cash.",
+    saleWithdrawOn: "A withdrawal of {amount} is recorded on the sale date, and the sale profit becomes collected.",
+    saleWithdrawOnLoss: "A withdrawal of {amount} is recorded on the sale date.",
+    saleWithdrawRemoved: "Saving deletes the linked withdrawal: the amount goes back to the cash, and the profit goes back to deposited.",
+    saleWithdrawRemovedLoss: "Saving deletes the linked withdrawal: the amount goes back to the cash.",
+    saleWithdrawCollected: "The profit of this sale was already collected. Undo the collection first.",
+    saleWithdrawDone: "The amount was withdrawn to my account with the sale",
+    undoCollection: "Undo collection",
+    undoCollectionNowConfirm: "Undo the collection? The profit goes back to deposited, and its amount goes back to the portfolio cash.",
+    undoCollectionBeforeConfirm: "Undo the collection? The profit goes back to deposited, and the cash balance does not change.",
+    collectedWithSaleNote: "This profit was collected with the sale. To undo it, turn off the withdrawal in the sale.",
+    saleProfitOn: "Profit of the sale on {date}",
+    saleCollectQuestion: "Was this profit already withdrawn to your account?",
+    saleCollectNow: "No, withdraw it now",
+    saleCollectNowText: "{amount} leaves the portfolio cash today, and the balance becomes {balance}.",
+    saleCollectBefore: "Yes, it was withdrawn before",
+    saleCollectBeforeText: "Choose the withdrawal. The cash balance does not change.",
+    withdrawalsList: "Withdrawals",
+    saleCollectOnly: "{amount} leaves the portfolio cash to your account today, and the balance becomes {balance}.",
+    saleCollectOnlyShort: "{amount} leaves the portfolio cash to your account today.",
+    saleCollectShortSource: "This profit can't be withdrawn now: only {available} of the cash comes from sales and profits.",
+    saleCollectShortSourceHint: "If it was part of an earlier withdrawal, choose \"Yes, it was withdrawn before\".",
+    linkedToSaleOf: "Linked to the sale of {name}",
+    linkedToSale: "Linked to a sale",
+    linkedWithdrawalNote: "This withdrawal is linked to a sale, and is edited from the sale only.",
+    viewSale: "View sale",
+    deleteSaleLinkedConfirm: "Delete this sale? The withdrawal linked to it is deleted too, and the investment will be recalculated.",
+    deleteLinkedWithdrawalConfirm: "Delete this withdrawal? The amount goes back to the portfolio cash, and the sale profit goes back to deposited.",
+    deleteLinkedWithdrawalLossConfirm: "Delete this withdrawal? The amount goes back to the portfolio cash.",
+    deleteChosenWithdrawalConfirm: "Delete this withdrawal? The sale profits linked to it go back to deposited.",
+    saleOverWithdrawalError: "This sale can't be saved: its profit ({amount}) is more than what is available in the withdrawal linked to it ({available}). Undo the collection first.",
+    saleAfterWithdrawalError: "This sale can't be saved: its date is after the date of the withdrawal linked to it ({date}). Undo the collection first.",
+    withdrawBelowProfitsError: "This withdrawal can't be saved: its amount is less than the sale profits linked to it ({amount}).",
+    withdrawBeforeSaleError: "This withdrawal can't be saved: its date is before the date of the sale linked to it ({date}).",
+    changeOverWithdrawalError: "This change can't be saved: the profit of the sale of \"{name}\" on {date} would be more than what is available in the withdrawal linked to it ({available}). Undo the collection first.",
     noTrades: "No buy or sell transactions yet",
     avgPurchasePrice: "Average purchase price",
     selectFundingSource: "Select source",
@@ -1277,6 +1321,7 @@ const TRANSLATIONS = {
     amountMustBePositive: "يجب أن يكون المبلغ أكبر من صفر.",
     deletePortfolioConfirm: "حذف المحفظة «{name}» ومعها {investments} و{transactions} و{trades}؟ لا يمكن التراجع عن هذا.",
     deleteInvestmentConfirm: "حذف الاستثمار «{name}» ومعه {transactions} و{trades}؟ لا يمكن التراجع عن هذا.",
+    deleteInvestmentLinkedConfirm: "حذف الاستثمار «{name}» ومعه {transactions} و{trades}؟ وسيُحذف معه السحب المرتبط بمبيعاته. لا يمكن التراجع عن هذا.",
     // صيغ العدد: واحد|اتنين|من 3 لـ 10|غير كده ({n} هو الرقم).
     countInvestments: "استثمار واحد|استثماران|{n} استثمارات|{n} استثمار",
     countPortfolios: "محفظة واحدة|محفظتان|{n} محافظ|{n} محفظة",
@@ -1783,6 +1828,48 @@ const TRANSLATIONS = {
     deleteTradeConfirm: "حذف عملية {kind} هذه؟ سيُعاد حساب الاستثمار.",
     lastTradeNoDelete: "هذه عملية الشراء الوحيدة للاستثمار. احذف الاستثمار نفسه بدلًا منها.",
     openingTrade: "افتتاحي",
+    // CR-35
+    sellEntireQuantity: "بيع كامل الكمية",
+    entireQuantityAtPrice: "الكمية كلها بالسعر الحالي",
+    entireQuantity: "الكمية كلها",
+    withdrawFullBalance: "سحب كامل المبلغ",
+    fullBalance: "الرصيد كله",
+    saleWithdraw: "اسحب المبلغ إلى حسابي",
+    saleWithdrawOff: "يبقى المبلغ في كاش المحفظة إذا لم تختره.",
+    saleWithdrawOn: "يُسجَّل سحب {amount} بتاريخ البيع، ويصبح ربح البيع محصّلًا.",
+    saleWithdrawOnLoss: "يُسجَّل سحب {amount} بتاريخ البيع.",
+    saleWithdrawRemoved: "عند الحفظ يُحذف السحب المرتبط، فيعود المبلغ إلى الكاش، ويعود الربح مودعًا.",
+    saleWithdrawRemovedLoss: "عند الحفظ يُحذف السحب المرتبط، فيعود المبلغ إلى الكاش.",
+    saleWithdrawCollected: "حُصّل ربح هذا البيع من قبل. ألغِ التحصيل أولًا.",
+    saleWithdrawDone: "سُحب المبلغ إلى حسابي مع البيع",
+    undoCollection: "إلغاء التحصيل",
+    undoCollectionNowConfirm: "هل تريد إلغاء التحصيل؟ يعود الربح مودعًا، ويعود مبلغه إلى كاش المحفظة.",
+    undoCollectionBeforeConfirm: "هل تريد إلغاء التحصيل؟ يعود الربح مودعًا، ويبقى رصيد الكاش كما هو.",
+    collectedWithSaleNote: "حُصّل هذا الربح مع البيع. لإلغاء التحصيل، أزل علامة السحب من عملية البيع.",
+    saleProfitOn: "ربح بيع بتاريخ {date}",
+    saleCollectQuestion: "هل سُحب هذا الربح إلى حسابك من قبل؟",
+    saleCollectNow: "لا، اسحبه الآن",
+    saleCollectNowText: "يخرج {amount} من كاش المحفظة بتاريخ اليوم، ويصبح الرصيد {balance}.",
+    saleCollectBefore: "نعم، سُحب من قبل",
+    saleCollectBeforeText: "اختر عملية السحب، ويبقى رصيد الكاش كما هو.",
+    withdrawalsList: "عمليات السحب",
+    saleCollectOnly: "سيخرج {amount} من كاش المحفظة إلى حسابك بتاريخ اليوم، ويصبح الرصيد {balance}.",
+    saleCollectOnlyShort: "سيخرج {amount} من كاش المحفظة إلى حسابك بتاريخ اليوم.",
+    saleCollectShortSource: "لا يمكن سحب هذا الربح الآن: المتاح في الكاش من المبيعات والأرباح {available} فقط.",
+    saleCollectShortSourceHint: "إذا كان ضمن سحب سابق، فاختر \"نعم، سُحب من قبل\".",
+    linkedToSaleOf: "مرتبط ببيع {name}",
+    linkedToSale: "مرتبط بالبيع",
+    linkedWithdrawalNote: "هذا السحب مرتبط بعملية بيع، وتعديله من البيع فقط.",
+    viewSale: "عرض البيع",
+    deleteSaleLinkedConfirm: "حذف عملية البيع هذه؟ سيُحذف السحب المرتبط بها، وسيُعاد حساب الاستثمار.",
+    deleteLinkedWithdrawalConfirm: "حذف عملية السحب هذه؟ يعود المبلغ إلى كاش المحفظة، ويعود ربح البيع مودعًا.",
+    deleteLinkedWithdrawalLossConfirm: "حذف عملية السحب هذه؟ يعود المبلغ إلى كاش المحفظة.",
+    deleteChosenWithdrawalConfirm: "حذف عملية السحب هذه؟ أرباح البيع المرتبطة بها تعود مودعة.",
+    saleOverWithdrawalError: "لا يمكن حفظ البيع: ربحه ({amount}) أكبر من المتاح في السحب المرتبط به ({available}). ألغِ تحصيل الربح أولًا.",
+    saleAfterWithdrawalError: "لا يمكن حفظ البيع: تاريخه بعد تاريخ السحب المرتبط به ({date}). ألغِ تحصيل الربح أولًا.",
+    withdrawBelowProfitsError: "لا يمكن حفظ هذا السحب: مبلغه أقل من أرباح البيع المرتبطة به ({amount}).",
+    withdrawBeforeSaleError: "لا يمكن حفظ هذا السحب: تاريخه قبل تاريخ البيع المرتبط به ({date}).",
+    changeOverWithdrawalError: "لا يمكن حفظ هذا التغيير: ربح بيع \"{name}\" بتاريخ {date} سيصبح أكبر من المتاح في السحب المرتبط به ({available}). ألغِ تحصيل الربح أولًا.",
     noTrades: "لا توجد معاملات شراء أو بيع بعد",
     avgPurchasePrice: "متوسط سعر الشراء",
     selectFundingSource: "اختر المصدر",
@@ -3279,6 +3366,7 @@ function AppProvider({ children }) {
   const lastTradeAlertRef = useRef({ key: "", at: 0 });
 
   const tradeErrorMessage = useCallback((error) => {
+    if (error?.saleId) return saleLinkErrorText(error, t, recordedCurrency(rawDbRef.current, error.portfolioId)); // CR-35
     const values = { name: error?.name || "—", source: error?.source || "—", date: formatDateDisplay(error?.date) || "—" };
     const template = {
       quantity: t.tradeErrorQuantity,
@@ -3297,7 +3385,11 @@ function AppProvider({ children }) {
     if (!errors.length) return { next };
     const before = new Set(deriveTradeState(prev).errors.map(tradeErrorKey));
     const fresh = errors.filter((error) => !before.has(tradeErrorKey(error)));
-    return fresh.length ? { error: fresh[0] } : { next };
+    if (!fresh.length) return { next };
+    // CR-35: of the profits linked to one withdrawal, name the sale whose profit this change made bigger.
+    const profitBefore = (saleId) => num((prev?.transactions || []).find((tx) => tx.tradeId === saleId)?.amount);
+    const grown = fresh[0].code === "saleOverWithdrawal" ? fresh.find((error) => error.code === "saleOverWithdrawal" && error.profit !== profitBefore(error.saleId)) : null;
+    return { error: grown || fresh[0] };
   }, []);
 
   const alertTradeError = useCallback((error) => {
@@ -3353,13 +3445,13 @@ function AppProvider({ children }) {
   }, [auth.token, fileId, allowEditDuringPreview, checkTradeRules, alertTradeError, keepFailedSave, markSaveDone]);
 
   // CR-21: check a change first and get the reason back instead of an alert, so a form
-  // can show it and stay open. Returns { ok, message, code }; preview: true when the user
+  // can show it and stay open. Returns { ok, message, code, error }; preview: true when the user
   // chose not to edit while a backup is being previewed (CR-33).
   const tryUpdateDb = useCallback((updater) => {
     const prev = rawDbRef.current;
     if (!prev) return { ok: false, message: "" };
     const checked = checkTradeRules(prev, updater(prev));
-    if (checked.error) return { ok: false, message: tradeErrorMessage(checked.error), code: checked.error.code };
+    if (checked.error) return { ok: false, message: tradeErrorMessage(checked.error), code: checked.error.code, error: checked.error };
     const ok = updateDb(updater) !== false;
     return { ok, message: "", preview: !ok };
   }, [checkTradeRules, tradeErrorMessage, updateDb]);
@@ -4952,15 +5044,22 @@ const normalizeTradingPlan = (plan = {}, purchasePrice = 0) => {
   };
 };
 const hasTransactionDateValue = (value) => String(value || "").trim().length > 0;
-// CR-21: the profit transaction made by a sale is locked: no status action, no edit or
-// delete on its own (it changes and goes with the sale).
+// CR-21: the profit transaction made by a sale is locked: no edit or delete on its own (it
+// changes and goes with the sale). CR-35: only its status opens, between Deposited and
+// Collected (see useSaleProfitActions). One collected with the sale goes back from the sale.
 const isSaleProfitTransaction = (tx) => Boolean(tx?.tradeId);
+const isCollectedWithSale = (tx) => isSaleProfitTransaction(tx) && tx.saleCollect === SALE_COLLECT.SALE;
 const getTransactionActionAvailability = (tx) => {
   const hasDepositedDate = hasTransactionDateValue(tx?.depositedAt || tx?.deposited_at);
   const hasCollectedDate = hasTransactionDateValue(tx?.collectedAt || tx?.collected_at);
+  if (isSaleProfitTransaction(tx)) {
+    const collected = isCollectedTransaction(tx);
+    const canUndoCollection = collected && !isCollectedWithSale(tx);
+    return { hasDepositedDate, hasCollectedDate, canMarkDeposited:false, canMarkCollected:!collected, canUndoCollection, actionsComplete:collected && !canUndoCollection };
+  }
   // CR-03 (BA): a cancelled transaction (any spelling, with or without dates) offers no
   // Mark-as actions; it comes back only through Edit, by changing its status.
-  if (isSaleProfitTransaction(tx) || isCancelledTransaction(tx)) {
+  if (isCancelledTransaction(tx)) {
     return { hasDepositedDate, hasCollectedDate, canMarkDeposited:false, canMarkCollected:false, actionsComplete:true };
   }
   // CR-03 (merge rule): the status counts by what it means, whatever its spelling, so a
@@ -5340,7 +5439,6 @@ const transactionDateSteps = (tx, t) => {
     if (deposited) steps.push({ key:"deposited", raw:deposited, text:fillTemplate(tx?.type === "expense" ? t.txDepositedOn : t.txDepositedCashOn, { d: formatDateDisplay(deposited) }) });
     if (collected && isCollectedTransaction(tx)) steps.push({ key:"collected", raw:collected, text:fillTemplate(tx?.type === "expense" ? t.txPaidOn : t.txCollectedOn, { d: formatDateDisplay(collected) }) });
     // BA: a Deposited row that can still be marked Collected shows that step as not reached.
-    // A CR-21 sale-profit row ends at Deposited (no Mark as Collected), so nothing follows.
     if (!isCollectedTransaction(tx) && getTransactionActionAvailability(tx).canMarkCollected) {
       steps.push({ key:"next", raw:null, pending:true, text:tx?.type === "expense" ? t.txNotPaidYet : t.txNotCollectedYet });
     }
@@ -5351,6 +5449,8 @@ const transactionDateSteps = (tx, t) => {
   return steps;
 };
 const portfolioCurrency = (db, portfolioId) => (visible(db?.portfolios||[]).find(p=>p.id===portfolioId)?.currency || "USD");
+// The same, for an archived portfolio too.
+const recordedCurrency = (db, portfolioId) => (db?.portfolios || []).find((p) => p.id === portfolioId)?.currency || "USD";
 const portfolioCurrentPrice = (db, portfolioId) => parseFloat(visible(db?.portfolios||[]).find(p=>p.id===portfolioId)?.current_price) || 0;
 const effectiveCurrentPrice = (db, inv) => {
   if (!db || !inv) return parseFloat(inv?.currentPrice) || 0;
@@ -5389,7 +5489,9 @@ function deleteConfirmMessage(db, t, collection, item) {
       trades: countPhrase(t.countTrades, (db?.trades || []).filter(belongs).length),
     });
   }
-  return fill(t.deleteInvestmentConfirm, {
+  // CR-35: the withdrawals made with its sales go with it (deriveTradeState removes them).
+  const withLinked = (db?.trades || []).some((x) => x.investmentId === item.id && linkedWithdrawalOf(db.trades, x.id));
+  return fill(withLinked ? t.deleteInvestmentLinkedConfirm : t.deleteInvestmentConfirm, {
     name: item.name || "—",
     transactions: countPhrase(t.countTransactions, (db?.transactions || []).filter((x) => x.investmentId === item.id).length),
     trades: countPhrase(t.countTrades, (db?.trades || []).filter((x) => x.investmentId === item.id).length),
@@ -6283,7 +6385,7 @@ const FUNDING_SELECT_PHONE = { paddingInline:"8px" };
 const windowBtnStyle = (phone, full = false) => (phone ? { width:"100%", height:"44px", padding:"0 10px", ...(full ? { gridColumn:"1 / -1" } : {}) } : {});
 
 // The reason line, the "why is it off" line, and the bottom buttons.
-function WindowFooter({ error, note, children }) {
+function WindowFooter({ error, note, noteIcon:NoteIcon = Info, children }) {
   const phone = useIsMobile(PHONE_WINDOW);
   const slot = useContext(WindowFooterContext);
   const line = { display:"flex", alignItems:"flex-start", gap:"8px", fontSize:"12.5px", lineHeight:1.6, margin:"12px 0 0" };
@@ -6291,7 +6393,7 @@ function WindowFooter({ error, note, children }) {
   const content = (
     <>
       {error && <div role="alert" style={{ ...line, color:T.negative }}><AlertCircle size={15} style={icon}/><span>{error}</span></div>}
-      {note && <div style={{ ...line, color:T.textMuted }}><Info size={15} style={icon}/><span>{note}</span></div>}
+      {note && <div style={{ ...line, color:T.textMuted }}><NoteIcon size={15} style={icon}/><span>{note}</span></div>}
       <div style={phone
         ? { display:"grid", gridTemplateColumns:"repeat(2, minmax(0, 1fr))", gap:"8px", marginTop:"12px" }
         : { display:"flex", flexWrap:"wrap", alignItems:"center", justifyContent:"flex-end", gap:"10px", marginTop:"12px" }}>
@@ -6535,7 +6637,7 @@ function WindowHost({ children, onViewTransactions }) {
       {children}
       <div dir={isRTL ? "rtl" : "ltr"} style={{ fontFamily:font }}>
         {stack.map((entry, index) => {
-          const Window = { portfolio:PortfolioWindow, investment:InvestmentWindow, tx:TransactionWindow, trade:TradeWindow }[entry.type];
+          const Window = { portfolio:PortfolioWindow, investment:InvestmentWindow, tx:TransactionWindow, trade:TradeWindow, saleCollect:SaleCollectWindow }[entry.type];
           const slot = {
             key:entry.key, hidden:index < top, edge:index === top && index > 0 ? labels[stack[index - 1].key] || "" : "",
             close:() => windows.close(entry.key), setLabel:(label) => windows.setLabel(entry.key, label),
@@ -6634,7 +6736,9 @@ function buildCashStatement(db, inv) {
     // CR-27: profit = deposited income (+), collection = income withdrawn to the user's account (−).
     const kind = entry.kind || (trade ? (trade.kind === TRADE_KINDS.SELL ? "sale" : trade.kind) : "profit");
     const fromName = kind === "sale" || kind === "profit" || kind === "collection" ? (investmentsById.get(record?.investmentId)?.name || "") : "";
-    return { key:entry.id, id:entry.id, kind, record, date:String(entry.date || "").slice(0, 10), created:entry.created_at || "",
+    // CR-35: a withdrawal made with a sale names the investment that was sold.
+    const linkedName = isLinkedWithdrawal(record) ? investmentsById.get(tradesById.get(record.linkedSaleId)?.investmentId)?.name || "—" : "";
+    return { key:entry.id, id:entry.id, kind, record, linkedName, date:String(entry.date || "").slice(0, 10), created:entry.created_at || "",
       amount:Math.abs(entry.delta), delta:entry.delta, balance:cleanMoney(balance), fromName };
   }).reverse();
 }
@@ -6804,8 +6908,13 @@ function CashBalanceSummary({ rows, balance, currency, previous }) {
   );
 }
 
+// CR-35: the link mark beside a withdrawal that was made with a sale.
+const LinkedMark = ({ children }) => (
+  <span style={{ display:"inline-flex", alignItems:"center", gap:"4px", marginInlineStart:"6px", fontSize:"11.5px", color:T.textInk2 }}><Link2 size={12} style={{ flex:"none" }}/><span>{children}</span></span>
+);
 // The cash account's statement tab. Only deposits and withdrawals open for editing: sale
-// money and collected profit belong to their investments (tooltip names the investment).
+// money and collected profit belong to their investments (tooltip names the investment), and
+// a withdrawal made with a sale opens as a view (CR-35).
 function CashStatementPanel({ rows, currency, filter, onFilterChange, highlightIds = [], onOpenRow, onOpenPage }) {
   const { t } = useApp();
   const labelOf = { deposit:t.deposit, withdraw:t.withdraw, sale:t.saleProceeds, profit:t.depositedProfits, collection:t.profitsWithdrawn };
@@ -6846,6 +6955,7 @@ function CashStatementPanel({ rows, currency, filter, onFilterChange, highlightI
                     <td style={cell}>
                       <span style={{ fontWeight:700, color }}>{labelOf[row.kind]}</span>
                       {!editable && <span style={{ marginInlineStart:"6px", fontSize:"0.68rem", color:T.textMuted }}>({fillMessage(t.autoFromInvestment, { name:row.fromName || "—" })})</span>}
+                      {row.linkedName && <LinkedMark>{fillNodes(t.linkedToSaleOf, { name:<bdi>{row.linkedName}</bdi> })}</LinkedMark>}
                     </td>
                     <td style={{ ...cell, color:T.positive }}>{row.delta > 0 ? fmtMoney(row.amount, { currency, decimals:2 }) : ""}</td>
                     <td style={{ ...cell, color:T.negative }}>{row.delta < 0 ? fmtMoney(row.amount, { currency, decimals:2 }) : ""}</td>
@@ -7149,7 +7259,7 @@ function InvestmentWindow({ entry, slot }) {
   useEffect(() => { if (!slot.hidden) coveredSaveRef.current = false; }, [slot.hidden]);
   const onRowSaved = (info) => {
     const kind = info.type || info.kind;
-    const ids = kind === TRADE_KINDS.SELL ? [info.id, `gain_${info.id}`] : [info.id];
+    const ids = kind === TRADE_KINDS.SELL ? [info.id, `gain_${info.id}`, `wd_${info.id}`] : [info.id];
     const more = coveredSaveRef.current;
     coveredSaveRef.current = true;
     const before = investmentDetailsSnapshot(db, viewInv);
@@ -10899,6 +11009,19 @@ function InvestmentDetailExpanded({ inv, txs, db }) {
 const fillTemplate = (template, values) =>
   Object.entries(values || {}).reduce((text, [k, v]) => text.split(`{${k}}`).join(String(v)), String(template || ""));
 const newRecordId = () => `${Date.now()}_${Math.random().toString(36).slice(2)}`;
+// CR-35: why a change was refused because of the withdrawal chosen for a sale profit. kind =
+// the window it was saved from (the sale itself, or the withdrawal); anywhere else it is empty.
+// maskText: for a message shown on a page, where the amounts may be hidden.
+const saleLinkErrorText = (error, t, currency, kind = "", maskText = (text) => text) => {
+  const money = (value) => `\u2066${maskText(fmtMoneyText(value, { currency }))}\u2069`;
+  const date = (value) => `\u2068${formatDateDisplay(value)}\u2069`;
+  if (error.code === "saleAfterWithdrawal") {
+    return kind === TRADE_KINDS.WITHDRAW ? fillTemplate(t.withdrawBeforeSaleError, { date:date(error.lastSaleDate) }) : fillTemplate(t.saleAfterWithdrawalError, { date:date(error.withdrawalDate) });
+  }
+  if (kind === TRADE_KINDS.WITHDRAW) return fillTemplate(t.withdrawBelowProfitsError, { amount:money(error.total) });
+  if (kind === TRADE_KINDS.SELL) return fillTemplate(t.saleOverWithdrawalError, { amount:money(error.profit), available:money(error.available) });
+  return fillTemplate(t.changeOverWithdrawalError, { name:error.name || "—", date:date(error.date), available:money(error.available) });
+};
 const roundMoney = (value) => Math.round((Number(value) || 0) * 100) / 100;
 const isPortfolioActiveForCash = (portfolio) => {
   const status = String(portfolio?.status || "Active").toLowerCase();
@@ -10922,6 +11045,26 @@ function proportionalFunding(available, target) {
   });
 }
 
+// CR-35: a text with parts such as an amount (an element, not text) in the place of {key}.
+const fillNodes = (template, nodes) => String(template || "").split(/(\{\w+\})/).map((part, i) => {
+  const key = /^\{(\w+)\}$/.exec(part)?.[1];
+  return key && nodes[key] !== undefined ? <React.Fragment key={i}>{nodes[key]}</React.Fragment> : part;
+});
+// CR-35: the small link that fills the fields ("Sell entire quantity", "Withdraw full
+// balance"). Once they hold everything, a check line says so in its place.
+const FILLED_FIELD = { borderColor:T.emerald, background:`color-mix(in srgb, ${T.emerald} 8%, ${T.bgCard})` };
+function FillLink({ label, done, onClick, end = false }) {
+  const height = useIsMobile(PHONE_WINDOW) ? "40px" : "30px";
+  return (
+    <div style={{ display:"flex", justifyContent:end ? "flex-end" : "flex-start", margin:"-10px 0 8px" }}>
+      {!done && <button type="button" onClick={onClick} style={{ border:0, background:"none", padding:0, minHeight:height, fontSize:"12.8px", fontWeight:600, fontFamily:"inherit", color:T.info, textDecoration:"underline", textUnderlineOffset:"3px", cursor:"pointer" }}>{label}</button>}
+      <span role="status">
+        {done && <span style={{ display:"inline-flex", alignItems:"center", gap:"5px", minHeight:height, fontSize:"12.8px", fontWeight:500, color:T.positive }}><Check size={14}/>{done}</span>}
+      </span>
+    </div>
+  );
+}
+
 // The add / edit form of TradeWindow. CR-25: lockScope keeps the preset portfolio and
 // investment (opened from an investment). typedRef: tells the window about unsaved input.
 function TradeForm({ kind, trade = null, presetPortfolioId = "", presetInvestmentId = "", onCancel, onSaved, lockScope = false, typedRef }) {
@@ -10931,7 +11074,10 @@ function TradeForm({ kind, trade = null, presetPortfolioId = "", presetInvestmen
   const isOutflow = kind === TRADE_KINDS.SELL || kind === TRADE_KINDS.WITHDRAW;
   const allInvestments = db?.investments || [];
   const portfolios = visible(db?.portfolios || []);
+  // CR-35: the withdrawal saved with this sale, if any.
+  const savedWithdrawal = kind === TRADE_KINDS.SELL ? linkedWithdrawalOf(db?.trades, trade?.id) : null;
   const [form, setForm] = useState(() => ({
+    withdraw: Boolean(savedWithdrawal),
     portfolioId: trade?.portfolioId || presetPortfolioId || "",
     investmentId: trade?.investmentId || presetInvestmentId || "",
     date: trade?.date || todayIso(),
@@ -10951,7 +11097,16 @@ function TradeForm({ kind, trade = null, presetPortfolioId = "", presetInvestmen
   typedRef.current = () => fundingTouched !== Boolean(trade)
     || JSON.stringify({ ...form, funding: null }) !== JSON.stringify({ ...JSON.parse(baselineRef.current), funding: null });
   const [invalid, setInvalid] = useState({}); // CR-33: the wrong fields have a red frame
-  const set = (key) => (value) => { setInvalid((prev) => ({ ...prev, [key]:false })); setForm((prev) => ({ ...prev, [key]: value })); };
+  const [filled, setFilled] = useState(0); // CR-35: counts the uses of the fill link; 0 = typed since
+  const set = (key) => (value) => {
+    setInvalid((prev) => ({ ...prev, [key]:false }));
+    if (["quantity", "price", "amount", "date", "investmentId"].includes(key)) setFilled(0);
+    setForm((prev) => ({ ...prev, [key]: value }));
+  };
+  const filledStyle = (key) => (filled && !invalid[key] ? FILLED_FIELD : undefined);
+  // The link is gone once it is used, so the keyboard goes to the first field it filled.
+  const fillBoxRef = useRef(null);
+  useEffect(() => { if (filled) fillBoxRef.current?.querySelector("input")?.focus(); }, [filled]);
   // Shows the reason and marks the fields; nothing was saved.
   const refuse = (message, fields = {}) => { setError(message); setInvalid(fields); return false; };
 
@@ -10988,6 +11143,31 @@ function TradeForm({ kind, trade = null, presetPortfolioId = "", presetInvestmen
     setForm((prev) => ({ ...prev, funding: proportionalFunding(available, fundingTarget) }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOutflow, fundingTouched, fundingTarget, JSON.stringify(available)]);
+
+  // CR-35: the fill links. The split goes back to the app's own, by what each source holds.
+  const fillForm = (values) => {
+    setError(""); setInvalid({}); setFundingTouched(false);
+    setForm((prev) => ({ ...prev, ...values }));
+    setFilled((count) => count + 1);
+  };
+  // The price is read here, not from the page's helper, which leaves archived portfolios out.
+  const currentPrice = num(investment?.inheritPrice ? portfolio?.current_price : investment?.currentPrice);
+  const canSellAll = kind === TRADE_KINDS.SELL && Boolean(investmentId) && before.quantity > 1e-9;
+  const sellsAll = canSellAll && Math.abs(quantity - before.quantity) <= 1e-9;
+  const sellAll = () => fillForm({ mode:"qp", quantity:String(cleanMoney(before.quantity)), amount:"", ...(currentPrice > 0 ? { price:String(currentPrice) } : {}) });
+  const cashHeld = num(cashBefore?.balance);
+  const canWithdrawAll = kind === TRADE_KINDS.WITHDRAW && cashHeld >= 0.005; // less than that shows as 0.00
+  const withdrawsAll = canWithdrawAll && Math.abs(amount - cashHeld) <= 1e-9;
+
+  // CR-35: "Withdraw the amount to my account" in the sale. It is locked while the portfolio is
+  // archived, and once the profit was collected on its own (it would leave the cash twice).
+  const saleProfit = amount - saleCost > 1e-9;
+  const collectedAlone = Boolean(trade) && !savedWithdrawal && (db?.transactions || []).some((tx) => tx.tradeId === trade.id && isCollectedTransaction(tx));
+  const withdrawLock = portfolio?.is_hidden ? t.portfolioArchivedNoCash : collectedAlone ? t.saleWithdrawCollected : "";
+  const withdrawNote = withdrawLock
+    || (savedWithdrawal && !form.withdraw ? (saleProfit ? t.saleWithdrawRemoved : t.saleWithdrawRemovedLoss)
+      : form.withdraw && amount > 0 ? fillNodes(saleProfit ? t.saleWithdrawOn : t.saleWithdrawOnLoss, { amount:fmtMoney(amount, { currency }) })
+        : t.saleWithdrawOff);
 
   const sourceOptions = isOutflow
     ? available.map((row) => ({ value: row.source, label: `${row.source || "—"} (${t.fundingAvailable}: ${fmtMoneyText(num(row.amount), { currency })})` }))
@@ -11042,7 +11222,8 @@ function TradeForm({ kind, trade = null, presetPortfolioId = "", presetInvestmen
       return { source: row.source, amount: String(cleanMoney(clamped)) };
     });
     const savedAmount = kind === TRADE_KINDS.WITHDRAW && amount > cashBalance && amount - cashBalance <= MONEY_TOLERANCE ? cashBalance : amount;
-    const savedQuantity = isCashKind ? savedAmount : quantity;
+    // CR-35: selling everything takes the exact quantity held, so nothing is left over.
+    const savedQuantity = isCashKind ? cleanMoney(savedAmount) : sellsAll ? before.quantity : cleanMoney(quantity);
     const record = {
       ...(trade || {}),
       id: trade?.id || newRecordId(),
@@ -11050,7 +11231,7 @@ function TradeForm({ kind, trade = null, presetPortfolioId = "", presetInvestmen
       investmentId,
       kind,
       date: form.date,
-      quantity: String(cleanMoney(savedQuantity)),
+      quantity: String(savedQuantity),
       price: String(price),
       amount: String(cleanMoney(savedAmount)),
       funding: needsFunding ? savedRows : [],
@@ -11062,7 +11243,8 @@ function TradeForm({ kind, trade = null, presetPortfolioId = "", presetInvestmen
     const historyId = newRecordId();
     const result = tryUpdateDb((prev) => {
       const trades = trade ? (prev.trades || []).map((x) => (x.id === trade.id ? record : x)) : [...(prev.trades || []), record];
-      const next = { ...prev, trades };
+      // CR-35: the sale and its withdrawal are one change: both are saved, or neither.
+      const next = kind === TRADE_KINDS.SELL ? setSaleWithdrawal({ ...prev, trades }, record.id, form.withdraw) : { ...prev, trades };
       if (record.keepPrice) {
         // "Don't affect the current price": the current price becomes the new average.
         const replay = replayInvestmentTrades(trades.filter((x) => x.investmentId === investmentId));
@@ -11077,6 +11259,10 @@ function TradeForm({ kind, trade = null, presetPortfolioId = "", presetInvestmen
     });
     // CR-33: refused (more than the quantity, the balance or a source holds, or no editing
     // while a backup is previewed): the window stays open with what was typed and the reason.
+    if (result.error?.saleId) { // CR-35: the withdrawal chosen for a sale profit
+      const ownRecord = kind === TRADE_KINDS.WITHDRAW || result.error.saleId === record.id;
+      return refuse(saleLinkErrorText(result.error, t, currency, ownRecord ? kind : ""), { [result.error.code === "saleAfterWithdrawal" ? "date" : amountField]:true });
+    }
     if (!result.ok) return refuse(result.message || t.notSavedPreview, result.code ? { [/unding/.test(result.code) ? "funding" : amountField]: /unding/.test(result.code) ? "amount" : true } : {});
     onSaved({ id: record.id, isNew: !trade, kind, portfolioId: record.portfolioId }, choice);
     return true;
@@ -11101,7 +11287,7 @@ function TradeForm({ kind, trade = null, presetPortfolioId = "", presetInvestmen
       ) : (
         <>
           <FormField label={t.portfolio} required>
-            <Select value={form.portfolioId} invalid={invalid.portfolioId} onChange={(e) => { setInvalid({}); setForm((prev) => ({ ...prev, portfolioId: e.target.value, investmentId: "" })); }}
+            <Select value={form.portfolioId} invalid={invalid.portfolioId} onChange={(e) => { setInvalid({}); setFilled(0); setForm((prev) => ({ ...prev, portfolioId: e.target.value, investmentId: "" })); }}
               options={portfolios.map((p) => ({ value: p.id, label: p.name }))} placeholder={t.selectPortfolio} isRTL={isRTL}/>
           </FormField>
           <FormField label={t.investment} required>
@@ -11118,30 +11304,35 @@ function TradeForm({ kind, trade = null, presetPortfolioId = "", presetInvestmen
       </div>
       <FormField label={t.date} required><DateField label={t.date} value={form.date} onChange={(v) => set("date")(v)} invalid={invalid.date}/></FormField>
       {isCashKind ? (
-        <FormField label={t.amount} required><Input type="number" value={form.amount} invalid={invalid.amount} onChange={(e) => set("amount")(e.target.value)} isRTL={isRTL} placeholder="0.00" style={{ maxWidth:"220px" }}/></FormField>
+        <div ref={fillBoxRef}>
+          <FormField label={t.amount} required><Input type="number" value={form.amount} invalid={invalid.amount} onChange={(e) => set("amount")(e.target.value)} isRTL={isRTL} placeholder="0.00" style={{ maxWidth:"220px", ...filledStyle("amount") }}/></FormField>
+          {canWithdrawAll && <FillLink label={t.withdrawFullBalance} done={withdrawsAll ? t.fullBalance : ""} onClick={() => fillForm({ amount:String(cashHeld) })}/>}
+        </div>
       ) : (
         <>
           <FormField label={t.enterBy}>
             <Select value={form.mode} onChange={(e) => {
               const mode = e.target.value;
+              setFilled(0);
               setForm((prev) => mode === "ap"
                 ? { ...prev, mode, amount: prev.amount || (num(prev.quantity) * num(prev.price) ? String(num(prev.quantity) * num(prev.price)) : "") }
                 : { ...prev, mode, quantity: prev.quantity || (num(prev.price) > 0 && num(prev.amount) ? String(num(prev.amount) / num(prev.price)) : "") });
             }} options={[{ value:"qp", label:t.byQuantityPrice }, { value:"ap", label:t.byAmountPrice }]} isRTL={isRTL}/>
           </FormField>
-          <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr 1fr", gap:"10px" }}>
+          <div ref={fillBoxRef} style={{ display:"grid", gridTemplateColumns:"1fr 1fr 1fr", gap:"10px" }}>
             <FormField label={t.quantity} required>
               {form.mode === "qp"
-                ? <Input type="number" value={form.quantity} invalid={invalid.quantity} onChange={(e) => set("quantity")(e.target.value)} isRTL={isRTL}/>
+                ? <Input type="number" value={form.quantity} invalid={invalid.quantity} onChange={(e) => set("quantity")(e.target.value)} isRTL={isRTL} style={filledStyle("quantity")}/>
                 : <Input value={quantity ? String(Number(quantity.toFixed(6))) : ""} isRTL={isRTL} readOnly style={{ color:T.textSecondary }}/>}
             </FormField>
-            <FormField label={t.price} required><Input type="number" value={form.price} invalid={invalid.price} onChange={(e) => set("price")(e.target.value)} isRTL={isRTL}/></FormField>
+            <FormField label={t.price} required><Input type="number" value={form.price} invalid={invalid.price} onChange={(e) => set("price")(e.target.value)} isRTL={isRTL} style={currentPrice > 0 ? filledStyle("price") : undefined}/></FormField>
             <FormField label={t.totalAmount} required>
               {form.mode === "ap"
                 ? <Input type="number" value={form.amount} invalid={invalid.amount} onChange={(e) => set("amount")(e.target.value)} isRTL={isRTL}/>
                 : <Input value={amount ? amount.toFixed(2) : ""} isRTL={isRTL} readOnly style={{ color:T.textSecondary }}/>}
             </FormField>
           </div>
+          {canSellAll && <FillLink end label={t.sellEntireQuantity} done={sellsAll ? (price > 0 && price === currentPrice ? t.entireQuantityAtPrice : t.entireQuantity) : ""} onClick={sellAll}/>}
         </>
       )}
       {kind === TRADE_KINDS.SELL && (
@@ -11149,6 +11340,17 @@ function TradeForm({ kind, trade = null, presetPortfolioId = "", presetInvestmen
           {infoBox(t.saleCost, fmtMoney(saleCost, { currency }))}
           {infoBox(t.realizedResult, fmtMoney(amount - saleCost, { currency }))}
         </div>
+      )}
+      {kind === TRADE_KINDS.SELL && (!form.portfolioId || cashInvestmentOf(allInvestments, form.portfolioId)) && (
+        <label data-sale-withdraw style={{ display:"flex", alignItems:"flex-start", gap:"10px", padding:"11px 12px", marginBottom:"16px", borderRadius:"10px", cursor:withdrawLock ? "not-allowed" : "pointer",
+          border:withdrawLock ? `1px dashed ${T.borderStrong}` : `1px solid ${form.withdraw ? T.positive : T.borderStrong}`, background:withdrawLock ? T.surface2 : form.withdraw ? "var(--pos-bg)" : "transparent" }}>
+          <input type="checkbox" checked={form.withdraw} disabled={Boolean(withdrawLock)} onChange={(e) => set("withdraw")(e.target.checked)} style={{ width:"16px", height:"16px", margin:"3px 0 0", accentColor:T.primary, flex:"none" }}/>
+          <span style={{ flex:1, minWidth:0 }}>
+            <b style={{ display:"block", fontSize:"13.6px", fontWeight:600, color:withdrawLock ? T.textSecondary : T.textPrimary }}>{t.saleWithdraw}</b>
+            <span style={{ fontSize:"12.5px", lineHeight:1.6, color:T.textSecondary }}>{withdrawNote}</span>
+          </span>
+          {withdrawLock && <Lock size={14} color={T.textMuted} style={{ flex:"none", marginTop:"4px" }}/>}
+        </label>
       )}
       {needsFunding && (
         <FormField label={isOutflow ? (kind === TRADE_KINDS.SELL ? t.deductFunding : t.withdraw) : t.splitFunding}>
@@ -11194,7 +11396,8 @@ function TradeWindow({ entry, slot }) {
   const windows = useWindows();
   const phone = useIsMobile(PHONE_WINDOW);
   const [tradeId, setTradeId] = useState(entry.tradeId || "");
-  const [mode, setMode] = useState(entry.mode);
+  // CR-35: a withdrawal made with a sale is changed from the sale only, so it opens as a view.
+  const [mode, setMode] = useState(() => (entry.mode === "edit" && isLinkedWithdrawal((db?.trades || []).find((x) => x.id === entry.tradeId)) ? "view" : entry.mode));
   const [editFromView, setEditFromView] = useState(false);
   const typedRef = useRef(null); // the form says here whether it has unsaved input
   const trade = tradeId ? (db?.trades || []).find((x) => x.id === tradeId) || null : null;
@@ -11227,6 +11430,8 @@ function TradeWindow({ entry, slot }) {
   const addOption = mode === "view" ? transactionTypeOptions(investment, t, db, true).find((option) => option.key === kind) : null;
   const offReason = addOption?.disabled ? addOption.hint : "";
   const cell = windowBtnStyle(phone);
+  const linked = isLinkedWithdrawal(trade);
+  const openSale = () => windows.open({ type:"trade", mode:"view", kind:TRADE_KINDS.SELL, tradeId:trade.linkedSaleId, portfolioId:trade.portfolioId, onSaved:entry.onSaved });
   const add = addOption && <WindowAddButton full label={t.addNewTransaction} reason={offReason}
     onClick={() => openAddTransaction(windows, investment, kind, { inARow:true, onSaved:entry.onSaved })}/>;
   return (
@@ -11236,9 +11441,10 @@ function TradeWindow({ entry, slot }) {
       {mode === "view" ? (
         <>
           <TradeDetails trade={trade} investment={investment}/>
-          <WindowFooter note={offReason}>
+          <WindowFooter note={[linked && t.linkedWithdrawalNote, offReason].filter(Boolean).join(" ")} noteIcon={linked ? Link2 : Info}>
             {!phone && add}
-            <Btn style={cell} onClick={() => { setEditFromView(true); setMode("edit"); }}>{t.editInModal}</Btn>
+            {linked ? <Btn style={cell} onClick={openSale}>{t.viewSale}</Btn>
+              : <Btn style={cell} onClick={() => { setEditFromView(true); setMode("edit"); }}>{t.editInModal}</Btn>}
             <Btn style={cell} variant="secondary" onClick={slot.close}>{t.returnLabel}</Btn>
             {phone && add}
           </WindowFooter>
@@ -11276,6 +11482,11 @@ function TradeDetails({ trade, investment }) {
       {!isCashKind && trade.keepPrice && (
         <div style={{ ...full, display:"flex", alignItems:"flex-start", gap:"8px", fontSize:"12.5px", lineHeight:1.6, color:T.textInk2 }}>
           <CheckSquare size={15} color={T.positive} style={{ flexShrink:0, marginTop:"2px" }}/><span>{t.keepPriceLabel}</span>
+        </div>
+      )}
+      {trade.kind === TRADE_KINDS.SELL && linkedWithdrawalOf(db?.trades, trade.id) && (
+        <div style={{ ...full, display:"flex", alignItems:"flex-start", gap:"8px", fontSize:"12.5px", lineHeight:1.6, color:T.textInk2 }}>
+          <CheckSquare size={15} color={T.positive} style={{ flexShrink:0, marginTop:"2px" }}/><span>{t.saleWithdrawDone}</span>
         </div>
       )}
       {trade.kind === TRADE_KINDS.SELL && (
@@ -11414,6 +11625,14 @@ function TradesPanel({ onViewTrade, onEditTrade, filters = EMPTY_TRADE_FILTERS, 
 
   const investmentFilterOptions = visible(investments).filter((inv) => portfolioIds.has(inv.portfolioId) && (!filterPortfolio || inv.portfolioId === filterPortfolio));
 
+  // CR-35: what else a delete changes, when a sale and a withdrawal belong together.
+  const deleteQuestion = (trade) => {
+    const trades = db?.trades || [];
+    if (isLinkedWithdrawal(trade)) return num(trades.find((x) => x.id === trade.linkedSaleId)?.realized) > 0 ? t.deleteLinkedWithdrawalConfirm : t.deleteLinkedWithdrawalLossConfirm;
+    if (linkedWithdrawalOf(trades, trade.id)) return t.deleteSaleLinkedConfirm;
+    if ((db?.transactions || []).some((tx) => tx.saleCollect === SALE_COLLECT.WITHDRAWAL && tx.withdrawalId === trade.id)) return t.deleteChosenWithdrawalConfirm;
+    return fillTemplate(t.deleteTradeConfirm, { kind: kindLabel(trade.kind) });
+  };
   const deleteTrade = (trade) => {
     setNotice("");
     const sameInvestment = (db?.trades || []).filter((x) => x.investmentId === trade.investmentId);
@@ -11422,9 +11641,12 @@ function TradesPanel({ onViewTrade, onEditTrade, filters = EMPTY_TRADE_FILTERS, 
       setNotice(t.lastTradeNoDelete);
       return;
     }
-    if (!window.confirm(fillTemplate(t.deleteTradeConfirm, { kind: kindLabel(trade.kind) }))) return;
+    // CR-35: the withdrawal of a sale can't come back into archived cash.
+    if (isLinkedWithdrawal(trade) && (db?.portfolios || []).find((p) => p.id === trade.portfolioId)?.is_hidden) { setNotice(t.portfolioArchivedNoCash); return; }
+    if (!window.confirm(deleteQuestion(trade))) return;
     const result = tryUpdateDb((prev) => ({ ...prev, trades: (prev.trades || []).filter((x) => x.id !== trade.id) }));
-    if (!result.ok && result.message) setNotice(result.message);
+    if (result.error?.saleId) setNotice(saleLinkErrorText(result.error, t, recordedCurrency(db, result.error.portfolioId), "", maskText));
+    else if (!result.ok && result.message) setNotice(result.message);
   };
 
   const summaryBox = (label, value, color) => (
@@ -11531,6 +11753,7 @@ function TradesPanel({ onViewTrade, onEditTrade, filters = EMPTY_TRADE_FILTERS, 
                     const currency = portfolioCurrency(db, x.portfolioId);
                     const inv = investments.find((item) => item.id === x.investmentId);
                     const realized = num(x.realized);
+                    const linked = isLinkedWithdrawal(x); // CR-35: edited from its sale only
                     return (
                       <tr key={x.id} style={{ borderBottom:`1px solid ${T.border}`, background:T.bgCard }}>
                         <td style={cell}>{formatDateDisplay(x.date) || "—"}</td>
@@ -11539,6 +11762,7 @@ function TradesPanel({ onViewTrade, onEditTrade, filters = EMPTY_TRADE_FILTERS, 
                         <td style={cell}>
                           <Chip color={kindColor(x.kind)}>{kindLabel(x.kind)}</Chip>
                           {x.opening && <span style={{ marginInlineStart:"6px", fontSize:"0.7rem", color:T.textMuted }}>{t.openingTrade}</span>}
+                          {linked && <LinkedMark>{t.linkedToSale}</LinkedMark>}
                         </td>
                         <td style={cell}>{maskText(num(x.quantity).toLocaleString("en-US", { maximumFractionDigits: 6 }))}</td>
                         <td style={cell}>{fmtMoney(num(x.price), { currency, decimals:priceDecimals(x.price) })}</td>
@@ -11554,7 +11778,8 @@ function TradesPanel({ onViewTrade, onEditTrade, filters = EMPTY_TRADE_FILTERS, 
                         <td className={isPhoneTable ? undefined : "stuck-end"} style={{ ...(isPhoneTable ? {} : stuckEnd), padding:"11px 10px" }}>
                           <div style={{ display:"flex", gap:"2px", justifyContent:"flex-end" }}>
                             <button type="button" className="dash-row" data-icon-tooltip={t.view} aria-label={t.view} onClick={() => onViewTrade?.(x)} style={rowBtn(T.textInk2)}><Eye size={16}/></button>
-                            <button type="button" className="dash-row" data-icon-tooltip={t.editTrade} aria-label={t.editTrade} onClick={() => onEditTrade?.(x)} style={rowBtn(T.textMuted)}><Edit3 size={16}/></button>
+                            <button type="button" className="dash-row" data-icon-tooltip={linked ? undefined : t.editTrade} data-app-tooltip={linked ? t.linkedWithdrawalNote : undefined} aria-label={linked ? `${t.editTrade}: ${t.linkedWithdrawalNote}` : t.editTrade} aria-disabled={linked || undefined}
+                              onClick={() => { if (!linked) onEditTrade?.(x); }} style={{ ...rowBtn(T.textMuted), ...(linked ? { opacity:0.35, cursor:"not-allowed" } : {}) }}><Edit3 size={16}/></button>
                             <button type="button" className="dash-row" data-icon-tooltip={t.deleteItem} aria-label={t.deleteItem} onClick={() => deleteTrade(x)} style={rowBtn(T.negative)}><Trash2 size={16}/></button>
                           </div>
                         </td>
@@ -11599,6 +11824,139 @@ function TradesPanel({ onViewTrade, onEditTrade, filters = EMPTY_TRADE_FILTERS, 
   );
 }
 
+// CR-35: the reason under a menu item that is off.
+const LOCK_REASON = { display:"block", fontSize:"11.5px", lineHeight:1.6, fontWeight:400 };
+// CR-35: the two status actions of a sale profit: collect it (asks in SaleCollectWindow) and
+// undo that. undoLock = why the undo is off: it would put money back into archived cash.
+function useSaleProfitActions() {
+  const { db, updateDb, t } = useApp();
+  const windows = useWindows();
+  return {
+    undoLock: (tx) => (tx?.saleCollect === SALE_COLLECT.NOW && (db?.portfolios || []).find((p) => p.id === tx.portfolioId)?.is_hidden ? t.portfolioArchivedNoCash : ""),
+    collect: (tx, onSaved) => windows.open({ type:"saleCollect", txId:tx.id, portfolioId:tx.portfolioId, onSaved }),
+    undo: (tx, onSaved) => {
+      if (!window.confirm(tx.saleCollect === SALE_COLLECT.NOW ? t.undoCollectionNowConfirm : t.undoCollectionBeforeConfirm)) return;
+      const ok = updateDb((prev) => ({ ...prev, transactions:(prev.transactions || []).map((x) => (x.id === tx.id ? withSaleCollection(x, null, prev.settings?.transactionStatuses) : x)) }));
+      if (ok !== false) onSaved?.({ id:tx.id, isNew:false, type:tx.type });
+    },
+  };
+}
+
+// CR-35: "Mark as Collected" on the profit of a sale. One question: withdraw it now, or it was
+// already withdrawn (choose that withdrawal). With no withdrawal that fits there is nothing to
+// ask: the window says what withdrawing now does.
+// entry: { txId, portfolioId, onSaved }
+function SaleCollectWindow({ entry, slot }) {
+  const { db, tryUpdateDb, t, isRTL } = useApp();
+  const phone = useIsMobile(PHONE_WINDOW);
+  const askId = useId();
+  const [choice, setChoice] = useState("");
+  const [withdrawalId, setWithdrawalId] = useState("");
+  const [error, setError] = useState("");
+  const found = (db?.transactions || []).find((x) => x.id === entry.txId) || null;
+  const tx = found && !isCollectedTransaction(found) ? found : null;
+  const gone = useRecordGone({ id:entry.txId, record:tx, viewing:true, onGone:slot.close });
+  const investmentName = (db?.investments || []).find((inv) => inv.id === found?.investmentId)?.name || "";
+  useEffect(() => { slot.setLabel([t.markCollected, investmentName].filter(Boolean).join(" · ")); });
+  if (gone || !tx) return null;
+
+  const currency = recordedCurrency(db, tx.portfolioId);
+  const archived = Boolean((db?.portfolios || []).find((p) => p.id === tx.portfolioId)?.is_hidden);
+  const fitting = withdrawalsForSaleProfit(db, tx);
+  const asks = fitting.length > 0;
+  const how = asks ? choice : SALE_COLLECT.NOW;
+  const chosen = how === SALE_COLLECT.WITHDRAWAL ? fitting.find((x) => x.id === withdrawalId) : null;
+  const ready = how === SALE_COLLECT.NOW ? !archived : Boolean(chosen);
+  const amount = num(tx.amount);
+  const balance = num(cashInvestmentOf(db?.investments, tx.portfolioId)?.quantity);
+  const enough = amount - balance <= MONEY_TOLERANCE;
+  const money = (value) => fmtMoney(value, { currency });
+  const values = { amount:money(amount), balance:money(balance - amount) };
+
+  const collect = () => {
+    const collection = how === SALE_COLLECT.NOW
+      ? { how, date:todayIso(), stamp:new Date().toISOString() }
+      : { how, date:String(chosen.date || "").slice(0, 10), withdrawalId:chosen.id };
+    const result = tryUpdateDb((prev) => ({ ...prev, transactions:(prev.transactions || []).map((x) => (x.id === tx.id ? withSaleCollection(x, collection, prev.settings?.transactionStatuses) : x)) }));
+    if (result.code === "cashFunding" && how === SALE_COLLECT.NOW && isInvestmentReturnSource(result.error?.source)) {
+      // The balance is enough, but part of it is deposits (capital): a profit can't come out of them.
+      const available = Math.max(0, amount - num(result.error.short));
+      setError(<>{fillNodes(t.saleCollectShortSource, { available:money(available) })}{asks && ` ${t.saleCollectShortSourceHint}`}</>);
+      return;
+    }
+    if (!result.ok) { setError(result.message || t.notSavedPreview); return; }
+    entry.onSaved?.({ id:tx.id, isNew:false, type:tx.type });
+    slot.close();
+  };
+
+  const side = isRTL ? "right" : "left";
+  const radio = { width:"16px", height:"16px", margin:"3px 0 0", accentColor:T.primary, flex:"none" };
+  const option = (value, title, text, locked, extra) => {
+    const on = !locked && choice === value;
+    return (
+      <div style={{ border:locked ? `1px dashed ${T.borderStrong}` : `1px solid ${on ? T.positive : T.borderStrong}`, background:locked ? T.surface2 : "transparent", borderRadius:"10px", marginBottom:"10px" }}>
+        <label style={{ display:"flex", alignItems:"flex-start", gap:"10px", padding:"12px", cursor:locked ? "not-allowed" : "pointer" }}>
+          <input type="radio" name={`${askId}-how`} value={value} checked={on} disabled={locked} onChange={() => { setChoice(value); setError(""); }} style={radio}/>
+          <span style={{ flex:1, minWidth:0 }}>
+            <b style={{ display:"block", fontSize:"13.6px", fontWeight:600, color:locked ? T.textSecondary : T.textPrimary }}>{title}</b>
+            <span style={{ fontSize:"12.5px", lineHeight:1.6, color:T.textSecondary }}>{text}</span>
+          </span>
+          {locked && <Lock size={14} color={T.textMuted} style={{ flex:"none", marginTop:"4px" }}/>}
+        </label>
+        {on && extra}
+      </div>
+    );
+  };
+  return (
+    <Modal slot={slot} onClose={slot.close} closeOnEsc title={t.markCollected}>
+      <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", gap:"12px", padding:"10px 12px", border:`1px solid ${T.border}`, borderRadius:"10px", background:T.bgApp }}>
+        <span style={{ minWidth:0 }}>
+          <span dir="auto" style={{ display:"block", fontSize:"13.6px", fontWeight:600, color:T.textPrimary, overflowWrap:"anywhere", textAlign:side }}>{investmentName || "—"}</span>
+          <small style={{ display:"block", fontSize:"12px", color:T.textSecondary }}>{fillNodes(t.saleProfitOn, { date:<span className="n">{formatDateDisplay(tx.date)}</span> })}</small>
+        </span>
+        <span style={{ fontSize:"17px", fontWeight:700, color:T.textPrimary }}>{money(amount)}</span>
+      </div>
+      {asks ? (
+        <>
+          <div id={askId} style={{ fontSize:"14.4px", fontWeight:600, color:T.textPrimary, margin:"16px 0 10px" }}>{t.saleCollectQuestion}</div>
+          <div role="radiogroup" aria-labelledby={askId}>
+            {option(SALE_COLLECT.NOW, t.saleCollectNow, archived ? t.portfolioArchivedNoCash : fillNodes(enough ? t.saleCollectNowText : t.saleCollectOnlyShort, values), archived)}
+            {option(SALE_COLLECT.WITHDRAWAL, t.saleCollectBefore, t.saleCollectBeforeText, false, (
+              <div role="radiogroup" aria-label={t.withdrawalsList} style={{ padding:"0 12px 6px", maxHeight:"40vh", overflowY:"auto" }}>
+                {fitting.map((x) => (
+                  <label key={x.id} style={{ display:"flex", alignItems:"center", gap:"10px", minHeight:"44px", fontSize:"13.6px", color:T.textPrimary, borderTop:`1px solid ${T.border}`, cursor:"pointer" }}>
+                    <input type="radio" name={`${askId}-withdrawal`} value={x.id} checked={withdrawalId === x.id} onChange={() => { setWithdrawalId(x.id); setError(""); }} style={{ ...radio, margin:0 }}/>
+                    <span className="n">{formatDateDisplay(x.date)}</span>
+                    <span style={{ marginInlineStart:"auto", fontWeight:700 }}>{money(num(x.amount))}</span>
+                  </label>
+                ))}
+              </div>
+            ))}
+          </div>
+        </>
+      ) : archived ? (
+        <div style={{ display:"flex", alignItems:"flex-start", gap:"8px", margin:"14px 0 8px", fontSize:"12.5px", lineHeight:1.6, color:T.textSecondary }}>
+          <Lock size={15} style={{ flex:"none", marginTop:"2px" }}/><span>{t.portfolioArchivedNoCash}</span>
+        </div>
+      ) : (
+        <>
+          <p style={{ fontSize:"13.6px", lineHeight:1.8, margin:"14px 0 8px", color:T.textPrimary }}>{fillNodes(enough ? t.saleCollectOnly : t.saleCollectOnlyShort, values)}</p>
+          {!enough && (
+            <div style={{ display:"inline-block", minWidth:"50%", padding:"8px 12px", border:`1px solid ${T.border}`, borderRadius:"10px", background:T.bgApp, fontSize:"0.8rem" }}>
+              <div style={{ color:T.textMuted, fontSize:"0.72rem" }}>{t.cashBalance}</div>
+              <div style={{ fontWeight:700, color:T.textPrimary }}>{money(balance)}</div>
+            </div>
+          )}
+        </>
+      )}
+      <WindowFooter error={error}>
+        <Btn style={windowBtnStyle(phone)} variant="secondary" onClick={slot.close}>{t.cancel}</Btn>
+        <Btn style={windowBtnStyle(phone)} disabled={!ready} onClick={collect}>{t.markCollected}</Btn>
+      </WindowFooter>
+    </Modal>
+  );
+}
+
 // CR-25: the Income / Expense window on its own, so the same form and rules open from the
 // Transactions page and from inside the investment window (as a second window), without
 // leaving the page. It reads the transaction live from the data, so a change made anywhere
@@ -11635,6 +11993,9 @@ function TransactionWindow({ entry, slot }) {
   const showDepositedAt = normalizedStatus.includes("deposit");
   const showCollectedAt = normalizedStatus.includes("collect");
   const modalTransactionActions = getTransactionActionAvailability(editItem);
+  const saleProfitActions = useSaleProfitActions(); // CR-35
+  const undoLock = modalTransactionActions.canUndoCollection ? saleProfitActions.undoLock(editItem) : "";
+  const collectedWithSale = isCollectedWithSale(editItem) && isCollectedTransaction(editItem);
   // CR-33: Esc closes the open "Actions" menu only; the window stays open and the focus goes
   // back to the "Actions" button.
   const actionsBoxRef = useRef(null);
@@ -11685,8 +12046,11 @@ function TransactionWindow({ entry, slot }) {
     setModalActionsOpen(false);
     onSaved?.({ id: tx.id, isNew: false, type: tx.type });
   };
+  // CR-35: the windows and boxes that follow give the keyboard back to the "Actions" button.
+  const leaveActionsMenu = () => { setModalActionsOpen(false); actionsBoxRef.current?.querySelector("button")?.focus(); };
   const markTransactionCollected = (tx = editItem) => {
     if (!tx?.id || !getTransactionActionAvailability(tx).canMarkCollected) return;
+    if (isSaleProfitTransaction(tx)) { leaveActionsMenu(); saleProfitActions.collect(tx, onSaved); return; }
     patchItem("transactions", tx.id, buildCollectedTransactionPatch(tx, todayIso()));
     setModalActionsOpen(false);
     onSaved?.({ id: tx.id, isNew: false, type: tx.type });
@@ -11856,21 +12220,22 @@ function TransactionWindow({ entry, slot }) {
         <FormField label={t.notes}><Input value={form.notes} onChange={e=>f("notes")(e.target.value)} isRTL={isRTL} placeholder={`(${t.optional})`}/></FormField>
           </MoneyMaskContext.Provider>
         )}
-        <WindowFooter error={modalMode === "view" ? "" : formError}>
+        <WindowFooter error={modalMode === "view" ? "" : formError} note={modalMode === "view" && collectedWithSale ? t.collectedWithSaleNote : ""}>
           {modalMode==="view" && (<>
             {!phone && addButton}
-            <div ref={actionsBoxRef} style={{ position:"relative" }}>
+            {!collectedWithSale && <div ref={actionsBoxRef} style={{ position:"relative" }}>
               <Btn style={cell} disabled={modalTransactionActions.actionsComplete} onClick={() => setModalActionsOpen((open) => !open)}>{t.actions || "Actions"}</Btn>
               {actionsMenuShown && (
                 <div style={{ position:"absolute", right:0, bottom:"calc(100% + 6px)", zIndex:13000, background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"10px", minWidth:"180px", boxShadow:"0 8px 28px rgba(0,0,0,0.15)", overflow:"hidden" }}>
                   {modalTransactionActions.canMarkDeposited && <button type="button" onClick={() => markTransactionDeposited(editItem)} onMouseEnter={(e)=>{e.currentTarget.style.background=T.bgApp;}} onMouseLeave={(e)=>{e.currentTarget.style.background="transparent";}} style={{ display:"block", width:"100%", padding:"9px 14px", background:"transparent", border:"none", color:T.info, fontSize:"0.78rem", fontWeight:600, cursor:"pointer", textAlign:isRTL?"right":"left" }}>{t.markDeposited || "Mark as Deposited"}</button>}
                   {modalTransactionActions.canMarkCollected && <button type="button" onClick={() => markTransactionCollected(editItem)} onMouseEnter={(e)=>{e.currentTarget.style.background=T.bgApp;}} onMouseLeave={(e)=>{e.currentTarget.style.background="transparent";}} style={{ display:"block", width:"100%", padding:"9px 14px", background:"transparent", border:"none", color:T.positive, fontSize:"0.78rem", fontWeight:600, cursor:"pointer", textAlign:isRTL?"right":"left" }}>{t.markCollected || "Mark as Collected"}</button>}
+                  {modalTransactionActions.canUndoCollection && <button type="button" disabled={Boolean(undoLock)} onClick={() => { leaveActionsMenu(); saleProfitActions.undo(editItem, onSaved); }} onMouseEnter={(e)=>{e.currentTarget.style.background=T.bgApp;}} onMouseLeave={(e)=>{e.currentTarget.style.background="transparent";}} style={{ display:"block", width:"100%", padding:"9px 14px", background:"transparent", border:"none", color:undoLock ? T.textSecondary : T.warning, fontSize:"0.78rem", fontWeight:600, cursor:undoLock ? "not-allowed" : "pointer", textAlign:isRTL?"right":"left" }}>{t.undoCollection}{undoLock && <small style={LOCK_REASON}>{undoLock}</small>}</button>}
                 </div>
               )}
-            </div>
+            </div>}
             {!isAutoProfit && <Btn style={cell} onClick={startEdit}>{t.editInModal}</Btn>}
             {phone && addButton}
-            <Btn style={cell} variant="secondary" onClick={slot.close}>{t.returnLabel}</Btn>
+            <Btn style={windowBtnStyle(phone, collectedWithSale)} variant="secondary" onClick={slot.close}>{t.returnLabel}</Btn>
           </>)}
           {modalMode==="edit" && (<>
             <SaveSplitButton kind="transaction" onSave={handleSave}/>
@@ -12652,6 +13017,8 @@ function TxActionMenu({ tx, onClose, anchorEl, onMarkScheduled, onView }) {
   const statuses = db?.settings?.transactionStatuses || CORE_TX_STATUSES;
   const normalizedStatus = String(tx?.status || "").trim().toLowerCase();
   const transactionActions = getTransactionActionAvailability(tx);
+  const saleProfitActions = useSaleProfitActions(); // CR-35
+  const undoLock = transactionActions.canUndoCollection ? saleProfitActions.undoLock(tx) : "";
   const todayDate = todayIso();
   const actions = [
     // CR-26 item 6.4: "View" is the first item for every transaction.
@@ -12674,10 +13041,12 @@ function TxActionMenu({ tx, onClose, anchorEl, onMarkScheduled, onView }) {
       show: transactionActions.canMarkCollected,
       action: () => {
         if (!txId) return onClose();
-        patchItem("transactions", txId, buildCollectedTransactionPatch(tx, todayDate));
+        if (isSaleProfitTransaction(tx)) saleProfitActions.collect(tx);
+        else patchItem("transactions", txId, buildCollectedTransactionPatch(tx, todayDate));
         onClose();
       },
     },
+    { label:t.undoCollection, icon:<Undo2 size={13}/>, color:undoLock ? T.textSecondary : T.warning, reason:undoLock, show:Boolean(transactionActions.canUndoCollection), action:()=>{ onClose(); saleProfitActions.undo(tx); } },
     // CR-04: deposited-but-not-collected only; the confirm, the date clearing and the
     // missing-due-date form live in TransactionsTab (markTransactionScheduled).
     { label:t.markScheduled, icon:<RefreshCw size={13}/>, color:T.warning, show:Boolean(onMarkScheduled) && canMarkTransactionScheduled(tx), action:()=>{ onClose(); if (txId) onMarkScheduled(tx); } },
@@ -12704,10 +13073,10 @@ function TxActionMenu({ tx, onClose, anchorEl, onMarkScheduled, onView }) {
       data-open-direction={position.openUp ? "up" : "down"}
     >
       {actions.map(a=>(
-        <button key={a.label} type="button" role="menuitem" onClick={a.action} style={{ display:"flex",alignItems:"center",gap:"8px",width:"100%",padding:"9px 14px",background:"none",border:"none",color:a.color,fontSize:"0.78rem",fontWeight:500,cursor:"pointer",textAlign:isRTL?"right":"left" }}
+        <button key={a.label} type="button" role="menuitem" disabled={Boolean(a.reason)} onClick={a.action} style={{ display:"flex",alignItems:a.reason ? "flex-start" : "center",gap:"8px",width:"100%",padding:"9px 14px",background:"none",border:"none",color:a.color,fontSize:"0.78rem",fontWeight:500,cursor:a.reason ? "not-allowed" : "pointer",textAlign:isRTL?"right":"left" }}
           onMouseEnter={e=>e.currentTarget.style.background=T.bgApp}
           onMouseLeave={e=>e.currentTarget.style.background="none"}
-        >{a.icon}{a.label}</button>
+        >{a.icon}{a.reason ? <span style={{ maxWidth:"220px" }}>{a.label}<small style={LOCK_REASON}>{a.reason}</small></span> : a.label}</button>
       ))}
     </div>
   );

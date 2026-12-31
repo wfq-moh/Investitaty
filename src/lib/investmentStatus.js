@@ -23,5 +23,22 @@ export const countsInTotals = (inv) => {
   return kind === "active" || kind === "paused" || (Boolean(inv?.isCash) && kind === "closed");
 };
 
+// CR-11: a portfolio that is paused, closed or cancelled gives its status to its investments.
+// CR-36: only when the status itself changes ("Paused" to "موقوف" is the same one), so saving a
+// new name leaves them alone. Pausing takes the active ones only: a closed one stays closed, and
+// a status of the user's own stays. statusByParent marks those to offer for re-activation later.
+export const withPortfolioStatus = (investments, portfolio, status) => {
+  const word = (value) => String(value || "").trim().toLowerCase();
+  const kind = statusKind(status);
+  const same = (value) => (kind === "other" ? word(value) === word(status) : statusKind(value) === kind);
+  if (!portfolio || !(kind === "paused" || kind === "closed" || word(status) === "cancelled") || same(portfolio.status)) return investments;
+  return (investments || []).map((inv) => {
+    if (inv.portfolioId !== portfolio.id || inv.isCash || same(inv.status)) return inv;
+    const active = isActiveInvestment(inv);
+    if (kind === "paused" && !active) return inv;
+    return { ...inv, status, statusByParent: active || Boolean(inv.statusByParent) };
+  });
+};
+
 // Closed, but its quantity is still written: the money it brought was never recorded.
 export const isExitMissing = (inv) => Boolean(inv) && !inv.isCash && isClosedStatus(inv.status) && parseFloat(inv.quantity) > 0;

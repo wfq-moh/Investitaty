@@ -31,7 +31,7 @@ import { downloadXlsx } from "./lib/xlsxWriter";
 import { DEFAULT_CALENDAR, DEFAULT_DATE_FORMAT, dateFormatsFor, setDatePrefs, getDatePrefs, formatDate, formatDateWithTime } from "./lib/dates"; // CR-32
 import DateField, { focusBadDate } from "./DateField"; // CR-32: the app's own calendar
 import NumberField, { focusBadNumber, isRefusedNumber, typedNumberText } from "./NumberField"; // CR-36: the app's own number field
-import { statusKind, isActiveInvestment, isPausedStatus, isClosedStatus, countsInTotals, isExitMissing } from "./lib/investmentStatus"; // CR-36
+import { isActiveInvestment, isPausedStatus, isClosedStatus, countsInTotals, isExitMissing, withPortfolioStatus } from "./lib/investmentStatus"; // CR-36
 import {
   planKindForType, assetWordKey, levelPrice, entryMid, plannedQuantity, dcaSizeUnit, tpSizeUnit,
   dcaAmount, dcaUnits, tpUnits, tpAmount, pricePlanMetrics, validatePricePlan, goalExpectedProfit,
@@ -3593,19 +3593,8 @@ function AppProvider({ children }) {
       [collection]: (prev[collection] || []).map(item => item.id === id ? { ...item, ...ownPatch } : item),
     };
     if (collection === "portfolios") {
-      // CR-36: one meaning of "paused" and "closed" everywhere, in Arabic or English.
-      const nextStatus = String(patch?.status || "").trim().toLowerCase();
-      const nextKind = statusKind(nextStatus);
-      if (nextStatus === "cancelled" || nextKind === "paused" || nextKind === "closed") {
-        // CR-11: remember which investments took the portfolio's status, so they can be
-        // offered for re-activation when the portfolio becomes active again.
-        next.investments = (prev.investments || []).map((inv) => {
-          if (inv.portfolioId !== id || isCashInvestment(inv)) return inv;
-          if (nextKind === "other" ? String(inv.status || "").trim().toLowerCase() === nextStatus : statusKind(inv.status) === nextKind) return inv;
-          return { ...inv, status: patch.status, statusByParent: isActiveInvestment(inv) ? true : Boolean(inv.statusByParent) };
-        });
-      }
       const existingPortfolio = (prev.portfolios || []).find((item) => item.id === id);
+      if (patch?.status) next.investments = withPortfolioStatus(prev.investments, existingPortfolio, patch.status); // CR-11, CR-36
       const hasCurrentPricePatch = Object.prototype.hasOwnProperty.call(patch || {}, "current_price");
       if (existingPortfolio && hasCurrentPricePatch) {
         const prevPriceRaw = existingPortfolio.current_price;

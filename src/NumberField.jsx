@@ -47,6 +47,9 @@ export default function NumberField({ value, onChange, isRTL, group = "form", ke
   const refusedRef = useRef(refused);
   refusedRef.current = refused;
   const error = refused && shown;
+  // A field styled with "border" alone gets the whole border: React clears a borderColor taken
+  // off again, and the frame would lose the colour it had.
+  const redFrame = style.border && !style.borderColor ? { border:"1px solid var(--neg)" } : { borderColor:"var(--neg)" };
 
   useEffect(() => {
     fields.set(fieldKey.current, { group, input:inputRef, refused:() => refusedRef.current, show:() => setShown(true) });
@@ -77,7 +80,7 @@ export default function NumberField({ value, onChange, isRTL, group = "form", ke
     <div style={{ width:"100%", minWidth:0, maxWidth:style.maxWidth }}>
       <input {...rest} ref={inputRef} type="text" inputMode="decimal" autoComplete="off" dir="ltr" value={text} onChange={type}
         aria-invalid={invalid || error || undefined} aria-describedby={error ? errId : describedBy}
-        style={{ textAlign:isRTL ? "right" : "left", ...style, ...(error ? { borderColor:"var(--neg)" } : {}) }}
+        style={{ textAlign:isRTL ? "right" : "left", ...style, ...(error ? redFrame : {}) }}
         onFocus={onFocus} onBlur={(e) => { if (refused) setShown(true); else setDraft(null); onBlur?.(e); }}/>
       {error && <div id={errId} role="alert" style={{ marginTop:"4px", fontSize:"12px", lineHeight:1.5, fontWeight:500, color:"var(--neg)" }}>{TEXTS[lang] || TEXTS.en}</div>}
     </div>

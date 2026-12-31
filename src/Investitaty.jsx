@@ -24,7 +24,7 @@ import {
   cashInvestmentOf, newCashInvestment, parseFundingRows, fundingTotal, replayInvestmentTrades,
   deriveTradeState, tradeErrorKey, cashFirstInPortfolio, migrateTrades, needsTradeMigration,
   cashEntries, replayCash, openingTradeFor, cleanMoney,
-  SALE_COLLECT, isLinkedWithdrawal, linkedWithdrawalOf, setSaleWithdrawal, withSaleCollection, withdrawalsForSaleProfit, // CR-35
+  SALE_COLLECT, isLinkedWithdrawal, linkedWithdrawalOf, setSaleWithdrawal, withSaleCollection, withdrawalsForSaleProfit, plainNumber, roundTyped, saleResult, // CR-35
 } from "./lib/trades";
 import { downloadXlsx } from "./lib/xlsxWriter";
 import { DEFAULT_CALENDAR, DEFAULT_DATE_FORMAT, dateFormatsFor, setDatePrefs, getDatePrefs, formatDate, formatDateWithTime } from "./lib/dates"; // CR-32
@@ -922,6 +922,7 @@ const TRANSLATIONS = {
     tradeErrorCashCollect: "This can't be marked Collected: collecting withdraws the deposited amount from the cash of \"{name}\" to your account, and the cash balance would go below zero.",
     tradeErrorCashFunding: "This change can't be saved: the source \"{source}\" in \"{name}\" would go below zero.",
     notEnoughQuantity: "Not enough quantity. Available: {n}",
+    notEnoughAmount: "The amount is more than the available quantity is worth. Available: {n}",
     notEnoughBalance: "Not enough balance. Available: {n}",
     incomeExpensesTab: "Income & Expenses",
     buySellTab: "Buy & Sell",
@@ -940,6 +941,12 @@ const TRANSLATIONS = {
     enterBy: "Enter by",
     byQuantityPrice: "Quantity & unit price",
     byAmountPrice: "Total amount & unit price",
+    byQuantityOnly: "Quantity only",
+    byAmountOnly: "Total amount only",
+    autoPriceSell: "The unit price is the current price. If you sold at a different price, choose a way to enter that includes the unit price.",
+    autoPriceBuy: "The unit price is the current price. If you bought at a different price, choose a way to enter that includes the unit price.",
+    autoPriceNone: "This investment has no current price. Enter the unit price.",
+    autoPriceSaved: "The unit price is the one saved with this transaction. To change it, choose a way to enter that includes the unit price.",
     keepPriceLabel: "Don't affect the current price (the current price becomes the new average purchase price)",
     saleCost: "Cost of the sold quantity",
     deductFunding: "Deduct the cost from",
@@ -1794,6 +1801,7 @@ const TRANSLATIONS = {
     tradeErrorCashCollect: "لا يمكن تحصيل هذه المعاملة: التحصيل يسحب المبلغ المودع من كاش \"{name}\" إلى حسابك، فسيصبح الرصيد أقل من صفر.",
     tradeErrorCashFunding: "لا يمكن حفظ هذا التغيير: المصدر \"{source}\" في \"{name}\" سيصبح أقل من صفر.",
     notEnoughQuantity: "الكمية غير كافية. المتاح: {n}",
+    notEnoughAmount: "المبلغ أكبر من قيمة الكمية المتاحة. المتاح: {n}",
     notEnoughBalance: "الرصيد غير كافٍ. المتاح: {n}",
     incomeExpensesTab: "الأرباح والمصروفات",
     buySellTab: "الشراء والبيع",
@@ -1812,6 +1820,12 @@ const TRANSLATIONS = {
     enterBy: "الإدخال بـ",
     byQuantityPrice: "الكمية وسعر الوحدة",
     byAmountPrice: "إجمالي المبلغ وسعر الوحدة",
+    byQuantityOnly: "الكمية فقط",
+    byAmountOnly: "إجمالي المبلغ فقط",
+    autoPriceSell: "سعر الوحدة هو السعر الحالي. إذا بعت بسعر مختلف، فاختر طريقة إدخال فيها سعر الوحدة.",
+    autoPriceBuy: "سعر الوحدة هو السعر الحالي. إذا اشتريت بسعر مختلف، فاختر طريقة إدخال فيها سعر الوحدة.",
+    autoPriceNone: "لا يوجد سعر حالي لهذا الاستثمار. اكتب سعر الوحدة.",
+    autoPriceSaved: "سعر الوحدة هو السعر المحفوظ في هذه العملية. لتغييره، اختر طريقة إدخال فيها سعر الوحدة.",
     keepPriceLabel: "لا تؤثر على السعر الحالي (السعر الحالي يصبح متوسط سعر الشراء الجديد)",
     saleCost: "تكلفة الكمية المباعة",
     deductFunding: "خصم التكلفة من",
@@ -4137,7 +4151,8 @@ function DateRangeFilter({ startDate, endDate, onChange }) {
 function Input({ value, onChange, type="text", placeholder, isRTL, readOnly = false, disabled = false, className = "", invalid = false, style: extraStyle = {} }) {
   const [focused, setFocused] = useState(false);
   return (
-    <input type={type} value={value} onChange={onChange} placeholder={placeholder} readOnly={readOnly} disabled={disabled} className={className}
+    // CR-35: any decimal is a valid number; without a step the browser wants whole ones.
+    <input type={type} step={type === "number" ? "any" : undefined} value={value} onChange={onChange} placeholder={placeholder} readOnly={readOnly} disabled={disabled} className={className}
       style={{ ...inputCss(isRTL), borderColor: invalid ? T.negative : (focused ? T.emerald : T.border), background: (readOnly || disabled) ? T.surface2 : inputCss(isRTL).background, opacity: disabled ? 0.85 : 1, cursor: disabled ? "not-allowed" : "text", ...extraStyle }}
       onFocus={()=>setFocused(true)} onBlur={()=>setFocused(false)}
     />
@@ -6689,7 +6704,7 @@ const LEDGER_COLORS = { all:T.textSecondary, income:T.positive, expense:T.negati
 const newestFirst = (a, b) => String(b.date || "").localeCompare(String(a.date || ""))
   || String(b.created || "").localeCompare(String(a.created || ""))
   || String(b.id || "").localeCompare(String(a.id || ""));
-const qtyText = (value) => num(value).toLocaleString("en-US", { maximumFractionDigits: 6 });
+const qtyText = (value) => num(value).toLocaleString("en-US", { maximumFractionDigits: 9 });
 
 // The form fields of an investment (view and edit).
 const investmentToForm = (inv) => ({ portfolioId:inv.portfolioId,name:inv.name,quantity:inv.quantity||"",purchasePrice:inv.purchasePrice||"",
@@ -7094,7 +7109,8 @@ function PortfolioWindow({ entry, slot }) {
       setFormError(t.requiredFieldsError);
       return false;
     }
-    const result = record ? tryPatchItem("portfolios", record.id, form) : tryAddItem("portfolios", form);
+    const payload = { ...form, current_price:roundTyped(form.current_price, record?.current_price) }; // CR-35
+    const result = record ? tryPatchItem("portfolios", record.id, payload) : tryAddItem("portfolios", payload);
     if (!result.ok) { setFormError(result.message || t.notSavedPreview); return false; }
     setFormError("");
     if (record) {
@@ -7384,7 +7400,8 @@ function InvestmentWindow({ entry, slot }) {
     }
     // CR-12: checked on save, only on the fields this form can change (locked fields
     // are fixed with a buy / sell transaction).
-    const isPositive = (value) => parseFloat(value) > 0;
+    // CR-35: more than 9 digits after the point are rounded; a number that becomes 0 is refused.
+    const isPositive = (value) => cleanMoney(parseFloat(value)) > 0;
     const hasValue = (value) => String(value ?? "").trim() !== "";
     const ruleErrors = [
       { field:"endDate", bad: Boolean(form.endDate && form.startDate && form.endDate < form.startDate), message:t.endDateBeforeStart },
@@ -7405,7 +7422,11 @@ function InvestmentWindow({ entry, slot }) {
       return false;
     }
     setFormError("");
-    const payload = { ...form, funding:(form.funding||[]).filter(r=>r.source||r.amount), source:undefined };
+    const payload = { ...form, funding:(form.funding||[]).filter(r=>r.source||r.amount), source:undefined, currentPrice:roundTyped(form.currentPrice, editItem?.currentPrice) };
+    if (!editItem) Object.assign(payload, {
+      quantity:roundTyped(form.quantity), purchasePrice:roundTyped(form.purchasePrice),
+      funding:payload.funding.map((row) => ({ ...row, amount:roundTyped(row.amount) })),
+    });
     if (editItem) {
       // CR-21: quantity, purchase price and split funding come from the buy / sell
       // transactions; they are not saved from this form.
@@ -7521,7 +7542,7 @@ function InvestmentWindow({ entry, slot }) {
             ) : (
               <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))", gap:"10px" }}>
                 <ReadOnlyField label={t.portfolio} value={portfolios.find((p)=>p.id===viewForm.portfolioId)?.name} />
-                <ReadOnlyField label={t.quantity} value={maskText(viewForm.quantity)} previous={changedPrevious.quantity} />
+                <ReadOnlyField label={t.quantity} value={maskText(viewForm.quantity && plainNumber(viewForm.quantity))} previous={changedPrevious.quantity} />
                 <ReadOnlyField label={t.purchasePrice} value={maskText(viewForm.purchasePrice)} previous={changedPrevious.purchasePrice} />
                 <ReadOnlyField label={t.currentPrice} value={maskText(viewForm.inheritPrice ? portfolioCurrentPrice(db, viewForm.portfolioId) : viewForm.currentPrice)} previous={changedPrevious.currentPrice} />
                 <ReadOnlyField label={t.balance} value={maskText(((Number(viewForm.quantity)||0) * (Number(viewForm.purchasePrice)||0)).toFixed(2))} previous={changedPrevious.balance} />
@@ -7557,7 +7578,7 @@ function InvestmentWindow({ entry, slot }) {
             )}
             <div style={{ display:"flex", gap:"12px", alignItems:"flex-end", flexWrap:"wrap" }}>
               <div style={{ flex:"0 1 104px", minWidth:"92px" }}>
-                <FormField label={t.quantity} required><Input type="number" value={form.quantity} readOnly={financialsLocked} onChange={e=>{f("quantity")(e.target.value);setInvalidFields(prev=>({...prev,quantity:false}));}} invalid={invalidFields.quantity} isRTL={isRTL} placeholder="0" style={{ maxWidth:"104px", ...(financialsLocked ? { color:T.textSecondary } : {}) }}/></FormField>
+                <FormField label={t.quantity} required><Input type="number" value={financialsLocked && form.quantity ? plainNumber(form.quantity) : form.quantity} readOnly={financialsLocked} onChange={e=>{f("quantity")(e.target.value);setInvalidFields(prev=>({...prev,quantity:false}));}} invalid={invalidFields.quantity} isRTL={isRTL} placeholder="0" style={{ maxWidth:"104px", ...(financialsLocked ? { color:T.textSecondary } : {}) }}/></FormField>
               </div>
               <div style={{ flex:"0 1 164px", minWidth:"136px" }}>
                 <FormField label={t.purchasePrice} required><Input type="number" value={form.purchasePrice} readOnly={financialsLocked} onChange={e=>{f("purchasePrice")(e.target.value);setInvalidFields(prev=>({...prev,purchasePrice:false}));}} invalid={invalidFields.purchasePrice} isRTL={isRTL} placeholder="0.00" style={{ maxWidth:"164px", ...(financialsLocked ? { color:T.textSecondary } : {}) }}/></FormField>
@@ -7734,8 +7755,8 @@ function InvestmentWindow({ entry, slot }) {
                                 onClick={() => {
                                   if (focusBadDate("history")) return;
                                   patchItem("priceHistory", entry.id, {
-                                    purchasePrice: rowDraft.purchasePrice ?? "",
-                                    currentPrice: rowDraft.currentPrice ?? "",
+                                    purchasePrice: roundTyped(rowDraft.purchasePrice ?? "", entry.purchasePrice),
+                                    currentPrice: roundTyped(rowDraft.currentPrice ?? "", entry.currentPrice),
                                     timestamp: rowDraft.timestamp ? new Date(rowDraft.timestamp).toISOString() : entry.timestamp,
                                   });
                                   setHistoryEditingRowId(null);
@@ -11073,11 +11094,16 @@ function FillLink({ label, done, onClick, end = false }) {
   );
 }
 
+// CR-35: "Enter by". qp = quantity and unit price, ap = total amount and unit price; q and a =
+// the quantity or the amount alone, with the unit price filled in by the app.
+const AUTO_PRICE_MODES = ["q", "a"];
+
 // The add / edit form of TradeWindow. CR-25: lockScope keeps the preset portfolio and
 // investment (opened from an investment). typedRef: tells the window about unsaved input.
 function TradeForm({ kind, trade = null, presetPortfolioId = "", presetInvestmentId = "", onCancel, onSaved, lockScope = false, typedRef }) {
   const { db, tryUpdateDb, t, isRTL } = useApp();
   const phone = useIsMobile(PHONE_WINDOW);
+  const hintId = useId();
   const isCashKind = kind === TRADE_KINDS.DEPOSIT || kind === TRADE_KINDS.WITHDRAW;
   const isOutflow = kind === TRADE_KINDS.SELL || kind === TRADE_KINDS.WITHDRAW;
   const allInvestments = db?.investments || [];
@@ -11090,8 +11116,9 @@ function TradeForm({ kind, trade = null, presetPortfolioId = "", presetInvestmen
     investmentId: trade?.investmentId || presetInvestmentId || "",
     date: trade?.date || todayIso(),
     mode: "qp",
-    quantity: trade?.quantity ?? "",
-    price: isCashKind ? "1" : (trade?.price ?? ""),
+    base: "quantity", // the number typed last: the other one is worked out from it
+    quantity: trade ? plainNumber(trade.quantity) : "",
+    price: isCashKind ? "1" : trade ? plainNumber(trade.price) : "",
     amount: trade?.amount ?? "",
     funding: trade ? parseFundingRows(trade.funding) : [{ source: "", amount: "" }],
     keepPrice: Boolean(trade?.keepPrice),
@@ -11109,7 +11136,12 @@ function TradeForm({ kind, trade = null, presetPortfolioId = "", presetInvestmen
   const set = (key) => (value) => {
     setInvalid((prev) => ({ ...prev, [key]:false }));
     if (["quantity", "price", "amount", "date", "investmentId"].includes(key)) setFilled(0);
-    setForm((prev) => ({ ...prev, [key]: value }));
+    setForm((prev) => ({
+      ...prev, [key]: value,
+      ...(key === "quantity" || key === "amount" ? { base:key } : {}),
+      // With a price filled in by the app, another investment brings its own.
+      ...(key === "investmentId" && AUTO_PRICE_MODES.includes(prev.mode) ? { price:"" } : {}),
+    }));
   };
   const filledStyle = (key) => (filled && !invalid[key] ? FILLED_FIELD : undefined);
   // The link is gone once it is used, so the keyboard goes to the first field it filled.
@@ -11125,11 +11157,6 @@ function TradeForm({ kind, trade = null, presetPortfolioId = "", presetInvestmen
   const currency = portfolioCurrency(db, form.portfolioId);
   const investmentOptions = visible(allInvestments).filter((inv) => inv.portfolioId === form.portfolioId && !isCashInvestment(inv));
 
-  // Numbers typed in the form.
-  const price = isCashKind ? 1 : num(form.price);
-  const quantity = isCashKind ? num(form.amount) : (form.mode === "qp" ? num(form.quantity) : (price > 0 ? num(form.amount) / price : 0));
-  const amount = isCashKind ? num(form.amount) : (form.mode === "qp" ? num(form.quantity) * price : num(form.amount));
-
   // What the investment / cash holds before this trade (the trade being edited left out).
   const otherTrades = useMemo(() => (db?.trades || []).filter((x) => x.investmentId === investmentId && x.id !== trade?.id), [db?.trades, investmentId, trade?.id]);
   const before = useMemo(() => replayInvestmentTrades(otherTrades.filter((x) => String(x.date || "") <= String(form.date || ""))), [otherTrades, form.date]);
@@ -11139,7 +11166,37 @@ function TradeForm({ kind, trade = null, presetPortfolioId = "", presetInvestmen
     return replayCash(cashEntries(withoutThis, form.portfolioId, cashInv.id).filter((entry) => String(entry.date || "") <= String(form.date || "")));
   }, [isCashKind, cashInv, db, trade?.id, form.portfolioId, form.date]);
 
+  // The unit price. In the modes without one it is the current price, or in an edit the price
+  // saved with the transaction (so an old profit doesn't change unasked). It is typed only when
+  // there is none. Read here, not from the page's helper, which leaves archived portfolios out.
+  const currentPrice = cleanMoney(num(investment?.inheritPrice ? portfolio?.current_price : investment?.currentPrice));
+  const autoPrice = trade ? cleanMoney(num(trade.price)) : currentPrice;
+  const autoMode = AUTO_PRICE_MODES.includes(form.mode);
+  const priceLocked = autoMode && (!investmentId || autoPrice > 0);
+  const enteredPrice = priceLocked ? (investmentId ? autoPrice : 0) : cleanMoney(num(form.price));
+
+  // Quantity and amount: the one typed last counts, whatever the mode is now.
+  const own = form.mode === "qp" || form.mode === "q" ? "quantity" : "amount"; // the one this mode types
+  const byAmount = form.base === "amount";
+  const typedQuantity = cleanMoney(num(form.quantity));
+  const typedAmount = cleanMoney(num(form.amount));
+  // An edit that leaves the numbers as they were keeps them exactly (a note must not turn a
+  // typed 3,750.01 into 3 × 1,250).
+  const asSaved = Boolean(trade) && !isCashKind && enteredPrice === cleanMoney(num(trade.price))
+    && (byAmount ? typedAmount === cleanMoney(num(trade.amount)) : typedQuantity === cleanMoney(num(trade.quantity)));
+  const price = isCashKind ? 1 : asSaved ? num(trade.price) : enteredPrice;
+  const worth = before.quantity * price; // what can be sold, at this price
+  // An amount within the money tolerance of everything sells everything.
+  const amountTakesAll = kind === TRADE_KINDS.SELL && byAmount && !asSaved && typedAmount > 0 && price > 0 && before.quantity > 1e-9
+    && cleanMoney(Math.abs(typedAmount - worth)) <= MONEY_TOLERANCE;
+  const quantity = isCashKind ? num(form.amount) : asSaved ? num(trade.quantity)
+    : !byAmount ? typedQuantity : amountTakesAll ? before.quantity : price > 0 ? cleanMoney(typedAmount / price) : 0;
+  const amount = isCashKind ? num(form.amount) : asSaved ? num(trade.amount) : byAmount ? typedAmount : typedQuantity * price;
+  const ownValue = own === "quantity" ? quantity : amount;
+  const ownText = form.base === own ? form[own] : ownValue > 0 ? plainNumber(ownValue) : "";
+
   const saleCost = kind === TRADE_KINDS.SELL ? quantity * before.avgPrice : 0;
+  const result = kind === TRADE_KINDS.SELL ? saleResult(amount, saleCost) : 0;
   const available = kind === TRADE_KINDS.SELL ? before.funding : (kind === TRADE_KINDS.WITHDRAW ? (cashBefore?.funding || []) : []);
   const availableTotal = available.reduce((sum, row) => sum + num(row.amount), 0);
   // Assumption (sent to the BA): an investment with no recorded funding has nothing to deduct.
@@ -11158,18 +11215,34 @@ function TradeForm({ kind, trade = null, presetPortfolioId = "", presetInvestmen
     setForm((prev) => ({ ...prev, ...values }));
     setFilled((count) => count + 1);
   };
-  // The price is read here, not from the page's helper, which leaves archived portfolios out.
-  const currentPrice = num(investment?.inheritPrice ? portfolio?.current_price : investment?.currentPrice);
+  // The numbers on screen stay when the mode changes. Going back to a mode with a unit price
+  // opens the price box on the price that was filled in.
+  const pinRef = useRef(false);
+  const changeMode = (mode) => {
+    const toAuto = AUTO_PRICE_MODES.includes(mode);
+    const nextPrice = toAuto ? (investmentId ? autoPrice || cleanMoney(num(form.price)) : 0) : enteredPrice || cleanMoney(num(form.price));
+    pinRef.current = nextPrice > 0;
+    setFilled(0);
+    setForm((prev) => ({ ...prev, mode, ...(!toAuto && nextPrice > 0 && priceLocked ? { price:plainNumber(nextPrice) } : {}) }));
+  };
+  // Typing a price keeps the number this mode types as it is on screen, and works the other one
+  // out, also when it came from the other one. With no price before, there was nothing on screen.
+  const typePrice = (value) => {
+    if (form.base !== own && pinRef.current && ownValue > 0) setForm((prev) => ({ ...prev, base:own, [own]:plainNumber(ownValue) }));
+    else pinRef.current = false;
+    set("price")(value);
+  };
+  const priceHint = !autoMode || !investmentId ? "" : !priceLocked ? t.autoPriceNone : trade ? t.autoPriceSaved : kind === TRADE_KINDS.SELL ? t.autoPriceSell : t.autoPriceBuy;
   const canSellAll = kind === TRADE_KINDS.SELL && Boolean(investmentId) && before.quantity > 1e-9;
   const sellsAll = canSellAll && Math.abs(quantity - before.quantity) <= 1e-9;
-  const sellAll = () => fillForm({ mode:"qp", quantity:String(cleanMoney(before.quantity)), amount:"", ...(currentPrice > 0 ? { price:String(currentPrice) } : {}) });
+  const sellAll = () => fillForm({ base:"quantity", quantity:plainNumber(before.quantity), amount:"", ...(autoMode ? { mode:"q" } : { mode:"qp", ...(currentPrice > 0 ? { price:plainNumber(currentPrice) } : {}) }) });
   const cashHeld = num(cashBefore?.balance);
   const canWithdrawAll = kind === TRADE_KINDS.WITHDRAW && cashHeld >= 0.005; // less than that shows as 0.00
   const withdrawsAll = canWithdrawAll && Math.abs(amount - cashHeld) <= 1e-9;
 
   // CR-35: "Withdraw the amount to my account" in the sale. It is locked while the portfolio is
   // archived, and once the profit was collected on its own (it would leave the cash twice).
-  const saleProfit = amount - saleCost > 1e-9;
+  const saleProfit = result > 0;
   const collectedAlone = Boolean(trade) && !savedWithdrawal && (db?.transactions || []).some((tx) => tx.tradeId === trade.id && isCollectedTransaction(tx));
   const withdrawLock = portfolio?.is_hidden ? t.portfolioArchivedNoCash : collectedAlone ? t.saleWithdrawCollected : "";
   const withdrawNote = withdrawLock
@@ -11193,8 +11266,9 @@ function TradeForm({ kind, trade = null, presetPortfolioId = "", presetInvestmen
     setError(""); setInvalid({});
     if (focusBadDate()) return false; // CR-32
     if (!form.portfolioId || !investmentId || !form.date) return refuse(t.requiredFieldsError, { portfolioId:!form.portfolioId, investmentId:!investmentId, date:!form.date });
-    const amountField = isCashKind || form.mode === "ap" ? "amount" : "quantity";
-    if (!(quantity > 0) || !(price > 0) || !(amount > 0)) return refuse(t.positiveNumberRequired, { price: !isCashKind && !(price > 0), [amountField]: !(num(form[amountField]) > 0) });
+    const amountField = isCashKind ? "amount" : own;
+    // CR-35: also a number so small that it is 0 once rounded.
+    if (!(quantity > 0) || !(price > 0) || !(cleanMoney(amount) > 0)) return refuse(t.positiveNumberRequired, { price: !isCashKind && !(price > 0), [amountField]: isCashKind || price > 0 || !((byAmount ? typedAmount : typedQuantity) > 0) });
     if (isCashKind) {
       if (portfolio?.is_hidden) return refuse(t.portfolioArchivedNoCash);
       if (kind === TRADE_KINDS.DEPOSIT && !isPortfolioActiveForCash(portfolio)) return refuse(t.depositNotActive);
@@ -11202,7 +11276,9 @@ function TradeForm({ kind, trade = null, presetPortfolioId = "", presetInvestmen
     // CR-34: more than what is there on the trade's date is said first, before the funding
     // split (which can't add up anyway). Same limits as the trade rules in lib/trades.js.
     const cashBalance = num(cashBefore?.balance);
-    if (kind === TRADE_KINDS.SELL && cleanMoney(quantity) - before.quantity > 1e-9) {
+    if (kind === TRADE_KINDS.SELL && (cleanMoney(quantity) - before.quantity > 1e-9 || (byAmount && !asSaved && cleanMoney(amount - worth) > MONEY_TOLERANCE))) {
+      // CR-35: a sale entered by amount is refused by amount.
+      if (own === "amount") return refuse(fillNodes(t.notEnoughAmount, { n:fmtMoney(Math.max(0, worth), { currency }) }), { amount:true });
       const held = Math.max(0, cleanMoney(before.quantity)).toLocaleString("en-US", { maximumFractionDigits: 9 });
       return refuse(fillTemplate(t.notEnoughQuantity, { n: `\u2066${held}\u2069` }), { [amountField]:true });
     }
@@ -11232,6 +11308,7 @@ function TradeForm({ kind, trade = null, presetPortfolioId = "", presetInvestmen
     const savedAmount = kind === TRADE_KINDS.WITHDRAW && amount > cashBalance && amount - cashBalance <= MONEY_TOLERANCE ? cashBalance : amount;
     // CR-35: selling everything takes the exact quantity held, so nothing is left over.
     const savedQuantity = isCashKind ? cleanMoney(savedAmount) : sellsAll ? before.quantity : cleanMoney(quantity);
+    const numberText = (value) => (/e/i.test(String(value)) ? plainNumber(value) : String(value)); // never 5e-7
     const record = {
       ...(trade || {}),
       id: trade?.id || newRecordId(),
@@ -11239,9 +11316,9 @@ function TradeForm({ kind, trade = null, presetPortfolioId = "", presetInvestmen
       investmentId,
       kind,
       date: form.date,
-      quantity: String(savedQuantity),
-      price: String(price),
-      amount: String(cleanMoney(savedAmount)),
+      quantity: asSaved ? trade.quantity : numberText(savedQuantity),
+      price: asSaved ? trade.price : numberText(price),
+      amount: asSaved ? trade.amount : numberText(cleanMoney(savedAmount)),
       funding: needsFunding ? savedRows : [],
       keepPrice: !isCashKind && Boolean(form.keepPrice),
       notes: form.notes || "",
@@ -11249,7 +11326,7 @@ function TradeForm({ kind, trade = null, presetPortfolioId = "", presetInvestmen
     };
     const timestamp = new Date().toISOString();
     const historyId = newRecordId();
-    const result = tryUpdateDb((prev) => {
+    const saved = tryUpdateDb((prev) => {
       const trades = trade ? (prev.trades || []).map((x) => (x.id === trade.id ? record : x)) : [...(prev.trades || []), record];
       // CR-35: the sale and its withdrawal are one change: both are saved, or neither.
       const next = kind === TRADE_KINDS.SELL ? setSaleWithdrawal({ ...prev, trades }, record.id, form.withdraw) : { ...prev, trades };
@@ -11267,11 +11344,11 @@ function TradeForm({ kind, trade = null, presetPortfolioId = "", presetInvestmen
     });
     // CR-33: refused (more than the quantity, the balance or a source holds, or no editing
     // while a backup is previewed): the window stays open with what was typed and the reason.
-    if (result.error?.saleId) { // CR-35: the withdrawal chosen for a sale profit
-      const ownRecord = kind === TRADE_KINDS.WITHDRAW || result.error.saleId === record.id;
-      return refuse(saleLinkErrorText(result.error, t, currency, ownRecord ? kind : ""), { [result.error.code === "saleAfterWithdrawal" ? "date" : amountField]:true });
+    if (saved.error?.saleId) { // CR-35: the withdrawal chosen for a sale profit
+      const ownRecord = kind === TRADE_KINDS.WITHDRAW || saved.error.saleId === record.id;
+      return refuse(saleLinkErrorText(saved.error, t, currency, ownRecord ? kind : ""), { [saved.error.code === "saleAfterWithdrawal" ? "date" : amountField]:true });
     }
-    if (!result.ok) return refuse(result.message || t.notSavedPreview, result.code ? { [/unding/.test(result.code) ? "funding" : amountField]: /unding/.test(result.code) ? "amount" : true } : {});
+    if (!saved.ok) return refuse(saved.message || t.notSavedPreview, saved.code ? { [/unding/.test(saved.code) ? "funding" : amountField]: /unding/.test(saved.code) ? "amount" : true } : {});
     onSaved({ id: record.id, isNew: !trade, kind, portfolioId: record.portfolioId }, choice);
     return true;
   };
@@ -11295,7 +11372,7 @@ function TradeForm({ kind, trade = null, presetPortfolioId = "", presetInvestmen
       ) : (
         <>
           <FormField label={t.portfolio} required>
-            <Select value={form.portfolioId} invalid={invalid.portfolioId} onChange={(e) => { setInvalid({}); setFilled(0); setForm((prev) => ({ ...prev, portfolioId: e.target.value, investmentId: "" })); }}
+            <Select value={form.portfolioId} invalid={invalid.portfolioId} onChange={(e) => { setInvalid({}); setFilled(0); setForm((prev) => ({ ...prev, portfolioId: e.target.value, investmentId: "", ...(AUTO_PRICE_MODES.includes(prev.mode) ? { price:"" } : {}) })); }}
               options={portfolios.map((p) => ({ value: p.id, label: p.name }))} placeholder={t.selectPortfolio} isRTL={isRTL}/>
           </FormField>
           <FormField label={t.investment} required>
@@ -11307,7 +11384,7 @@ function TradeForm({ kind, trade = null, presetPortfolioId = "", presetInvestmen
       <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:"10px", marginBottom:"14px" }}>
         {isCashKind
           ? infoBox(t.cashBalance, fmtMoney(cashBefore?.balance || 0, { currency }))
-          : infoBox(t.holdingQuantity, (investmentId ? before.quantity : 0).toLocaleString("en-US", { maximumFractionDigits: 6 }))}
+          : infoBox(t.holdingQuantity, qtyText(investmentId ? before.quantity : 0))}
         {!isCashKind && infoBox(t.avgPurchasePrice || "Average purchase price", fmtMoney(investmentId ? before.avgPrice : 0, { currency }))}
       </div>
       <FormField label={t.date} required><DateField label={t.date} value={form.date} onChange={(v) => set("date")(v)} invalid={invalid.date}/></FormField>
@@ -11319,34 +11396,36 @@ function TradeForm({ kind, trade = null, presetPortfolioId = "", presetInvestmen
       ) : (
         <>
           <FormField label={t.enterBy}>
-            <Select value={form.mode} onChange={(e) => {
-              const mode = e.target.value;
-              setFilled(0);
-              setForm((prev) => mode === "ap"
-                ? { ...prev, mode, amount: prev.amount || (num(prev.quantity) * num(prev.price) ? String(num(prev.quantity) * num(prev.price)) : "") }
-                : { ...prev, mode, quantity: prev.quantity || (num(prev.price) > 0 && num(prev.amount) ? String(num(prev.amount) / num(prev.price)) : "") });
-            }} options={[{ value:"qp", label:t.byQuantityPrice }, { value:"ap", label:t.byAmountPrice }]} isRTL={isRTL}/>
+            <Select value={form.mode} onChange={(e) => changeMode(e.target.value)} isRTL={isRTL}
+              options={[{ value:"qp", label:t.byQuantityPrice }, { value:"ap", label:t.byAmountPrice }, { value:"q", label:t.byQuantityOnly }, { value:"a", label:t.byAmountOnly }]}/>
           </FormField>
-          <div ref={fillBoxRef} style={{ display:"grid", gridTemplateColumns:"1fr 1fr 1fr", gap:"10px" }}>
+          <div ref={fillBoxRef} role="group" aria-describedby={priceHint ? hintId : undefined} style={{ display:"grid", gridTemplateColumns:"1fr 1fr 1fr", gap:"10px" }}>
             <FormField label={t.quantity} required>
-              {form.mode === "qp"
-                ? <Input type="number" value={form.quantity} invalid={invalid.quantity} onChange={(e) => set("quantity")(e.target.value)} isRTL={isRTL} style={filledStyle("quantity")}/>
-                : <Input value={quantity ? String(Number(quantity.toFixed(6))) : ""} isRTL={isRTL} readOnly style={{ color:T.textSecondary }}/>}
+              {own === "quantity"
+                ? <Input type="number" value={ownText} invalid={invalid.quantity} onChange={(e) => set("quantity")(e.target.value)} isRTL={isRTL} style={filledStyle("quantity")}/>
+                : <Input value={quantity ? plainNumber(quantity) : ""} isRTL={isRTL} readOnly style={{ color:T.textSecondary }}/>}
             </FormField>
-            <FormField label={t.price} required><Input type="number" value={form.price} invalid={invalid.price} onChange={(e) => set("price")(e.target.value)} isRTL={isRTL} style={currentPrice > 0 ? filledStyle("price") : undefined}/></FormField>
+            <FormField label={t.price} required>
+              {priceLocked
+                ? <Input value={enteredPrice ? plainNumber(enteredPrice) : ""} isRTL={isRTL} readOnly style={{ color:T.textSecondary }}/>
+                : <Input type="number" value={form.price} invalid={invalid.price} onChange={(e) => typePrice(e.target.value)} isRTL={isRTL} style={!autoMode && currentPrice > 0 ? filledStyle("price") : undefined}/>}
+            </FormField>
             <FormField label={t.totalAmount} required>
-              {form.mode === "ap"
-                ? <Input type="number" value={form.amount} invalid={invalid.amount} onChange={(e) => set("amount")(e.target.value)} isRTL={isRTL}/>
+              {own === "amount"
+                ? <Input type="number" value={ownText} invalid={invalid.amount} onChange={(e) => set("amount")(e.target.value)} isRTL={isRTL}/>
                 : <Input value={amount ? amount.toFixed(2) : ""} isRTL={isRTL} readOnly style={{ color:T.textSecondary }}/>}
             </FormField>
           </div>
           {canSellAll && <FillLink end label={t.sellEntireQuantity} done={sellsAll ? (price > 0 && price === currentPrice ? t.entireQuantityAtPrice : t.entireQuantity) : ""} onClick={sellAll}/>}
+          <div role="status">
+            {priceHint && <p id={hintId} style={{ margin:canSellAll ? "0 0 14px" : "-6px 0 14px", fontSize:"12.5px", lineHeight:1.6, color:T.textSecondary }}>{priceHint}</p>}
+          </div>
         </>
       )}
       {kind === TRADE_KINDS.SELL && (
         <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:"10px", marginBottom:"14px" }}>
           {infoBox(t.saleCost, fmtMoney(saleCost, { currency }))}
-          {infoBox(t.realizedResult, fmtMoney(amount - saleCost, { currency }))}
+          {infoBox(t.realizedResult, fmtMoney(result, { currency }))}
         </div>
       )}
       {kind === TRADE_KINDS.SELL && (!form.portfolioId || cashInvestmentOf(allInvestments, form.portfolioId)) && (
@@ -11772,7 +11851,7 @@ function TradesPanel({ onViewTrade, onEditTrade, filters = EMPTY_TRADE_FILTERS, 
                           {x.opening && <span style={{ marginInlineStart:"6px", fontSize:"0.7rem", color:T.textMuted }}>{t.openingTrade}</span>}
                           {linked && <LinkedMark>{t.linkedToSale}</LinkedMark>}
                         </td>
-                        <td style={cell}>{maskText(num(x.quantity).toLocaleString("en-US", { maximumFractionDigits: 6 }))}</td>
+                        <td style={cell}>{maskText(qtyText(x.quantity))}</td>
                         <td style={cell}>{fmtMoney(num(x.price), { currency, decimals:priceDecimals(x.price) })}</td>
                         <td style={{ ...cell, fontWeight:600, color:T.textPrimary }}>{fmtMoney(num(x.amount), { currency })}</td>
                         <td style={{ ...cell, fontWeight:600, color: x.kind !== "sell" ? T.textMuted : (realized >= 0 ? T.positive : T.negative) }}>

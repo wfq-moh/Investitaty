@@ -33,6 +33,20 @@ export const cleanMoney = (value) => {
   const clean = Number(n.toFixed(9));
   return Math.abs(clean) < TINY ? 0 : clean;
 };
+// CR-35: a number as text with up to 9 digits after the point, never as 5e-7.
+export const plainNumber = (value) => cleanMoney(value).toFixed(9).replace(/\.?0+$/, "");
+// CR-35: a typed number with more than 9 digits after the point is rounded; anything else
+// (also the value that was already saved) stays as it is.
+export const roundTyped = (value, saved) =>
+  (String(value ?? "") !== String(saved ?? "") && /\.\d{10,}|e/i.test(String(value ?? "")) ? plainNumber(value) : value);
+// CR-35: the result of a sale. Below half a cent it is 0: less than the smallest amount shown,
+// and mostly what rounding the quantity left.
+export const saleResult = (amount, cost) => {
+  const result = num(amount) - cost;
+  const clean = cleanMoney(result);
+  if (Math.abs(clean) < 0.005) return 0;
+  return Math.abs(result) < 0.005 ? clean : result; // exactly 0.005 is 0.004999… in floats
+};
 const pad2 = (n) => String(n).padStart(2, "0");
 // The local calendar date of a timestamp (not the UTC date), like todayIso().
 export const localDateOf = (value) => {
@@ -176,7 +190,9 @@ export function replayInvestmentTrades(trades) {
       quantity = quantity - q <= TINY ? 0 : quantity - q;
       const deducted = rescaleFunding(trade.funding, costOfSold);
       addFunding(funding, deducted, -1);
-      sells[trade.id] = { costOfSold, realized: num(trade.amount) - costOfSold, funding: deducted, date: trade.date };
+      // CR-35: with nothing held, what a rounded quantity left in a source goes too.
+      if (quantity === 0) for (const [source, left] of funding) if (Math.abs(left) <= MONEY_TOLERANCE) funding.delete(source);
+      sells[trade.id] = { costOfSold, realized: saleResult(trade.amount, costOfSold), funding: deducted, date: trade.date };
     }
     const badSource = negativeFundingSource(funding);
     if (badSource !== null && !error) error = { code: "funding", source: badSource, tradeId: trade.id };

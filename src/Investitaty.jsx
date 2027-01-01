@@ -11790,6 +11790,10 @@ function TradeForm({ kind, trade = null, presetPortfolioId = "", presetInvestmen
   // Assumption (sent to the BA): an investment with no recorded funding has nothing to deduct.
   const needsFunding = !(kind === TRADE_KINDS.SELL && availableTotal <= MONEY_TOLERANCE);
   const fundingTarget = kind === TRADE_KINDS.SELL ? saleCost : amount;
+  // CR-37: a sale that took everything keeps the app's own split until the user changes it. That
+  // split may be less than the cost (the sources were), and then it is saved as it is.
+  const appSplit = Boolean(trade?.soldAll) && JSON.stringify(parseFundingRows(form.funding)) === JSON.stringify(parseFundingRows(trade.funding));
+  const splitAccepted = appSplit && Math.abs(fundingTarget - num(trade.costOfSold)) <= MONEY_TOLERANCE;
 
   useEffect(() => {
     if (!isOutflow || fundingTouched) return;
@@ -11887,7 +11891,7 @@ function TradeForm({ kind, trade = null, presetPortfolioId = "", presetInvestmen
     }
     const rows = sellsAll ? available : fundingRows.filter((row) => String(row.source || "").trim() || String(row.amount || "").trim());
     if (!sellsAll && rows.some((row) => !String(row.source || "").trim())) return refuse(t.fundingRowSourceRequired, { funding:"source" });
-    if (needsFunding && !sellsAll) {
+    if (needsFunding && !sellsAll && !splitAccepted) {
       const total = rows.reduce((sum, row) => sum + num(row.amount), 0);
       if (Math.abs(total - fundingTarget) > MONEY_TOLERANCE) {
         const template = kind === TRADE_KINDS.SELL ? t.fundingMustEqualCost : t.fundingMustEqualAmount;
@@ -11907,11 +11911,12 @@ function TradeForm({ kind, trade = null, presetPortfolioId = "", presetInvestmen
     // CR-35: selling everything takes the exact quantity held, so nothing is left over.
     const savedQuantity = isCashKind ? cleanMoney(savedAmount) : sellsAll ? before.quantity : cleanMoney(quantity);
     const numberText = (value) => (/e/i.test(String(value)) ? plainNumber(value) : String(value)); // never 5e-7
-    const { planId:savedPlan, ...tradeFields } = trade || {};
+    const { planId:savedPlan, soldAll:savedSoldAll, ...tradeFields } = trade || {};
     const planId = planIdOf(goalPlans, form.planId); // CR-36
     const record = {
       ...tradeFields,
       ...(planId ? { planId } : {}),
+      ...(sellsAll || appSplit ? { soldAll:true } : {}), // CR-37
       id: trade?.id || newRecordId(),
       portfolioId: form.portfolioId,
       investmentId,
@@ -12077,7 +12082,7 @@ function TradeForm({ kind, trade = null, presetPortfolioId = "", presetInvestmen
             ); })}
             <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", gap:"8px" }}>
               <Btn size="sm" variant="secondary" icon={<Plus size={13}/>} onClick={() => { setFundingTouched(true); setForm((prev) => ({ ...prev, funding: [...(prev.funding || []), { source:"", amount:"" }] })); }}>{t.addFundingSource || "+"}</Btn>
-              <span style={{ fontSize:"0.78rem", color: Math.abs(fundingSum - fundingTarget) > MONEY_TOLERANCE ? T.negative : T.textMuted }}>
+              <span style={{ fontSize:"0.78rem", color: Math.abs(fundingSum - fundingTarget) > MONEY_TOLERANCE && !splitAccepted ? T.negative : T.textMuted }}>
                 {fundingRows.some((row) => isRefusedNumber(row.amount)) ? "—" : fundingSum.toFixed(2)} / {unknown ? "—" : fundingTarget.toFixed(2)}
               </span>
             </div>

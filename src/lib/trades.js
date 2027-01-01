@@ -4,12 +4,14 @@
 // Trades are stored in db.trades:
 //   { id, portfolioId, investmentId, kind:"buy"|"sell"|"deposit"|"withdraw", date,
 //     quantity, price, amount, funding:[{source,amount}], opening?, keepPrice?,
-//     costOfSold?, realized?, linkedSaleId?, exit?, planId?, created_at }
+//     costOfSold?, realized?, soldAll?, linkedSaleId?, exit?, planId?, created_at }
 //   - buy / sell      : on a normal investment
 //   - deposit/withdraw: on the portfolio's cash investment
 //   - a withdrawal with linkedSaleId (CR-35) was made with that sale and follows it
 //   - a sale with exit (CR-36) recorded the exit of a closed investment; its amount may be 0
 //   - planId (CR-36): the goal plan the user linked a buy or a sale to
+//   - soldAll (CR-37): this sale took the whole quantity, so its split is the app's own. It stays
+//     when an older buy makes the sale a partial one, until the user changes the split
 //
 // An investment's quantity, average purchase price and split funding are NOT typed by
 // hand any more: deriveTradeState() replays the trades and writes them back on the
@@ -158,6 +160,32 @@ export function rescaleFunding(rows, target) {
   return scaled.map((row) => ({ source: row.source, amount: String(row.amount) }));
 }
 
+/**
+ * CR-37 (BA): the deduction of a sale that took everything and is a partial one now, after an
+ * older buy was added. It keeps the saved shares, but takes no more than a source holds (`held`);
+ * the rest comes from the others, by what is left in each. When all of them together are less
+ * than the cost, everything in them goes.
+ */
+function splitWithinHeld(rows, target, held) {
+  const wanted = new Map();
+  addFunding(wanted, rescaleFunding(rows, target), +1);
+  if (!wanted.size) return []; // no recorded funding: nothing to deduct, as in any sale
+  const taken = new Map();
+  let missing = target;
+  held.forEach((amount, source) => {
+    const share = Math.min(Math.max(amount, 0), wanted.get(source) || 0);
+    taken.set(source, share);
+    missing -= share;
+  });
+  if (missing > TINY) {
+    const left = [...held].map(([source, amount]) => [source, Math.max(amount, 0) - taken.get(source)]);
+    const total = left.reduce((sum, [, amount]) => sum + amount, 0);
+    const part = total > TINY ? Math.min(1, missing / total) : 0;
+    left.forEach(([source, amount]) => taken.set(source, taken.get(source) + amount * part));
+  }
+  return fundingRowsFromMap(taken);
+}
+
 function negativeFundingSource(map) {
   for (const [source, amount] of map.entries()) if (amount < -MONEY_TOLERANCE) return source;
   return null;
@@ -185,18 +213,21 @@ export function replayInvestmentTrades(trades) {
       else avg = quantity > TINY ? (before * avg + num(trade.amount)) / quantity : avg;
       addFunding(funding, trade.funding, +1);
     } else if (trade.kind === TRADE_KINDS.SELL) {
-      if (q - quantity > TINY && !error) error = { code: "quantity", tradeId: trade.id };
+      const tooMuch = q - quantity > TINY;
+      if (tooMuch && !error) error = { code: "quantity", tradeId: trade.id };
       const avgAtSale = avg ?? 0;
       const costOfSold = q * avgAtSale;
       // CR-35: selling everything leaves exactly 0, not a float leftover (0.1 + 0.2 - 0.3).
       quantity = quantity - q <= TINY ? 0 : quantity - q;
       // CR-37: with nothing left, every source gets back all it holds, also in old data where
       // the sources don't add up to the cost.
-      const deducted = quantity === 0 ? fundingRowsFromMap(funding) : rescaleFunding(trade.funding, costOfSold);
+      const deducted = quantity === 0 ? fundingRowsFromMap(funding)
+        : trade.soldAll ? splitWithinHeld(trade.funding, costOfSold, funding) : rescaleFunding(trade.funding, costOfSold);
+      const soldAll = Boolean(trade.soldAll) || (quantity === 0 && !tooMuch);
       addFunding(funding, deducted, -1);
       // CR-35: with nothing held, what a rounded quantity left in a source goes too.
       if (quantity === 0) for (const [source, left] of funding) if (Math.abs(left) <= MONEY_TOLERANCE) funding.delete(source);
-      sells[trade.id] = { costOfSold, realized: saleResult(trade.amount, costOfSold), funding: deducted, date: trade.date };
+      sells[trade.id] = { costOfSold, realized: saleResult(trade.amount, costOfSold), funding: deducted, soldAll, date: trade.date };
     }
     const badSource = negativeFundingSource(funding);
     if (badSource !== null && !error) error = { code: "funding", source: badSource, tradeId: trade.id };
@@ -488,9 +519,9 @@ export function deriveTradeState(db) {
     const info = sellInfo[trade.id];
     if (!info) return trade;
     const fundingSame = sameFunding(trade.funding, info.funding);
-    if (num(trade.costOfSold) === info.costOfSold && num(trade.realized) === info.realized && trade.costOfSold !== undefined && fundingSame) return trade;
+    if (num(trade.costOfSold) === info.costOfSold && num(trade.realized) === info.realized && trade.costOfSold !== undefined && fundingSame && Boolean(trade.soldAll) === info.soldAll) return trade;
     tradesChanged = true;
-    return { ...trade, costOfSold: info.costOfSold, realized: info.realized, ...(fundingSame ? {} : { funding: info.funding }) };
+    return { ...trade, costOfSold: info.costOfSold, realized: info.realized, ...(info.soldAll ? { soldAll: true } : {}), ...(fundingSame ? {} : { funding: info.funding }) };
   });
 
   // CR-35: a withdrawal made with a sale has the sale's amount and date, and goes with it.

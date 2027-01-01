@@ -133,7 +133,75 @@ const STYLES_XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
   + '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>'
   + "</styleSheet>";
 
-export function buildXlsxFiles({ sheets }) {
+// ─── Designed sheets (CR-37) ───────────────────────────────────────────────────
+// A sheet with `lines` is laid out cell by cell instead of from columns and rows:
+//   { name, rtl, widths:[characters], lines:[{ height?, cells:[{ v, s }] }],
+//     freeze?: lines kept on screen, filter?: { from, to } (line numbers, with the header) }
+// s = a name from the workbook's `styles`: { name: { size, bold, color, fill, line, format,
+//     align:"start"|"center", valign } }, the first one being the plain cell. line = { side,
+//     color, style }.
+function designedStyles(styles, rtl) {
+  const names = Object.keys(styles);
+  const list = (start) => {
+    const items = [...start];
+    return { items, add: (xml) => { const at = items.indexOf(xml); return at >= 0 ? at : items.push(xml) - 1; } };
+  };
+  const fonts = list([]);
+  const fills = list(['<fill><patternFill patternType="none"/></fill>', '<fill><patternFill patternType="gray125"/></fill>']);
+  const borders = list(["<border><left/><right/><top/><bottom/><diagonal/></border>"]);
+  const formats = [];
+  const xfs = names.map((name) => {
+    const { size = 11, bold, color = "0F172A", fill, line, format, align = "start", valign = "center" } = styles[name];
+    const font = fonts.add(`<font>${bold ? "<b/>" : ""}<sz val="${size}"/><color rgb="FF${color}"/><name val="Arial"/><family val="2"/></font>`);
+    const fillId = fill ? fills.add(`<fill><patternFill patternType="solid"><fgColor rgb="FF${fill}"/><bgColor indexed="64"/></patternFill></fill>`) : 0;
+    const side = (which) => (line?.side === which ? `<${which} style="${line.style || "thin"}"><color rgb="FF${line.color}"/></${which}>` : `<${which}/>`);
+    const border = borders.add(`<border><left/><right/>${side("top")}${side("bottom")}<diagonal/></border>`);
+    if (format && !formats.includes(format)) formats.push(format);
+    const horizontal = align === "center" ? "center" : rtl ? "right" : "left";
+    return `<xf numFmtId="${format ? 164 + formats.indexOf(format) : 0}" fontId="${font}" fillId="${fillId}" borderId="${border}" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1">`
+      + `<alignment horizontal="${horizontal}" vertical="${valign}"${format ? "" : ` readingOrder="${rtl ? 2 : 1}"`}/></xf>`;
+  });
+  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+    + '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+    + (formats.length ? `<numFmts count="${formats.length}">${formats.map((code, i) => `<numFmt numFmtId="${164 + i}" formatCode="${xmlEscape(code)}"/>`).join("")}</numFmts>` : "")
+    + `<fonts count="${fonts.items.length}">${fonts.items.join("")}</fonts>`
+    + `<fills count="${fills.items.length}">${fills.items.join("")}</fills>`
+    + `<borders count="${borders.items.length}">${borders.items.join("")}</borders>`
+    + '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
+    + `<cellXfs count="${xfs.length}">${xfs.join("")}</cellXfs>`
+    + '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>'
+    + "</styleSheet>";
+}
+
+const filterRef = (sheet, mark = "") => {
+  const { from, to } = sheet.filter;
+  return `${mark}A${mark}${from}:${mark}${columnLetter(sheet.widths.length - 1)}${mark}${Math.max(from, to)}`;
+};
+
+function designedSheetXml(sheet, styleNames) {
+  const cell = ({ v, s }, ref) => {
+    const style = Math.max(0, styleNames.indexOf(s));
+    if (v === null || v === undefined || v === "") return `<c r="${ref}" s="${style}"/>`;
+    if (typeof v === "number" && Number.isFinite(v)) return `<c r="${ref}" s="${style}"><v>${Number(v.toFixed(9))}</v></c>`;
+    return `<c r="${ref}" t="inlineStr" s="${style}"><is><t xml:space="preserve">${xmlEscape(v)}</t></is></c>`;
+  };
+  const rows = sheet.lines.map(({ height, cells = [] }, r) =>
+    `<row r="${r + 1}"${height ? ` ht="${height}" customHeight="1"` : ""}>${cells.map((item, c) => cell(item, `${columnLetter(c)}${r + 1}`)).join("")}</row>`);
+  const top = sheet.freeze ? `A${sheet.freeze + 1}` : "";
+  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+    + '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+    + `<dimension ref="A1:${columnLetter(sheet.widths.length - 1)}${Math.max(1, sheet.lines.length)}"/>`
+    + `<sheetViews><sheetView showGridLines="0"${sheet.rtl ? ' rightToLeft="1"' : ""} workbookViewId="0">`
+    + (top ? `<pane ySplit="${sheet.freeze}" topLeftCell="${top}" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="${top}" sqref="${top}"/>` : "")
+    + "</sheetView></sheetViews>"
+    + '<sheetFormatPr defaultRowHeight="22" customHeight="1"/>'
+    + `<cols>${sheet.widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join("")}</cols>`
+    + `<sheetData>${rows.join("")}</sheetData>`
+    + (sheet.filter ? `<autoFilter ref="${filterRef(sheet)}"/>` : "")
+    + "</worksheet>";
+}
+
+export function buildXlsxFiles({ sheets, styles = null }) {
   const used = new Set();
   const named = (sheets || []).map((sheet) => ({ ...sheet, name: safeSheetName(sheet.name, used) }));
   const files = [];
@@ -151,11 +219,12 @@ export function buildXlsxFiles({ sheets }) {
     + "</Relationships>"]);
   files.push(["xl/workbook.xml", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
     + '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
-    + `<bookViews><workbookView${named.some((s) => s.rtl) ? ' rightToLeft="1"' : ""}/></bookViews>`
+    + `<bookViews><workbookView${named.some((s) => s.rtl && !s.lines) ? ' rightToLeft="1"' : ""}/></bookViews>`
     + `<sheets>${named.map((s, i) => `<sheet name="${xmlEscape(s.name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join("")}</sheets>`
     + `<definedNames>${named.map((s, i) => {
       const lastCol = columnLetter(Math.max((s.columns || []).length - 1, 0));
       const quoted = `'${s.name.replace(/'/g, "''")}'`;
+      if (s.lines) return s.filter ? `<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">${xmlEscape(`${quoted}!${filterRef(s, "$")}`)}</definedName>` : "";
       return `<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">${xmlEscape(`${quoted}!$A$1:$${lastCol}$${Math.max(1, (s.rows || []).length + 1)}`)}</definedName>`;
     }).join("")}</definedNames>`
     + "</workbook>"]);
@@ -164,8 +233,8 @@ export function buildXlsxFiles({ sheets }) {
     + named.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join("")
     + `<Relationship Id="rId${named.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>`
     + "</Relationships>"]);
-  files.push(["xl/styles.xml", STYLES_XML]);
-  named.forEach((sheet, i) => files.push([`xl/worksheets/sheet${i + 1}.xml`, sheetXml(sheet)]));
+  files.push(["xl/styles.xml", styles ? designedStyles(styles, named.some((s) => s.rtl)) : STYLES_XML]);
+  named.forEach((sheet, i) => files.push([`xl/worksheets/sheet${i + 1}.xml`, sheet.lines ? designedSheetXml(sheet, Object.keys(styles || {})) : sheetXml(sheet)]));
   return files;
 }
 

@@ -190,9 +190,9 @@ export function replayInvestmentTrades(trades) {
       const costOfSold = q * avgAtSale;
       // CR-35: selling everything leaves exactly 0, not a float leftover (0.1 + 0.2 - 0.3).
       quantity = quantity - q <= TINY ? 0 : quantity - q;
-      // CR-36: an exit leaves nothing, so every source gets back all it holds, also in old data
-      // where the sources don't add up to the cost.
-      const deducted = trade.exit && quantity === 0 ? fundingRowsFromMap(funding) : rescaleFunding(trade.funding, costOfSold);
+      // CR-37: with nothing left, every source gets back all it holds, also in old data where
+      // the sources don't add up to the cost.
+      const deducted = quantity === 0 ? fundingRowsFromMap(funding) : rescaleFunding(trade.funding, costOfSold);
       addFunding(funding, deducted, -1);
       // CR-35: with nothing held, what a rounded quantity left in a source goes too.
       if (quantity === 0) for (const [source, left] of funding) if (Math.abs(left) <= MONEY_TOLERANCE) funding.delete(source);

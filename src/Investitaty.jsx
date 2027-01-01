@@ -28,10 +28,12 @@ import {
   lastTradeDate, recordExits, // CR-36
 } from "./lib/trades";
 import { downloadXlsx } from "./lib/xlsxWriter";
+import { buildUserReport } from "./lib/userReport"; // CR-37
 import { DEFAULT_CALENDAR, DEFAULT_DATE_FORMAT, dateFormatsFor, setDatePrefs, getDatePrefs, formatDate, formatDateWithTime } from "./lib/dates"; // CR-32
 import DateField, { focusBadDate } from "./DateField"; // CR-32: the app's own calendar
 import NumberField, { focusBadNumber, isRefusedNumber, typedNumberText } from "./NumberField"; // CR-36: the app's own number field
 import { isActiveInvestment, isPausedStatus, isClosedStatus, countsInTotals, isExitMissing, withPortfolioStatus } from "./lib/investmentStatus"; // CR-36
+import { tradesByInvestment, heldAtYearEnd, yearsHeld, recordedPriceAt } from "./lib/yearEnd"; // CR-37
 import {
   planKindForType, assetWordKey, levelPrice, entryMid, plannedQuantity, dcaSizeUnit, tpSizeUnit,
   dcaAmount, dcaUnits, tpUnits, tpAmount, pricePlanMetrics, validatePricePlan, goalExpectedProfit,
@@ -129,6 +131,10 @@ const ARCHIVED_FILTER = "__archived__";
 const CUSTOM_STATUS_FILTER = "__status__:";
 const RUNTIME_ENV = String(pkg?.environment || "").trim().toLowerCase();
 const DISABLE_SUPABASE = pkg.disableSupabase === true;
+// CR-37: first published in 2026; the last year is the one written with the version in
+// package.json, never the device's clock. Isolated, so Arabic text does not turn the two around.
+const FIRST_YEAR = 2026;
+const COPYRIGHT_YEARS = `\u2066${pkg.releaseYear > FIRST_YEAR ? `${FIRST_YEAR}\u2013${pkg.releaseYear}` : FIRST_YEAR}\u2069`;
 
 // ─── New nested schema ────────────────────────────────────────────────────────
 // portfolios[]  → investments[]  → transactions[]
@@ -665,6 +671,7 @@ const TRANSLATIONS = {
     pageSize: "Page Size",
     allRecords: "All",
     exportToExcel: "Export to Excel",
+    downloadReport: "Download report", // CR-37
     expandAll: "Expand all",
     tradeCountText: "Trades: {count}", // CR-23
     groupsPerPage: "Investments per page",
@@ -958,6 +965,7 @@ const TRANSLATIONS = {
     fundingAvailableLine: "Available",
     fundingMustEqualAmount: "The funding total must equal the amount ({amount}).",
     fundingMustEqualCost: "The deducted total must equal the cost of the sold quantity ({amount}).",
+    fundingReturnedInFull: "Selling everything returns each source in full. Sources total {a}, cost {b}.", // CR-37
     fundingRowSourceRequired: "Choose a source for every funding row.",
     positiveNumberRequired: "Quantity, price and amount must be greater than zero.",
     holdingQuantity: "Current quantity",
@@ -1032,7 +1040,7 @@ const TRANSLATIONS = {
     overdue: "Overdue",
     today: "Today",
     deployed: "deployed",
-    footerBranding: "© 2026 Investaty. Developed and Owned by Wafiq Abdulrahman. All rights reserved.",
+    footerBranding: `© ${COPYRIGHT_YEARS} Investaty. Developed and Owned by Wafiq Abdulrahman. All rights reserved.`,
     blockedTitle: "Account access blocked",
     blockedMessage: "Your account has been blocked by an administrator. You cannot access investment data until your account is unblocked.",
     accountBlockedLeader: "Access Denied. You do not have permission to use the application at this time. Please contact the administration.",
@@ -1544,6 +1552,7 @@ const TRANSLATIONS = {
     pageSize: "حجم الصفحة",
     allRecords: "الكل",
     exportToExcel: "تصدير إلى Excel",
+    downloadReport: "تنزيل التقرير",
     expandAll: "فتح الكل",
     tradeCountText: "الحركات: {count}",
     groupsPerPage: "استثمارات في الصفحة",
@@ -1837,6 +1846,7 @@ const TRANSLATIONS = {
     fundingAvailableLine: "متاح",
     fundingMustEqualAmount: "يجب أن يساوي مجموع التمويل المبلغ ({amount}).",
     fundingMustEqualCost: "يجب أن يساوي مجموع الخصم تكلفة الكمية المباعة ({amount}).",
+    fundingReturnedInFull: "بيع الكمية كلها يعيد كل مصدر بكامل مبلغه. مجموع المصادر {a}، والتكلفة {b}.",
     fundingRowSourceRequired: "اختر مصدرًا لكل سطر تمويل.",
     positiveNumberRequired: "يجب أن تكون الكمية والسعر والمبلغ أكبر من صفر.",
     holdingQuantity: "الكمية الحالية",
@@ -1911,7 +1921,7 @@ const TRANSLATIONS = {
     overdue: "متأخر",
     today: "اليوم",
     deployed: "مُودَع",
-    footerBranding: "© 2026 Investaty. مطور ومملوك بواسطة وفيق عبد الرحمن. جميع الحقوق محفوظة.",
+    footerBranding: `© ${COPYRIGHT_YEARS} Investaty. مطور ومملوك بواسطة وفيق عبد الرحمن. جميع الحقوق محفوظة.`,
     blockedTitle: "تم حظر الوصول للحساب",
     blockedMessage: "تم حظر حسابك من قبل الإدارة. لا يمكنك الوصول إلى بيانات الاستثمار حتى يتم إلغاء الحظر.",
     accountBlockedLeader: "عذراً، لا تملك صلاحية الوصول حالياً. يرجى التواصل مع إدارة التطبيق للمزيد من المعلومات.",
@@ -3849,12 +3859,15 @@ function AppProvider({ children }) {
 // SHARED UI PRIMITIVES
 // ═══════════════════════════════════════════════════════════════════════════════
 
-function Chip({ children, color = T.emerald }) {
+// CR-37: a colour a step nearer to the text colour, so small words on a tint of it are easy to
+// read in both themes (4.5 at least).
+const readable = (color) => `color-mix(in srgb, ${color} 85%, var(--ink))`;
+function Chip({ children, color = T.emerald, textColor = color }) {
   return (
     <span style={{
       display:"inline-flex",alignItems:"center",padding:"2px 10px",
       borderRadius:"100px",fontSize:"0.7rem",fontWeight:500,
-      background:`${tint(color, 8)}`,border:`1px solid ${tint(color, 21)}`,color,
+      background:`${tint(color, 8)}`,border:`1px solid ${tint(color, 21)}`,color:textColor,
       letterSpacing:"0.02em",
     }}>{children}</span>
   );
@@ -3914,10 +3927,10 @@ function SectionHeader({ title, action }) {
 }
 
 // Form primitives
-function FormField({ label, children, required }) {
+function FormField({ label, children, required, style }) {
   return (
-    <div style={{ marginBottom:"14px" }}>
-      <label style={{ display:"block",fontSize:"0.78rem",fontWeight:500,color:T.textSecondary,marginBottom:"5px" }}>
+    <div style={{ marginBottom:"14px", ...style }}>
+      <label style={{ display:"block",alignSelf:"end",fontSize:"0.78rem",fontWeight:500,color:T.textSecondary,marginBottom:"5px" }}>
         {label}{required && <span style={{ color:T.negative,marginLeft:"3px" }}>*</span>}
       </label>
       {children}
@@ -4159,27 +4172,20 @@ function Input({ value, onChange, type="text", placeholder, isRTL, readOnly = fa
 
 // closedText: what the closed field shows when the open list says more (CR-33: the source's
 // name alone; the list keeps the available amount beside each name).
-// wrapText (CR-34): a long name goes to a second line inside the closed field instead of being
-// cut. The two share one grid cell, so the list stretches behind a name of two lines.
+// wrapText (CR-34; closedText too, CR-37): a long name goes to a second line inside the closed
+// field instead of being cut. The two share one grid cell, so the list stretches behind a name of two lines.
 function Select({ value, onChange, options, placeholder, isRTL, style, disabled = false, invalid = false, closedText = "", wrapText = false }) {
   const [focused, setFocused] = useState(false);
-  if (wrapText) {
+  if (wrapText || closedText) {
     const picked = options.find((o) => String(o.value ?? o) === String(value));
+    const [start, end] = style?.paddingInline ? ["12px", "22px"] : ["17px", "30px"]; // less on a phone
     return (
-      <div style={{ display:"grid", gridTemplateColumns:"minmax(0, 1fr)" }}>
+      <div style={{ display:"grid", gridTemplateColumns:"minmax(0, 1fr)", minWidth:0 }}>
         <Select {...{ value, onChange, options, placeholder, isRTL, disabled, invalid }} style={{ ...style, gridArea:"1 / 1", WebkitTextFillColor:"transparent" }}/>
-        <span aria-hidden="true" dir="auto" style={{ gridArea:"1 / 1", alignSelf:"center", padding:isRTL ? "9px 17px 9px 30px" : "9px 30px 9px 17px", textAlign:isRTL ? "right" : "left", pointerEvents:"none", fontSize:"0.9rem", lineHeight:1.45, overflowWrap:"anywhere", color:T.textPrimary }}>{picked ? picked.label ?? picked : placeholder || "\u00a0"}</span>
+        <span aria-hidden="true" dir="auto" style={{ gridArea:"1 / 1", alignSelf:"center", padding:isRTL ? `9px ${start} 9px ${end}` : `9px ${end} 9px ${start}`, textAlign:isRTL ? "right" : "left", pointerEvents:"none", fontSize:"0.9rem", lineHeight:1.45, overflowWrap:"anywhere", color:T.textPrimary }}>{closedText || (picked ? picked.label ?? picked : placeholder || "\u00a0")}</span>
       </div>
     );
   }
-  if (closedText) return (
-    <div style={{ position:"relative", minWidth:0 }}>
-      <Select {...{ value, onChange, options, placeholder, isRTL, disabled, invalid }} style={{ ...style, WebkitTextFillColor:"transparent" }}/>
-      <span aria-hidden="true" style={{ position:"absolute", insetBlock:0, insetInlineStart:"4px", insetInlineEnd:"14px", paddingInline:style?.paddingInline || "12px", display:"flex", alignItems:"center", pointerEvents:"none", fontSize:"0.9rem", color:T.textPrimary }}>
-        <span style={{ overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{closedText}</span>
-      </span>
-    </div>
-  );
   return (
     <select value={value} onChange={onChange} disabled={disabled}
       style={{ ...inputCss(isRTL), borderColor: invalid ? T.negative : (focused?T.emerald:T.border), cursor:disabled?"not-allowed":"pointer", opacity:disabled?0.7:1, ...style }}
@@ -5622,6 +5628,15 @@ function portfolioReturns(db, portfolioId) {
   return { external, cost, value, realized, priceReturn, incomeReturn, totalReturn: priceReturn + incomeReturn };
 }
 const investmentValue = (inv, db) => (parseFloat(inv?.quantity) || 0) * effectiveCurrentPrice(db, inv);
+// CR-37: the cost and the value of an investment at the end of a year, in the currency asked for;
+// null when it was not held then. The current year is as it is now, at the current price.
+const yearEndFigures = (db, inv, trades, year, currentYear, currency) => {
+  const held = heldAtYearEnd(inv, trades, year, currentYear);
+  if (!held) return null;
+  const price = (year < currentYear ? recordedPriceAt(db?.priceHistory, inv.id, year) : null) ?? effectiveCurrentPrice(db, inv);
+  const own = portfolioCurrency(db, inv.portfolioId);
+  return { invested: toBaseAmount(db, held.cost, own, currency), value: toBaseAmount(db, held.quantity * price, own, currency) };
+};
 const riskColor = (risk) => {
   const r = String(risk||"").toLowerCase();
   if (r.includes("low") || r.includes("منخفض")) return T.positive;
@@ -5677,6 +5692,8 @@ function MovedIncomeLine({ years, year, style }) {
 // ═══════════════════════════════════════════════════════════════════════════════
 // DASHBOARD — KPI + Charts + Portfolio cards
 // ═══════════════════════════════════════════════════════════════════════════════
+// CR-37: "Hide late" stays as it was left when the user comes back from another page.
+let keptHideLate = false;
 function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInvestment, onOpenPortfolios, onViewPortfolioInvestments }) {
   const { db, t, isRTL, font, selectedCountry, user } = useApp();
   // CR-25 / CR-30 part 2: the app-wide "hide amounts" (the eye is in the menu / top bar now).
@@ -5685,7 +5702,8 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
   const [sourceModal, setSourceModal] = useState(null);
   const [dashboardFundingLegendExpanded, setDashboardFundingLegendExpanded] = useState(false);
   const [hiddenDashboardFundingSources, setHiddenDashboardFundingSources] = useState(() => new Set());
-  const [hideLateCashFlow, setHideLateCashFlow] = useState(false);
+  const [hideLateCashFlow, setHideLateCashFlow] = useState(keptHideLate);
+  useEffect(() => { keptHideLate = hideLateCashFlow; }, [hideLateCashFlow]);
 
   const safeDb = useMemo(() => migrateSchema(db || INITIAL_SCHEMA), [db]);
   const portfolios = useMemo(() => visible(safeDb?.portfolios || []), [safeDb]);
@@ -5852,6 +5870,11 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
   const sub = { fontSize:"13px", color:T.textSecondary, margin:"2px 0 8px" };
   const linkBtn = (color) => ({ background:"none", border:"none", padding:0, cursor:"pointer", color, fontWeight:600, fontSize:"12px", fontFamily:"inherit" });
   const barRow = { display:"grid", gridTemplateColumns:"minmax(0,1.5fr) minmax(32px,0.8fr) 58px minmax(84px,auto)", gap:"8px", alignItems:"center", padding:"9px 6px", borderTop:`1px solid ${T.border}`, fontSize:"14px", color:T.textPrimary };
+  const cutText = { minWidth:0, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" };
+  // CR-37: on the phone a funding source's name is never narrower than its longest word. The same
+  // columns as barRow; when the word leaves them no room, they go to a line under the name.
+  const fundingRowPhone = { ...barRow, display:"flex", flexWrap:"wrap", gap:"4px 8px" };
+  const fundingFiguresPhone = { flex:"0.8 1 158px", minWidth:"min-content", display:"grid", gridTemplateColumns:"minmax(24px,1fr) 58px minmax(84px,auto)", gap:"8px", alignItems:"center" };
   const Bar_ = ({ pct }) => <span style={{ height:"8px", borderRadius:"4px", background:T.track, overflow:"hidden", display:"block" }}><span style={{ display:"block", height:"100%", width:`${Math.max(0, Math.min(100, pct))}%`, borderRadius:"4px", background:T.bar }}/></span>;
   const maxAlloc = Math.max(0, ...pieData.map((d) => d.value));
   const fundingSorted = [...fundingDistribution].sort((a, b) => b.value - a.value);
@@ -5948,8 +5971,12 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
                 <button key={tx.id || i} type="button" className="dash-row" onClick={() => openTransaction(tx, investmentName)}
                   style={{ display:"flex", justifyContent:"space-between", alignItems:"center", gap:"10px", width:"100%", padding:isMobileView ? "7px 6px" : "2px 6px", minHeight:isMobileView ? "48px" : "46px", boxSizing:"border-box", border:"none", borderTop:`1px solid ${T.border}`, background:"transparent", color:"inherit", textAlign:"start", cursor:investmentName ? "pointer" : "default", borderRadius:"6px", fontFamily:"inherit" }}>
                   <span style={{ minWidth:0 }}>
-                    <span data-app-tooltip={investmentName || undefined} style={{ display:"block", fontSize:"14px", lineHeight:"20px", fontWeight:600, color:T.textPrimary, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{investmentName || "—"}</span>
-                    <span data-app-tooltip={subLine || undefined} style={{ display:"block", fontSize:"13px", lineHeight:"18px", color:T.textSecondary, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{subLine}</span>
+                    {/* CR-37: an English name in Arabic is cut at its own end; the income type gives way first. */}
+                    <span dir="auto" data-app-tooltip={investmentName || undefined} style={{ display:"block", fontSize:"14px", lineHeight:"20px", fontWeight:600, color:T.textPrimary, textAlign:isRTL ? "right" : "left", ...cutText }}>{investmentName || "—"}</span>
+                    <span data-app-tooltip={subLine || undefined} style={{ display:"flex", fontSize:"13px", lineHeight:"18px", color:T.textSecondary }}>
+                      {portfolioName && <span dir="auto" style={cutText}>{portfolioName}</span>}
+                      {tx.category && <span style={{ flexShrink:1000, ...cutText, whiteSpace:"pre" }}>{portfolioName ? " - " : ""}<bdi>{tx.category}</bdi></span>}
+                    </span>
                   </span>
                   <span style={{ display:"flex", alignItems:"center", gap:"8px", flex:"none" }}>
                     {/* CR-34 (backlog 35): a scheduled expense is money going out. */}
@@ -5994,11 +6021,13 @@ function Dashboard({ onNavigateTransactionsByStatus, onNavigateTransactionsByInv
                 <div key={row.name} style={{ borderTop:`1px solid ${T.border}` }}>
                   <button type="button" className="dash-row" onClick={() => setOpenFundingSource(open ? "" : row.name)} aria-expanded={open}
                     data-app-tooltip={`${row.name} · ${moneyText(row.value, { currency:baseCurrency })} · ${fmtPct(row.pct)}`}
-                    style={{ ...barRow, borderTop:"none", width:"100%", border:"none", background:"transparent", cursor:"pointer", textAlign:"start", fontFamily:"inherit", borderRadius:"6px", ...(isMobileView ? {} : { padding:"5px 6px", lineHeight:"20px" }) }}>
-                    <span style={{ fontWeight:600, display:"flex", gap:"4px", minWidth:0, alignItems:"baseline" }}><span dir="auto" style={isMobileView ? { minWidth:0, overflowWrap:"anywhere", textAlign:isRTL ? "right" : "left" } : { minWidth:0, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap", textAlign:isRTL ? "right" : "left" }}>{row.name}</span> <span style={{ color:T.textSecondary, fontWeight:400 }}>{open ? "▴" : "▾"}</span></span>
-                    <Bar_ pct={maxFunding > 0 ? (row.value / maxFunding) * 100 : 0}/>
-                    <span className="n" style={{ fontWeight:700, textAlign:"end" }}>{fmtPct(row.pct)}</span>
-                    <span style={{ fontSize:"13px", color:T.textSecondary, textAlign:"end" }}>{fmtMoney(row.value, { currency:baseCurrency })}</span>
+                    style={{ ...(isMobileView ? fundingRowPhone : barRow), borderTop:"none", width:"100%", border:"none", background:"transparent", cursor:"pointer", textAlign:"start", fontFamily:"inherit", borderRadius:"6px", ...(isMobileView ? {} : { padding:"5px 6px", lineHeight:"20px" }) }}>
+                    <span style={{ fontWeight:600, display:"flex", gap:"4px", minWidth:0, alignItems:"baseline", ...(isMobileView ? { flex:"1.5 1 0px", minWidth:"min-content" } : {}) }}><span dir="auto" style={{ ...(isMobileView ? { maxWidth:"calc(100vw - 110px)", overflowWrap:"break-word" } : cutText), textAlign:isRTL ? "right" : "left" }}>{row.name}</span> <span style={{ color:T.textSecondary, fontWeight:400 }}>{open ? "▴" : "▾"}</span></span>
+                    <span style={isMobileView ? fundingFiguresPhone : { display:"contents" }}>
+                      <Bar_ pct={maxFunding > 0 ? (row.value / maxFunding) * 100 : 0}/>
+                      <span className="n" style={{ fontWeight:700, textAlign:"end" }}>{fmtPct(row.pct)}</span>
+                      <span style={{ fontSize:"13px", color:T.textSecondary, textAlign:"end" }}>{fmtMoney(row.value, { currency:baseCurrency })}</span>
+                    </span>
                   </button>
                   {open && (
                     <div style={{ margin:"0 6px 8px", padding:"6px 10px", borderRadius:"8px", background:T.surface2, display:"flex", flexDirection:"column", gap:"4px" }}>
@@ -6660,7 +6689,7 @@ function WindowHost({ children, onViewTransactions }) {
       {children}
       <div dir={isRTL ? "rtl" : "ltr"} style={{ fontFamily:font }}>
         {stack.map((entry, index) => {
-          const Window = { portfolio:PortfolioWindow, investment:InvestmentWindow, tx:TransactionWindow, trade:TradeWindow, saleCollect:SaleCollectWindow, exit:ExitWindow }[entry.type];
+          const Window = { portfolio:PortfolioWindow, investment:InvestmentWindow, tx:TransactionWindow, trade:TradeWindow, saleCollect:SaleCollectWindow, exit:ExitWindow, plan:PlanWindow }[entry.type];
           const slot = {
             key:entry.key, hidden:index < top, edge:index === top && index > 0 ? labels[stack[index - 1].key] || "" : "",
             close:() => windows.close(entry.key), setLabel:(label) => windows.setLabel(entry.key, label),
@@ -7053,7 +7082,7 @@ function SplitFundingTags({ funding = [], currency = "USD" }) {
   return (
     <div style={{ display:"flex", flexWrap:"wrap", gap:"6px" }}>
       {rows.map((item, idx) => (
-        <span key={`${item.source || "split"}-${idx}`} style={{ display:"inline-flex", alignItems:"center", gap:"6px", padding:"5px 9px", borderRadius:"999px", background:"color-mix(in srgb, var(--pos) 12%, transparent)", border:"1px solid color-mix(in srgb, var(--pos) 22%, transparent)", color:T.positive, fontSize:"0.76rem", fontWeight:700 }}>
+        <span key={`${item.source || "split"}-${idx}`} style={{ display:"inline-flex", alignItems:"center", gap:"6px", padding:"5px 9px", borderRadius:"999px", background:"color-mix(in srgb, var(--pos) 12%, transparent)", border:"1px solid color-mix(in srgb, var(--pos) 22%, transparent)", color:readable(T.positive), fontSize:"0.76rem", fontWeight:700 }}>
           <span>{item.source || "—"}</span>
           <span style={{ color:T.textSecondary, fontWeight:600 }}>{item.amount ? fmtMoney(item.amount, { currency }) : "—"}</span>
         </span>
@@ -8237,7 +8266,7 @@ function InvestmentsTab({ onViewTransactions, navigationFilter, showPortfolioBac
               onClick={onPortfolioBack}
               style={{ marginTop:"8px", background:"none", border:`1px solid ${T.border}`, borderRadius:"8px", cursor:"pointer", padding:"6px 10px", display:"inline-flex", alignItems:"center", gap:"6px", color:T.textSecondary, fontSize:"0.78rem", fontWeight:600 }}
             >
-              <Undo2 size={14} /> رجوع
+              <Undo2 size={14} /> {isRTL ? "رجوع" : "Back"}
             </button>
           )}
         </div>
@@ -9209,9 +9238,28 @@ function buildTradingPlanRows(db, isRTL) {
   return rows;
 }
 
-function StockAnalysisTab({ focusId, onFocusDone } = {}) {
+// CR-37: the view of one plan as a window over another one. entry: { planRow, portfolioId }
+const PlanWindow = ({ entry, slot }) => <StockAnalysisTab planWindow={{ row:entry.planRow, slot }}/>;
+// The buttons of the plan's view: inside the window's own footer, or stuck to the bottom of the
+// page's own window.
+function PlanViewFooter({ phone, children }) {
+  const slot = useContext(WindowFooterContext);
+  if (slot) return slot.box ? createPortal(<div style={{ paddingTop:"12px" }}>{children}</div>, slot.box) : null;
+  return <div style={{ position:"sticky", bottom:"-20px", margin:"0 -22px -20px", padding:`12px ${phone ? 16 : 22}px`, background:T.bgCard, borderTop:`1px solid ${T.border}`, boxShadow:"0 -6px 16px rgba(15,23,42,0.06)", zIndex:3 }}>{children}</div>;
+}
+
+// planWindow (CR-37): only the view of one plan, see PlanWindow.
+function StockAnalysisTab({ focusId, onFocusDone, planWindow = null } = {}) {
   const ctx = useApp();
-  const { db, updateDb, patchChange, hardDeleteItem, isRTL, font } = ctx;
+  const { updateDb, patchChange, hardDeleteItem, isRTL, font } = ctx;
+  // A plan opened from its trade shows also when what it belongs to is archived.
+  const db = useMemo(() => {
+    if (!planWindow || !ctx.db) return ctx.db;
+    const ownerId = planWindow.row.slice(2);
+    const shownId = planWindow.row.startsWith("a:") ? (ctx.db.investments || []).find((inv) => inv.id === ownerId)?.portfolioId : ownerId;
+    const show = (list, id) => ((list || []).some((item) => item.id === id && item.is_hidden) ? list.map((item) => (item.id === id ? { ...item, is_hidden:false } : item)) : list);
+    return { ...ctx.db, portfolios:show(ctx.db.portfolios, shownId), investments:show(ctx.db.investments, ownerId) };
+  }, [ctx.db, planWindow?.row]); // eslint-disable-line react-hooks/exhaustive-deps
   const windows = useWindows();
   const X = tpTx(isRTL);
   const G = TP_GOAL_TX[isRTL ? "ar" : "en"];
@@ -9254,6 +9302,14 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
   const priceTxt = (v) => (v == null || !(v > 0) ? "—" : maskText(tpFmt(v, priceDecimals(v))));
   const signedPct = (v) => (v == null ? "—" : `${v > 0 ? "+" : v < 0 ? MINUS : ""}${tpFmt(Math.abs(v))}%`);
   const rowLabel = (r) => (r.scope === "pf" || r.scope === "planPf" ? r.pfName : r.name);
+  const viewTitle = (r) => fillMessage({ asset:X.vtAsset, pf:X.vtPf, planAsset:X.vtPa, planPf:X.vtPp }[r.scope] || X.viewTitle, { name:rowLabel(r) });
+  const windowRow = planWindow ? rows.find((r) => r.id === planWindow.row) || null : null;
+  const windowLabel = windowRow ? viewTitle(windowRow) : "";
+  const ownerArchived = Boolean(planWindow) && (db?.portfolios !== ctx.db?.portfolios || db?.investments !== ctx.db?.investments);
+  useEffect(() => {
+    if (!planWindow) return;
+    if (windowRow) planWindow.slot.setLabel(windowLabel); else planWindow.slot.close();
+  }, [Boolean(windowRow), windowLabel]); // eslint-disable-line react-hooks/exhaustive-deps
   const q2 = q.trim().toLowerCase();
   const matches = (r) => (chip === "all" || (chip === "pf" && (r.scope === "pf" || r.scope === "planPf")) || (chip === "asset" && (r.scope === "asset" || r.scope === "planAsset")) || (chip === "planned" && r.planned))
     && (!pfFilter || r.pfName === pfFilter)
@@ -9546,7 +9602,7 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
     const goal = tpIsGoalPlan(r.plan);
     const pfLike = r.scope === "pf" || r.scope === "planPf";
     const P = r.plan || {};
-    const close = () => setViewId("");
+    const close = planWindow ? planWindow.slot.close : () => setViewId("");
     const sep = isRTL ? "، " : ", ";
     const cardSt = { border:`1px solid ${T.border}`, borderRadius:"14px", background:T.bgCard };
     const hp = { fontSize:"12px", color:T.textSecondary, lineHeight:1.6 };
@@ -9572,18 +9628,18 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
     const buttons = (
       <>
         <button type="button" onClick={close} style={{ ...btnBase, padding:"0 16px", border:`1px solid ${T.borderStrong}`, background:T.bgCard, color:T.textPrimary, flex:isPhone ? "1 1 0" : "none" }}>{X.vClose}</button>
-        <button type="button" onClick={() => { close(); openEdit(r); }} style={{ ...btnBase, padding:"0 22px", border:"none", background:T.primary, color:"#fff", flex:isPhone ? "2 1 0" : "none" }}><Edit3 size={16}/>{X.vEdit}</button>
+        {!ownerArchived && <button type="button" onClick={() => { if (!planWindow) close(); openEdit(r); }} style={{ ...btnBase, padding:"0 22px", border:"none", background:T.primary, color:"#fff", flex:isPhone ? "2 1 0" : "none" }}><Edit3 size={16}/>{X.vEdit}</button>}
       </>
     );
     const footer = (metrics, warnRR) => (
-      <div style={{ position:"sticky", bottom:"-20px", margin:"0 -22px -20px", padding:`12px ${isPhone ? 16 : 22}px`, background:T.bgCard, borderTop:`1px solid ${T.border}`, boxShadow:"0 -6px 16px rgba(15,23,42,0.06)", zIndex:3 }}>
+      <PlanViewFooter phone={isPhone}>
         <div style={{ display:"flex", alignItems:"center", gap:isPhone ? "10px" : "24px" }}>
           <dl aria-label={goal ? S.gSumAria : S.sumAria} style={{ margin:0, display:"flex", gap:isPhone ? "10px" : "24px", flex:"1 1 auto", minWidth:0 }}>{metrics}</dl>
           {!isPhone && <div style={{ display:"flex", gap:"8px", flex:"none" }}>{buttons}</div>}
         </div>
         {warnRR && <div role="status" style={{ marginTop:"6px", fontSize:"12px", color:T.warning }}><span className="n">R:R</span> {S.rrWarnV}</div>}
         {isPhone && <div style={{ display:"flex", gap:"8px", marginTop:"10px" }}>{buttons}</div>}
-      </div>
+      </PlanViewFooter>
     );
     const notesCard = tpFilled(P.notes) && (
       <div style={{ ...cardSt, padding:"10px 14px" }}>
@@ -9602,7 +9658,7 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
       </div>
     );
     const shell = (body, metrics, warnRR) => (
-      <Modal title={fillMessage({ asset:X.vtAsset, pf:X.vtPf, planAsset:X.vtPa, planPf:X.vtPp }[r.scope] || X.viewTitle, { name:rowLabel(r) })} onClose={close} maxWidth="820px" closeOnEsc>
+      <Modal slot={planWindow?.slot || null} title={viewTitle(r)} onClose={close} maxWidth="820px" closeOnEsc>
         <div style={{ display:"flex", flexDirection:"column", gap:"12px" }}>
           {body}
           {notesCard}
@@ -9966,7 +10022,9 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
   ) : (
     // position:relative keeps the two hidden header words inside this box; without it they
     // stuck out of it and the whole page moved sideways on a tablet (QA B8).
-    <EndColumnScroll isRTL={isRTL} style={{ position:"relative", marginTop:"12px", background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"16px" }}>
+    // CR-37: the frame keeps the bottom corners round over the scroll bar too (see CardFrame).
+    <div style={{ position:"relative", marginTop:"12px", background:T.bgCard, border:`1px solid ${T.border}`, borderRadius:"16px" }}>
+    <EndColumnScroll isRTL={isRTL} style={{ ...UNDER_CARD_FRAME, position:"relative" }}>
       <table style={{ width:"100%", minWidth:"1100px", borderCollapse:"collapse" }}>
         <thead><tr style={{ background:T.surface2 }}>
           <td colSpan={4}/>
@@ -10010,6 +10068,8 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
         </tbody>
       </table>
     </EndColumnScroll>
+    <CardFrame radius={16}/>
+    </div>
   );
 
   const headerBtn = { height:"40px", padding:"0 12px", border:`1px solid ${T.borderStrong}`, borderRadius:"10px", background:T.bgCard, color:T.textInk2, fontSize:"13px", fontWeight:600, cursor:"pointer", display:"inline-flex", alignItems:"center", gap:"6px", fontFamily:"inherit" };
@@ -10017,6 +10077,10 @@ function StockAnalysisTab({ focusId, onFocusDone } = {}) {
     ? (r.passets.length ? fillMessage(X.deletePlannedPfBody, { n:r.passets.length, names:r.passets.map((a) => a.name || "—").join(isRTL ? "، " : ", ") }) : X.deletePlannedPfBodyNone)
     : r.scope === "planAsset" ? X.deletePlannedAssetBody : r.scope === "pf" ? X.deletePfBody : X.deleteBody);
 
+  if (planWindow) {
+    if (editor) return <TradingPlanEditor request={editor} onClose={() => setEditor(null)} onSaved={() => setEditor(null)}/>;
+    return windowRow ? viewWindow(windowRow) : null;
+  }
   return (
     <div dir={isRTL ? "rtl" : "ltr"} style={{ fontFamily:font, color:T.textPrimary, minWidth:0 }}>
       <div style={{ display:"flex", flexWrap:"wrap", justifyContent:"space-between", alignItems:"flex-end", gap:"12px" }}>
@@ -11567,15 +11631,18 @@ function FillLink({ label, done, onClick, end = false }) {
 
 // ─── CR-36: the "Plan" field: the goal plan a buy or a sale belongs to ──────────
 const PLAN_FIELD_TX = {
-  ar: { label:"الخطة (اختياري)", none:"بدون خطة", goal:"خطة هدف", noAmount:"بلا مبلغ",
+  ar: { label:"الخطة (اختياري)", line:"الخطة", none:"بدون خطة", goal:"خطة هدف", noAmount:"بلا مبلغ",
     left:"المتبقي في الخطة {a}، وبعد الحفظ {b}.", over:"زيادة {b} عن المخطط. المتبقي الآن {a}، ويمكنك الحفظ.", sale:"البيع لا ينقص نسبة تنفيذ الخطة.",
     review:"مبلغ هذه الخطة يحتاج إلى مراجعة، وبعدها يُحسب هذا الشراء في التنفيذ. يمكنك الحفظ الآن.", empty:"هذه الخطة بلا مبلغ، وبعد كتابته يُحسب هذا الشراء في التنفيذ. يمكنك الحفظ الآن." },
-  en: { label:"Plan (optional)", none:"No plan", goal:"Goal plan", noAmount:"No amount",
+  en: { label:"Plan (optional)", line:"Plan", none:"No plan", goal:"Goal plan", noAmount:"No amount",
     left:"{a} remaining in the plan, {b} after saving.", over:"{b} above the plan. {a} remains now, and you can still save.", sale:"A sale does not lower the plan progress.",
     review:"The amount of this plan needs a review. After that, this purchase counts in its progress. You can save now.", empty:"This plan has no amount. Once you enter it, this purchase counts in its progress. You can save now." },
 };
 // A stored plan that is not offered here any more (deleted, or of another asset) counts as none.
 const planIdOf = (plans, id) => (plans.some((plan) => plan.id === id) ? id : "");
+// A plan as it is written in the "Plan" field and in the view of its buys and sales.
+const planOptionText = (plan, X, currency, maskText = (text) => text) =>
+  `${X.goal} · \u2068${plan.name || "—"}\u2069 · ${num(plan.plan.plannedAmount) > 0 ? `\u2066${maskText(fmtMoneyText(num(plan.plan.plannedAmount), { currency }))}\u2069` : X.noAmount}`;
 
 // plans: from goalPlansFor(). exceptId = the buy being edited: its own amount is not counted twice.
 // amount: null while a number it is worked out from is refused.
@@ -11595,11 +11662,10 @@ function PlanField({ plans, value, onChange, portfolioId, kind, amount, exceptId
     const left = planGap(now.planned - now.executed - amount); // after saving; below 0 = above the plan
     return left < 0 ? fillNodes(X.over, { a:money(now.remaining), b:money(-left) }) : fillNodes(X.left, { a:money(now.remaining), b:money(left) });
   };
-  const optionText = (plan) => `${X.goal} · \u2068${plan.name || "—"}\u2069 · ${num(plan.plan.plannedAmount) > 0 ? `\u2066${fmtMoneyText(num(plan.plan.plannedAmount), { currency })}\u2069` : X.noAmount}`;
   const text = hint();
   return (
     <FormField label={X.label}>
-      <Select value={chosen ? value : ""} onChange={(e) => onChange(e.target.value)} isRTL={isRTL} options={[{ value:"", label:X.none }, ...plans.map((plan) => ({ value:plan.id, label:optionText(plan) }))]}/>
+      <Select value={chosen ? value : ""} onChange={(e) => onChange(e.target.value)} isRTL={isRTL} options={[{ value:"", label:X.none }, ...plans.map((plan) => ({ value:plan.id, label:planOptionText(plan, X, currency) }))]}/>
       <div role="status">{text && <div style={{ marginTop:"5px", fontSize:"12px", lineHeight:1.6, color:T.textSecondary }}>{text}</div>}</div>
     </FormField>
   );
@@ -11757,7 +11823,15 @@ function TradeForm({ kind, trade = null, presetPortfolioId = "", presetInvestmen
   const priceHint = !autoMode || !investmentId ? "" : !priceLocked ? t.autoPriceNone : trade ? t.autoPriceSaved : kind === TRADE_KINDS.SELL ? t.autoPriceSell : t.autoPriceBuy;
   const canSellAll = kind === TRADE_KINDS.SELL && Boolean(investmentId) && before.quantity > 1e-9;
   const sellsAll = canSellAll && Math.abs(quantity - before.quantity) <= 1e-9;
-  const exitsAll = Boolean(trade?.exit) && sellsAll; // CR-36: every source gets back all it holds
+  // CR-37: selling everything gives every source back all it holds, so there is no split to
+  // choose. With less than everything again, the split is the app's own once more.
+  const soldAllRef = useRef(sellsAll);
+  useEffect(() => {
+    if (soldAllRef.current && !sellsAll) setFundingTouched(false);
+    soldAllRef.current = sellsAll;
+  }, [sellsAll]);
+  // The result shows once there is both a quantity and a price (or a write-off typed as 0).
+  const resultReady = !unknown && quantity > 0 && (price > 0 || writeOff);
   const sellAll = () => fillForm({ base:"quantity", quantity:plainNumber(before.quantity), amount:"", ...(autoMode ? { mode:"q" } : { mode:"qp", ...(currentPrice > 0 ? { price:plainNumber(currentPrice) } : {}) }) });
   const cashHeld = num(cashBefore?.balance);
   const canWithdrawAll = kind === TRADE_KINDS.WITHDRAW && cashHeld >= 0.005; // less than that shows as 0.00
@@ -11811,9 +11885,9 @@ function TradeForm({ kind, trade = null, presetPortfolioId = "", presetInvestmen
       const [textBefore, textAfter] = t.notEnoughBalance.split("{n}");
       return refuse(<>{textBefore}{fmtMoney(Math.max(0, cashBalance), { currency })}{textAfter}</>, { amount:true });
     }
-    const rows = fundingRows.filter((row) => String(row.source || "").trim() || String(row.amount || "").trim());
-    if (rows.some((row) => !String(row.source || "").trim())) return refuse(t.fundingRowSourceRequired, { funding:"source" });
-    if (needsFunding && !exitsAll) {
+    const rows = sellsAll ? available : fundingRows.filter((row) => String(row.source || "").trim() || String(row.amount || "").trim());
+    if (!sellsAll && rows.some((row) => !String(row.source || "").trim())) return refuse(t.fundingRowSourceRequired, { funding:"source" });
+    if (needsFunding && !sellsAll) {
       const total = rows.reduce((sum, row) => sum + num(row.amount), 0);
       if (Math.abs(total - fundingTarget) > MONEY_TOLERANCE) {
         const template = kind === TRADE_KINDS.SELL ? t.fundingMustEqualCost : t.fundingMustEqualAmount;
@@ -11880,6 +11954,12 @@ function TradeForm({ kind, trade = null, presetPortfolioId = "", presetInvestmen
     return true;
   };
 
+  // CR-37: on a phone the three boxes stay on one line also when a label takes two, and a long
+  // quantity worked out by the app gets the width it needs.
+  const quantityText = own === "quantity" ? "" : unknown ? "—" : quantity ? plainNumber(quantity) : "";
+  const threeInRow = phone ? { display:"grid", gridTemplateRows:"subgrid", gridRow:"span 2", alignItems:"start", minWidth:0 } : undefined;
+  const tightField = phone ? { padding:"9px 7px" } : undefined;
+
   const infoBox = (label, value) => (
     <div style={{ padding:"8px 12px", border:`1px solid ${T.border}`, borderRadius:"10px", background:T.bgApp, fontSize:"0.8rem" }}>
       <div style={{ color:T.textMuted, fontSize:"0.72rem" }}>{label}</div>
@@ -11926,21 +12006,22 @@ function TradeForm({ kind, trade = null, presetPortfolioId = "", presetInvestmen
             <Select value={form.mode} onChange={(e) => changeMode(e.target.value)} isRTL={isRTL}
               options={[{ value:"qp", label:t.byQuantityPrice }, { value:"ap", label:t.byAmountPrice }, { value:"q", label:t.byQuantityOnly }, { value:"a", label:t.byAmountOnly }]}/>
           </FormField>
-          <div ref={fillBoxRef} role="group" aria-describedby={priceHint ? hintId : undefined} style={{ display:"grid", gridTemplateColumns:"1fr 1fr 1fr", gap:"10px" }}>
-            <FormField label={t.quantity} required>
+          <div ref={fillBoxRef} role="group" aria-describedby={priceHint ? hintId : undefined} style={{ display:"grid", gridTemplateColumns:phone && quantityText.length > 7 ? "minmax(0, max-content) repeat(2, minmax(64px, 1fr))" : "repeat(3, minmax(0, 1fr))", gap:phone ? "0 6px" : "10px" }}>
+            <FormField label={t.quantity} required style={threeInRow}>
               {own === "quantity"
-                ? <Input type="number" value={ownText} invalid={invalid.quantity} onChange={(e) => set("quantity")(e.target.value)} isRTL={isRTL} style={filledStyle("quantity")}/>
-                : <Input value={unknown ? "—" : quantity ? plainNumber(quantity) : ""} isRTL={isRTL} readOnly style={{ color:T.textSecondary }}/>}
+                ? <Input type="number" value={ownText} invalid={invalid.quantity} onChange={(e) => set("quantity")(e.target.value)} isRTL={isRTL} style={{ ...tightField, ...filledStyle("quantity") }}/>
+                : phone ? <div dir="ltr" data-computed-quantity style={{ ...inputCss(isRTL), padding:"9px 7px", background:T.surface2, color:T.textSecondary, fontSize:quantityText.length > 7 ? "13px" : "0.9rem", lineHeight:"1.35rem", overflowWrap:"anywhere" }}>{quantityText || "\u00a0"}</div>
+                : <Input value={quantityText} isRTL={isRTL} readOnly style={{ color:T.textSecondary }}/>}
             </FormField>
-            <FormField label={t.price} required>
+            <FormField label={t.price} required style={threeInRow}>
               {priceLocked
-                ? <Input value={enteredPrice ? plainNumber(enteredPrice) : ""} isRTL={isRTL} readOnly style={{ color:T.textSecondary }}/>
-                : <Input type="number" value={form.price} invalid={invalid.price} onChange={(e) => typePrice(e.target.value)} isRTL={isRTL} style={!autoMode && currentPrice > 0 ? filledStyle("price") : undefined}/>}
+                ? <Input value={enteredPrice ? plainNumber(enteredPrice) : ""} isRTL={isRTL} readOnly style={{ color:T.textSecondary, ...tightField }}/>
+                : <Input type="number" value={form.price} invalid={invalid.price} onChange={(e) => typePrice(e.target.value)} isRTL={isRTL} style={{ ...tightField, ...(!autoMode && currentPrice > 0 ? filledStyle("price") : {}) }}/>}
             </FormField>
-            <FormField label={t.totalAmount} required>
+            <FormField label={t.totalAmount} required style={threeInRow}>
               {own === "amount"
-                ? <Input type="number" value={ownText} invalid={invalid.amount} onChange={(e) => set("amount")(e.target.value)} isRTL={isRTL}/>
-                : <Input value={unknown ? "—" : amount || writeOff ? amount.toFixed(2) : ""} isRTL={isRTL} readOnly style={{ color:T.textSecondary }}/>}
+                ? <Input type="number" value={ownText} invalid={invalid.amount} onChange={(e) => set("amount")(e.target.value)} isRTL={isRTL} style={tightField}/>
+                : <Input value={unknown ? "—" : amount || writeOff ? amount.toFixed(2) : ""} isRTL={isRTL} readOnly style={{ color:T.textSecondary, ...tightField }}/>}
             </FormField>
           </div>
           {canSellAll && <FillLink end label={t.sellEntireQuantity} done={sellsAll ? (price > 0 && price === currentPrice ? t.entireQuantityAtPrice : t.entireQuantity) : ""} onClick={sellAll}/>}
@@ -11952,7 +12033,7 @@ function TradeForm({ kind, trade = null, presetPortfolioId = "", presetInvestmen
       {kind === TRADE_KINDS.SELL && (
         <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:"10px", marginBottom:"14px" }}>
           {infoBox(t.saleCost, unknown ? "—" : fmtMoney(saleCost, { currency }))}
-          {infoBox(t.realizedResult, unknown ? "—" : fmtMoney(result, { currency }))}
+          {infoBox(t.realizedResult, resultReady ? fmtMoney(result, { currency }) : "—")}
         </div>
       )}
       {kind === TRADE_KINDS.SELL && (!form.portfolioId || cashInvestmentOf(allInvestments, form.portfolioId)) && (
@@ -11966,7 +12047,23 @@ function TradeForm({ kind, trade = null, presetPortfolioId = "", presetInvestmen
           {withdrawLock && <Lock size={14} color={T.textMuted} style={{ flex:"none", marginTop:"4px" }}/>}
         </label>
       )}
-      {needsFunding && (
+      {needsFunding && sellsAll && (
+        <FormField label={t.deductFunding}>
+          <div data-funding-locked style={{ display:"grid", gap:"8px" }}>
+            {available.map((row) => (
+              <div key={row.source} aria-disabled="true" style={{ display:"flex", alignItems:"center", gap:"10px", padding:"9px 12px", background:T.surface2, border:`1px solid ${T.border}`, borderRadius:"8px", color:T.textInk2, fontSize:"0.9rem", cursor:"not-allowed" }}>
+                <span dir="auto" style={{ flex:1, minWidth:0, overflowWrap:"anywhere", textAlign:isRTL ? "right" : "left" }}>{row.source || "—"}</span>
+                <span style={{ flex:"none" }}>{fmtMoney(num(row.amount), { currency })}</span>
+                <Lock size={13} color={T.textMuted} style={{ flexShrink:0 }}/>
+              </div>
+            ))}
+            {Math.abs(availableTotal - saleCost) > MONEY_TOLERANCE && (
+              <div role="status" style={{ fontSize:"12.5px", lineHeight:1.6, color:T.textSecondary }}>{fillNodes(t.fundingReturnedInFull, { a:fmtMoney(availableTotal, { currency }), b:fmtMoney(saleCost, { currency }) })}</div>
+            )}
+          </div>
+        </FormField>
+      )}
+      {needsFunding && !sellsAll && (
         <FormField label={isOutflow ? (kind === TRADE_KINDS.SELL ? t.deductFunding : t.withdraw) : t.splitFunding}>
           <div style={{ display:"grid", gap:"8px" }}>
             {fundingRows.map((row, idx) => { const held = isOutflow ? available.find((x) => x.source === row.source) : null; return (
@@ -11980,7 +12077,7 @@ function TradeForm({ kind, trade = null, presetPortfolioId = "", presetInvestmen
             ); })}
             <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", gap:"8px" }}>
               <Btn size="sm" variant="secondary" icon={<Plus size={13}/>} onClick={() => { setFundingTouched(true); setForm((prev) => ({ ...prev, funding: [...(prev.funding || []), { source:"", amount:"" }] })); }}>{t.addFundingSource || "+"}</Btn>
-              <span style={{ fontSize:"0.78rem", color: !exitsAll && Math.abs(fundingSum - fundingTarget) > MONEY_TOLERANCE ? T.negative : T.textMuted }}>
+              <span style={{ fontSize:"0.78rem", color: Math.abs(fundingSum - fundingTarget) > MONEY_TOLERANCE ? T.negative : T.textMuted }}>
                 {fundingRows.some((row) => isRefusedNumber(row.amount)) ? "—" : fundingSum.toFixed(2)} / {unknown ? "—" : fundingTarget.toFixed(2)}
               </span>
             </div>
@@ -12074,9 +12171,14 @@ function TradeWindow({ entry, slot }) {
 
 // All the data of one buy, sell, deposit or withdrawal.
 function TradeDetails({ trade, investment }) {
-  const { db, t } = useApp();
+  const { db, t, isRTL } = useApp();
+  const windows = useWindows();
   const maskText = useMaskText();
   const phone = useIsMobile(PHONE_WINDOW);
+  // CR-37: the goal plan it is linked to. A plan that is not a goal plan any more has no line.
+  const plan = trade.planId ? goalPlansFor(db, trade.portfolioId, trade.investmentId).find((item) => item.id === trade.planId) : null;
+  const planTx = PLAN_FIELD_TX[isRTL ? "ar" : "en"];
+  const Go = isRTL ? ChevronLeft : ChevronRight;
   const currency = portfolioCurrency(db, trade.portfolioId);
   const isCashKind = trade.kind === TRADE_KINDS.DEPOSIT || trade.kind === TRADE_KINDS.WITHDRAW;
   const incoming = trade.kind === TRADE_KINDS.BUY || trade.kind === TRADE_KINDS.DEPOSIT;
@@ -12087,7 +12189,7 @@ function TradeDetails({ trade, investment }) {
       <ReadOnlyField label={t.portfolio} value={(db?.portfolios || []).find((p) => p.id === trade.portfolioId)?.name}/>
       <ReadOnlyField label={t.investment} value={investment?.name}/>
       <ReadOnlyField label={t.tradeKind}>
-        <Chip color={incoming ? T.info : T.warning}>{{ buy:t.buy, sell:t.sell, deposit:t.deposit, withdraw:t.withdraw }[trade.kind]}</Chip>
+        <Chip color={incoming ? T.info : T.warning} textColor={readable(incoming ? T.info : T.warning)}>{{ buy:t.buy, sell:t.sell, deposit:t.deposit, withdraw:t.withdraw }[trade.kind]}</Chip>
         {trade.opening && <span style={{ marginInlineStart:"6px", fontSize:"0.74rem", color:T.textMuted }}>{t.openingTrade}</span>}
       </ReadOnlyField>
       <ReadOnlyField label={t.date} value={formatDateDisplay(trade.date)}/>
@@ -12108,6 +12210,15 @@ function TradeDetails({ trade, investment }) {
         <div style={full}><ReadOnlyField label={t.tradeResult}><span style={{ fontWeight:600, color:num(trade.realized) >= 0 ? T.positive : T.negative }}>{fmtMoney(num(trade.realized), { currency })}</span></ReadOnlyField></div>
       )}
       {funding.length > 0 && <div style={full}><ReadOnlyField label={t.splitFunding}><SplitFundingTags funding={funding} currency={currency}/></ReadOnlyField></div>}
+      {plan && (
+        <div style={full}><ReadOnlyField label={planTx.line}>
+          <button type="button" data-plan-line onClick={() => windows.open({ type:"plan", planRow:plan.scope === "pf" ? `p:${trade.portfolioId}` : `a:${trade.investmentId}`, portfolioId:trade.portfolioId })}
+            style={{ display:"flex", alignItems:"center", gap:"6px", width:"100%", padding:"2px 0", border:"none", background:"none", color:T.info, fontFamily:"inherit", fontSize:"inherit", fontWeight:600, textAlign:"start", cursor:"pointer" }}>
+            <span style={{ flex:1, minWidth:0, overflowWrap:"anywhere" }}>{planOptionText(plan, planTx, recordedCurrency(db, trade.portfolioId), maskText)}</span>
+            <Go size={16} aria-hidden="true" style={{ flex:"none" }}/>
+          </button>
+        </ReadOnlyField></div>
+      )}
       <ReadOnlyField label={t.notes} value={trade.notes}/>
       <ReadOnlyField label={t.createdAt} value={formatDateTimeDisplay(trade.created_at)}/>
     </div>
@@ -13436,8 +13547,8 @@ function TransactionsTab({ navigationFilter, onSmartBack, showSmartBack }) {
                     { label:t.investment },
                     { label:t.amount },
                     { label:t.transactionType },
-                    { label:t.status, sortKey:"remainingTime" },
-                    { label:t.smartStatusLabel },
+                    { label:t.status },
+                    { label:t.smartStatusLabel, sortKey:"remainingTime" },
                     { label:t.depositedDate, sortKey:"depositedAt" },
                     { label:t.collectedDate, sortKey:"collectedAt" },
                     { label:"" },
@@ -13598,7 +13709,7 @@ function EndColumnScroll({ isRTL, style, children }) {
 // stays square, reaches one pixel under the card's border (UNDER_CARD_FRAME), and this frame is
 // drawn over both: the border again, and the page colour outside its corners.
 const UNDER_CARD_FRAME = { marginInlineEnd:"-1px" };
-const CardFrame = () => <div aria-hidden="true" data-card-frame style={{ position:"absolute", inset:"-1px", zIndex:3, border:`1px solid ${T.border}`, borderRadius:"12px", boxShadow:"0 0 0 6px var(--bg)", clipPath:"inset(0 -1px)", pointerEvents:"none" }}/>;
+const CardFrame = ({ radius = 12 }) => <div aria-hidden="true" data-card-frame style={{ position:"absolute", inset:"-1px", zIndex:3, border:`1px solid ${T.border}`, borderRadius:`${radius}px`, boxShadow:`0 0 0 ${radius / 2}px var(--bg)`, clipPath:"inset(0 -1px)", pointerEvents:"none" }}/>;
 
 function TxActionMenu({ tx, onClose, anchorEl, onMarkScheduled, onView }) {
   const { patchItem, archiveItem, unarchiveItem, hardDeleteItem, t, db, isRTL } = useApp();
@@ -13797,6 +13908,21 @@ function IncomeBasisPanel() {
   const [showAll, setShowAll] = useState(false);
   const data = rawDb || db;
   const years = depositYearsOf(data);
+  // CR-37: a year removed by keyboard hands the focus to the one after it, else the one before
+  // it, else the Add button.
+  const listRef = useRef(null);
+  const focusNext = useRef(null);
+  useEffect(() => {
+    if (focusNext.current === null) return;
+    const target = listRef.current?.querySelector(`[data-ib-year="${focusNext.current}"]`) || listRef.current?.querySelector("[data-ib-add]");
+    focusNext.current = null;
+    target?.focus();
+  }, [years.join()]); // eslint-disable-line react-hooks/exhaustive-deps
+  const removeYear = (event, year) => {
+    const index = years.indexOf(year);
+    if (event.detail === 0) focusNext.current = years[index + 1] ?? years[index - 1] ?? "";
+    toggle(year);
+  };
   const incomeYears = pickableIncomeYears(portfolioIncomeTransactions(visible(data?.transactions || [])));
   // A picked year stays in the list after its incomes are gone, until the user removes it.
   const choices = [...new Set([...incomeYears, ...years])].sort((a, b) => b - a);
@@ -13817,11 +13943,11 @@ function IncomeBasisPanel() {
       </p>
       <div role="group" aria-labelledby="ib-years" style={{ marginTop:"18px" }}>
         <div id="ib-years" style={{ fontSize:"14px", fontWeight:700, color:T.textPrimary, marginBottom:"10px" }}>{t.ibYears}</div>
-        <div style={{ display:"flex", flexWrap:"wrap", gap:"8px" }}>
+        <div ref={listRef} style={{ display:"flex", flexWrap:"wrap", gap:"8px" }}>
           {(folded ? years.slice(0, limit) : years).map((year) => (
             <span key={year} style={{ ...pill, gap:0, border:`1px solid ${T.borderStrong}`, background:T.surface2, color:T.textPrimary, paddingInlineStart:"13px" }}>
               <span className="n">{year}</span>
-              <button type="button" onClick={() => toggle(year)} aria-label={fillTemplate(t.ibRemove, { y: year })} data-icon-tooltip={fillTemplate(t.ibRemove, { y: year })}
+              <button type="button" data-ib-year={year} onClick={(e) => removeYear(e, year)} aria-label={fillTemplate(t.ibRemove, { y: year })} data-icon-tooltip={fillTemplate(t.ibRemove, { y: year })}
                 onMouseEnter={(e) => { e.currentTarget.style.color = T.negative; }} onMouseLeave={(e) => { e.currentTarget.style.color = T.textMuted; }}
                 style={{ width:phone ? "38px" : "32px", height:phone ? "38px" : "32px", display:"grid", placeItems:"center", border:"none", borderRadius:"50%", background:"none", color:T.textMuted, cursor:"pointer", padding:0 }}><X size={13} aria-hidden="true"/></button>
             </span>
@@ -13832,7 +13958,7 @@ function IncomeBasisPanel() {
               {folded ? countPhrase(t.ibMore, years.length - limit) : t.showLess}
             </button>
           )}
-          <button type="button" aria-expanded={picking} disabled={noYears} onClick={() => setPicking((v) => !v)}
+          <button type="button" data-ib-add aria-expanded={picking} disabled={noYears} onClick={() => setPicking((v) => !v)}
             style={{ ...pill, border:`1px dashed ${T.positive}`, background:"none", color:T.positive, padding:"0 13px", cursor:noYears ? "default" : "pointer", opacity:noYears ? 0.5 : 1 }}>
             <Plus size={14} aria-hidden="true"/>{t.ibAdd}
           </button>
@@ -14651,6 +14777,9 @@ function StatisticsTab() {
     for (let y = startYear; y <= maxYear; y += 1) years.push(y);
     return years;
   });
+  // CR-37: a year an investment was held at the end of is always offered, whatever its dates say.
+  const investmentTrades = useMemo(() => tradesByInvestment(db?.trades), [db?.trades]);
+  const heldYears = filteredInvestments.flatMap((inv) => yearsHeld(inv, investmentTrades.get(inv.id), currentYear));
   // CR-34: the income basis gives every income its one year and month on this page. An expense
   // is listed under the year of its due date.
   const depositYears = depositYearsOf(db);
@@ -14658,6 +14787,7 @@ function StatisticsTab() {
   const yearlyRows = [...new Set([
     currentYear,
     ...lifecycleYears,
+    ...heldYears,
     ...filteredTransactions.map((tx) => yearOfDate(shownDueDate(tx) || tx.created_at)),
     // The years incomes are counted in are always listed too.
     ...filteredTransactions.map(countYear),
@@ -14708,8 +14838,8 @@ function StatisticsTab() {
   // CR-29 part 2 (the Prince, BA rules): the price gain or loss of a year, sales left out.
   // Current year: exactly the Dashboard's set (active, cash excluded) at the effective
   // price, so "invested" is the Amount invested and the gain is the Dashboard's value delta.
-  // Past years: the investments held that year (cash excluded) at the last price recorded
-  // in that year, else the current price. The price-by-risk cards use the same numbers.
+  // Past years (CR-37): what was held on 31 December, at the last price recorded up to then,
+  // else the current price (see src/lib/yearEnd.js). The price-by-risk cards use the same numbers.
   const investedByYear = {};
   const valueByYear = {};
   const heldCountByYear = {};
@@ -14720,26 +14850,9 @@ function StatisticsTab() {
     valueByYear[year] = 0;
     heldCountByYear[year] = 0;
     filteredInvestments.forEach((inv) => {
-      if (isCashInvestment(inv)) return;
-      let perUnit;
-      if (year === currentYear) {
-        if (!countsInTotals(inv)) return;
-        perUnit = effectiveCurrentPrice(db, inv);
-      } else {
-        const investmentStart = new Date(inv.startDate || inv.purchaseDate || inv.created_at || Date.now()).getFullYear();
-        const investmentEndRaw = inv.endDate ? new Date(inv.endDate).getFullYear() : currentYear;
-        const investmentEnd = Number.isFinite(investmentEndRaw) ? investmentEndRaw : currentYear;
-        if (!Number.isFinite(investmentStart) || year < investmentStart || year > investmentEnd) return;
-        const latest = priceHistory
-          .filter((entry) => entry.investmentId === inv.id && new Date(entry.timestamp || entry.created_at || Date.now()).getFullYear() === year)
-          .sort((a, b) => new Date(b.timestamp || b.created_at || 0) - new Date(a.timestamp || a.created_at || 0))[0];
-        const recorded = Number(latest?.currentPrice);
-        perUnit = latest && Number.isFinite(recorded) ? recorded : effectiveCurrentPrice(db, inv);
-      }
-      const currency = portfolioCurrency(db, inv.portfolioId);
-      const invested = toBaseAmount(db, costBasis(inv), currency, primaryCurrency);
-      const value = toBaseAmount(db, (parseFloat(inv.quantity) || 0) * (Number(perUnit) || 0), currency, primaryCurrency);
-      if (!Number.isFinite(invested) || !Number.isFinite(value)) return;
+      const figures = yearEndFigures(db, inv, investmentTrades.get(inv.id), year, currentYear, primaryCurrency);
+      if (!figures) return;
+      const { invested, value } = figures;
       investedByYear[year] += invested;
       valueByYear[year] += value;
       heldCountByYear[year] += 1;
@@ -14825,6 +14938,7 @@ function StatisticsTab() {
   // table) so it stays close in height to the two cards beside it; "Show all" opens the
   // rest. The table's Total row always counts every source. The phone shows them all.
   const statsPhone = useIsMobile(760);
+  const statsNarrow = useIsMobile(360);
   const STATS_FUNDING_TOP = 5;
   const fundingCut = !statsPhone && !showAllStatsFunding;
   const fundingHasMore = !statsPhone && fundingRows.length > STATS_FUNDING_TOP;
@@ -15053,8 +15167,11 @@ function StatisticsTab() {
   );
 
   // BA (part ثانيًا item 4): a funding source opens its investments in place.
+  // CR-37: on a narrow phone (320) the name takes a line of its own, so the card never gets wider
+  // than the screen; on the other phones a very long word ends in "…" a little earlier.
+  const fundingNameCss = { ...barNameCss, ...(statsNarrow ? { maxWidth:"calc(100vw - 110px)" } : isMobileView ? { maxWidth:"min(130px, calc(100vw - 270px))" } : {}) };
   const fundingChart = (fundingBars.length ? (
-    <div style={barList(barCols)}>
+    <div style={barList(statsNarrow ? "minmax(24px, 1fr) max-content max-content" : barCols)}>
       {(fundingCut ? fundingBars.slice(0, STATS_FUNDING_TOP) : fundingBars).map((f) => {
         const open = openStatsFunding === f.name;
         return (
@@ -15062,8 +15179,8 @@ function StatisticsTab() {
             <button type="button" className="dash-row" onClick={() => setOpenStatsFunding(open ? "" : f.name)} aria-expanded={open}
               data-app-tooltip={`${f.name} · ${plain(f.value)} ${curText} · ${fmtPct(f.pct)}`}
               style={{ ...barRowGrid, width:"100%", padding:"7px 4px", border:"none", background:"transparent", color:"inherit", textAlign:"start", cursor:"pointer", borderRadius:"6px", fontSize:"13px", fontFamily:"inherit" }}>
-              <span style={{ fontWeight:600, display:"flex", gap:"4px", alignItems:"baseline" }}>
-                <span dir="auto" style={barNameCss}>{f.name}</span>
+              <span style={{ fontWeight:600, display:"flex", gap:"4px", alignItems:"baseline", ...(statsNarrow ? { gridColumn:"1 / -1", marginBottom:"4px" } : {}) }}>
+                <span dir="auto" style={fundingNameCss}>{f.name}</span>
                 <span aria-hidden="true" style={{ color:T.textSecondary, fontWeight:400 }}>{open ? "▴" : "▾"}</span>
               </span>
               {barTrack(f.w)}
@@ -15185,6 +15302,16 @@ function StatisticsTab() {
   const toggleYear = (year) => setSelectedYears((prev) => (prev.includes(year) ? prev.filter((y) => y !== year) : [...prev, year]));
   const yearChipStyle = (on) => ({ height:"32px", padding:"0 12px", borderRadius:"999px", border:`1px solid ${on ? T.textPrimary : T.borderStrong}`, background:on ? T.textPrimary : T.bgCard, color:on ? T.bgCard : T.textPrimary, fontSize:"13px", fontWeight:600, cursor:"pointer", fontFamily:"inherit" });
 
+  // CR-37: the whole report of the chosen market, whatever the filters here are. Hiding the
+  // amounts does not change the file, as in the export of the Transactions page.
+  const downloadReport = () => {
+    const today = todayIso();
+    downloadXlsx(buildUserReport({
+      db, t, lang:isRTL ? "ar" : "en", base:primaryCurrency, market:selectedCountry?.name || "", today,
+      app:{ portfolioCurrency, toBaseAmount, costBasis, investmentValue, effectiveCurrentPrice, yearEndFigures, isCancelledTransaction, coreStatusKey, transactionStatusLabel, countPhrase },
+    }), `investaty_report_${today}.xlsx`);
+  };
+
   const kpis = [
     { key:"principal", label:t.totalActivePrincipal, value:fmtMoney(statsActivePrincipal, { currency:primaryCurrency }), sub:t.stCashExcluded, color:T.textPrimary },
     {
@@ -15197,7 +15324,10 @@ function StatisticsTab() {
 
   return (
     <div dir={isRTL?"rtl":"ltr"} style={{ fontFamily:font, color:T.textPrimary, minWidth:0 }}>
-      {!isMobileHeader && <h1 style={{ margin:0, fontSize:"24px", fontWeight:700, color:T.textPrimary }}>{t.statistics}</h1>}
+      <div style={{ display:"flex", flexWrap:"wrap", justifyContent:isMobileHeader ? "flex-end" : "space-between", alignItems:"center", gap:"8px" }}>
+        {!isMobileHeader && <h1 style={{ margin:0, fontSize:"24px", fontWeight:700, color:T.textPrimary }}>{t.statistics}</h1>}
+        <Btn icon={<Download size={15}/>} onClick={downloadReport}>{t.downloadReport}</Btn>
+      </div>
       <div style={{ fontSize:"13px", color:T.textSecondary, lineHeight:1.7 }}>
         {t.stAmountsIn} <CurrencyMark currency={primaryCurrency}/>
         {markedYears.length > 0 && (() => {

@@ -1,6 +1,7 @@
 {
   "name": "investitaty",
-  "version": "2.10.0",
+  "version": "2.11.0",
+  "releaseYear": 2027,
   "private": true,
   "dependencies": {
     "react": "^18.2.0",
